@@ -1,0 +1,75 @@
+# One-off probe (2026-12-19): what does a raw Forge sim game log contain?
+#
+# WHY: the owner wants to see where a deck "doesn't flow" during play.
+# That is only possible if Forge's headless log records land drops,
+# casts and combat per turn; the repo's parsers were written against
+# Turn/Phase/Life/Outcome lines only. This runs ONE pod game and prints
+# a histogram of line types plus a sample, so the flow report is built on
+# the real vocabulary and not a guessed one.
+name: forge-log-probe
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths: [".github/workflows/forge-log-probe.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e .
+      - id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: vendor/forge
+          key: forge-jar-${{ steps.week.outputs.week }}
+      - name: One pod game, raw log vocabulary
+        run: |
+          python - <<'PY'
+          import collections, re
+          from pathlib import Path
+          from commander_builder.bootstrap import check_dependencies, download_forge, ensure_forge_profile
+          from commander_builder.dck_meta import rewrite_name
+          from commander_builder.forge_runner import ForgeRunner
+          if not check_dependencies().forge_jar:
+              download_forge()
+          ensure_forge_profile()
+          dest = Path("vendor/forge/userdata/decks/commander"); dest.mkdir(parents=True, exist_ok=True)
+          decks = []
+          srcs = [("[USER] Miku Current [B3]", "sims/miku/[USER] Miku Current [B3].dck"),
+                  ("Filler Muxus 1 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck"),
+                  ("Filler Ezuri 1 [B3]", "tests/fixtures/e2e_walkthrough_green.dck"),
+                  ("Filler Muxus 2 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck")]
+          for stem, src in srcs:
+              (dest / f"{stem}.dck").write_text(rewrite_name(Path(src).read_text(encoding="utf-8"), stem), encoding="utf-8")
+              decks.append(f"{stem}.dck")
+          res = ForgeRunner.locate().run(deck_filenames=decks, num_games=1, timeout_sec=1200)
+          lines = res.stdout.splitlines()
+          print("returncode", res.returncode, "timed_out", res.timed_out, "lines", len(lines), "chars", len(res.stdout))
+          hist = collections.Counter(re.match(r"[A-Za-z ]{1,24}(?=:)", l).group(0) if re.match(r"[A-Za-z ]{1,24}:", l) else "(other)" for l in lines)
+          print("== line-type histogram"); [print(f"{n:6d}  {k}") for k, n in hist.most_common(40)]
+          print("== first 120 lines"); [print("|", l[:260]) for l in lines[:120]]
+          print("== one sample line per type")
+          seen = set()
+          for l in lines:
+              m = re.match(r"[A-Za-z ]{1,24}(?=:)", l); k = m.group(0) if m else "(other)"
+              if k not in seen:
+                  seen.add(k); print(f"[{k}]", l[:300])
+          miku = [l for l in lines if "Miku Current" in l]
+          print("== lines naming the Miku deck:", len(miku)); [print("|", l[:260]) for l in miku[:80]]
+          print("== stderr tail"); print(res.stderr[-1500:])
+          PY
