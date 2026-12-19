@@ -228,7 +228,11 @@ def read_ledger(path: Path) -> list[Row]:
     if not path.exists():
         return []
     try:
-        text = path.read_text(encoding="utf-8", newline="")
+        # open(), not Path.read_text(newline=...): that keyword only exists
+        # from Python 3.13 and the project supports 3.10+ (CI caught it on
+        # 3.10-3.12, 2026-12-19; the sandbox runs 3.13 and passed).
+        with open(path, encoding="utf-8", newline="") as fh:
+            text = fh.read()
     except OSError as exc:
         raise LedgerError(f"swap ledger: cannot read {path} ({exc})") from exc
     return parse_ledger(text, source=str(path))
