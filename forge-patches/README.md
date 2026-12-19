@@ -63,7 +63,8 @@ CI: `.github/workflows/forge-build.yml` calls the composite action
 `*.patch` in name order with `git apply`, builds only the desktop jar
 (`mvn -pl forge-gui-desktop -am package -DskipTests`; no mobile, android,
 ios or installer modules) and caches the result keyed on the tag plus the
-hash of this directory.
+hash of the patch files. A cold build takes about two minutes on a GitHub
+runner; a cache hit skips the clone and the build.
 
 By hand (JDK 17+, Maven 3.8.1+, about 3 minutes after dependencies are
 downloaded):

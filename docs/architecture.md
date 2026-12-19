@@ -99,6 +99,7 @@ read any layer. Everything else honors the invariant.
 |--------|------|-------------|
 | `forge_runner` | Spawn Forge JVM, capture stdout/stderr/returncode, timeout enforcement, streaming + per-line abort_check, jar-version detection | Parsing the output. That's `log_parser`. |
 | `log_parser` | `Match Result`, `Game Result`, unsupported-card flags, active-player attribution | Per-game life curves. That's `game_analyzer`. |
+| `flow_report` | Where a deck stalls, per deck: land drops, dead turns, mana left unused, first cast by mana value, commander timing, and a per-card table (seen / cast / held while affordable / activations / AI flags). Reads the stock sim log and, when present, the patched build's `Flow:` lines. CLI `commander-flow`. | Running sims or building Forge. `forge_runner` runs; `forge-patches/` + `.github/actions/patched-forge` build. Win rates — `log_parser`. |
 | `game_analyzer` | Per-game telemetry: end_turn, winner, life curves, eliminations, draws | Match-level totals. That's `log_parser`. |
 | `moxfield_import` | Pull Moxfield deck JSON, convert to Forge `.dck`, bulk harvest by bracket | Knowing what to pull. The user/curator picks. |
 | `moxfield_push` | Render `.dck` as Moxfield textarea format (pipe→parens), clipboard copy | Authentication. `_api_push` is a typed stub (won't-do). |
@@ -449,6 +450,51 @@ in scope across the module boundary after the split.
 
 ---
 
+## Patched Forge and the flow report (2026-12-19)
+
+Why: win rate says whether a deck won, not why it felt clunky. The owner's
+question is "where is the deck having issues during play".
+
+What the stock log already has: `Turn:`, `Land: <player> played <card>`,
+`Add To Stack: <player> cast|activated|triggered <card>`, `Mana:`,
+`Combat:`, `Damage:`, `Life:`, `Mulligan:`, `Zone Change:`, `Game
+Outcome:`. `flow_report` gets land drops, spells per turn, dead turns,
+commander timing, mulligans and the loss reason from those alone.
+
+What it lacks, and the patch adds: hand contents at end of turn, mana left
+unused, lands held but not played, which cards reached the hand and when,
+mana actually paid, board counts, commander zone. These arrive as one
+`Flow: {json}` line per turn (schema in `forge-patches/README.md`).
+
+```
+forge-patches/*.patch + UPSTREAM_TAG
+        │  .github/actions/patched-forge (clone tag, git apply, mvn, cache)
+        ▼
+vendor/forge-patched/{jar, res/}        (never replaces vendor/forge)
+        │  COMMANDER_BUILDER_FORGE_JAR + COMMANDER_BUILDER_FORGE_FLOW=1
+        ▼
+forge_runner  ──stdout (stock lines + Flow: lines)──▶  flow_report / commander-flow
+```
+
+Rules of the arrangement:
+
+- Stock is the default. Both variables unset means the command line and
+  jar are what they always were; `forge-canary` keeps testing stock
+  latest. The `forge-build` lane proves the patched jar prints no `Flow:`
+  line without the flag.
+- There is no fork repository. The series is plain diffs against a pinned
+  tag; Forge is GPL-3.0 and the patches carry the same licence.
+- Existing parsers ignore `Flow:` lines (pinned in
+  `tests/test_flow_report.py`), so a log with them is still a valid input
+  to `log_parser`, `game_analyzer` and `replay_timeline`.
+- The patch only observes. It changes no AI decision; the investigation of
+  two mechanics the AI was expected to misplay is in
+  `docs/forge-ai-populate-halo-fountain.md`.
+- AI-struggle markers (`confirmAction` warnings) are on stderr in Forge
+  2.0.16 and worded differently from the pattern in `log_parser`; pass
+  stderr to `commander-flow` as well if the per-card marker column should
+  be non-zero.
+
 ## Persistence locations
 
 | Path | Owner | What |
@@ -485,6 +531,8 @@ noted.
 | `COMMANDER_BUILDER_REPLAY_DIR` | `replay_store` | Where replay-lite game records are written |
 | `COMMANDER_BUILDER_REPLAY_CAP_MB` | `replay_store` | Byte cap for the replay store before eviction |
 | `COMMANDER_BUILDER_KEEP_GAME_LOGS` | `forge_runner` | Keep raw Forge stdout per game (soak debugging; large) |
+| `COMMANDER_BUILDER_FORGE_JAR` | `forge_runner` | Use this Forge fat jar instead of `vendor/forge` (default unset = stock). Its directory becomes Forge's cwd and must hold the matching `res/`; a set-but-missing path raises |
+| `COMMANDER_BUILDER_FORGE_FLOW` | `forge_runner` | `1` adds `-Dcb.flow=1` so the patched jar prints one `Flow: {json}` line per turn (default OFF; stock Forge ignores the property) |
 | `COMMANDER_BUILDER_LOCK_DIR` | `forge_batch` | Override where per-profile `.commander-builder.lock` files live |
 | `COMMANDER_BUILDER_CARD_SCORE` | `card_score` | Enable the FP-015 CardScore path (default OFF — failed three pre-registered gates) |
 | `COMMANDER_BUILDER_REBUILD_TIER` | `change_budget` | Allow auto-mode to select the 30+30 rebuild tier (default OFF — that 6× cost multiplier is gated on an unvalidated health score; `--mode rebuild` is unaffected) |

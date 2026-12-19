@@ -1,0 +1,216 @@
+# PROVENANCE: real Forge output, not synthesized. Same run and job as
+# forge_flow_game_2026-12-19.txt (GitHub Actions run 50528824426, 2026-12-19):
+# a second game on the SAME patched jar WITHOUT -Dcb.flow=1, i.e. stock
+# output. Copied verbatim from the job log between '== BEGIN/END trimmed
+# log, flag off'; trimmed the same way (boot lines and Phase:/Mana:/Resolve
+# Stack:/Damage: lines dropped).
+Mulligan: Ai(3)-Filler Ezuri 1 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(3)-Filler Ezuri 1 [B3] has mulliganed down to 6 cards.
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has mulliganed down to 6 cards.
+Mulligan: Ai(3)-Filler Ezuri 1 [B3] has kept a hand of 6 cards
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has kept a hand of 6 cards
+Mulligan: Ai(1)-[USER] Miku Current [B3] has kept a hand of 7 cards
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has kept a hand of 7 cards
+Turn: Turn 1 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (209)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Worldly Tutor
+Turn: Turn 2 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (386)
+Turn: Turn 3 (Ai(1)-[USER] Miku Current [B3])
+Land: Ai(1)-[USER] Miku Current [B3] played Forest (47)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Llanowar Elves
+Turn: Turn 4 (Ai(2)-Filler Muxus 1 [B3])
+Replacement Effect: Myriad Landscape enters tapped.
+Land: Ai(2)-Filler Muxus 1 [B3] played Myriad Landscape (192)
+Turn: Turn 5 (Ai(3)-Filler Ezuri 1 [B3])
+Replacement Effect: Myriad Landscape enters tapped.
+Land: Ai(3)-Filler Ezuri 1 [B3] played Myriad Landscape (290)
+Turn: Turn 6 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (364)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Goblin Piledriver
+Turn: Turn 7 (Ai(1)-[USER] Miku Current [B3])
+Replacement Effect: As Temple Garden enters, you may pay 2 life. If you don't, it enters tapped.
+Land: Ai(1)-[USER] Miku Current [B3] played Temple Garden (93)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Sakura-Tribe Elder
+Zone Change: Sakura-Tribe Elder (27) was put into Graveyard from Battlefield.
+Add To Stack: Ai(1)-[USER] Miku Current [B3] activated Sakura-Tribe Elder
+Turn: Turn 8 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (163)
+Turn: Turn 9 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (208)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Elvish Guidance targeting [Myriad Landscape (290)]
+Turn: Turn 10 (Ai(4)-Filler Muxus 2 [B3])
+Combat: Ai(4)-Filler Muxus 2 [B3] assigned Goblin Piledriver (340) to attack Ai(3)-Filler Ezuri 1 [B3].
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Goblin Piledriver
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Piledriver (340).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 40 > 39
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Goblin Instigator
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Goblin Instigator
+Turn: Turn 11 (Ai(1)-[USER] Miku Current [B3])
+Replacement Effect: Krosan Verge enters tapped.
+Land: Ai(1)-[USER] Miku Current [B3] played Krosan Verge (28)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Bloombrute
+Turn: Turn 12 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (170)
+Zone Change: Myriad Landscape (192) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] activated Myriad Landscape
+Turn: Turn 13 (Ai(3)-Filler Ezuri 1 [B3])
+Zone Change: Myriad Landscape (290) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] activated Myriad Landscape
+Zone Change: Elvish Guidance (217) was put into Graveyard from Battlefield.
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (280)
+Turn: Turn 14 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Impact Tremors
+Turn: Turn 15 (Ai(1)-[USER] Miku Current [B3])
+Land: Ai(1)-[USER] Miku Current [B3] played Sungrass Prairie (79)
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Bloombrute (3) to attack Ai(4)-Filler Muxus 2 [B3].
+Combat: Ai(4)-Filler Muxus 2 [B3] didn't block Bloombrute (3).
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 40 > 36
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Nykthos Paragon
+Turn: Turn 16 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (112)
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Squee, the Immortal
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Goblin Engineer
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Engineer
+Turn: Turn 17 (Ai(3)-Filler Ezuri 1 [B3])
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Return of the Wildspeaker
+Turn: Turn 18 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (370)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Reckless Bushwhacker
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 40 > 39
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 40 > 39
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 39 > 38
+Turn: Turn 19 (Ai(1)-[USER] Miku Current [B3])
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Bloombrute (3) and Nykthos Paragon (31) to attack Ai(4)-Filler Muxus 2 [B3].
+Combat: Ai(4)-Filler Muxus 2 [B3] didn't block Bloombrute (3).
+Ai(4)-Filler Muxus 2 [B3] didn't block Nykthos Paragon (31).
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 36 > 28
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Trostani, Selesnya's Voice
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Speaker of the Heavens
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 39 > 40
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Bloombrute
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Nykthos Paragon
+Land: Ai(1)-[USER] Miku Current [B3] played Plains (89)
+Turn: Turn 20 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (165)
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Muxus, Goblin Grandee
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Muxus, Goblin Grandee
+Turn: Turn 21 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (279)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Ezuri, Renegade Leader
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Farhaven Elf
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Farhaven Elf
+Turn: Turn 22 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Lightning Bolt targeting [Ezuri, Renegade Leader (302)]
+Zone Change: Ezuri, Renegade Leader (302) was put into Graveyard from Battlefield.
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Mogg War Marshal
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Mogg War Marshal
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 40 > 39
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 39 > 38
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 38 > 37
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 39 > 38
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 38 > 37
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 37 > 36
+Turn: Turn 23 (Ai(1)-[USER] Miku Current [B3])
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Bloombrute (3) and Nykthos Paragon (31) to attack Ai(2)-Filler Muxus 1 [B3].
+Combat: Ai(2)-Filler Muxus 1 [B3] didn't block Bloombrute (3).
+Ai(2)-Filler Muxus 1 [B3] didn't block Nykthos Paragon (31).
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 37 > 27
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Ghalta and Mavren
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 38 > 50
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Bloombrute
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Nykthos Paragon
+Replacement Effect: Overgrown Farmland enters tapped unless you control two or more other lands.
+Land: Ai(1)-[USER] Miku Current [B3] played Overgrown Farmland (29)
+Turn: Turn 24 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (190)
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Legion Warboss
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Herald's Horn
+Replacement Effect: As Herald's Horn enters, choose a creature type.
+Turn: Turn 25 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (210)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Craterhoof Behemoth
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Craterhoof Behemoth
+Turn: Turn 26 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Mogg War Marshal
+Turn: Turn 27 (Ai(1)-[USER] Miku Current [B3])
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Ghalta and Mavren (95), Bloombrute (3), Nykthos Paragon (31), Trostani, Selesnya's Voice (100), Llanowar Elves (73) and Speaker of the Heavens (83) to attack Ai(2)-Filler Muxus 1 [B3].
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Ghalta and Mavren
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 50 > 67
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Bloombrute
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Nykthos Paragon
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Rootborn Defenses
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 67 > 84
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Second Harvest
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 84 > 101
+Life: Life: Ai(1)-[USER] Miku Current [B3] 101 > 118
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Muxus, Goblin Grandee (201) to block Ghalta and Mavren (95).
+Ai(2)-Filler Muxus 1 [B3] assigned Warren Instigator (145) to block Bloombrute (3).
+Ai(2)-Filler Muxus 1 [B3] assigned Goblin Engineer (133) to block Nykthos Paragon (31).
+Ai(2)-Filler Muxus 1 [B3] assigned Squee, the Immortal (153) to block Trostani, Selesnya's Voice (100).
+Ai(2)-Filler Muxus 1 [B3] assigned Legion Warboss (124) to block Llanowar Elves (73).
+Ai(2)-Filler Muxus 1 [B3] assigned Goblin Piledriver (138) to block Speaker of the Heavens (83).
+Ai(2)-Filler Muxus 1 [B3] didn't block Dinosaur Token (443).
+Life: Life: Ai(1)-[USER] Miku Current [B3] 118 > 149
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 27 > -44
+Turn: Turn 28 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (284)
+Zone Change: Farhaven Elf (264) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Natural Order
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Regal Force
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Ezuri, Renegade Leader
+Turn: Turn 29 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Goblin Matron
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Goblin Matron
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 149 > 148
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 36 > 35
+Turn: Turn 30 (Ai(1)-[USER] Miku Current [B3])
+Add To Stack: Ai(1)-[USER] Miku Current [B3] activated Trostani, Selesnya's Voice
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 148 > 165
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Bloombrute
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Nykthos Paragon
+Replacement Effect: As Fortified Village enters, you may reveal a Forest or Plains card from your hand. If you don't, Fortified Village enters tapped.
+Land: Ai(1)-[USER] Miku Current [B3] played Fortified Village (60)
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Ghalta and Mavren (95), Bloombrute (3), Nykthos Paragon (31), Dinosaur Token (443), Llanowar Elves (73), Speaker of the Heavens (83), Dinosaur Token (445), Dinosaur Token (448) and Dinosaur Token (449) to attack Ai(4)-Filler Muxus 2 [B3].
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Ghalta and Mavren
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Life: Life: Ai(1)-[USER] Miku Current [B3] 165 > 216
+Combat: Ai(3)-Filler Ezuri 1 [B3] assigned Ezuri, Renegade Leader (302), Craterhoof Behemoth (232) and Regal Force (242) to block Dinosaur Token (465).
+Combat: Ai(4)-Filler Muxus 2 [B3] assigned Goblin Matron (325) to block Ghalta and Mavren (95).
+Ai(4)-Filler Muxus 2 [B3] assigned Goblin Token (418) to block Bloombrute (3).
+Ai(4)-Filler Muxus 2 [B3] assigned Goblin Token (432) to block Nykthos Paragon (31).
+Ai(4)-Filler Muxus 2 [B3] assigned Reckless Bushwhacker (342) to block Dinosaur Token (443).
+Ai(4)-Filler Muxus 2 [B3] assigned Goblin Instigator (307) to block Llanowar Elves (73).
+Ai(4)-Filler Muxus 2 [B3] assigned Mogg War Marshal (395) to block Speaker of the Heavens (83).
+Ai(4)-Filler Muxus 2 [B3] assigned Goblin Piledriver (340) to block Dinosaur Token (445).
+Ai(4)-Filler Muxus 2 [B3] didn't block Dinosaur Token (448).
+Ai(4)-Filler Muxus 2 [B3] didn't block Dinosaur Token (449).
+Life: Life: Ai(1)-[USER] Miku Current [B3] 216 > 264
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 35 > -4
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 28 > -179
+Player Control: Ai(1)-[USER] Miku Current [B3] has restored control over themself
+Player Control: Ai(2)-Filler Muxus 1 [B3] has restored control over themself
+Player Control: Ai(3)-Filler Ezuri 1 [B3] has restored control over themself
+Player Control: Ai(4)-Filler Muxus 2 [B3] has restored control over themself
+Game Outcome: Match Duration 0m : 18s
+Game Outcome: Turn 15
+Game Outcome: Ai(1)-[USER] Miku Current [B3] has won because all opponents have lost
+Game Outcome: Ai(2)-Filler Muxus 1 [B3] has lost because life total reached 0
+Game Outcome: Ai(3)-Filler Ezuri 1 [B3] has lost because life total reached 0
+Game Outcome: Ai(4)-Filler Muxus 2 [B3] has lost because life total reached 0
+Match Result: Ai(1)-[USER] Miku Current [B3]: 1 Ai(2)-Filler Muxus 1 [B3]: 0 Ai(3)-Filler Ezuri 1 [B3]: 0 Ai(4)-Filler Muxus 2 [B3]: 0 
+Game Result: Game 1 ended in 20029 ms. Ai(1)-[USER] Miku Current [B3] has won!
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Ezuri, Renegade Leader for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method

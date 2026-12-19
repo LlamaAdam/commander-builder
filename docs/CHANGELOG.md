@@ -73,6 +73,38 @@ next to *what the sim said*.
   - Stored as `swap_ledger.csv` beside the knowledge log (gitignored;
     `COMMANDER_BUILDER_LEDGER` overrides).
 
+### 2026-12-19 — patched Forge: per-turn flow logging
+
+Answers "where is the deck having issues during play". Stock Forge stays
+the default everywhere; everything below is opt-in.
+
+- **`commander-flow` / `commander flow`** (`flow_report.py`): reads game
+  logs for one deck and reports missed land drops by turn, games stuck on
+  few lands, dead turns, clogged hands, mana left unused, the first turn
+  each mana value was cast, commander timing, mulligans, how it lost, and
+  a per-card table (games seen / cast, turn seen, turn cast, turns held,
+  turns held while affordable, activations, AI flags), plus "drawn but
+  never cast" and "in the list but never cast" with `--deck-file`. Works
+  on the STOCK log for everything that only needs land plays and casts;
+  the hand, mana and held-card columns need `Flow:` lines and say so when
+  they are missing.
+- **Patch series** in `forge-patches/` against upstream `forge-2.0.16`
+  (GPL-3.0): one new class and eight added lines in `SimulateMatch`. With
+  `-Dcb.flow=1` the headless sim prints one `Flow: {json}` line per turn
+  (schema in `forge-patches/README.md`); without it the output is stock.
+- **Build lane** `.github/workflows/forge-build.yml` + composite action
+  `.github/actions/patched-forge`: clone the tag, `git apply`, build the
+  desktop jar only, cache on tag + patch hash, then one game with the flag
+  and one without as proof.
+- **Runner switch**: `COMMANDER_BUILDER_FORGE_JAR` (use that jar and its
+  directory) and `COMMANDER_BUILDER_FORGE_FLOW=1` (pass the flag).
+- **AI findings, no AI change** (`docs/forge-ai-populate-halo-fountain.md`):
+  the AI does activate Trostani's populate and copies its best token; it
+  uses Halo Fountain mostly for the draw mode after attacking and almost
+  never for tokens. Also found: the `confirmAction` struggle marker is
+  written to stderr and reworded in Forge 2.0.16, so the existing
+  `log_parser` count has been reading zero.
+
 ### 2026-12-19 — Commander Brackets update of 2026-12-14
 
 WotC's *Commander Brackets Beta Update – December 14, 2026* renamed the

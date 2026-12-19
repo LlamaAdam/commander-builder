@@ -53,7 +53,7 @@ jobs:
           from commander_builder.forge_runner import ForgeRunner
           from commander_builder import flow_report
 
-          print("cache hit:", os.environ.get("CACHE_HIT"))
+          print("patched jar from cache:", os.environ.get("CACHE_HIT") or "false")
           runner = ForgeRunner.locate()
           print("jar:", runner.forge_jar, "cwd:", runner.forge_dir)
           ensure_forge_profile(runner.forge_dir)
