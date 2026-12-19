@@ -1,0 +1,70 @@
+# Build (or restore from cache) the opt-in PATCHED Forge (2026-12-19).
+#
+# WHY: stock Forge's sim log has no hand contents, no unspent mana and no
+# draw events, so "where does the deck stall" cannot be answered from it.
+# forge-patches/ holds a small diff series against a pinned upstream tag;
+# this action applies it to a fresh upstream checkout and builds the
+# desktop fat jar. Nothing here replaces stock Forge: the result lands in
+# its own directory and is used only when a lane asks for it.
+#
+# Caller must have run actions/checkout and actions/setup-java (17) first.
+name: patched-forge
+description: Build the patched Forge desktop jar from forge-patches/ (cached on tag + patch hash).
+inputs:
+  dest:
+    description: Directory that receives the jar, res/ and a Forge profile.
+    default: vendor/forge-patched
+outputs:
+  jar:
+    description: Path of the patched fat jar.
+    value: ${{ steps.locate.outputs.jar }}
+  dir:
+    description: Directory holding the jar and res/ (the cwd Forge needs).
+    value: ${{ inputs.dest }}
+  cache-hit:
+    description: "'true' when the jar came from the cache."
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: tag
+      shell: bash
+      run: echo "tag=$(tr -d '[:space:]' < forge-patches/UPSTREAM_TAG)" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.dest }}
+        key: patched-forge-${{ steps.tag.outputs.tag }}-${{ hashFiles('forge-patches/**') }}
+    - name: Clone upstream, apply the series, build the desktop jar
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        TAG: ${{ steps.tag.outputs.tag }}
+        DEST: ${{ inputs.dest }}
+      run: |
+        set -euo pipefail
+        start=$(date +%s)
+        src="$RUNNER_TEMP/forge-upstream"
+        rm -rf "$src"
+        git clone --quiet --depth 1 --branch "$TAG" https://github.com/Card-Forge/forge "$src"
+        for p in $(ls forge-patches/*.patch | sort); do
+          echo "applying $p"
+          git -C "$src" apply --verbose "$GITHUB_WORKSPACE/$p"
+        done
+        # -pl forge-gui-desktop -am builds core/game/ai/gui/desktop only:
+        # no mobile, android, ios, installer or adventure-editor modules.
+        (cd "$src" && mvn -B -ntp -q -pl forge-gui-desktop -am package -DskipTests)
+        mkdir -p "$DEST"
+        cp "$src"/forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar "$DEST/"
+        cp -r "$src/forge-gui/res" "$DEST/res"
+        cp forge-patches/README.md "$DEST/PATCHED-FORGE-README.md"
+        cp "$src/LICENSE" "$DEST/LICENSE"
+        echo "patched Forge built in $(( $(date +%s) - start ))s"
+    - id: locate
+      shell: bash
+      env:
+        DEST: ${{ inputs.dest }}
+      run: |
+        jar=$(ls "$DEST"/forge-gui-desktop-*-jar-with-dependencies.jar | head -1)
+        ls -la "$jar"
+        echo "jar=$jar" >> "$GITHUB_OUTPUT"

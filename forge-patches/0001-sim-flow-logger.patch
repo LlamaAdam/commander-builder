@@ -1,0 +1,299 @@
+diff --git a/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java b/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java
+new file mode 100644
+index 00000000..2415a2b0
+--- /dev/null
++++ b/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java
+@@ -0,0 +1,293 @@
++package forge.view;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++import com.google.common.eventbus.Subscribe;
++
++import forge.ai.ComputerUtilMana;
++import forge.game.Game;
++import forge.game.card.Card;
++import forge.game.event.GameEvent;
++import forge.game.event.GameEventCardChangeZone;
++import forge.game.event.GameEventLandPlayed;
++import forge.game.event.GameEventSpellAbilityCast;
++import forge.game.event.GameEventTurnBegan;
++import forge.game.event.GameEventTurnEnded;
++import forge.game.event.GameEventTurnPhase;
++import forge.game.phase.PhaseType;
++import forge.game.player.Player;
++import forge.game.spellability.SpellAbility;
++import forge.game.zone.ZoneType;
++
++/**
++ * Per-turn "flow" record for headless simulations (commander-builder patch).
++ *
++ * Opt-in with -Dcb.flow=1; without the property nothing is registered and the
++ * simulation output is the stock one. One line per turn for the turn's owner:
++ * {@code Flow: {json}}. It carries only what the stock game log cannot give:
++ * hand contents at cleanup, mana capacity versus mana paid, lands held but not
++ * played, cards drawn, board counts and the commander's zone and cast count.
++ */
++public final class FlowLogger {
++    public static final String PROPERTY = "cb.flow";
++    private static final int SCHEMA = 1;
++
++    private final Game game;
++    private final int gameIndex;
++    private final List<String> lines = new ArrayList<>();
++    /** Spells cast and mana paid outside the caster's own turn, reported on their next line. */
++    private final Map<Integer, StringBuilder> offTurnCasts = new HashMap<>();
++    private final Map<Integer, Integer> offTurnMana = new HashMap<>();
++    /** Cards that reached a hand since that player's previous line (opening hand, draws, tutors, bounce). */
++    private final Map<Integer, StringBuilder> toHand = new HashMap<>();
++
++    private Player owner;
++    private int turn;
++    private String landPlayed;
++    private int landsPlayedCount;
++    private StringBuilder casts;
++    private int manaSpent;
++    private StringBuilder abilities;
++    private boolean snapshotTaken;
++    private String snapshot;
++
++    private FlowLogger(final Game game0, final int gameIndex0) {
++        game = game0;
++        gameIndex = gameIndex0;
++    }
++
++    public static boolean isEnabled() {
++        final String v = System.getProperty(PROPERTY);
++        return v != null && !v.isEmpty() && !"0".equals(v) && !"false".equalsIgnoreCase(v);
++    }
++
++    /** Returns null (and registers nothing) unless -Dcb.flow is set. */
++    public static FlowLogger attach(final Game game, final int gameIndex) {
++        if (!isEnabled()) {
++            return null;
++        }
++        final FlowLogger logger = new FlowLogger(game, gameIndex);
++        game.subscribeToEvents(logger);
++        return logger;
++    }
++
++    @Subscribe
++    public synchronized void receive(final GameEvent ev) {
++        try {
++            if (ev instanceof GameEventTurnBegan) {
++                finishTurn("next_turn"); // a turn cut short by an effect never fires TurnEnded
++                final GameEventTurnBegan tb = (GameEventTurnBegan) ev;
++                owner = game.getPhaseHandler().getPlayerTurn();
++                turn = tb.turnNumber();
++                landPlayed = null;
++                landsPlayedCount = 0;
++                casts = new StringBuilder();
++                manaSpent = 0;
++                abilities = new StringBuilder();
++                snapshotTaken = false;
++                snapshot = null;
++            } else if (ev instanceof GameEventLandPlayed) {
++                final GameEventLandPlayed lp = (GameEventLandPlayed) ev;
++                if (owner != null && lp.player() != null && lp.player().getId() == owner.getId()) {
++                    landsPlayedCount++;
++                    if (landPlayed == null) {
++                        landPlayed = lp.land().getName();
++                    }
++                }
++            } else if (ev instanceof GameEventCardChangeZone) {
++                onZoneChange((GameEventCardChangeZone) ev);
++            } else if (ev instanceof GameEventSpellAbilityCast) {
++                onCast();
++            } else if (ev instanceof GameEventTurnPhase) {
++                // The cleanup event fires before the discard and before the per-turn counters reset.
++                if (((GameEventTurnPhase) ev).phase() == PhaseType.CLEANUP && owner != null && !snapshotTaken) {
++                    snapshotTaken = true;
++                    snapshot = snapshot();
++                }
++            } else if (ev instanceof GameEventTurnEnded) {
++                finishTurn("turn_end");
++            }
++        } catch (final RuntimeException e) {
++            // logging must never change the outcome of a game
++            System.err.println("FlowLogger: " + e);
++        }
++    }
++
++    private void onZoneChange(final GameEventCardChangeZone ev) {
++        if (ev.to() == null || ev.to().zoneType() != ZoneType.Hand || ev.card() == null || ev.to().player() == null) {
++            return;
++        }
++        final StringBuilder sb = toHand.computeIfAbsent(ev.to().player().getId(), k -> new StringBuilder());
++        if (sb.length() > 0) {
++            sb.append(',');
++        }
++        sb.append("{\"name\":").append(quote(ev.card().getName()))
++                .append(",\"id\":").append(ev.card().getId())
++                .append(",\"from\":").append(quote(ev.from() == null ? "None" : ev.from().zoneType().name()))
++                .append('}');
++    }
++
++    private void onCast() {
++        final SpellAbility sa = game.getStack().peekAbility();
++        if (sa == null || sa.isTrigger() || sa.isCopied() || sa.getActivatingPlayer() == null) {
++            return;
++        }
++        final Player p = sa.getActivatingPlayer();
++        final int paid = sa.getPayingMana() == null ? 0 : sa.getPayingMana().size();
++        final boolean own = owner != null && p.getId() == owner.getId();
++        StringBuilder target = null;
++        if (sa.isSpell() && sa.getHostCard() != null) {
++            if (own) {
++                target = casts;
++            } else {
++                target = offTurnCasts.computeIfAbsent(p.getId(), k -> new StringBuilder());
++            }
++            if (target.length() > 0) {
++                target.append(',');
++            }
++            final Card host = sa.getHostCard();
++            target.append("{\"name\":").append(quote(host.getName()))
++                    .append(",\"id\":").append(host.getId())
++                    .append(",\"mv\":").append(host.getCMC())
++                    .append(",\"paid\":").append(paid)
++                    .append(",\"commander\":").append(host.isCommander()).append('}');
++        } else if (own && sa.getHostCard() != null) {
++            // activated abilities that use the stack (mana abilities never get here)
++            if (abilities.length() > 0) {
++                abilities.append(',');
++            }
++            abilities.append("{\"name\":").append(quote(sa.getHostCard().getName()))
++                    .append(",\"paid\":").append(paid).append('}');
++        }
++        if (own) {
++            manaSpent += paid;
++        } else {
++            offTurnMana.merge(p.getId(), paid, Integer::sum);
++        }
++    }
++
++    /** State of the turn owner at the start of cleanup, as a JSON fragment. */
++    private String snapshot() {
++        final Player p = owner;
++        final StringBuilder sb = new StringBuilder();
++        int landsInHand = 0;
++        final StringBuilder hand = new StringBuilder();
++        int handSize = 0;
++        for (final Card c : p.getCardsIn(ZoneType.Hand)) {
++            handSize++;
++            if (c.isLand()) {
++                landsInHand++;
++            }
++            if (hand.length() > 0) {
++                hand.append(',');
++            }
++            hand.append("{\"name\":").append(quote(c.getName())).append(",\"id\":").append(c.getId()).append(",\"mv\":").append(c.getCMC())
++                    .append(",\"land\":").append(c.isLand()).append('}');
++        }
++        int lands = 0;
++        int creatures = 0;
++        int permanents = 0;
++        int untappedLands = 0;
++        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
++            permanents++;
++            if (c.isLand()) {
++                lands++;
++                if (c.isUntapped()) {
++                    untappedLands++;
++                }
++            }
++            if (c.isCreature()) {
++                creatures++;
++            }
++        }
++        final StringBuilder cmd = new StringBuilder();
++        for (final Card c0 : p.getCommanders()) {
++            // the commander list can hold a stale copy; ask the game where the card is now
++            final Card c = game.getCardState(c0, c0);
++            if (cmd.length() > 0) {
++                cmd.append(',');
++            }
++            cmd.append("{\"name\":").append(quote(c.getName()))
++                    .append(",\"casts\":").append(p.getCommanderCast(c))
++                    .append(",\"zone\":").append(quote(c.getZone() == null ? "None" : c.getZone().getZoneType().name()))
++                    .append('}');
++        }
++        sb.append("\"hand\":").append(handSize)
++                .append(",\"hand_cards\":[").append(hand).append(']')
++                .append(",\"lands_in_hand\":").append(landsInHand)
++                .append(",\"drawn\":").append(p.getNumDrawnThisTurn())
++                .append(",\"lands\":").append(lands)
++                .append(",\"untapped_lands\":").append(untappedLands)
++                // every mana source counted whether tapped or not: what the turn could have produced
++                .append(",\"mana_available\":").append(ComputerUtilMana.getAvailableManaEstimate(p, false))
++                // sources still able to produce at cleanup: what was left on the table
++                .append(",\"mana_unused\":").append(ComputerUtilMana.getAvailableManaEstimate(p, true))
++                .append(",\"permanents\":").append(permanents)
++                .append(",\"creatures\":").append(creatures)
++                .append(",\"library\":").append(p.getCardsIn(ZoneType.Library).size())
++                .append(",\"life\":").append(p.getLife())
++                .append(",\"commanders\":[").append(cmd).append(']');
++        return sb.toString();
++    }
++
++    private void finishTurn(final String end) {
++        if (owner == null) {
++            return;
++        }
++        final Player p = owner;
++        if (snapshot == null) {
++            snapshot = snapshot();
++        }
++        final StringBuilder off = offTurnCasts.remove(p.getId());
++        final Integer offMana = offTurnMana.remove(p.getId());
++        final StringBuilder gained = toHand.remove(p.getId());
++        final StringBuilder sb = new StringBuilder("Flow: {\"v\":").append(SCHEMA)
++                .append(",\"game\":").append(gameIndex)
++                .append(",\"turn\":").append(turn)
++                .append(",\"player\":").append(quote(p.getName()))
++                .append(",\"end\":").append(quote(end))
++                .append(",\"land_played\":").append(landPlayed == null ? "null" : quote(landPlayed))
++                .append(",\"lands_played\":").append(landsPlayedCount)
++                .append(",\"casts\":[").append(casts).append(']')
++                .append(",\"abilities\":[").append(abilities).append(']')
++                .append(",\"mana_spent\":").append(manaSpent)
++                .append(",\"off_turn_casts\":[").append(off == null ? "" : off).append(']')
++                .append(",\"off_turn_mana\":").append(offMana == null ? 0 : offMana)
++                .append(",\"to_hand\":[").append(gained == null ? "" : gained).append(']')
++                .append(',').append(snapshot)
++                .append(",\"hand_end\":").append(p.getCardsIn(ZoneType.Hand).size())
++                .append('}');
++        lines.add(sb.toString());
++        owner = null;
++    }
++
++    /** Lines gathered so far; closes the turn in progress when the game stopped mid-turn. */
++    public synchronized List<String> drain() {
++        try {
++            finishTurn("game_over");
++        } catch (final RuntimeException e) {
++            System.err.println("FlowLogger: " + e);
++        }
++        final List<String> out = new ArrayList<>(lines);
++        lines.clear();
++        return out;
++    }
++
++    private static String quote(final String s) {
++        final StringBuilder sb = new StringBuilder("\"");
++        for (int i = 0; i < s.length(); i++) {
++            final char ch = s.charAt(i);
++            if (ch == '"' || ch == '\\') {
++                sb.append('\\').append(ch);
++            } else if (ch < 0x20) {
++                sb.append(String.format("\\u%04x", (int) ch));
++            } else {
++                sb.append(ch);
++            }
++        }
++        return sb.append('"').toString();
++    }
++}

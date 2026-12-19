@@ -62,6 +62,9 @@ commander-history    = "commander_builder.report:main"
 commander-export     = "commander_builder.export:main"
 commander-advise     = "commander_builder.improvement_advisor:main"
 commander-top        = "commander_builder.edhrec_client:top_main"
+# `commander-flow` (2026-12-19): where a deck stalls, read from Forge sim
+# logs (stock log, plus Flow lines when the patched build produced them).
+commander-flow       = "commander_builder.flow_report:main"
 commander-combos     = "commander_builder.combo_detection:main"
 commander-meta-test  = "commander_builder.meta_test:main"
 commander-auto-curate = "commander_builder.proposer:auto_curate_main"

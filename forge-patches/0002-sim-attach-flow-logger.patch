@@ -1,0 +1,25 @@
+diff --git a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
+index 66fde34d..86d620ac 100644
+--- a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
++++ b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
+@@ -243,6 +243,8 @@ public class SimulateMatch {
+ 
+         final Game g1 = mc.createGame();
+         g1.setNoGUIUser();
++        // commander-builder: per-turn flow record, only with -Dcb.flow=1
++        final FlowLogger flow = FlowLogger.attach(g1, 1 + iGame);
+         if (flatMonteCarlo != null) {
+             g1.AI_FLAT_MONTE_CARLO = flatMonteCarlo;
+             g1.AI_FLAT_MONTE_CARLO_MAX = Boolean.TRUE.equals(flatMonteCarloMax);
+@@ -274,6 +276,11 @@ public class SimulateMatch {
+         for (GameLogEntry l : log) {
+             System.out.println(l);
+         }
++        if (flow != null) {
++            for (String line : flow.drain()) {
++                System.out.println(line);
++            }
++        }
+ 
+         // If both players life totals to 0 in a single turn, the game should end in a draw
+         if (g1.getOutcome().isDraw()) {

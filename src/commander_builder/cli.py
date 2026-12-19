@@ -115,6 +115,9 @@ COMMANDS: tuple[Command, ...] = (
     # -- analyze ----------------------------------------------------------
     Command("advise", "commander-advise", "improvement_advisor:main", "analyze",
             "Suggest swaps for a deck without a browser-Claude session."),
+    Command("flow", "commander-flow", "flow_report:main", "analyze",
+            "Where a deck stalls: missed land drops, dead turns, held cards, "
+            "from Forge sim logs."),
     Command("top", "commander-top", "edhrec_client:top_main", "analyze",
             "List EDHREC's most-played cards for a window / card type."),
     Command("combos", "commander-combos", "combo_detection:main", "analyze",

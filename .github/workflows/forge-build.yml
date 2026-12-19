@@ -1,0 +1,117 @@
+# Patched Forge build + one-game proof (2026-12-19).
+#
+# WHY: the patch series in forge-patches/ only has value if it still
+# applies to the pinned upstream tag, builds, and emits `Flow:` lines in
+# a real game — and stays silent without the flag. This lane proves all
+# three with ONE build (cached on tag + patch hash) and two single games.
+# Stock Forge remains the default everywhere else; forge-canary keeps
+# testing stock latest.
+name: forge-build
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths:
+      - "forge-patches/**"
+      - ".github/actions/patched-forge/**"
+      - ".github/workflows/forge-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e .
+      - id: forge
+        uses: ./.github/actions/patched-forge
+      - name: One game with the flag, one without
+        env:
+          COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
+          CACHE_HIT: ${{ steps.forge.outputs.cache-hit }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          from pathlib import Path
+          from commander_builder.bootstrap import ensure_forge_profile
+          from commander_builder.dck_meta import rewrite_name
+          from commander_builder.forge_runner import ForgeRunner
+          from commander_builder import flow_report
+
+          print("cache hit:", os.environ.get("CACHE_HIT"))
+          runner = ForgeRunner.locate()
+          print("jar:", runner.forge_jar, "cwd:", runner.forge_dir)
+          ensure_forge_profile(runner.forge_dir)
+          dest = runner.forge_dir / "userdata" / "decks" / "commander"
+          # Same seating as forge-log-probe.yml; sims/ is read, never written.
+          srcs = [("[USER] Miku Current [B3]", "sims/miku/[USER] Miku Current [B3].dck"),
+                  ("Filler Muxus 1 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck"),
+                  ("Filler Ezuri 1 [B3]", "tests/fixtures/e2e_walkthrough_green.dck"),
+                  ("Filler Muxus 2 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck")]
+          decks = []
+          for stem, src in srcs:
+              (dest / f"{stem}.dck").write_text(
+                  rewrite_name(Path(src).read_text(encoding="utf-8"), stem), encoding="utf-8")
+              decks.append(f"{stem}.dck")
+
+          def play(flow):
+              os.environ.pop("COMMANDER_BUILDER_FORGE_FLOW", None)
+              if flow:
+                  os.environ["COMMANDER_BUILDER_FORGE_FLOW"] = "1"
+              res = runner.run(deck_filenames=decks, num_games=1, timeout_sec=1200)
+              lines = res.stdout.splitlines()
+              flows = [l for l in lines if l.startswith("Flow: ")]
+              print(f"flow={flow} returncode={res.returncode} timed_out={res.timed_out} "
+                    f"lines={len(lines)} flow_lines={len(flows)} sec={res.duration_sec:.0f}")
+              return res, flows
+
+          # Artifact downloads are not available to every reader of this
+          # lane, so the evidence is printed: the game log minus its four
+          # bulkiest line types, which is also what the test fixture is
+          # cut from.
+          BULK = ("Phase: ", "Mana: ", "Resolve Stack: ", "Damage: ")
+
+          def dump(title, result):
+              print(f"== BEGIN {title}")
+              started = False
+              for l in result.stdout.splitlines():
+                  started = started or l.startswith("Mulligan: ")
+                  if started and l.strip() and not l.startswith(BULK):
+                      print(l)
+              for l in result.stderr.splitlines():
+                  if "is used by" in l:
+                      print(l)
+              print(f"== END {title}")
+
+          res, flows = play(True)
+          dump("trimmed log, flag on", res)
+          report = flow_report.build_report(
+              [res.stdout + "\n" + res.stderr], deck="Miku Current",
+              decklist=flow_report.read_decklist(Path(srcs[0][1])),
+              ai_hints=flow_report.read_ai_hints(
+                  flow_report.read_decklist(Path(srcs[0][1]))["main"],
+                  runner.forge_dir / "res"))
+          print("== flow report for the owner's deck (one game is an anecdote)")
+          print(flow_report.render_text(report, max_cards=60))
+          stock, stock_flows = play(False)
+          dump("trimmed log, flag off", stock)
+          ok = res.returncode == 0 and len(flows) > 0 and stock.returncode == 0 and not stock_flows
+          print("PROOF", "ok" if ok else "FAILED",
+                "| flag on:", len(flows), "Flow lines | flag off:", len(stock_flows))
+          sys.exit(0 if ok else 1)
+          PY

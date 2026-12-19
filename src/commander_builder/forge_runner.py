@@ -57,6 +57,28 @@ MIN_TIMEOUT_SEC = 300
 # is enforced separately at its own launch site in proposer.py.
 _ANTHROPIC_CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 
+# Opt-in patched Forge (2026-12-19).
+# WHY: stock Forge's sim log carries land plays and casts but not hand
+# contents, unspent mana or draws, so "where does the deck stall" needs
+# the patched jar built from forge-patches/. Stock stays the default:
+# with both variables unset, locate() and the command line are exactly
+# what they were.
+#   COMMANDER_BUILDER_FORGE_JAR  - path to a Forge fat jar to use instead
+#       of vendor/forge. Its directory becomes the cwd, so it must hold
+#       the matching res/ (the build action lays it out that way).
+#   COMMANDER_BUILDER_FORGE_FLOW - "1" adds -Dcb.flow=1, which makes the
+#       patched jar print one `Flow: {json}` line per turn. Stock Forge
+#       ignores the property, so setting it without the patched jar is
+#       harmless and simply yields no Flow lines.
+FORGE_JAR_ENV = "COMMANDER_BUILDER_FORGE_JAR"
+FORGE_FLOW_ENV = "COMMANDER_BUILDER_FORGE_FLOW"
+FLOW_JVM_FLAG = "-Dcb.flow=1"
+
+
+def flow_logging_enabled() -> bool:
+    """True when the caller asked for per-turn Flow lines."""
+    return os.environ.get(FORGE_FLOW_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
 
 def scrubbed_child_env() -> dict[str, str]:
     """Copy of os.environ with Anthropic credential vars removed.
@@ -304,6 +326,20 @@ class ForgeRunner:
                         "Java not found. Expected vendor/jre/bin/java[.exe] or `java` on PATH."
                     )
                 java = Path(sys_java)
+        # Opt-in jar override (2026-12-19): the patched build lives in its
+        # own directory with its own res/, so both the jar AND the cwd
+        # follow the variable. A set-but-missing path fails loudly rather
+        # than silently falling back to stock and reporting stock numbers
+        # as if they came from the patched build.
+        override = os.environ.get(FORGE_JAR_ENV, "").strip()
+        if override:
+            jar_override = Path(override).expanduser().resolve()
+            if not jar_override.is_file():
+                raise FileNotFoundError(
+                    f"{FORGE_JAR_ENV} points at {jar_override}, which is not a file."
+                )
+            return cls(java_path=java, forge_jar=jar_override,
+                       forge_dir=jar_override.parent)
         # Rank candidates by PARSED version (semver-ish), preferring the
         # fat ("jar-with-dependencies") jar within a version. Lexicographic
         # sort would put "2.0.10" before "2.0.12" because "0" < "2" at the
@@ -397,6 +433,8 @@ class ForgeRunner:
 
         cmd = [
             str(self.java_path),
+            # JVM properties must precede -jar; empty unless opted in.
+            *([FLOW_JVM_FLAG] if flow_logging_enabled() else []),
             "-jar",
             str(self.forge_jar),
             "sim",
