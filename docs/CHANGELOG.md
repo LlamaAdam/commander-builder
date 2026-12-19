@@ -6,6 +6,85 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-19 — Commander Brackets update of 2026-12-14
+
+WotC's *Commander Brackets Beta Update – December 14, 2026* renamed the
+brackets, re-ruled 3 and 4, merged the old 4 and 5 into a new 5, changed
+the Game Changers list and sorted it into categories. The rules now live
+in ONE table (`bracket_rules.py`) that every consumer reads; the reading
+of old `[Bn]` tags is in `docs/bracket-rules-2026-12-14.md`.
+
+- **The scraper was rejecting the live page.** The maintained format page
+  changed shape with the update: five *category* entries ("Game Changer
+  Wiki Permanent Fast Mana", …) instead of seven colour entries, so the
+  colour-only completeness gate rejected it and every process served the
+  stale 53-card bundled list. `game_changers` now parses both shapes
+  (category first), keeps the all-entries completeness gate for whichever
+  shape the payload is in (loud, by name, nothing cached), and matches
+  `<auto-card …>` with attributes — the live page writes Mox Amber with a
+  `face` attribute, which a bare-tag match dropped silently. Pinned
+  against `tests/fixtures/wotc_commander_page_2026-12-19.txt` (verbatim
+  cut of the 2026-12-19 capture); the 2026-09-09 fixture stays as the
+  legacy shape.
+- **Bundled list → 59 cards**, keyed by category, pinned name-for-name
+  against both captures (the announcement article is
+  `tests/fixtures/wotc_brackets_announcement_2026-12-14.txt`). Added:
+  Griselbrand, Sylvan Primordial, Entomb, Demonic Consultation, Tainted
+  Pact, Displacer Kitten, Mana Drain, Mox Opal, Mox Amber, Gemstone
+  Caverns. Removed (no longer counted anywhere): Biorhythm, Coalition
+  Victory, Consecrated Sphinx, Panoptic Mirror. New accessors
+  `game_changer_categories()` / `permanent_fast_mana()` (never fetch).
+  Cache file bumped to `game_changers.v3.json`: the old list still clears
+  the 80 % trust bar against the new one, so a v2 cache would have been
+  served as trusted.
+- **New rules, everywhere they are encoded** — names (Exhibition /
+  Battlecruiser / Clash / High-Power / Unlimited); B3 = up to 3 Game
+  Changers and none from Permanent Fast Mana; B4 = up to 6, at most 3
+  Permanent Fast Mana; B5 unlimited:
+  - `bracket_estimator`: any Permanent Fast Mana Game Changer floors at
+    B4 (named in the reason); 7+ Game Changers or 4+ fast mana floor at
+    B5; mass land denial floors at **B5** (was B4 — the new Bracket 4
+    keeps "no mass land denial"); extra turns floor at B4 on 2+ cards, or
+    1 card plus a repeatable engine (was: 3+ cards, or 2 plus an engine).
+    Mox Opal / Mox Amber left the non-Game-Changer fast-mana list.
+  - `combo_detection.combo_bracket_floor`: a game-ending two-card combo
+    floors at B4 **regardless of speed** — the late-game B3 allowance
+    ("before turn six") is gone. 3+-card combos keep the B3 heuristic
+    floor (the announcement bars only two-card combos). The mana-value
+    machinery remains as the descriptive `is_late_game_combo`.
+  - `card_score`: the `bracket_cap` gate enforces B4's six and the
+    fast-mana caps; mass land denial is charged through B4; the first
+    extra-turn card is free at B1–B3, a second is charged.
+  - `_proposer_filters.enforce_bracket_caps`: B4 cap 6 (was 3), fast
+    mana always dropped at B3 and capped at 3 at B4
+    (`count_fast_mana_in_deck`); `deck_builder_personalize.steer_bracket`
+    holds the same caps.
+  - `deck_dashboard` / `web/routes_decks`: names from the table; the
+    heuristic guess follows it (three Game Changers is a legal B3).
+- **Audit / dashboard**: a `[B3]` deck holding a Permanent Fast Mana Game
+  Changer is flagged by name — "Gaea's Cradle is Permanent Fast Mana — not
+  allowed in Bracket 3 since 2026-12-14" — in `/api/deck_audit`
+  (`bracket_warnings`, and in `warnings`), the dashboard legality banner
+  and the Game Changers modal, which now shows each card's category and
+  groups the full list by category (`web/static/bracket_rules_ui.js`).
+  The audit's old "Bracket ≤ 3 expects 0 Game Changers" line was wrong for
+  B3 and is gone. New `GET /api/rules/brackets`; `/api/game_changers` and
+  `/api/rules/game_changers` carry `categories`.
+- **Pins moved, each with a dated WHY** (none skipped or deleted): the
+  late-game two-card-combo floors (3 → 4) in `test_combo_detection` and
+  `test_bracket_estimator`; MLD floors (4 → 5); the extra-turn pins (two
+  cards now floor; the one-shot-rebuy pins re-anchored on one card); the
+  B4 proposer cap; bracket names in the dashboard payload pins; the
+  2026-09-09 fixture pins (no longer equal to the bundled list — now
+  pinned as "differs by exactly the announced changes"); the cache
+  filename. New: `tests/test_bracket_rules.py`, the category-shape block
+  in `tests/test_game_changers.py`, and a Playwright smoke
+  (`tests/e2e/bracket-rules.spec.js`). The smoke server now fails the
+  WotC fetch itself instead of relying on the socket guard.
+- **Not changed, on purpose**: no deck file was renamed and no
+  knowledge-log row rewritten; measurement eras are untouched. Deferred
+  items are listed in `docs/future-plans.md`.
+
 ### 2026-10-02 — round-4 follow-up batch
 
 The 11 FOLLOW-UP items of negative-mode round 4 (`NEGATIVE_MODE_ROUND4.md`

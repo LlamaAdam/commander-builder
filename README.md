@@ -115,6 +115,10 @@ The dashboard and audit also surface (ManaFoundry-parity additions):
   legal cheaper printing of the same card saves money ("Save up to $X").
 - **Estimated bracket** — an explainable 1–5 bracket estimate with the
   reasons behind it, flagged when it disagrees with the declared bracket.
+  Rules are WotC's update of 2026-12-14 (Exhibition / Battlecruiser /
+  Clash / High-Power / Unlimited); a `[B3]` deck holding a Permanent
+  Fast Mana Game Changer is flagged by name. What an older `[B4]` /
+  `[B5]` tag means now: `docs/bracket-rules-2026-12-14.md`.
 - **Health grade** — the deck-health signals compressed into one A–F
   letter grade with the top reasons points were lost.
 - **Lift picks** — "pairs well with your deck" candidate adds from

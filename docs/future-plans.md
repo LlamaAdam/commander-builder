@@ -11,6 +11,73 @@
 
 # ── ACTIVE / WORK NEEDED ──────────────────────────────────────────────
 
+# Commander Brackets update of 2026-12-14 — deferred
+
+**Status (2026-12-19): rules, list, scraper, audit and UI SHIPPED (see
+CHANGELOG 2026-12-19 and `docs/bracket-rules-2026-12-14.md`). The items
+below were NOT decided — each needs the owner.**
+
+WotC's update of 2026-12-14 changed what the numbers 3, 4 and 5 mean
+without anyone's deck changing. The code now applies the new rules going
+forward; nothing stored was rewritten.
+
+Owner decisions (BR-D1…D5):
+
+- **BR-D1 — measurement eras.** Should `knowledge_log.MEASUREMENT_ERAS`
+  gain an era starting 2026-12-14? Rows before that date carry a
+  `bracket` under the old meaning (old B4 = unrestricted, old B5 = cEDH
+  only); rows after carry the new one. Verdicts and win rates are
+  computed the same way, so this is a *labeling* split, not a
+  measurement-method split like eras 1–4 — which is the argument against
+  reusing the era field for it. Alternative: a separate
+  `bracket_rules_as_of` stamp on new rows. Until decided, per-bracket
+  aggregates over B3/B4/B5 pool both meanings.
+- **BR-D2 — declared tags the new rules contradict.** The estimator now
+  reports e.g. "declares B3, estimates B4" for decks that were correct B3
+  lists on 2026-12-13 (a late-game two-card combo, a Gaea's Cradle, two
+  extra-turn spells), and B5 for old `[B4]` decks over the new B4 limits.
+  Retag them (owner action, per deck), or keep the tag and accept the
+  mismatch note? The repo will not rename files on its own.
+- **BR-D3 — curated pools and reference decks.** `_pools/B4.json` /
+  `_pools/B5.json` and the `[REF]` / `[CONTROL]` sets were curated under the old
+  meanings. Old-B4 decks over the new limits are B5 decks now; a B4 pool
+  containing them is stronger than a new-B4 table. Re-curate, or
+  grandfather? Related: FP-017's edhtop16 source is gated to bracket 5 as
+  "cEDH tournament humans"; that is still true of the data but no longer
+  describes all of Bracket 5.
+- **BR-D4 — third-party bracket vocab.** `edhrec_client` builds URLs from
+  EDHREC's own bracket slugs (`exhibition/core/upgraded/optimized/cedh`,
+  also mirrored in `web/static/avg_deck_preview.js`) and
+  `moxfield_import` reads Moxfield's `autoBracket`. Neither site has been
+  captured since the update, so both were left exactly as they are; they
+  need a capture through the CI lane before anything is changed. The
+  audit prompt now says `autoBracket` may lag the new rules.
+- **BR-D5 — heuristics that were tuned on the old ladder.**
+  `bracket_estimator.DEFAULT_WEIGHTS`, `card_score.TUTOR_BUDGET` /
+  `FAST_MANA_BUDGET` / `BRACKET_CURVE_TILT`, `interaction` targets and the
+  `lift_analysis` bracket bands still treat B4 and B5 as "unrestricted"
+  tiers (`None` budgets at both). They are heuristics, not rule
+  encodings, and were left alone; whether the new B4 should get budgets
+  of its own wants data, not a guess.
+
+Smaller follow-ups (no decision needed, just not done here):
+
+- `combo_detection._combined_mana_value` and the reanimation repricing no
+  longer feed any floor (speed stopped mattering). Kept, with its tests,
+  as the descriptive `is_late_game_combo`; delete or find it a consumer.
+- "Intent" (two-card combos, extra turns) cannot be read from a list; a
+  detected combo is treated as intended. A per-deck "accepted, not
+  intended" override would let an owner silence a known accidental pair.
+- Griselbrand and Sylvan Primordial were unbanned the same day. Legality
+  is read from Scryfall snapshots (`legalities.commander`), which have no
+  TTL — run `commander-oracle-refresh --from-bulk`, or both keep reading
+  "banned" from an old snapshot.
+- The scraper's 80 % overlap gate is measured against the bundled list;
+  after this update a truncated list that lost only the Permanent Fast
+  Mana entry lands at 0.797. The completeness gate covers it; revisit the
+  threshold if the list grows.
+
+
 # FP-020 — Win routes: every deck needs a way to win, and the tool must know which
 
 **Status (2026-09-26): PROPOSED — scoping note + research in

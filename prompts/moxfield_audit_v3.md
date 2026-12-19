@@ -101,17 +101,17 @@ If a non-Commander format slipped through (e.g., the user shared a bookmark with
 
 WotC updates this list periodically. **At the start of every audit run, attempt to fetch the current list dynamically.** Try the Commander Brackets official source first, then fall back to the hardcoded list below if the fetch fails. Note the verification date in your summary.
 
-**Hardcoded fallback (verify against official source — this list may be stale):**
+**Hardcoded fallback (verify against official source — this list may be stale). As of WotC's Commander Brackets Beta Update of 2026-12-14: 59 cards, each in exactly one of five categories. Only the PERMANENT FAST MANA category carries a bracket rule (see BRACKET RULES). Sol Ring is not a Game Changer.**
 
 ```
-WHITE: Drannith Magistrate, Enlightened Tutor, Farewell, Humility, Serra's Sanctum, Smothering Tithe, Teferi's Protection
-BLUE: Consecrated Sphinx, Cyclonic Rift, Force of Will, Fierce Guardianship, Gifts Ungiven, Intuition, Mystical Tutor, Narset Parter of Veils, Rhystic Study, Thassa's Oracle
-BLACK: Ad Nauseam, Bolas's Citadel, Braids Cabal Minion, Demonic Tutor, Imperial Seal, Necropotence, Opposition Agent, Orcish Bowmasters, Tergrid God of Fright, Vampiric Tutor
-RED: Gamble, Jeska's Will, Underworld Breach
-GREEN: Biorhythm, Crop Rotation, Gaea's Cradle, Natural Order, Seedborn Muse, Survival of the Fittest, Worldly Tutor
-MULTICOLOR: Aura Shards, Coalition Victory, Grand Arbiter Augustin IV, Notion Thief
-COLORLESS: Ancient Tomb, Chrome Mox, Field of the Dead, Glacial Chasm, Grim Monolith, Lion's Eye Diamond, Mana Vault, Mishra's Workshop, Mox Diamond, Panoptic Mirror, The One Ring, The Tabernacle at Pendrell Vale
+DISRUPTION (17): Aura Shards, Braids Cabal Minion, Cyclonic Rift, Drannith Magistrate, Farewell, Fierce Guardianship, Force of Will, Glacial Chasm, Grand Arbiter Augustin IV, Humility, Narset Parter of Veils, Notion Thief, Opposition Agent, Orcish Bowmasters, Teferi's Protection, Tergrid God of Fright, The Tabernacle at Pendrell Vale
+TUTORS (15): Crop Rotation, Demonic Consultation, Demonic Tutor, Enlightened Tutor, Entomb, Gamble, Gifts Ungiven, Imperial Seal, Intuition, Mystical Tutor, Natural Order, Survival of the Fittest, Tainted Pact, Vampiric Tutor, Worldly Tutor
+RESOURCE ADVANTAGE (11): Bolas's Citadel, Field of the Dead, Griselbrand, Jeska's Will, Mana Drain, Necropotence, Rhystic Study, Seedborn Muse, Smothering Tithe, Sylvan Primordial, The One Ring
+PERMANENT FAST MANA (12): Ancient Tomb, Chrome Mox, Gaea's Cradle, Gemstone Caverns, Grim Monolith, Lion's Eye Diamond, Mana Vault, Mishra's Workshop, Mox Amber, Mox Diamond, Mox Opal, Serra's Sanctum
+COMBO PIECES (4): Ad Nauseam, Displacer Kitten, Thassa's Oracle, Underworld Breach
 ```
+
+Removed on 2026-12-14 (no longer Game Changers): Biorhythm, Coalition Victory, Consecrated Sphinx, Panoptic Mirror.
 
 #### Auto-Bracket Bumper Heuristic (Non-GC)
 
@@ -143,13 +143,17 @@ For each deck's strategy, search Scryfall for new cards from these sets that fit
 
 ### BRACKET RULES
 
-| Bracket | Name | GC Limit | Auto-Bumper Tolerance |
-|---------|------|----------|----------------------|
-| B1 | Exhibition | 0 | 0 |
-| B2 | Core | **ZERO** | Avoid heavy auto-bumpers |
-| B3 | Upgraded | **Max 3** | Heuristic only — verify after edits |
-| B4 | Optimized | Unlimited | No restrictions |
-| B5 | cEDH | Unlimited | No restrictions |
+Rules as of WotC's Commander Brackets Beta Update of 2026-12-14 (names in parentheses are the pre-update names; the old Brackets 4 and 5 merged into the new 5, and cEDH is now a subset of Bracket 5).
+
+| Bracket | Name | GC Limit | Two-card combos | Extra turns | Mass land denial |
+|---------|------|----------|-----------------|-------------|------------------|
+| B1 | Exhibition | **ZERO** | No | 0-1 intended | No |
+| B2 | Battlecruiser (was Core) | **ZERO** | No | 0-1 intended | No |
+| B3 | Clash (was Upgraded) | **Max 3, NONE from Permanent Fast Mana** | No (the "before turn six" allowance is gone) | 0-1 intended | No |
+| B4 | High-Power (was Optimized) | **Max 6, at most 3 from Permanent Fast Mana** | Allowed | Allowed | No |
+| B5 | Unlimited (was cEDH) | Unlimited | Allowed | Allowed | Allowed |
+
+Extra turns: the test is "do you intend to take more than one additional turn?" — more than one extra-turn card in the deck, or one plus ways to recur it, fails it. Two-card combos: the bar is on combos the deck was built to assemble. Moxfield's `autoBracket` may lag the 2026-12-14 rules; when it disagrees with this table, say so rather than trusting either silently.
 
 For B2/B3, always verify `autoBracket` matches `userBracket` after edits. Trust the empirical signal over the heuristic list.
 
