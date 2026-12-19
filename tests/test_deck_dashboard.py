@@ -781,6 +781,11 @@ _PIN_EXPECTED = {
         "illegal_cards": [],
         "in_deck_game_changers": [],
         "n_game_changers": 0,
+        # 2026-12-19: three keys added with the 2026-12-14 bracket rules
+        # (categories, the Permanent Fast Mana subset, by-name breaches).
+        "game_changer_categories": {},
+        "permanent_fast_mana": [],
+        "bracket_warnings": [],
         "n_illegal": 0,
         "salt_cards": [{"name": "Wrath of God", "score": 3.45}],
         "salt_cards_count": 1,
@@ -790,7 +795,9 @@ _PIN_EXPECTED = {
     "stat_tiles": {
         "avg_cmc": 2.5,
         "bracket": 3,
-        "bracket_name": "Upgraded",
+        # 2026-12-19: was "Upgraded" — bracket 3 is "Clash" since WotC's
+        # Commander Brackets update of 2026-12-14.
+        "bracket_name": "Clash",
         "est_price_usd": 15.0,
         "inferred_bracket": 3,
         "lands": 37,

@@ -492,8 +492,8 @@ from ._proposer_filters import (  # noqa: E402
 
 
 _AUTO_PROPOSE_SYSTEM_PROMPT = """You are a Commander deck curator. The user
-will give you a target bracket (1=Exhibition, 2=Core, 3=Upgraded,
-4=Optimized, 5=cEDH), a deck's current contents, and a CANDIDATE POOL of
+will give you a target bracket (1=Exhibition, 2=Battlecruiser, 3=Clash,
+4=High-Power, 5=Unlimited), a deck's current contents, and a CANDIDATE POOL of
 adds + cuts already filtered by the EDHREC heuristic advisor.
 
 Your job: pick a small, applicable subset of those candidates that will
@@ -840,15 +840,15 @@ def auto_propose(
     rationale = str(payload.get("rationale", "")).strip()
 
     # Bracket-cap filter BEFORE applying max_adds so the cap counts only
-    # bracket-allowed cards. At B3/B4 the WotC guideline caps the deck
-    # at 3 game-changers total; we count the current deck's GCs so the
-    # curator can only add what remains under the cap. At B1/B2 the
-    # count is ignored (all GCs are stripped); at B5 the cap is no-op.
-    from ._proposer_filters import count_game_changers_in_deck
-    current_gc_count = count_game_changers_in_deck(deck_text)
+    # bracket-allowed cards. B3 caps the deck at 3 game-changers (none
+    # Permanent Fast Mana), B4 at 6 (three fast mana) -- 2026-12-14
+    # rules; we count the current deck's GCs so the curator can only add
+    # what remains. B1/B2 strip all GCs; at B5 the cap is no-op.
+    from . import _proposer_filters as _pf
     kept_adds, dropped_for_bracket = enforce_bracket_caps(
         raw_adds, bracket,
-        current_game_changer_count=current_gc_count,
+        current_game_changer_count=_pf.count_game_changers_in_deck(deck_text),
+        current_fast_mana_count=_pf.count_fast_mana_in_deck(deck_text),
     )
 
     # Color-identity filter: strip any add whose color identity isn't

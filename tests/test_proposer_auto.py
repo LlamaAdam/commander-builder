@@ -1241,8 +1241,10 @@ def test_enforce_bracket_caps_case_insensitive_match(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_enforce_bracket_caps_b3_caps_game_changers_at_three(monkeypatch):
-    """B3/B4 (Upgraded/Optimized) allow at most 3 game-changers per
-    deck. When the current deck has zero, the curator can add up to 3."""
+    """B3 (Clash) allows at most 3 game-changers per deck. When the
+    current deck has zero, the curator can add up to 3. (2026-12-19:
+    this docstring said "B3/B4 (Upgraded/Optimized)"; since the
+    2026-12-14 rules B4 allows six — see the B4 test below.)"""
     monkeypatch.setattr(
         "commander_builder._proposer_filters._load_game_changers",
         lambda: {"Smothering Tithe", "Rhystic Study", "Cyclonic Rift",
@@ -1263,18 +1265,98 @@ def test_enforce_bracket_caps_b3_caps_game_changers_at_three(monkeypatch):
 
 def test_enforce_bracket_caps_b3_respects_existing_game_changers(monkeypatch):
     """When the deck already has 2 game-changers, only 1 more is
-    allowed under the 3-card cap. Additional GCs get dropped."""
+    allowed under B3's 3-card cap. Additional GCs get dropped.
+
+    REPINNED 2026-12-19: this called ``bracket=4`` while describing the
+    B3 cap, because until WotC's Commander Brackets update of 2026-12-14
+    this repo capped B3 AND B4 at three. B4 (High-Power) now allows six
+    — pinned in the next test — so the B3 case is asserted at B3."""
     monkeypatch.setattr(
         "commander_builder._proposer_filters._load_game_changers",
         lambda: {"Mana Drain", "Cyclonic Rift", "Smothering Tithe"},
     )
     adds = ["Mana Drain", "Cyclonic Rift", "Smothering Tithe"]
     kept, dropped = enforce_bracket_caps(
-        adds, bracket=4, current_game_changer_count=2,
+        adds, bracket=3, current_game_changer_count=2,
     )
     # Only 1 slot remains (3 - 2 = 1).
     assert kept == ["Mana Drain"]
     assert dropped == ["Cyclonic Rift", "Smothering Tithe"]
+
+
+def test_enforce_bracket_caps_b4_caps_game_changers_at_six(monkeypatch):
+    """NEW 2026-12-19 (rules of 2026-12-14): Bracket 4 allows up to SIX
+    Game Changers. With 2 in the deck, 4 more fit and a fifth is
+    dropped; with 6 already there, none fit."""
+    gcs = {"Mana Drain", "Cyclonic Rift", "Smothering Tithe",
+           "Rhystic Study", "Demonic Tutor"}
+    monkeypatch.setattr(
+        "commander_builder._proposer_filters._load_game_changers",
+        lambda: gcs,
+    )
+    adds = ["Mana Drain", "Cyclonic Rift", "Smothering Tithe",
+            "Rhystic Study", "Demonic Tutor", "Sol Ring"]
+    kept, dropped = enforce_bracket_caps(
+        adds, bracket=4, current_game_changer_count=2,
+    )
+    assert kept == ["Mana Drain", "Cyclonic Rift", "Smothering Tithe",
+                    "Rhystic Study", "Sol Ring"]
+    assert dropped == ["Demonic Tutor"]
+    kept, dropped = enforce_bracket_caps(
+        ["Mana Drain", "Sol Ring"], bracket=4, current_game_changer_count=6,
+    )
+    assert kept == ["Sol Ring"] and dropped == ["Mana Drain"]
+
+
+def test_enforce_bracket_caps_b3_always_drops_permanent_fast_mana(monkeypatch):
+    """NEW 2026-12-19 (rules of 2026-12-14): Bracket 3 allows NO Game
+    Changer from the Permanent Fast Mana category. The rule needs no
+    count, so it holds even on the legacy no-count signature — the one
+    place that signature is no longer a pass-through."""
+    monkeypatch.setattr(
+        "commander_builder._proposer_filters._load_game_changers",
+        lambda: {"Gaea's Cradle", "Mox Opal", "Smothering Tithe"},
+    )
+    adds = ["Gaea's Cradle", "Smothering Tithe", "mox opal", "Sol Ring"]
+    kept, dropped = enforce_bracket_caps(adds, bracket=3)
+    assert kept == ["Smothering Tithe", "Sol Ring"]
+    assert dropped == ["Gaea's Cradle", "mox opal"]
+    kept, dropped = enforce_bracket_caps(
+        adds, bracket=3, current_game_changer_count=0,
+    )
+    assert kept == ["Smothering Tithe", "Sol Ring"]
+
+
+def test_enforce_bracket_caps_b4_caps_permanent_fast_mana_at_three(monkeypatch):
+    """NEW 2026-12-19 (rules of 2026-12-14): Bracket 4 allows at most
+    THREE Permanent Fast Mana Game Changers. With one already in the
+    deck two more fit; the third add is dropped even though the overall
+    cap of six still has room. Without a fast-mana count the cap is not
+    enforced (legacy pass-through, same contract as the count cap)."""
+    fast = {"Ancient Tomb", "Chrome Mox", "Mana Vault", "Grim Monolith"}
+    monkeypatch.setattr(
+        "commander_builder._proposer_filters._load_game_changers",
+        lambda: fast | {"Rhystic Study"},
+    )
+    adds = ["Ancient Tomb", "Chrome Mox", "Mana Vault", "Rhystic Study"]
+    kept, dropped = enforce_bracket_caps(
+        adds, bracket=4, current_game_changer_count=1,
+        current_fast_mana_count=1,
+    )
+    assert kept == ["Ancient Tomb", "Chrome Mox", "Rhystic Study"]
+    assert dropped == ["Mana Vault"]
+    kept, dropped = enforce_bracket_caps(adds, bracket=4)
+    assert kept == adds and dropped == []
+
+
+def test_count_fast_mana_in_deck_counts_only_the_category():
+    """NEW 2026-12-19: the B4 fast-mana count reads the Permanent Fast
+    Mana category, not "anything that makes mana" — Sol Ring is not on
+    the Game Changers list and Rhystic Study is another category."""
+    from commander_builder._proposer_filters import count_fast_mana_in_deck
+    deck = ("[Commander]\n1 Test Commander\n[Main]\n1 Gaea's Cradle\n"
+            "1 mox amber\n1 Sol Ring\n1 Rhystic Study\n30 Forest\n")
+    assert count_fast_mana_in_deck(deck) == 2
 
 
 def test_enforce_bracket_caps_b3_full_cap_drops_all_game_changers(monkeypatch):

@@ -677,9 +677,13 @@ def test_dashboard_with_valid_bracket(client):
     # backwards-compat alias and contains the same value.
     assert 1 <= body["stat_tiles"]["bracket"] <= 5
     assert body["stat_tiles"]["power_level"] == body["stat_tiles"]["bracket"]
+    # 2026-12-19: bracket names as of WotC's update of 2026-12-14 (this
+    # set was Exhibition / Core / Upgraded / Optimized / cEDH); bracket
+    # 3 specifically is now "Clash".
     assert body["stat_tiles"]["bracket_name"] in {
-        "Exhibition", "Core", "Upgraded", "Optimized", "cEDH",
+        "Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited",
     }
+    assert body["stat_tiles"]["bracket_name"] == "Clash"
 
 
 def test_dashboard_includes_printing_savings_key_offline(client):

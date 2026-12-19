@@ -3347,8 +3347,12 @@ function legalityBanner(legality, data) {
   if (gcCount > 0) {
     const pill = el("span", { class: "pill warn" },
       `${gcCount} Game Changer${gcCount === 1 ? "" : "s"}`);
-    pill.title = (legality.in_deck_game_changers || []).join("\n");
+    pill.title = gameChangerPillTitle(legality);
     wrap.appendChild(pill);
+  }
+  // Declared-bracket breaches, by name (rules of 2026-12-14).
+  for (const w of legality.bracket_warnings || []) {
+    wrap.appendChild(el("span", { class: "pill bad" }, w));
   }
   // Source / Moxfield link.
   if (data.moxfield_url) {
@@ -3567,8 +3571,11 @@ function bracketTile(t, estimate) {
   ctrl.appendChild(el("span", { class: "muted" }, "Override:"));
   const sel = el("select");
   for (const [v, name] of [
-    [1, "1 Exhibition"], [2, "2 Core"], [3, "3 Upgraded"],
-    [4, "4 Optimized"], [5, "5 cEDH"],
+    // Names as of WotC's Commander Brackets update of 2026-12-14
+    // (2 was Core, 3 Upgraded, 4 Optimized, 5 cEDH). Mirrors
+    // bracket_rules.BRACKET_NAMES; pinned by tests/test_bracket_rules.py.
+    [1, "1 Exhibition"], [2, "2 Battlecruiser"], [3, "3 Clash"],
+    [4, "4 High-Power"], [5, "5 Unlimited"],
   ]) {
     const opt = el("option", { value: String(v) }, name);
     if (Number(v) === Number(num)) opt.setAttribute("selected", "selected");
@@ -3749,12 +3756,9 @@ async function showGameChangersAlert() {
   try {
     const list = await fetchJSON("/api/game_changers");
     body.innerHTML = "";
-    body.appendChild(el(
-      "p", { class: "muted" },
-      `Wizards' Game Changers list — ${list.count} cards. Bracket-3 ` +
-      "(Upgraded) and below expect zero of these. " +
-      "Bracket 4+ allows them.",
-    ));
+    // Rule summary + categories render in bracket_rules_ui.js (rules of
+    // 2026-12-14; the old copy here said Bracket 3 expects zero).
+    body.appendChild(el("p", { class: "muted" }, gameChangersBlurb(list.count)));
     if (_activeDeckId) {
       try {
         const audit = await fetchJSON(
@@ -3768,9 +3772,11 @@ async function showGameChangersAlert() {
           ));
           const ul = el("ul");
           for (const c of audit.in_deck_game_changers) {
-            ul.appendChild(el("li", {}, c));
+            ul.appendChild(gameChangerItem(c, audit.game_changer_categories));
           }
           body.appendChild(ul);
+          const breaches = renderBracketWarnings(audit.bracket_warnings);
+          if (breaches) body.appendChild(breaches);
         } else {
           body.appendChild(el(
             "p", {}, el("span", { class: "pill good" },
@@ -3782,13 +3788,7 @@ async function showGameChangersAlert() {
     body.appendChild(el(
       "details", {},
       el("summary", { class: "muted" }, "Show full Game Changers list"),
-      (() => {
-        const ul = el("ul");
-        for (const c of list.cards) {
-          ul.appendChild(el("li", {}, c));
-        }
-        return ul;
-      })(),
+      renderGameChangersByCategory(list.cards, list.categories),
     ));
   } catch (e) {
     setMessage(body, "muted", `Could not load Game Changers: ${e.message}`);

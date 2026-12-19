@@ -76,12 +76,23 @@ DECKS = {
     # Verdict-breakdown subjects.
     "[USER] Era Mix [B3]": "Test Cmdr",
     "[USER] Era Pure [B3]": "Test Cmdr",
+    # Bracket-rules subject (2026-12-19): a [B3] deck holding a Permanent
+    # Fast Mana Game Changer, which WotC's update of 2026-12-14 bars from
+    # Bracket 3. Read-only — no spec edits it. See ``_deck_body``.
+    "[USER] Smoke Cradle [B3]": "Test Cmdr",
+}
+
+#: Extra mainboard cards for a seeded deck, replacing that many Cultivates
+#: so the deck stays at 100. Names the bundled Game Changers list knows.
+EXTRA_CARDS = {
+    "[USER] Smoke Cradle [B3]": ("Gaea's Cradle", "Rhystic Study"),
 }
 
 
 def _deck_body(stem: str, commander: str, forests: int = 60) -> str:
     """A minimally valid .dck: metadata + commander + a 99-card main."""
-    cultivates = 99 - forests
+    extras = EXTRA_CARDS.get(stem, ())
+    cultivates = 99 - forests - len(extras)
     return (
         "[metadata]\n"
         f"Name={stem}\n\n"
@@ -90,6 +101,7 @@ def _deck_body(stem: str, commander: str, forests: int = 60) -> str:
         "[Main]\n"
         f"{forests} Forest\n"
         f"{cultivates} Cultivate\n"
+        + "".join(f"1 {card}\n" for card in extras)
     )
 
 
@@ -199,6 +211,21 @@ def _install_offline_stubs() -> None:
     # Salt list is a live EDHREC fetch inside build_dashboard's
     # fail-quiet block; stub it so the block never even tries.
     edhrec_client.fetch_salt_list = lambda *_a, **_kw: {}
+    # Game Changers (2026-12-19): the WotC scrape must fail HERE, not at
+    # the socket. WHY: the socket guard allows loopback, and an HTTPS
+    # proxy on loopback would carry the fetch out — the bracket-rules
+    # smoke would then assert on whatever list WotC serves that day (and
+    # write it to the developer's .cache). A failed fetch degrades to
+    # the bundled list, and the cache path points at nothing.
+    import urllib.error
+
+    from commander_builder import game_changers
+
+    def _wotc_down(url, timeout=20):
+        raise urllib.error.URLError("web smokes are offline")
+
+    game_changers._http_get_text = _wotc_down
+    game_changers.CACHE_PATH = Path(__file__).with_name("no-such-game-changers-cache.json")
 
 
 # ---------------------------------------------------------------------------

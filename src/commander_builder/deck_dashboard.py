@@ -57,6 +57,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from . import bracket_rules as _bracket_rules
 from . import dck_utils  # R3 W-04: the one tolerant .dck reader
 from .archetype import classify as _classify_archetype_path
 from .price_status import REASON_NO_PRICES, price_status, report_unpriced
@@ -124,7 +125,7 @@ def _count_game_changers(card_names: list[str]) -> int:
     Command Tower) which are GC-listed but appear in essentially
     every deck. Counting them produces noisy "3 game changers"
     readings on otherwise vanilla bracket-3 decks and breaks the
-    bracket-1/2/3 "expects 0 GCs" warning's signal-to-noise ratio.
+    bracket Game-Changer-cap warnings' signal-to-noise ratio.
     """
     try:
         from .game_changers import load_game_changers
@@ -146,15 +147,11 @@ def _count_game_changers(card_names: list[str]) -> int:
 
 
 # Wizards' official Commander Bracket system (replaced the old 1-10
-# power level scale). Reference:
-# https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta
-BRACKET_NAMES = {
-    1: "Exhibition",
-    2: "Core",
-    3: "Upgraded",
-    4: "Optimized",
-    5: "cEDH",
-}
+# power level scale). 2026-12-19: names and limits are read from
+# ``bracket_rules`` (WotC update of 2026-12-14 — Exhibition /
+# Battlecruiser / Clash / High-Power / Unlimited; before that date this
+# dict said Core / Upgraded / Optimized / cEDH for 2-5).
+BRACKET_NAMES = dict(_bracket_rules.BRACKET_NAMES)
 
 
 def _power_bracket(
@@ -162,14 +159,17 @@ def _power_bracket(
     n_game_changers: int,
     bracket: Optional[int],
     archetype: Optional[str] = None,
+    n_fast_mana: int = 0,
 ) -> int:
     """Heuristic Commander Bracket (1..5).
 
     Inputs:
     - avg_cmc — lower curves push toward higher brackets.
     - n_game_changers — count of cards on the official Game Changers
-      list. Brackets 1-3 expect 0; bracket 4 allows 3+; bracket 5 is
-      uncapped.
+      list. Brackets 1-2 allow none, 3 up to three, 4 up to six, 5 is
+      uncapped (``bracket_rules``, rules of 2026-12-14).
+    - n_fast_mana — how many of those are Permanent Fast Mana (none
+      allowed in bracket 3, three in bracket 4).
     - bracket — when explicitly set by the user, anchors the result.
     - archetype — combo / stax tendencies nudge the score.
 
@@ -179,17 +179,16 @@ def _power_bracket(
     """
     # Game-changer count is the dominant signal under the Wizards rules.
     # 0 GCs and reasonable curve → bracket 2-3.
-    # 1-2 GCs → bracket 3 (Upgraded).
-    # 3+ GCs → bracket 4 (Optimized).
-    # cEDH-class fast-mana suite → bracket 5 (manual override only).
-    if n_game_changers >= 3:
-        guess = 4
-    elif n_game_changers >= 1:
-        guess = 3
+    # 1+ GCs → the lowest bracket whose limits admit them (2026-12-19:
+    # 1-3 → Clash; 4-6, or any Permanent Fast Mana → High-Power; 7+ or
+    # 4+ fast mana → Unlimited. The old guess was "3+ GCs → bracket 4",
+    # which contradicted the rule that three is a legal bracket-3 deck).
+    if n_game_changers >= 1:
+        guess = _bracket_rules.lowest_bracket_for(n_game_changers, n_fast_mana)
     elif avg_cmc <= 2.6:
-        guess = 3  # tight curve, no GCs → upper Core / lower Upgraded
+        guess = 3  # tight curve, no GCs → upper Battlecruiser / lower Clash
     elif avg_cmc <= 3.4:
-        guess = 2  # standard Core deck
+        guess = 2  # standard Battlecruiser deck
     else:
         guess = 1  # high-curve casual / Exhibition
 
@@ -589,6 +588,11 @@ def build_dashboard(
     legality = {
         "in_deck_game_changers": in_deck_gcs,
         "n_game_changers": len(in_deck_gcs),
+        # 2026-12-19 (rules of 2026-12-14): each in-deck Game Changer's
+        # category, the Permanent Fast Mana subset, and the declared
+        # bracket's breaches BY NAME ("Gaea's Cradle is Permanent Fast
+        # Mana — not allowed in Bracket 3 since 2026-12-14").
+        **_bracket_rules.legality_fields(bracket, in_deck_gcs),
         "illegal_cards": illegal,
         "n_illegal": len(illegal),
         "all_legal": len(illegal) == 0,
@@ -658,6 +662,7 @@ def build_dashboard(
             # the heuristic's value.
             "inferred_bracket": _power_bracket(
                 avg_cmc, n_game_changers, None, archetype,
+                n_fast_mana=len(legality["permanent_fast_mana"]),
             ),
             "n_game_changers": n_game_changers,
             "est_price_usd": round(total_price, 2),

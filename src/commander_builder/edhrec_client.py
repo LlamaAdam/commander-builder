@@ -1008,7 +1008,7 @@ def fetch_salt_list(
     is with opponents (Smothering Tithe, Rhystic Study, Cyclonic
     Rift, Stasis, etc.). Higher = more "salt" = more likely to
     cause table-talk problems. Used by the audit to flag
-    bracket-mismatched picks (a B1/B2 Exhibition/Core deck
+    bracket-mismatched picks (a B1/B2 Exhibition/Battlecruiser deck
     shouldn't include the top-10 saltiest cards).
 
     Returns an empty dict on fetch failure. Cached for 168h

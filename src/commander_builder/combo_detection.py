@@ -121,42 +121,49 @@ def detect_combos_in_deck(deck_text: str, combos: list[dict] | None = None) -> l
 # --------------------------------------------------------------------------- #
 # Bracket awareness — combos push a deck up the WotC bracket ladder.
 # --------------------------------------------------------------------------- #
-# WotC's Commander bracket guidelines single out **early-game two-card
-# infinite combos** as the gating category: Brackets 1–2 (Exhibition / Core)
-# and 3 (Upgraded) all say no *early-game* two-card infinite combos;
-# Bracket 4 (Optimized) and 5 (cEDH) are unrestricted.
+# WotC's Commander bracket guidelines single out **two-card combos** as the
+# gating category. As of the Commander Brackets Beta Update of 2026-12-14
+# (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026)
+# Brackets 1-3 (Exhibition / Battlecruiser / Clash) all say "No two-card
+# combos that create a loop, lock, or win"; Brackets 4 (High-Power) and 5
+# (Unlimited) allow them.
 #
-# READ THE RULE EXACTLY: "early-game" is part of it, not decoration. A B3
-# "Upgraded" deck is explicitly ALLOWED to run a late-game two-card infinite
-# — the restriction is on combos that end the game before the table has had
-# a game. Flooring every two-card combo at B4 (what this module used to do)
-# is not "conservative", it is a different, stricter rule: it slammed
-# ordinary upgraded decks — an Exquisite Blood + Sanguine Bond deck is the
-# canonical B3 list — all the way to Optimized.
+# WHY THE LATE-GAME ALLOWANCE IS GONE (2026-12-19). The 2025-10-21 rules
+# read "no two-card combos BEFORE TURN SIX", so this module gated on combo
+# SPEED: a pair whose combined mana value reached _LATE_GAME_COMBO_MV was
+# B3-legal (Exquisite Blood + Sanguine Bond was the canonical B3 list).
+# The 2026-12-14 announcement deletes that wording in so many words —
+# "Gone is the 'before turn six' phrasing ... If you want two-card combos,
+# you need to move up to Bracket 4." Every game-ending two-card combo
+# therefore floors at B4 regardless of speed. The mana-value machinery
+# below (_combined_mana_value and the reanimation repricing) is kept
+# because it is still the only static measure of how FAST a line is — but
+# it no longer feeds the floor, and nothing may reintroduce a speed
+# exemption without a newer WotC rule to cite.
 #
-# So we gate on combo SPEED, proxied by the EFFECTIVE combined mana value of
-# its pieces (printed MVs, except creatures cheated in by a reanimation
-# piece are priced at the reanimation spell's MV — see the reanimation
-# block below _LATE_GAME_COMBO_MV). MV is the only speed measure available
-# from a static list, and it is a decent one: a combo you must pay 12 total
-# mana for cannot be assembled in the early game, while a 4-mana pair can.
-# See _LATE_GAME_COMBO_MV.
+# INTENT. The same announcement says the bar is on combos you BUILT IN
+# ("the implication there is that you intended for those combos to
+# happen"). A decklist cannot show intent, so a detected combo is treated
+# as intended — the conservative reading, and the one WotC recommends
+# acting on ("replace them if you do find them").
 #
 # The mapping from a detected combo to the lowest bracket that permits it:
-#   * game-ending, <=2 cards, combined MV >= _LATE_GAME_COMBO_MV -> floor 3
-#     (late-game two-card combo: B3-legal by rule)
-#   * game-ending, <=2 cards, combined MV below that              -> floor 4
-#     (the WotC-restricted early-game case)
-#   * game-ending, <=2 cards, MV UNKNOWN                          -> floor 4
-#     (conservative on missing data — see combo_bracket_floor)
-#   * game-ending, 3+ cards        -> floor 3  (heuristic: more setup = later;
-#                                               still a deliberate combo finish)
+#   * game-ending, <=2 cards       -> floor 4  (barred in B1-B3, any speed)
+#   * game-ending, 3+ cards        -> floor 3  (HEURISTIC, unchanged: the
+#                                               announcement bars only
+#                                               two-card combos and says
+#                                               nothing about longer lines;
+#                                               a deliberate combo finish
+#                                               still reads as at least
+#                                               Clash)
 #   * not game-ending (value loop) -> floor 1  (no bracket pressure)
 _GAME_ENDING_TOKENS = ("win the game", "win ", "infinite", "mill out", "lose the game")
-_COMBO_BRACKET_CEILING = 5  # B5/cEDH: unrestricted
+_COMBO_BRACKET_CEILING = 5  # B5 (Unlimited): unrestricted
 
-# Combined mana value at or above which a two-card combo counts as
-# "late-game" and therefore B3-legal.
+# Combined mana value at or above which a two-card combo counted as
+# "late-game" and therefore B3-legal UNDER THE 2025-10-21 RULES. Since
+# 2026-12-14 it floors nothing (see the block comment above); it remains
+# only as the threshold :func:`is_late_game_combo` describes speed with.
 #
 # WHY 7: seven total mana is two full turns of Commander ramp past the
 # curve — you are not assembling it on turn 3, and in practice you cast the
@@ -361,36 +368,44 @@ def _combined_mana_value(combo: dict, lookup: CardLookup) -> Optional[float]:
     return total
 
 
+def is_late_game_combo(
+    combo: dict, lookup: Optional[CardLookup] = None,
+) -> Optional[bool]:
+    """Does the combo's effective combined mana value reach
+    ``_LATE_GAME_COMBO_MV``? ``None`` when a piece can't be resolved.
+
+    DESCRIPTIVE ONLY since 2026-12-19: this was the 2025-10-21 "before
+    turn six" test, and it no longer changes any bracket floor.
+    """
+    total_mv = _combined_mana_value(combo, lookup or _cached_scryfall)
+    if total_mv is None:
+        return None
+    return total_mv >= _LATE_GAME_COMBO_MV
+
+
 def combo_bracket_floor(
     combo: dict, lookup: Optional[CardLookup] = None,
 ) -> int:
     """Lowest WotC bracket that permits a deck containing this combo.
 
-    See the module comment for the mapping rationale. Non-game-ending combos
-    return 1 (no pressure); a game-ending two-card combo returns 3 when its
-    pieces are collectively expensive enough to be a late-game line and 4
-    otherwise.
+    See the module comment for the mapping rationale. Non-game-ending
+    combos return 1 (no pressure); a game-ending two-card combo returns 4
+    whatever its speed; a game-ending 3+-card combo returns 3.
 
-    ``lookup`` resolves a card name to its Scryfall dict (needs only
-    ``cmc``); it defaults to the cache-only reader :func:`_cached_scryfall`
-    and is injectable for tests. WHEN THE LOOKUP CAN'T ANSWER — cold cache,
-    unknown card, injected stub returning None — we return the STRICT floor
-    of 4. Over-flagging a late-game combo as B4 costs a deck one bracket of
-    headroom; under-flagging an early-game combo silently passes a deck that
-    breaks the B3 rule, which is the failure this whole module exists to
-    prevent. Conservative on missing data.
-
-    Backward-compatible: ``combo_bracket_floor(combo)`` still works.
+    WHY SPEED NO LONGER MATTERS (2026-12-19): WotC's Commander Brackets
+    update of 2026-12-14 removed "before turn six" from the two-card
+    combo rule, so the late-game B3 allowance this function used to grant
+    (combined mana value >= ``_LATE_GAME_COMBO_MV``) does not exist any
+    more. ``lookup`` is accepted and ignored so existing callers keep
+    working; a cold cache can no longer change the answer either.
     """
+    from .bracket_rules import MULTI_CARD_COMBO_FLOOR, TWO_CARD_COMBO_FLOOR
     if not is_game_ending(combo):
         return 1
     n_cards = len(combo.get("cards") or [])
     if n_cards > 2:
-        return 3
-    total_mv = _combined_mana_value(combo, lookup or _cached_scryfall)
-    if total_mv is None:
-        return 4
-    return 3 if total_mv >= _LATE_GAME_COMBO_MV else 4
+        return MULTI_CARD_COMBO_FLOOR
+    return TWO_CARD_COMBO_FLOOR
 
 
 def one_piece_away(deck_text: str, combos: list[dict] | None = None,
@@ -419,9 +434,9 @@ def one_piece_away(deck_text: str, combos: list[dict] | None = None,
 
     ``bracket_floor`` is the floor the deck WOULD take on by adding
     ``missing`` — carried so a B2 deck gets warned ("this would floor you at
-    B4") off the same row a B4 deck gets tempted by. It is computed with the
-    same ``lookup``-backed speed rule as :func:`combo_bracket_floor`,
-    including its conservative missing-data default.
+    B4") off the same row a B4 deck gets tempted by. It is computed by
+    :func:`combo_bracket_floor` (speed-independent since 2026-12-19;
+    ``lookup`` is passed through for signature compatibility only).
 
     Sorted by popularity descending (matching ``detect_combos_in_deck``) so
     the most-played, most-likely-intended lines surface first. Pure-offline;

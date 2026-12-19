@@ -250,10 +250,10 @@
         <label for="new-mox-bracket">Bracket</label>
         <select id="new-mox-bracket">
           <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Core</option>
-          <option value="3" selected>3 — Upgraded</option>
-          <option value="4">4 — Optimized</option>
-          <option value="5">5 — cEDH</option>
+          <option value="2">2 — Battlecruiser</option>
+          <option value="3" selected>3 — Clash</option>
+          <option value="4">4 — High-Power</option>
+          <option value="5">5 — Unlimited</option>
         </select>
         <button class="advise-btn" id="new-mox-import">Import from Moxfield</button>
       </div>
@@ -263,10 +263,10 @@
         <label for="new-paste-bracket">Bracket</label>
         <select id="new-paste-bracket">
           <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Core</option>
-          <option value="3" selected>3 — Upgraded</option>
-          <option value="4">4 — Optimized</option>
-          <option value="5">5 — cEDH</option>
+          <option value="2">2 — Battlecruiser</option>
+          <option value="3" selected>3 — Clash</option>
+          <option value="4">4 — High-Power</option>
+          <option value="5">5 — Unlimited</option>
         </select>
         <label for="new-paste-text">Deck list (.dck, MTG Arena export, CSV, or plain card lines — auto-detected)</label>
         <textarea id="new-paste-text" spellcheck="false" placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;1 Command Tower&#10;..."></textarea>
@@ -294,10 +294,10 @@
         <label for="new-build-bracket">Target bracket</label>
         <select id="new-build-bracket">
           <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Core</option>
-          <option value="3" selected>3 — Upgraded</option>
-          <option value="4">4 — Optimized</option>
-          <option value="5">5 — cEDH</option>
+          <option value="2">2 — Battlecruiser</option>
+          <option value="3" selected>3 — Clash</option>
+          <option value="4">4 — High-Power</option>
+          <option value="5">5 — Unlimited</option>
         </select>
         <fieldset class="build-toggles" style="border: none; padding: 0; margin: 8px 0;">
           <label style="display: block; font-weight: normal;">
@@ -384,6 +384,7 @@
   <script src="{{ url_for('static', filename='deck_health_ui.js') }}?v={{ asset_version }}"></script>
   <script src="{{ url_for('static', filename='avg_deck_preview.js') }}?v={{ asset_version }}"></script>
   <script src="{{ url_for('static', filename='settings.js') }}?v={{ asset_version }}"></script>
+  <script src="{{ url_for('static', filename='bracket_rules_ui.js') }}?v={{ asset_version }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}?v={{ asset_version }}"></script>
 </body>
 </html>

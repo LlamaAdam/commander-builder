@@ -42,8 +42,21 @@ Two routes:
         {
           "cards":  [str, ...],   # sorted card names
           "count":  int,
-          "source": "cache" | "fallback"
+          "source": "cache" | "fallback",
+          "categories": {card: category | null},
+          "category_order": [str, ...]    # WotC's five, page order
         }
+
+``GET /api/rules/brackets``  (2026-12-19)
+
+    The bracket rules table as WotC published it on 2026-12-14
+    (``bracket_rules.rules_table``): one row per bracket with its name,
+    the name it carried before, the turns expectation, the Game Changer
+    and Permanent Fast Mana caps, and the three yes/no restrictions.
+
+    Response::
+
+        {"rules_as_of": "2026-12-14", "source_url": str, "brackets": [...]}
 
 Built via ``make_rules_blueprint()``.  Stateless -- no deck_dir needed.
 """
@@ -137,10 +150,25 @@ def make_rules_blueprint() -> Blueprint:
             cards = set()
 
         sorted_cards = sorted(cards)
+        from .. import bracket_rules
+        from ..game_changers import CATEGORIES
         return jsonify({
             "cards": sorted_cards,
             "count": len(sorted_cards),
             "source": source,
+            "categories": {
+                c: bracket_rules.category_of(c) for c in sorted_cards},
+            "category_order": list(CATEGORIES),
+        })
+
+    @bp.route("/api/rules/brackets")
+    def brackets_route():
+        """WotC's bracket rules table (rules of 2026-12-14)."""
+        from .. import bracket_rules
+        return jsonify({
+            "rules_as_of": bracket_rules.RULES_AS_OF,
+            "source_url": bracket_rules.SOURCE_URL,
+            "brackets": bracket_rules.rules_table(),
         })
 
     return bp

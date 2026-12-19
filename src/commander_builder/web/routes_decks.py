@@ -39,11 +39,6 @@ from ._helpers import (
 )
 
 
-_BRACKET_NAMES = {
-    1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "cEDH",
-}
-
-
 # ---------------------------------------------------------------------------
 # .dck write primitives (M2 fix, 2026-08) — see the deck_text PUT docstring
 # for the WHY. The atomic writer moved to ``_helpers.atomic_write_text`` on
@@ -466,7 +461,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # single-digit 1..5 — an unvalidated "[B9]" (or "[B-1]")
         # filename would silently break bracket resolution for the
         # deck's whole lifetime. Absent/empty means "not specified"
-        # and defaults to 3 (Upgraded); an explicitly-provided bad
+        # and defaults to 3 (Clash); an explicitly-provided bad
         # value is a client error and gets a 400.
         bracket_raw = payload.get("bracket")
         if bracket_raw in (None, ""):
@@ -661,7 +656,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                     "error": "partner must be a different card from commander",
                 }), 400
 
-        # Bracket 1..5. Absent/empty defaults to 3 (Upgraded) — matches the
+        # Bracket 1..5. Absent/empty defaults to 3 (Clash) — matches the
         # import route and the CLI default. An explicitly-bad value is a
         # client error (a nonsense bracket would steer the build into a
         # meaningless target), so 400 it rather than silently coercing.
@@ -1067,12 +1062,17 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
     def game_changers_route():
         """Return the loaded Game Changers list. Used by the topbar
         Game Changers button + by the dashboard to flag in-deck cards."""
+        from .. import bracket_rules
         from ..game_changers import load_game_changers
         try:
             cards = sorted(load_game_changers())
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
-        return jsonify({"cards": cards, "count": len(cards)})
+        # ``categories`` (2026-12-19): card -> WotC category, for the modal.
+        return jsonify({
+            "cards": cards, "count": len(cards),
+            "categories": {c: bracket_rules.category_of(c) for c in cards},
+        })
 
     @bp.route("/api/deck_audit")
     def deck_audit():
@@ -1083,6 +1083,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
               "deck_id": "...",
               "bracket": 3,
               "in_deck_game_changers": [...],
+              "game_changer_categories": {name: category | null},
               "illegal_cards": [...],     # banned in Commander
               "unverified_cards": [...],  # ban status unknown
               "warnings": [...],
@@ -1212,13 +1213,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             banned = list(scan.banned)
             unverified = list(scan.unverified)
 
-        warnings = []
-        if bracket and bracket <= 3 and present_gc:
-            warnings.append(
-                f"Bracket {bracket} ({_BRACKET_NAMES.get(bracket, '?')}) "
-                f"expects 0 Game Changers; deck contains "
-                f"{len(present_gc)}."
-            )
+        # 2026-12-19: bracket_rules words these (rules of 2026-12-14). The
+        # old "Bracket <= 3 expects 0 Game Changers" was wrong for B3; a
+        # Permanent Fast Mana card in a [B3] deck is flagged BY NAME.
+        from .. import bracket_rules
+        gc_fields = bracket_rules.legality_fields(bracket or None, present_gc)
+        warnings = list(gc_fields["bracket_warnings"])
         if banned:
             warnings.append(
                 f"{len(banned)} card(s) are banned in Commander."
@@ -1233,6 +1233,8 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             "deck_id": deck_id,
             "bracket": bracket,
             "in_deck_game_changers": present_gc,
+            "game_changer_categories": gc_fields["game_changer_categories"],
+            "bracket_warnings": gc_fields["bracket_warnings"],
             "illegal_cards": banned,
             "unverified_cards": unverified,
             "warnings": warnings,

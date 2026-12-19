@@ -474,7 +474,7 @@ def create_app(
 # The route handlers themselves now live in the per-group blueprint
 # modules: ``routes_audit.py``, ``routes_sim.py``, ``routes_decks.py``.
 # ``_BRACKET_NAMES`` (used only by deck_audit) moved with that route
-# group into ``routes_decks.py``.
+# group into ``routes_decks.py`` and, on 2026-12-19, to ``bracket_rules``.
 
 
 

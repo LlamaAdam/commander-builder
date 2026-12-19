@@ -156,9 +156,9 @@ def project_average_deck_preview(
 _SALT_WARN_THRESHOLD = 1.5
 
 # Brackets at which the warning shows. WotC's bracket guidance:
-# B1 (Exhibition) + B2 (Core) are unconditionally casual; B3 (Upgraded)
-# is "focused but still social". Salt is unwelcome at all three. B4+
-# tables expect cEDH-grade picks and the banner just becomes noise.
+# B1 (Exhibition) + B2 (Battlecruiser) are unconditionally casual; B3
+# (Clash) is "focused but still social". Salt is unwelcome at all three.
+# B4+ tables expect high-power picks and the banner just becomes noise.
 _SALT_WARN_BRACKET_MAX = 3
 
 

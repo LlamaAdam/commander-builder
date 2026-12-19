@@ -65,19 +65,31 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from . import lift_analysis
+from . import bracket_rules, lift_analysis
 from .collection import name_key, owns
 
-# GC CAPS PER BRACKET — verified against bracket_estimator's HARD FLOORS,
-# not invented here:
-#   * ``n_gc >= 1`` floors the deck at B3  → B1/B2 may hold ZERO Game
-#     Changers (cap 0);
-#   * ``n_gc >= 4`` floors the deck at B4  → B3's max is 3 (cap 3);
-#   * B4/B5 are unbounded.
+# GC CAPS PER BRACKET — read from ``bracket_rules`` (2026-12-19; WotC
+# Commander Brackets update of 2026-12-14), the same table
+# bracket_estimator's HARD FLOORS read, not invented here:
+#   * B1/B2 may hold ZERO Game Changers (cap 0);
+#   * B3's max is 3, none of them Permanent Fast Mana;
+#   * B4's max is 6 (it was unbounded before 2026-12-14), at most 3 of
+#     them Permanent Fast Mana;
+#   * B5 is unbounded.
 # The steer stage NEVER adds a Game Changer that would push the count past
 # the cap for the *target* bracket — that would move the estimate the wrong
-# way (a fourth GC floors a would-be B3 up to B4). See ``steer_bracket``.
-GC_CAP_BY_BRACKET: dict[int, int] = {1: 0, 2: 0, 3: 3, 4: 10 ** 9, 5: 10 ** 9}
+# way (a fourth GC floors a would-be B3 up to B4, and so does a single
+# Gaea's Cradle). See ``steer_bracket``.
+_UNBOUNDED = 10 ** 9
+GC_CAP_BY_BRACKET: dict[int, int] = {
+    n: (_UNBOUNDED if r.max_game_changers is None else r.max_game_changers)
+    for n, r in bracket_rules.BRACKETS.items()
+}
+FAST_MANA_GC_CAP_BY_BRACKET: dict[int, int] = {
+    n: (_UNBOUNDED if r.max_permanent_fast_mana is None
+        else r.max_permanent_fast_mana)
+    for n, r in bracket_rules.BRACKETS.items()
+}
 
 DEFAULT_MAX_LIFT_SWAPS = 6      # bounded so a build stays close to its seed.
 DEFAULT_MAX_STEER_ITERS = 4     # bounded convergence; re-estimate each loop.
@@ -297,6 +309,8 @@ def steer_bracket(
     ci_ok: Callable[[str], bool],
     gc_cap: int,
     max_iters: int = DEFAULT_MAX_STEER_ITERS,
+    fast_mana_gc_cap: Optional[int] = None,
+    is_fast_mana_gc: Callable[[str], bool] = bracket_rules.is_permanent_fast_mana,
 ) -> tuple[list[str], list[str], Optional[int]]:
     """Nudge the deck's estimated bracket toward ``target``, in-cap.
 
@@ -308,10 +322,13 @@ def steer_bracket(
     sourced, so the additions actually belong to this commander) for an
     in-color power card (Game Changer or fast mana). THE CAP BOUND: if the
     candidate is a Game Changer we only add it while the running GC count is
-    below ``gc_cap`` — the bracket_estimator-derived limit (0 for B1/B2, 3
-    for B3, unbounded for B4/B5). A fourth GC in a B3 deck would floor it to
-    B4, the exact over-shoot we're steering away from. The added card
-    displaces the lowest-priority non-power card, keeping the 99 intact.
+    below ``gc_cap`` — the bracket_rules limit (0 for B1/B2, 3 for B3, 6
+    for B4, unbounded for B5). A fourth GC in a B3 deck would floor it to
+    B4, the exact over-shoot we're steering away from. A Permanent Fast
+    Mana Game Changer is additionally held to ``fast_mana_gc_cap`` (0 at
+    B3, 3 at B4; defaults to the cap for ``target``) — 2026-12-14 rules.
+    The added card displaces the lowest-priority non-power card, keeping
+    the 99 intact.
 
     OVER target → SOFTEN. Remove the highest-power card in the deck (Game
     Changers first — they carry the hard floor) and replace it with a benign
@@ -323,6 +340,8 @@ def steer_bracket(
     exhausted" outcome, reported in the notes.
     """
     is_power = lambda nm: is_game_changer(nm) or is_fast_mana(nm)  # noqa: E731
+    if fast_mana_gc_cap is None:
+        fast_mana_gc_cap = FAST_MANA_GC_CAP_BY_BRACKET.get(target, _UNBOUNDED)
     working = list(nonlands)
     notes: list[str] = []
     final_est: Optional[int] = None
@@ -351,6 +370,11 @@ def steer_bracket(
                     continue  # only power raises the bracket.
                 if cand_gc and n_gc >= gc_cap:
                     continue  # CAP BOUND — see docstring.
+                if cand_gc and is_fast_mana_gc(cand) and sum(
+                        1 for n in working
+                        if is_game_changer(n) and is_fast_mana_gc(n)
+                ) >= fast_mana_gc_cap:
+                    continue  # PERMANENT FAST MANA BOUND (2026-12-14).
                 out = _pick_marginal_nonpower(working, is_power)
                 if out is None:
                     break
