@@ -66,11 +66,15 @@ def test_parser_decodes_html_entities_and_rejects_ampersand():
 
 
 def test_cache_path_is_versioned():
-    """The cache filename is versioned (.v2.json) so files written by the
-    prior over-permissive parser are orphaned and ignored on read -- the
-    cleanest "invalidate polluted caches everywhere" mechanism."""
+    """The cache filename is versioned so files written by an older
+    parser / an older list are orphaned and ignored on read -- the
+    cleanest "invalidate polluted caches everywhere" mechanism.
+
+    REPINNED 2026-12-19: ``.v2.json`` -> ``.v3.json``. WHY the bump was
+    required and not cosmetic is pinned by
+    test_a_pre_2026_12_14_cache_would_have_passed_the_trust_bar below."""
     from commander_builder.game_changers import CACHE_PATH
-    assert CACHE_PATH.name == "game_changers.v2.json", (
+    assert CACHE_PATH.name == "game_changers.v3.json", (
         f"unversioned cache path would still read pre-fix files: {CACHE_PATH}"
     )
 
@@ -600,15 +604,28 @@ def _real_wotc_page() -> str:
 
 
 def test_real_wotc_payload_parses_to_the_full_trusted_list():
+    """The 2026-09-09 capture (the LEGACY colour shape) still parses.
+
+    REPINNED 2026-12-19: this asserted ``names == set(_FALLBACK)`` and
+    overlap 1.0, true while the bundled list WAS the 2026-09-09 list.
+    WotC's update of 2026-12-14 moved the list (59 cards), so the old
+    capture now differs from the bundled list by exactly the announced
+    changes -- which is the stronger pin: four removals, ten additions,
+    nothing else."""
     from commander_builder.game_changers import _FALLBACK
     names = _parse_card_names_from_html(_real_wotc_page())
     assert len(names) == 53
-    # On 2026-09-09 the live list and the bundled fallback were identical;
-    # a future divergence is a real WotC revision (and the trust gate's
-    # divergence log exists for exactly that), not a parser regression.
-    assert names == set(_FALLBACK)
+    assert names - set(_FALLBACK) == {
+        "Biorhythm", "Coalition Victory", "Consecrated Sphinx",
+        "Panoptic Mirror",
+    }
+    assert set(_FALLBACK) - names == {
+        "Griselbrand", "Sylvan Primordial", "Entomb", "Demonic Consultation",
+        "Tainted Pact", "Displacer Kitten", "Mana Drain", "Mox Opal",
+        "Mox Amber", "Gemstone Caverns",
+    }
     trusted, overlap = _scrape_is_trustworthy(names)
-    assert trusted and overlap == 1.0
+    assert trusted and overlap == pytest.approx(49 / 59)
 
 
 def test_real_wotc_page_legacy_li_scan_sees_no_cards():
@@ -672,21 +689,26 @@ def test_real_payload_carries_all_seven_colour_entries():
 
 @pytest.mark.parametrize("colour", ["W", "U", "B", "R", "G", "Multi"])
 def test_payload_missing_one_colour_entry_is_rejected_by_name(colour, capsys):
-    """R4-FU B-10: losing any one entry except Colorless left 43-50 names
-    (overlap 0.81-0.94) — PAST the 80 % gate, cached for a week and served
-    with ten Game Changers gone. The completeness check rejects it first,
-    naming the entry, so the gate is only the second line."""
-    from commander_builder.game_changers import _FALLBACK, _parse_card_names_from_payload
+    """R4-FU B-10: on the colour-shaped page, losing any one entry except
+    Colorless left 43-50 names — past the 80 % gate as it stood then,
+    cached for a week and served with up to ten Game Changers gone. The
+    completeness check rejects it first, naming the entry, so the gate
+    is only the second line.
+
+    REPINNED 2026-12-19: the "would have been trusted" half used to be
+    asserted here against the bundled list. The bundled list is the
+    2026-12-14 one now, so a truncated 2026-09-09 list no longer clears
+    80 % of it; that property is asserted on the CURRENT shape in
+    test_category_payload_missing_one_entry_is_rejected_by_name. What
+    stays pinned here is the legacy shape's rejection, by name."""
+    from commander_builder.game_changers import _parse_card_names_from_payload
     names = _parse_card_names_from_html(_page_without_entry(colour))
     assert names == set()
     err = capsys.readouterr().err
     assert f"colour entry {colour} missing or empty" in err
-    # The property that made this necessary: without the check the
-    # truncated list would have been trusted.
     partial = _parse_card_names_from_payload(_page_without_entry(colour))
-    trusted, overlap = _scrape_is_trustworthy(partial)
-    assert trusted and 0.80 <= overlap < 1.0
-    assert partial < set(_FALLBACK)
+    full = _parse_card_names_from_payload(_real_wotc_page())
+    assert partial < full and len(partial) >= 43
 
 
 def test_info_entry_names_are_never_harvested():
@@ -716,3 +738,309 @@ def test_fetch_rejects_an_incomplete_payload_and_does_not_cache(tmp_path, monkey
     assert not cache.exists()
     assert game_changers._LAST_FETCH_DEGRADED is True
     assert "colour entry U missing" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
+# 2026-12-19 — WotC Commander Brackets Beta Update of 2026-12-14
+# --------------------------------------------------------------------------- #
+# Two verbatim captures (provenance inside each file):
+#   * tests/fixtures/wotc_commander_page_2026-12-19.txt — the maintained
+#     format page the scraper reads, in its NEW shape: five CATEGORY entries
+#     instead of seven colour entries. The colour-only parser rejected it
+#     ("colour entries ... missing or empty"), so every process served the
+#     stale 53-card bundled list.
+#   * tests/fixtures/wotc_brackets_announcement_2026-12-14.txt — the frozen
+#     announcement article: the citation for the bundled list.
+# Both are cut from real payloads; nothing below synthesizes a page shape
+# except where a test says "doctored" and starts from the real capture.
+
+_FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _category_page() -> str:
+    return (_FIXTURES / "wotc_commander_page_2026-12-19.txt").read_text(
+        encoding="utf-8")
+
+
+def _announcement_segments() -> list[str]:
+    text = (_FIXTURES / "wotc_brackets_announcement_2026-12-14.txt").read_text(
+        encoding="utf-8")
+    segments = text.split("\n=====\n")
+    assert len(segments) == 3
+    return segments
+
+
+_EXPECTED_CATEGORY_COUNTS = {
+    "Disruption": 17, "Tutors": 15, "Resource Advantage": 11,
+    "Permanent Fast Mana": 12, "Combo Pieces": 4,
+}
+_EXPECTED_FAST_MANA = {
+    "Ancient Tomb", "Chrome Mox", "Gaea's Cradle", "Gemstone Caverns",
+    "Grim Monolith", "Lion's Eye Diamond", "Mana Vault", "Mishra's Workshop",
+    "Mox Amber", "Mox Diamond", "Mox Opal", "Serra's Sanctum",
+}
+
+
+def test_category_page_parses_to_the_59_card_list():
+    """The page the scraper was REJECTING now parses, to exactly the
+    bundled list, and clears the trust gate at full overlap."""
+    from commander_builder.game_changers import _FALLBACK
+    names = _parse_card_names_from_html(_category_page())
+    assert len(names) == 59
+    assert names == set(_FALLBACK)
+    trusted, overlap = _scrape_is_trustworthy(names)
+    assert trusted and overlap == 1.0
+
+
+def test_category_page_entries_are_the_five_categories():
+    """The shape itself: five entries keyed by category (multi-word titles
+    intact — the old title pattern read "Permanent Fast Mana" as "Mana"),
+    no colour entry, the Info entry never harvested."""
+    from commander_builder.game_changers import (
+        CATEGORIES, _parse_payload_entries, _payload_missing_entries,
+        _payload_required_entries,
+    )
+    entries = _parse_payload_entries(_category_page())
+    assert set(entries) == set(CATEGORIES)
+    assert {c: len(n) for c, n in entries.items()} == _EXPECTED_CATEGORY_COUNTS
+    assert _payload_required_entries(entries) is CATEGORIES
+    assert _payload_missing_entries(entries) == []
+    assert entries["Permanent Fast Mana"] == _EXPECTED_FAST_MANA
+
+
+def test_auto_card_with_an_attribute_is_still_a_card():
+    """On the real page Mox Amber is the one card whose element carries a
+    ``face`` attribute. Matching only the bare element dropped it silently
+    (58 names — inside every gate)."""
+    page = _category_page()
+    assert page.count("auto-card face=") == 1
+    names = _parse_card_names_from_html(page)
+    assert "Mox Amber" in names
+
+
+def test_category_page_yields_the_category_map():
+    from commander_builder.game_changers import (
+        _FALLBACK_CATEGORIES, _parse_categories_from_html,
+    )
+    categories = _parse_categories_from_html(_category_page())
+    assert categories == _FALLBACK_CATEGORIES
+    assert categories["Gaea's Cradle"] == "Permanent Fast Mana"
+    assert categories["Tainted Pact"] == "Tutors"      # WotC: fits two, listed in one
+    # The legacy colour-shaped capture carries no categories at all.
+    assert _parse_categories_from_html(_real_wotc_page()) == {}
+
+
+def _category_page_without(category: str) -> str:
+    """The real capture with ONE category entry's title changed, as a CMS
+    drift would present it."""
+    page = _category_page()
+    needle = (f'entryTitle:"Formats | Commander Refresh | Game Changer Wiki '
+              f'{category}"')
+    assert page.count(needle) == 1
+    return page.replace(needle, 'entryTitle:"Formats | Commander Refresh | Moved"')
+
+
+@pytest.mark.parametrize("category", sorted(_EXPECTED_CATEGORY_COUNTS))
+def test_category_payload_missing_one_entry_is_rejected_by_name(category, capsys):
+    """The all-entries completeness gate, adapted to the category shape:
+    any one of the five missing -> rejected, the entry named, loudly."""
+    from commander_builder.game_changers import _parse_categories_from_html
+    page = _category_page_without(category)
+    assert _parse_card_names_from_html(page) == set()
+    err = capsys.readouterr().err
+    assert f"category entry {category} missing or empty" in err
+    assert "need all 5" in err
+    # ... and an incomplete payload never yields a category map either.
+    assert _parse_categories_from_html(page) == {}
+
+
+@pytest.mark.parametrize("category", ["Resource Advantage", "Combo Pieces"])
+def test_truncated_category_list_would_have_passed_the_80_percent_gate(category):
+    """WHY the completeness gate is the first line: without it, a page
+    that lost one of these entries is TRUSTED by the overlap gate."""
+    from commander_builder.game_changers import _parse_card_names_from_payload
+    partial = _parse_card_names_from_payload(_category_page_without(category))
+    trusted, overlap = _scrape_is_trustworthy(partial)
+    assert trusted and 0.80 <= overlap < 1.0
+
+
+def test_losing_the_fast_mana_entry_misses_the_gate_by_one_card():
+    """The dangerous one: 47 of 59 = 0.797. The overlap gate alone stops
+    it by a single card's margin — the completeness gate does not depend
+    on that luck."""
+    from commander_builder.game_changers import _parse_card_names_from_payload
+    partial = _parse_card_names_from_payload(
+        _category_page_without("Permanent Fast Mana"))
+    assert len(partial) == 47
+    _trusted, overlap = _scrape_is_trustworthy(partial)
+    assert overlap == pytest.approx(47 / 59)
+
+
+def test_a_page_with_both_shapes_is_held_to_the_category_shape(capsys):
+    """Doctored from the two real captures: colour entries from 2026-09-09
+    alongside an INCOMPLETE set of 2026-12-19 category entries. The seven
+    complete colour entries must not carry it — the current shape wins."""
+    page = _real_wotc_page() + "\n" + _category_page_without("Tutors")
+    assert _parse_card_names_from_html(page) == set()
+    assert "category entry Tutors missing or empty" in capsys.readouterr().err
+    # With all five present, the colour leftovers are ignored entirely:
+    # the four cards WotC removed do not sneak back in.
+    both = _parse_card_names_from_html(_real_wotc_page() + "\n" + _category_page())
+    assert len(both) == 59 and "Coalition Victory" not in both
+
+
+def test_info_entry_states_the_rules_and_the_sol_ring_carve_out():
+    """The Info entry is prose (never harvested) but it is where the page
+    states the two facts bracket_rules encodes about Game Changers."""
+    page = _category_page()
+    assert "Sol Ring is not a Game Changer and is not counted as Permanent Fast Mana." in page
+    assert "Bracket 3: 0 - 3 Game Changers, none from the Permanent Fast Mana category" in page
+    assert "Bracket 4: 0 - 6 Game Changers, up to three from the Permanent Fast Mana category" in page
+    names = _parse_card_names_from_html(page)
+    assert "Sol Ring" not in names and "Tainted Pact" in names
+
+
+def _auto_cards(html_text: str) -> list[str]:
+    import html as _html
+    import re as _re
+    return [_html.unescape(n) for n in
+            _re.findall(r"<auto-card\b[^>]*>(.*?)</auto-card>", html_text)]
+
+
+def _blocks(html_text: str) -> dict[str, list[str]]:
+    """``{heading: cards}`` for the announcement's card blocks — each is a
+    centred <h3> heading followed by auto-card lines up to the next </div>."""
+    import re as _re
+    out: dict[str, list[str]] = {}
+    for m in _re.finditer(
+            r'<h3 style="text-align: center; margin: 0 0 10px 0;">([^<]+)</h3>'
+            r"(.*?)</div>", html_text, _re.DOTALL):
+        out[m.group(1)] = _auto_cards(m.group(2))
+    return out
+
+
+def test_bundled_list_matches_the_announcement_by_colour_and_by_category():
+    """The bundled fallback is pinned name-for-name against the frozen
+    announcement: the by-colour blocks (the full list) and the
+    by-category blocks (the category map)."""
+    from commander_builder.game_changers import (
+        _FALLBACK, _FALLBACK_BY_CATEGORY,
+    )
+    blocks = _blocks(_announcement_segments()[0])
+    colours = ["White", "Blue", "Black", "Red", "Green", "Multicolor",
+               "Colorless"]
+    assert {c: len(blocks[c]) for c in colours} == {
+        "White": 7, "Blue": 11, "Black": 14, "Red": 3, "Green": 7,
+        "Multicolor": 3, "Colorless": 14,
+    }
+    by_colour = [n for c in colours for n in blocks[c]]
+    assert len(by_colour) == len(set(by_colour)) == 59
+    assert set(by_colour) == set(_FALLBACK)
+    for category, expected in _FALLBACK_BY_CATEGORY.items():
+        assert sorted(blocks[category]) == sorted(expected), category
+    # Every Game Changer is in exactly one category.
+    by_category = [n for c in _FALLBACK_BY_CATEGORY for n in blocks[c]]
+    assert len(by_category) == len(set(by_category)) == 59
+
+
+def test_announcement_and_format_page_agree():
+    """Two independent WotC pages, one list: the announcement's category
+    blocks equal the maintained page's category entries."""
+    from commander_builder.game_changers import _parse_payload_entries
+    blocks = _blocks(_announcement_segments()[0])
+    entries = _parse_payload_entries(_category_page())
+    for category, names in entries.items():
+        assert set(blocks[category]) == names, category
+
+
+@pytest.mark.parametrize("card", [
+    "Biorhythm", "Coalition Victory", "Consecrated Sphinx", "Panoptic Mirror",
+])
+def test_removed_cards_are_no_longer_game_changers(card, offline_game_changers):
+    """WotC took these four off the list on 2026-12-14; they must stop
+    counting everywhere the bundled list is served."""
+    from commander_builder import game_changers as gc
+    assert card not in gc._FALLBACK
+    assert gc.is_game_changer(card) is False
+    assert card not in gc.game_changer_categories()
+
+
+@pytest.mark.parametrize("card", [
+    "Griselbrand", "Sylvan Primordial", "Entomb", "Demonic Consultation",
+    "Tainted Pact", "Displacer Kitten", "Mana Drain", "Mox Opal", "Mox Amber",
+    "Gemstone Caverns",
+])
+def test_added_cards_are_game_changers(card, offline_game_changers):
+    from commander_builder import game_changers as gc
+    assert gc.is_game_changer(card) is True
+    assert gc.game_changer_categories()[card] in gc.CATEGORIES
+
+
+def test_permanent_fast_mana_accessor(tmp_path, monkeypatch):
+    from commander_builder import game_changers as gc
+    monkeypatch.setattr(gc, "CACHE_PATH", tmp_path / "absent.json")
+    assert gc.permanent_fast_mana() == _EXPECTED_FAST_MANA
+    assert "Sol Ring" not in gc.permanent_fast_mana()
+    assert isinstance(gc.permanent_fast_mana(), frozenset)
+    counts = {}
+    for category in gc.game_changer_categories().values():
+        counts[category] = counts.get(category, 0) + 1
+    assert counts == _EXPECTED_CATEGORY_COUNTS
+
+
+def test_fetch_caches_the_scraped_categories_and_the_accessors_read_them(
+        tmp_path, monkeypatch):
+    """A trusted category-shaped scrape persists its categories; the
+    accessors then serve the SCRAPED map (so a WotC re-categorisation
+    takes effect without a code change) — without touching the network."""
+    from commander_builder import game_changers as gc
+    cache = tmp_path / "game_changers.json"
+    monkeypatch.setattr(gc, "CACHE_PATH", cache)
+    # Doctored from the real capture: Mana Drain moved to the fast-mana
+    # entry, so the scraped map is distinguishable from the bundled one.
+    page = _category_page()
+    drain = ("\\u003Cli\\u003E\\u003Cauto-card\\u003EMana Drain"
+             "\\u003C\\u002Fauto-card\\u003E\\u003C\\u002Fli\\u003E")
+    assert page.count(drain) == 1
+    anchor = ("\\u003Cli\\u003E\\u003Cauto-card\\u003EAncient Tomb"
+              "\\u003C\\u002Fauto-card\\u003E\\u003C\\u002Fli\\u003E")
+    assert page.count(anchor) == 1
+    page = page.replace(drain, "").replace(anchor, anchor + drain)
+    monkeypatch.setattr(gc, "_http_get_text", lambda url, timeout=None: page)
+
+    assert gc.fetch_game_changers(use_cache=True) == set(gc._FALLBACK)
+    data = json.loads(cache.read_text(encoding="utf-8"))
+    assert len(data["categories"]) == 59
+    assert data["categories"]["Mana Drain"] == "Permanent Fast Mana"
+
+    def _no_network(*a, **kw):
+        raise AssertionError("category accessors must never fetch")
+    monkeypatch.setattr(gc, "_http_get_text", _no_network)
+    assert gc.game_changer_categories()["Mana Drain"] == "Permanent Fast Mana"
+    assert "Mana Drain" in gc.permanent_fast_mana()
+    assert len(gc.permanent_fast_mana()) == 13
+
+
+def test_a_cache_without_categories_falls_back_to_the_bundled_map(
+        tmp_path, monkeypatch):
+    """A trusted cache written from a category-less page (or by hand)
+    must not read as "nothing is fast mana"."""
+    from commander_builder import game_changers as gc
+    cache = tmp_path / "game_changers.json"
+    cache.write_text(json.dumps({"cards": sorted(gc._FALLBACK)}),
+                     encoding="utf-8")
+    monkeypatch.setattr(gc, "CACHE_PATH", cache)
+    assert gc.game_changer_categories() == gc._FALLBACK_CATEGORIES
+    cache.write_text("{not json", encoding="utf-8")
+    gc.clear_memo()
+    assert gc.permanent_fast_mana() == _EXPECTED_FAST_MANA
+
+
+def test_a_pre_2026_12_14_cache_would_have_passed_the_trust_bar():
+    """WHY the cache filename had to move to v3: the old 53-card list
+    still clears the 80 % bar against the new bundled list, so a v2 cache
+    would have been served as trusted — four removed cards and all."""
+    old_list = _parse_card_names_from_html(_real_wotc_page())
+    trusted, overlap = _scrape_is_trustworthy(old_list)
+    assert trusted and overlap >= 0.80
+    assert "Coalition Victory" in old_list
