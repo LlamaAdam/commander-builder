@@ -1,6 +1,1 @@
-url: https://api.scryfall.com/cards/search?q=miku&unique=prints&include_extras=true
-url: https://api.scryfall.com/cards/search?q=flavor%3Amiku&unique=prints
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice.json
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/expensive.json
-url: https://magic.wizards.com/en/formats/commander
-url: https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-2026
+url: https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
