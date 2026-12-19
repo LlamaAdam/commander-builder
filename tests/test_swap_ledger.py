@@ -555,3 +555,26 @@ def test_cli_fills_a_bare_hand_ledger_from_the_live_sources(tmp_path, monkeypatc
     assert [(r["probation_status"], r["games_played_since"]) for r in rows] == [
         (h["probation_status"], h["games_played_since"]) for h in hand]
     assert {r["sim_verdict"] for r in rows} == {""}
+
+
+def test_sim_fill_from_the_real_ci_report_with_quantity_prefixed_diff():
+    """2026-12-19: the first real report (CI sim-compare run 50524135184,
+    Current vs Batch 1, one pod of two; values transcribed from the job
+    log through ``ComparisonReport.to_json``) matched no ledger row,
+    because ``diff_decks`` entries carry a quantity ("1 Ocelot Pride",
+    "8 Plains") and the matcher keyed the raw strings."""
+    import json as _json
+    from pathlib import Path as _P
+    from commander_builder import swap_ledger as sl
+    from commander_builder._swap_ledger_fill import fill_sim_from_report
+    fx = _P(__file__).parent / "fixtures"
+    report = _json.loads((fx / "miku_batch1_compare_report_2026-12-19.json").read_text(encoding="utf-8"))
+    assert report["card_diff"]["added"][0][0].isdigit()          # the shape that broke it
+    rows = sl.read_ledger(fx / "swap_ledger_miku_2026-12-19.csv")
+    assert rows, "ledger fixture did not load"
+    n = fill_sim_from_report(rows, report)
+    assert n > 0
+    by_in = {r["card_in"]: r for r in rows}
+    for name in ("Ocelot Pride", "Exalted Sunborn", "Ojer Taq, Deepest Foundation", "Angelic Accord", "Plains"):
+        assert by_in[name]["sim_margin"] == "6", name            # 15 - 9
+        assert "batch of" in by_in[name]["sim_source"]

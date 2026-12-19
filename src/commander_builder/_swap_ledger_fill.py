@@ -277,6 +277,14 @@ def fill_sim_from_iterations(rows: list[Row], iterations: Iterable,
     return changed
 
 
+_QTY_PREFIX = re.compile(r"^\s*\d+x?\s+")
+
+
+def _strip_qty(entry: str) -> str:
+    """``"8 Plains"`` -> ``"Plains"`` (a deck-diff entry carries a count)."""
+    return _QTY_PREFIX.sub("", entry, count=1)
+
+
 def fill_sim_from_report(rows: list[Row], report: dict, *,
                          source_name: str = "compare report") -> int:
     """Sim cells from a ``commander-compare`` report (the JSON CI runs
@@ -310,8 +318,14 @@ def fill_sim_from_report(rows: list[Row], report: dict, *,
     }
     n = min(len(added), len(removed))
     source = f"{source_name}; {_batch_note(n)}"
-    added_keys = {match_key(a) for a in added}
-    removed_keys = {match_key(r) for r in removed}
+    # WHY (2026-12-19, found filling the owner's ledger from the first real
+    # CI report): ``compare_versions.diff_decks`` writes each entry WITH its
+    # quantity ("1 Ocelot Pride", "8 Plains"), so keying the raw strings
+    # matched no ledger row and the command reported "matches no ledger
+    # row" for a report that plainly covered all five swaps. The unit test
+    # had built its report from bare names.
+    added_keys = {match_key(_strip_qty(a)) for a in added}
+    removed_keys = {match_key(_strip_qty(r)) for r in removed}
     return sum(_write_sim(row, cells, source, True)
                for row in rows if _covers(row, added_keys, removed_keys))
 
