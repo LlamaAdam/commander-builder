@@ -136,6 +136,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("adopt", "commander-adopt", "adopt:main", "analyze",
             "Understand an imported deck (primer vs. list) and get small "
             "preference-steered swap suggestions (polish-capped)."),
+    Command("ledger", "commander-ledger", "swap_ledger:main", "analyze",
+            "Swap ledger: one row per swap, the reasons next to the sim "
+            "result (import a hand-filled CSV, export CSV / XLSX)."),
     # -- web --------------------------------------------------------------
     Command("builder-desktop", "commander-builder-desktop", "desktop:main", "web",
             "Run Commander Builder as a native desktop window."),

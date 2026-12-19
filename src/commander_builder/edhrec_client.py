@@ -828,6 +828,7 @@ def fetch_commander_page(
     commander_or_slug: str,
     cache: bool = True,
     ttl_hours: int = CACHE_TTL_HOURS,
+    budget: Optional[str] = None,
 ) -> Optional[CommanderPage]:
     """Fetch + parse one commander's EDHREC page. Caches the parsed
     CommanderPage to disk; subsequent calls within `ttl_hours` skip the
@@ -836,10 +837,24 @@ def fetch_commander_page(
     ``__NEXT_DATA__`` scrape on any JSON-path failure. Returns ``None``
     when EDHREC has no page (404 — unknown/mis-slugged commander), the
     retries are exhausted, or parsing fails; callers must handle None
-    (the heuristic recommender already does)."""
+    (the heuristic recommender already does).
+
+    ``budget`` (2026-12-19): ``"expensive"`` or ``"budget"`` selects the
+    commander's price-filtered page (``/commanders/<slug>/expensive``) —
+    the same document shape, computed over only the decks in that price
+    band. WHY: inclusion on the regular page is skewed by price (a $48
+    card sits in 25% of all Trostani decks and 59% of the expensive
+    ones), so the swap ledger reads synergy and lift from BOTH pages.
+    Same JSON-first path, same HTML fallback, same cache-poisoning
+    guard; only the URL suffix and the cache key differ. ``None`` (the
+    default) is byte-identical to the call before this parameter existed.
+    """
+    if budget not in (None, "expensive", "budget"):
+        raise ValueError(f"budget must be 'expensive', 'budget' or None, got {budget!r}")
     slug = commander_or_slug if "-" in commander_or_slug and commander_or_slug.islower() \
         else commander_slug(commander_or_slug)
-    cache_path = _cache_path(slug)
+    suffix = f"/{budget}" if budget else ""
+    cache_path = _cache_path(f"{slug}__{budget}" if budget else slug)
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -851,7 +866,7 @@ def fetch_commander_page(
     # embeds, without the CDN bot-challenge risk. Any failure (or a
     # payload with no card signal) falls through to the HTML scrape, so
     # behavior can only improve.
-    got = _try_fetch_page_payload(f"commanders/{urllib.parse.quote(slug)}")
+    got = _try_fetch_page_payload(f"commanders/{urllib.parse.quote(slug)}{suffix}")
     if got is not None:
         payload, raw_size = got
         page = _page_from_payload(
@@ -866,7 +881,7 @@ def fetch_commander_page(
     # No extra sleep here: the JSON probe above already paid this
     # logical fetch's polite delay (one sleep per fetch, not per URL —
     # the old double-sleep made every fallback cost 2x REQUEST_SLEEP_SEC).
-    url = f"{EDHREC_BASE}/commanders/{urllib.parse.quote(slug)}"
+    url = f"{EDHREC_BASE}/commanders/{urllib.parse.quote(slug)}{suffix}"
     try:
         html = _http_get_text_with_retry(url)
     except urllib.error.HTTPError as exc:

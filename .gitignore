@@ -64,3 +64,6 @@ node_modules/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# The swap ledger (2026-12-19) sits beside the knowledge log and is the
+# same kind of private per-machine history. Never commit it.
+/swap_ledger.csv
