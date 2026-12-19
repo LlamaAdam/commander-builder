@@ -1,0 +1,8 @@
+{
+ "url": "https://api.scryfall.com/cards/named?exact=Ojer%20Taq%2C%20Deepest%20Foundation",
+ "final_url": "https://api.scryfall.com/cards/named?exact=Ojer%20Taq%2C%20Deepest%20Foundation",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "user_agent": "commander-builder/0.2",
+ "bytes": 7517
+}

@@ -1,0 +1,8 @@
+{
+ "url": "https://api.scryfall.com/cards/named?exact=Trostani%2C%20Selesnya%27s%20Voice",
+ "final_url": "https://api.scryfall.com/cards/named?exact=Trostani%2C%20Selesnya%27s%20Voice",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "user_agent": "commander-builder/0.2",
+ "bytes": 5395
+}
