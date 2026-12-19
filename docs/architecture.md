@@ -48,6 +48,8 @@
 │    snapshot_deck.py         (deck versioning)                   │
 │    meta_test.py             (consensus reference benchmark)     │
 │    game_changers.py         (WotC Game Changers fetch + cache)  │
+│    user_rules.py / user_guards.py (owner's rules + swap guards) │
+│    swap_ledger.py           (one row per swap: why + sim)       │
 │    archetype.py             (deck classifier)                   │
 │    staples.py               (universal staples + role classifier)│
 │    forge_py_correlation.py  (optional forge_py↔Forge harness)   │
@@ -110,6 +112,10 @@ read any layer. Everything else honors the invariant.
 | `init_cli` | Guided first-run sequencing (deps → oracle prime → decks → pool) with measured cost warnings, `--yes`/`--dry-run`, resumable by probing real artifacts rather than a state file | The steps themselves — it composes `bootstrap`, `oracle_store`, `moxfield_import`, `pool_curator`. |
 | `local_model` | Local-model tier (A4): preflight, schema-first tasks with the evidence supplied, closed-taxonomy validation, degrade-to-deterministic routers, agreement harness | Proposals and verdicts — those stay on Claude. It also owns no taxonomy of its own; it imports `staples`' and `archetype`'s. |
 | `bracket_rules` | The ONE table of WotC's Commander Bracket rules (2026-12-14 update): names, Game Changer and Permanent Fast Mana caps, the combo / extra-turn / mass-land-denial floors, and the by-name audit wording (`game_changer_floor`, `game_changer_violations`, `adding_breaks_cap`, `rules_table`) | Estimating a bracket (that's `bracket_estimator`) or holding the list (that's `game_changers`). |
+| `user_rules` | Loads and validates the deck owner's own rules (`data/user_rules.yaml`: guards / signals / process) and renders the "User rules" block the advisor prompt appends (`load_user_rules`, `advisor_block`). Loud `UserRulesError` naming the rule on an unknown kind, a duplicate id or a missing text. | Enforcing anything (that's `user_guards`). |
+| `user_guards` | The four owner guards that can be checked from a decklist, on swap PAIRS: `bracket_legal` (delegates to `bracket_rules`), `no_land_for_spell`, `protected_cards`, `combo_check` (`check_swap`, `filter_swaps`, `record_refusals`). Called by `auto_propose` and by the deck writer. Takes no sim input. | The three guards that need a reading of the cards — those are advisor prompt text only. |
+| `advisor_checklist` | The optional per-swap checklist in the advisor's reply (quadrants in/out, role for role, confidence …): prompt text, a parser that never fails an audit, and the mapping onto ledger columns. | Deciding swaps. |
+| `swap_ledger` (+ `_swap_ledger_fill`) | The swap ledger: one CSV/XLSX row per swap — the owner's 33 columns plus lift, `signal_conflict` and `sim_source`. Import/merge of a hand-filled file, cell-ownership rules (`set_cell`: probation columns are never written by a refresh), fills from EDHREC regular + expensive pages, collection, price snapshots, `bracket_rules`, `combo_detection`, knowledge-log iterations and `commander-compare` reports. `commander-ledger`. | Running sims or choosing swaps. Stored beside the knowledge log, never in the repo. |
 | `game_changers` | WotC Game Changers list (HTML scrape of the category-shaped payload, legacy colour shape as fallback, 7-day cache, bundled fallback) with each card's category — `game_changer_categories()`, `permanent_fast_mana()`; `offline_game_changers()` for cache-only callers (trusted disk cache → bundled fallback, never network — the deck judge's swap labeling uses it) | Bracket-fitting. The advisor + dashboard consume. |
 | `pool_curator` | Round-robin tournament, candidate ranking, top-6 split with archetype/color diversity, persisted pool JSON | Picking candidates. That's the user / `moxfield_import`. |
 | `run_match` | User deck vs curated pool (or fallback opponents), `MatchupReport` | Improvement decisions. That's the analyst loop. |

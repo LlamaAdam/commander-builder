@@ -2029,3 +2029,46 @@ FIX-NOW batch deliberately left out. Each is minor; none blocks the PR.
 - ~~**B-14 diacritics** — NFKD/ASCII folding in `collection.match_key`
   (`Lim-Dûl's` vs `Lim-Dul's`, `Æther` vs `Aether`); a matching-semantics
   change, so separate~~ — done 2026-10-02.
+
+
+---
+
+## Handoff follow-ups (2026-12-19) — after user rules + swap ledger
+
+Open work recorded when handoff tasks 1–2 landed. The grading comparison
+of the owner's batch 1 against the repo's own tools is the evidence for
+the first two.
+
+- **The heuristic add gate should read synergy and the expensive page.**
+  `_advisor_heuristic` gates adds on regular-page inclusion (>= 30%). The
+  owner's four batch-1 adds sit at 25 / 21 / 16 / 15% there, so the repo
+  would have recommended none of them; on the expensive page Ocelot Pride
+  is at 59%. Inclusion is skewed by price — his `edhrec_synergy` signal
+  says so. `fetch_commander_page(..., budget="expensive")` now exists;
+  the gate should rank on synergy and lift from both pages.
+- **Token-maker / token-doubler roles for `role_for_role`.** The role
+  taxonomy has neither; six of the eight batch-1 cards classify as
+  `threat` or `other`, so role-for-role cannot be checked in code and is
+  advisor text only. Add the buckets, then `role_for_role` can move from
+  a signal the advisor writes to a column the tool fills.
+- **Carry the advisor's checklists into the iteration manifest.** The
+  ledger already reads `audit_manifest["checklists"]` and
+  `--advice report.json`; the curator path does not write the key yet,
+  so logged swaps arrive with blank judgement cells.
+- **Run the user guards on the other swap paths.** They run in
+  `auto_propose` and in `apply_proposal_to_deck`. The bandit / search
+  arms (`improve_search`) and the web audit endpoint build swaps on their
+  own and are not covered.
+- **`no_land_for_spell`'s exception is manual.** "39+ lands in a
+  low-curve deck with heavy ramp" needs a curve and ramp judgement; the
+  code always refuses a land-for-spell cut and the exception is a hand
+  edit. `consistency` could supply the numbers.
+- **`combo_check` is only as good as the local combo list.** Without
+  `commander-combos --refresh` the ledger checks the 20 built-in combos
+  and says so in the cell; the owner's rule asks for Commander Spellbook
+  on the full 100.
+- **`CommanderPage.deck_count` reads the wrong number on the live page.**
+  `_walk_for_int(payload, "num_decks")` returns the first `num_decks` in
+  document order, which on the 2026-12-19 Trostani payload is a panel
+  figure (109), not the commander's 13,353. Not used by the ledger;
+  noticed while pinning the captures.

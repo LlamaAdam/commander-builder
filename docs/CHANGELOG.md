@@ -6,6 +6,73 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-19 — user rules + swap ledger (handoff tasks 1–2)
+
+The deck owner's handoff asked for two things the repo did not have: his
+own deck-building rules, machine-readable and enforced; and a
+human-readable ledger with one row per swap that shows *why* it was made
+next to *what the sim said*.
+
+- **His rules are a file the tool reads** — `data/user_rules.yaml`, his
+  text verbatim (guards / signals / process), loaded and validated by
+  `user_rules.py`. An unknown `kind`, a duplicate id or a missing `text`
+  is a loud error naming the rule. `COMMANDER_BUILDER_USER_RULES` points
+  at a personal copy.
+- **PyYAML is now a core dependency** (the first one). The rules arrived
+  as YAML and are meant to be hand-edited, and both the advisor and the
+  guards read them. The desktop spec names `yaml` as a hidden import and
+  already bundles the whole package `data/` directory; `package-data`
+  gained `*.yaml`.
+- **The advisor is given the rules.** `advisor_system_prompt()` appends a
+  "User rules" block (every guard and signal, from the loader — not a
+  hardcoded copy) to the base prompt. The JSON contract is unchanged; an
+  OPTIONAL `swaps` list carries a per-swap `checklist` (quadrants in/out,
+  role for role, dead in hand, oracle vs commander, known gaps,
+  confidence). It is parsed tolerantly: absent or malformed means no
+  checklist, never a failed audit.
+- **Four guards are enforced in code** (`user_guards.py`, called from
+  `auto_propose` and again when the deck file is written):
+  `bracket_legal` (delegates to `bracket_rules`), `no_land_for_spell`
+  (land for land is allowed; a land cut with no land in exchange is
+  refused), `protected_cards` (the existing `Protect=` /
+  `--protect-from` list, `match_key` on both sides) and `combo_check`
+  (the full post-swap deck, commander included; a new game-ending
+  two-card combo is refused in brackets 1–3). Refusals land in
+  `dropped_for_bracket`, `dropped_for_protection`, and a new
+  `dropped_for_user_guard` (`{guard, add, cut, reason}`) for the two
+  guards that had no bucket. `no_sidegrades`, `engine_pieces` and
+  `no_gift_removal` need a reading of the cards and reach the advisor as
+  text only. No guard takes a simulation result: a sim gain cannot
+  override one.
+- **The swap ledger** — `commander-ledger` / `commander ledger`
+  (`swap_ledger.py`). One CSV row per swap with the owner's 33 columns
+  exactly and in order (a file with only those round-trips byte for
+  byte), plus six appended columns: `exp_lift_in`, `exp_lift_out`,
+  `reg_lift_in`, `reg_lift_out`, `signal_conflict`, `sim_source`.
+  - Synergy and lift come from EDHREC's regular page **and its expensive
+    page** (`fetch_commander_page(..., budget="expensive")`, same
+    JSON-first path and cache); ownership from a ManaBox CSV or the
+    registered collection; price from the Scryfall snapshot (unpriced
+    stays blank, never 0); Game Changers and combos from `bracket_rules`
+    and `combo_detection`; judgement cells from the advisor's checklist
+    when blank.
+  - `signal_conflict` is computed: verdict ADD while the card going out
+    has the higher expensive-page synergy (regular page when that is
+    missing). On his batch 1 it flags the Angelic Accord / Lathiel row
+    and nothing else.
+  - Sim cells come from the knowledge-log iteration that contains the
+    swap, or from a `commander-compare` report (`--sim-report`). When one
+    run covers several swaps every row gets the same numbers and
+    `sim_source` says "batch of N — not per-swap". Zero decisive games is
+    a blank margin, as in the log.
+  - `probation_status` and `games_played_since` are his, edited by hand;
+    no refresh writes them. Other filled cells are kept unless
+    `--refresh-computed` is given, and judgement cells are never replaced.
+  - XLSX output needs the optional `ledger` extra (`openpyxl`); without it
+    `.xlsx` fails with one line naming the extra. CSV always works.
+  - Stored as `swap_ledger.csv` beside the knowledge log (gitignored;
+    `COMMANDER_BUILDER_LEDGER` overrides).
+
 ### 2026-12-19 — Commander Brackets update of 2026-12-14
 
 WotC's *Commander Brackets Beta Update – December 14, 2026* renamed the

@@ -297,6 +297,48 @@ pulls stay in the run's CLI/JSON output and out of the log. Every row
 carries its audit manifest, deck snapshot, sim report and parent link,
 which is what makes `commander-history` / `commander-revert` work.
 
+## The swap ledger
+
+`commander-ledger` keeps one row per swap: why it was made, the evidence,
+what the sim said, and two columns you fill in after real games. It is a
+plain CSV (`swap_ledger.csv` beside the knowledge log, gitignored) so you
+can open and edit it in a spreadsheet.
+
+```bash
+# Log swaps you decided by hand: import your own filled-in CSV.
+commander-ledger --import swap_ledger_miku.csv
+
+# Fill the evidence for a deck and export. --dck is the deck to check the
+# bracket and combos against (old or new version); --collection a ManaBox CSV.
+commander-ledger --deck Miku --dck "[USER] Miku Batch1 [B3].dck" \
+    --collection manabox.csv --out miku_ledger.csv
+
+# Attach a sim result (a commander-compare report, e.g. from CI).
+commander-ledger --deck Miku --sim-report compare_report.json --out miku_ledger.xlsx
+```
+
+- The first 33 columns are the hand ledger's, unchanged. Six are appended:
+  lift on both EDHREC pages, `signal_conflict`, and `sim_source`.
+- Synergy and lift are read from the commander's regular **and** expensive
+  EDHREC page. `signal_conflict` is filled when a row's verdict is ADD but
+  the card going out has the higher expensive-page synergy.
+- A sim compares two decks. If a run covered five swaps, all five rows get
+  the same numbers and `sim_source` says "batch of 5 — not per-swap".
+- `probation_status` and `games_played_since` are yours; nothing the tool
+  does writes them. Other cells you filled are kept unless you pass
+  `--refresh-computed`.
+- `.xlsx` needs `pip install "commander-builder[ledger]"`; CSV needs nothing.
+- `--deck` is the ledger's deck label, a knowledge-log deck id, or both
+  (`--deck <publicId> --label Miku`): swaps the improve loop logged are
+  added as rows, in probation.
+
+Your own deck-building rules live in
+`src/commander_builder/data/user_rules.yaml` (or the file
+`COMMANDER_BUILDER_USER_RULES` points at). The advisor is given every
+guard and signal; four guards are also enforced in code before any sim
+runs — bracket limits, land for land only, protected cards, and no new
+two-card combo below bracket 4. A sim gain never overrides a guard.
+
 ## The audit cycle (manual workflow)
 
 The full closed-loop iteration cycle when you want maximum control. See
