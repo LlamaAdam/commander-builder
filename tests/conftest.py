@@ -468,3 +468,26 @@ def offline_moxfield(monkeypatch):
         raise _offline_404(url)
     monkeypatch.setattr(_mx, "_http_get_json", miss)
 
+
+
+@pytest.fixture(autouse=True)
+def _join_build_workers(monkeypatch):
+    """Wait for ``/api/build_deck`` worker threads before a test's patches
+    are undone.
+
+    WHY (2026-12-19): the intermittent teardown ERROR on
+    ``test_build_deck_defaults_bracket_to_3`` (seen 2026-09-16, 09-28 and
+    in CI on 12-19, which finally printed the cause). The route's worker
+    re-reads ``deck_builder._assemble`` at call time on a daemon thread;
+    a test that POSTs a build and returns without polling the job can be
+    torn down before the thread runs, so the thread calls the REAL
+    assembler, which fetches EDHREC, and the network block charges the
+    attempt to whichever test is running by then. Depending on
+    ``monkeypatch`` orders this teardown BEFORE the patches are undone,
+    so every worker finishes against the stub it was started under.
+    """
+    yield
+    import threading
+    for t in threading.enumerate():
+        if t.name.startswith("build-") and t is not threading.current_thread():
+            t.join(timeout=10)
