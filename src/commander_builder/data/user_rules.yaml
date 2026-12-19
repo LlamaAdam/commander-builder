@@ -1,0 +1,85 @@
+# Provenance (2026-12-19): the deck owner's own `deckbuilding_rules.yaml`
+# from his handoff, copied verbatim below this header. The text of every
+# rule is his; edit it here (or point COMMANDER_BUILDER_USER_RULES at
+# your own copy) and the advisor prompt and the guards pick it up.
+# Loader + validation: commander_builder/user_rules.py.
+# Which guards run in code and which reach only the advisor prompt:
+# commander_builder/user_guards.py (CODE_ENFORCED / ADVISOR_ONLY).
+#
+# Adam's Commander deck-building rules, machine-readable.
+# kind: guard   = hard rule. A swap that breaks it is refused before any sim runs.
+# kind: signal  = scored evidence. Shown in the swap ledger and given to the advisor.
+# kind: process = a step the tool must run and record for every add and cut.
+version: 1
+updated: 2026-12-19
+
+guards:
+  - id: bracket_legal
+    kind: guard
+    text: Respect the deck's bracket. B3 = 0 to 3 Game Changers, no Permanent Fast Mana (e.g. Gaea's Cradle), no two-card combos (commander + 1 card counts).
+  - id: no_land_for_spell
+    kind: guard
+    text: Never cut lands for spells unless the land count is genuinely too high (39+ in a low-curve deck with heavy ramp). Land swaps are land for land only.
+  - id: protected_cards
+    kind: guard
+    text: Never cut protected cards (Secret Lair art cards he chose to keep, cards he marked keep). Read from the deck's protect list.
+  - id: no_gift_removal
+    kind: guard
+    text: No removal that gives opponents something (e.g. Path to Exile style land gifts are allowed only if already in the deck by his choice).
+  - id: no_sidegrades
+    kind: guard
+    text: Only propose a swap if it clearly makes the deck better with the commander. No sidegrades or change for its own sake.
+  - id: engine_pieces
+    kind: guard
+    text: Before any cut, read oracle text and check its interaction with the commander's trigger. Never cut an engine piece (e.g. Roaming Throne naming Goblin with Zada, Helm of the Host with Yennett).
+  - id: combo_check
+    kind: guard
+    text: Run Commander Spellbook find-my-combos on the full 100 after every change. Any new two-card combo in B3 refuses the swap.
+
+signals:
+  - id: edhrec_synergy
+    kind: signal
+    text: Use EDHREC synergy and lift, never inclusion percent (inclusion is skewed by price). Check both the regular page and the $$$ page; weight $$$ synergy first.
+  - id: quadrant_theory
+    kind: signal
+    text: Rate each card in Brian Wong's Commander quadrants (Developing, Ahead/Winning, Parity, Behind/Losing) as Good / OK / Weak. Prefer cards good in several; flag one-quadrant cards as situational.
+  - id: role_for_role
+    kind: signal
+    text: Swap ramp for ramp, removal for removal, draw for draw. Best upgrades do the same job cheaper, at instant speed, or more flexibly.
+  - id: dead_in_hand
+    kind: signal
+    text: Cut win-more cards and cards needing several other pieces first. Value floor (useful when behind or rebuilding) over ceiling.
+  - id: synergy_over_power
+    kind: signal
+    text: A niche card that triggers the commander or fuels the theme beats generic goodstuff. Low synergy on generic staples is not a weakness.
+  - id: known_gaps
+    kind: signal
+    text: Check a cut against the deck's known gaps first (don't cut draw in a draw-light deck or ramp in a slow one; quantify ramp odds when relevant).
+  - id: traps
+    kind: signal
+    text: Check adds for traps with the commander's mechanic (e.g. Chandra's Ignition copied by Zada kills his own creatures).
+  - id: self_target_ok
+    kind: signal
+    text: Spells that target your own creature can be strong with copy commanders even if they look off-plan.
+
+sources:
+  target_list_rule: Use a real person's Moxfield list with 100+ likes updated within 3 months. Fallback 100+ likes within 1 year or 200+ within 2 years, flagged. Must fit the theme and have a clear wincon. Never an EDHREC average deck or a list Claude built.
+  bots_are_ideas_only: AI deck bots (Farseek, Commander AI, MTG Agents, ManaTap) are idea sources only; verify every cut and rules claim.
+  ownership: Check ownership by exact card name in the ManaBox export. Not owned is fine; note price. Look at what players actually run first.
+
+process:
+  - id: full_checklist_every_change
+    kind: process
+    text: Every add and every cut gets every column of the swap ledger filled and shown. No shortcuts.
+  - id: confidence_label
+    kind: process
+    text: Every verdict carries High / Medium-high / Medium / Low. Judgment calls show both cards side by side with for/against.
+  - id: probation
+    kind: process
+    text: Every swap is logged with card in and card out so it can be reverted if the new card feels clunky over the next 3 to 5 real games.
+  - id: photo_count
+    kind: process
+    text: Confirm deck counts by photo before final cuts.
+  - id: sim_is_not_the_table
+    kind: process
+    text: A Forge win-rate gain is evidence, not a verdict. It never overrides a guard, and a swap can be kept for table reasons the sim cannot see.

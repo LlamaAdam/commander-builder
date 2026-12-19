@@ -9,4 +9,7 @@ Currently:
   - ``oracle_diff_buckets.json`` — bucket rules for the oracle-text
     drift detector (#019 + #020). See ``commander_builder.oracle_diff
     .load_diff_buckets``.
+  - ``user_rules.yaml`` — the deck owner's own deck-building rules
+    (guards / signals / process), 2026-12-19. See
+    ``commander_builder.user_rules.load_user_rules``.
 """

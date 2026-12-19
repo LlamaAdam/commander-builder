@@ -14,9 +14,16 @@ authors = [
 ]
 keywords = ["mtg", "commander", "edh", "forge", "deckbuilding"]
 
-# Standard library only for the core. Optional extras opt into network /
-# clipboard / LLM backends.
-dependencies = []
+# One core dependency. Everything else in the core is standard library;
+# optional extras opt into network / clipboard / LLM backends.
+#
+# 2026-12-19: PyYAML is the FIRST core dependency, added on purpose. The
+# deck owner's rules (data/user_rules.yaml) arrived as YAML and are meant
+# to be edited by hand; the advisor prompt and the swap guards both read
+# them, so the parser cannot be an optional extra. It is pure Python with
+# an optional C speedup, and PyInstaller bundles it from the import in
+# user_rules.py (the desktop spec also names it as a hidden import).
+dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
 clipboard = ["pyperclip>=1.8"]
@@ -99,7 +106,8 @@ include = ["commander_builder*"]
 
 [tool.setuptools.package-data]
 "commander_builder.web" = ["templates/*.html", "static/*.css", "static/*.js"]
-"commander_builder.data" = ["*.json"]
+# *.yaml: the deck owner's rules (user_rules.yaml), 2026-12-19.
+"commander_builder.data" = ["*.json", "*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -444,6 +444,15 @@ class Proposal:
     # pool"). Empty when the deck opts out via
     # ``[metadata] PoliticsGuard=off``.
     dropped_for_politics: list[str] = field(default_factory=list)
+    # 2026-12-19: swaps refused by the deck owner's own guards
+    # (``user_guards``; rules in data/user_rules.yaml) that had no bucket
+    # before — ``no_land_for_spell`` and ``combo_check``. Each entry is
+    # ``{"guard": <id>, "add": <name|None>, "cut": <name|None>,
+    # "reason": <text>}``. The other two code-enforced guards reuse the
+    # buckets that already meant the same thing: ``bracket_legal`` files
+    # under dropped_for_bracket, ``protected_cards`` under
+    # dropped_for_protection. A sim result never moves a card out of here.
+    dropped_for_user_guard: list[dict] = field(default_factory=list)
     # Populated by apply_proposal_to_deck. Empty until that call.
     applied_adds: list[str] = field(default_factory=list)
     applied_cuts: list[str] = field(default_factory=list)
@@ -961,9 +970,20 @@ def auto_propose(
     capped_adds = kept_adds[:max_adds]
     capped_cuts = kept_cuts[:max_cuts]
 
-    return Proposal(
-        adds=capped_adds,
-        cuts=capped_cuts,
+    # The deck owner's guards (2026-12-19, ``user_guards``): land for
+    # land only, no new two-card combo below the bracket that allows it,
+    # plus a pair-level re-check of bracket and protection. Runs LAST, on
+    # the capped lists, because the combo guard needs the deck exactly as
+    # it would be written; and before any sim, which can never reinstate
+    # what a guard refused.
+    from . import user_guards
+    guarded = user_guards.filter_swaps(
+        deck_text, capped_adds, capped_cuts,
+        bracket=bracket, protected=protected_list,
+    )
+    proposal = Proposal(
+        adds=guarded.adds,
+        cuts=guarded.cuts,
         rationale=rationale,
         source="claude-auto",
         dropped_for_bracket=dropped_for_bracket,
@@ -972,6 +992,8 @@ def auto_propose(
         dropped_for_unowned=dropped_for_unowned,
         dropped_for_politics=dropped_for_politics,
     )
+    user_guards.record_refusals(proposal, guarded.refusals)
+    return proposal
 
 
 # Filename version-bump regex. Matches optional `v<N>` immediately before
@@ -1119,9 +1141,34 @@ def apply_proposal_to_deck(
         else:
             cuts_to_apply.append(c)
 
+    # Defense-in-depth for the owner's guards too (2026-12-19): a
+    # hand-built proposal, or one whose lists were edited after
+    # auto_propose, is checked again against the deck being written.
+    # Three of the four guards run here — the ones that read only local
+    # data. ``bracket_legal`` is left to propose time: it needs the Game
+    # Changers list, whose loader may go to the network, and this write
+    # path never did. The bracket (for the combo guard) comes from the
+    # filename's ``[B<n>]`` tag, since this function has no bracket
+    # argument; an untagged file reads as bracket 5, where no combo is
+    # barred.
+    from . import user_guards
+    _bm = _VERSION_BRACKET_RE.match(src_path.name)
+    guarded = user_guards.filter_swaps(
+        src_text_for_protect, list(proposal.adds), cuts_to_apply,
+        bracket=int(_bm.group("bracket")) if _bm else 5,
+        protected=protected_lower,
+        guards=("protected_cards", "no_land_for_spell", "combo_check"),
+        # Lenient about adds this machine has no snapshot of: the
+        # manabase rebuild sends real lands through here and a cache miss
+        # must not refuse its land-for-land plan (``default_is_land``).
+        unknown_add_may_be_land=True,
+    )
+    user_guards.record_refusals(proposal, guarded.refusals)
+    cuts_to_apply = guarded.cuts
+
     recs: list[SwapRecommendation] = [
         SwapRecommendation(card=c, action="add", reason="claude-auto")
-        for c in proposal.adds
+        for c in guarded.adds
     ] + [
         SwapRecommendation(card=c, action="cut", reason="claude-auto")
         for c in cuts_to_apply

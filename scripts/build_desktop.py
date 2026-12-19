@@ -39,7 +39,12 @@ def main(argv=None) -> int:
     if not args.no_install:
         subprocess.run(
             [sys.executable, "-m", "pip", "install",
-             "pyinstaller>=6.0", "pywebview>=5.0", "flask>=3.0"],
+             "pyinstaller>=6.0", "pywebview>=5.0", "flask>=3.0",
+             # 2026-12-19: the package's one core dependency (the deck
+             # owner's rules are YAML). CI installs it through
+             # `pip install -e ".[desktop]"`; a local build that skipped
+             # that step would otherwise freeze an app without it.
+             "pyyaml>=6.0"],
             check=True,
         )
 
