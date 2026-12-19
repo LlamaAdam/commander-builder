@@ -1,0 +1,10 @@
+url: https://api.scryfall.com/cards/named?exact=Ocelot%20Pride
+url: https://api.scryfall.com/cards/named?exact=Black%20Panther%2C%20Wakandan%20King
+url: https://api.scryfall.com/cards/named?exact=Exalted%20Sunborn
+url: https://api.scryfall.com/cards/named?exact=Boon%20Reflection
+url: https://api.scryfall.com/cards/named?exact=Ojer%20Taq%2C%20Deepest%20Foundation
+url: https://api.scryfall.com/cards/named?exact=Omnipresence
+url: https://api.scryfall.com/cards/named?exact=Angelic%20Accord
+url: https://api.scryfall.com/cards/named?exact=Lathiel%2C%20the%20Bounteous%20Dawn
+url: https://api.scryfall.com/cards/named?exact=Trostani%2C%20Selesnya%27s%20Voice
+url: https://api.scryfall.com/cards/named?exact=Halo%20Fountain
