@@ -1,2 +1,0 @@
-url: https://api.scryfall.com/cards/search?q=%22cascade+of+song%22&unique=prints&include_extras=true
-url: https://api.scryfall.com/cards/named?fuzzy=cascade+of+song

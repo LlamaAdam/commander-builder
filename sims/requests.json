@@ -1,0 +1,8 @@
+{
+  "_note": "Each entry is one commander-compare run in CI (.github/workflows/sim-compare.yml). Decks live under sims/<dir>/. Bump 'run' to re-run without changing a deck.",
+  "run": 1,
+  "compares": [
+    {"id": "miku-current-vs-target", "dir": "miku", "old": "[USER] Miku Current [B3].dck", "new": "[REF] Trostani Big Token Target [B3].dck", "bracket": 3, "games": 40},
+    {"id": "miku-current-vs-batch1", "dir": "miku", "old": "[USER] Miku Current [B3].dck", "new": "[USER] Miku Batch1 [B3].dck", "bracket": 3, "games": 40}
+  ]
+}

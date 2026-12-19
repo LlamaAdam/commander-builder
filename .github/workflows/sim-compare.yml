@@ -1,0 +1,124 @@
+# CI sims for deck pairs listed in sims/requests.json (2026-12-19).
+#
+# WHY: the development sandbox cannot run Forge, and the rules/ledger
+# handoff asks for two commander-compare runs on the owner's Miku deck.
+# This lane runs them on a runner with the latest Forge (same download +
+# profile steps as forge-canary) and prints each report into the job log
+# and the run summary. Push-triggered on the working branch because a
+# workflow only becomes dispatchable once it exists on the default branch;
+# workflow_dispatch is declared so it keeps working after the merge.
+name: sim-compare
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths: ["sims/**", ".github/workflows/sim-compare.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: m
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          d = json.load(open("sims/requests.json"))
+          print("matrix=" + json.dumps({"include": d["compares"]}))
+          PY
+
+  compare:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install package
+        run: pip install -e .
+      - name: Compute cache week
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: vendor/forge
+          key: forge-jar-${{ steps.week.outputs.week }}
+      - name: Ensure latest Forge + profile
+        run: |
+          python - <<'PY'
+          from commander_builder.bootstrap import check_dependencies, download_forge, ensure_forge_profile
+          status = check_dependencies()
+          print("cached jar:" if status.forge_jar else "downloaded:", status.forge_jar or download_forge())
+          print(ensure_forge_profile().read_text())
+          PY
+      - name: Seed decks (the pair + four filler seats)
+        env:
+          SIM_DIR: ${{ matrix.dir }}
+        run: |
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          from commander_builder.dck_meta import rewrite_name
+          dest = Path("vendor/forge/userdata/decks/commander"); dest.mkdir(parents=True, exist_ok=True)
+          for f in Path("sims", os.environ["SIM_DIR"]).glob("*.dck"):
+              (dest / f.name).write_text(rewrite_name(f.read_text(encoding="utf-8"), f.stem), encoding="utf-8")
+          # Filler seats: untagged copies of two real fixture lists (the
+          # filler policy refuses [REF]/[CONTROL]/[PREMADE] decks).
+          fx = {"Muxus": "tests/fixtures/e2e_walkthrough_muxus.dck", "Ezuri": "tests/fixtures/e2e_walkthrough_green.dck"}
+          for name, src in fx.items():
+              for i in (1, 2):
+                  stem = f"Filler {name} {i} [B3]"
+                  (dest / f"{stem}.dck").write_text(rewrite_name(Path(src).read_text(encoding="utf-8"), stem), encoding="utf-8")
+          print(sorted(p.name for p in dest.glob("*.dck")))
+          PY
+      - name: commander-compare
+        env:
+          OLD: ${{ matrix.old }}
+          NEW: ${{ matrix.new }}
+          BRACKET: ${{ matrix.bracket }}
+          GAMES: ${{ matrix.games }}
+          COMMANDER_BUILDER_KNOWLEDGE_LOG: ${{ runner.temp }}/knowledge_log.sqlite
+        run: |
+          set -o pipefail
+          commander-compare --old "$OLD" --new "$NEW" --bracket "$BRACKET" --games "$GAMES" 2>&1 | tee compare.log
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## ${{ matrix.id }}"
+            echo '```'
+            grep -vE '^\s*$' compare.log | tail -n 60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "== report json =="; find vendor/forge/userdata/decks/commander/_compare -name '*.json' -exec cat {} \; 2>/dev/null | head -c 20000
+      - name: Upload report + logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: sim-${{ matrix.id }}
+          path: |
+            compare.log
+            vendor/forge/userdata/decks/commander/_compare/**
+            vendor/forge/userdata/forge.log
+          if-no-files-found: ignore
+          retention-days: 14
