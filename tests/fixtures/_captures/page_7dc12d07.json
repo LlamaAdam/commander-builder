@@ -1,0 +1,8 @@
+{
+ "url": "https://api.scryfall.com/cards/named?fuzzy=cascade+of+song",
+ "final_url": "https://api.scryfall.com/cards/named?fuzzy=cascade+of+song",
+ "status": 200,
+ "content_type": "application/json; charset=utf-8",
+ "user_agent": "commander-builder/0.2",
+ "bytes": 5504
+}
