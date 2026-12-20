@@ -1,1 +1,0 @@
-oracle-names: tests/fixtures/_captures/names_interaction_cases.txt

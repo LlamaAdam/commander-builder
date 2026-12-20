@@ -146,6 +146,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("ledger", "commander-ledger", "swap_ledger:main", "analyze",
             "Swap ledger: one row per swap, the reasons next to the sim "
             "result (import a hand-filled CSV, export CSV / XLSX)."),
+    Command("reading", "commander-reading", "commander_reading:main", "analyze",
+            "What the commander's oracle text does and how each card in the 99 "
+            "meets it: engine pieces, feeders, traps (offline)."),
     # -- web --------------------------------------------------------------
     Command("builder-desktop", "commander-builder-desktop", "desktop:main", "web",
             "Run Commander Builder as a native desktop window."),

@@ -188,6 +188,20 @@ def _signals_to_priority_roles(signals: list[str]) -> list[str]:
 # rating — no string produced here presents a score as card quality.
 # ---------------------------------------------------------------------------
 
+def _commander_reading_shield(deck_cards, commander_name: str) -> frozenset:
+    """Lowercased names the commander reading shields from absence cuts;
+    empty unless ``COMMANDER_BUILDER_COMMANDER_READING`` is set. Cache-only
+    and fail-quiet, like the tribal and politics shields."""
+    try:
+        from . import commander_reading as cr
+        if not cr.is_enabled():
+            return frozenset()
+        return cr.shielded_names(cr.read_names(
+            commander_name, deck_cards, lookup=cr.cache_only_lookup))
+    except Exception:  # noqa: BLE001 - a shield must never fail an audit
+        return frozenset()
+
+
 def _card_score_enabled() -> bool:
     """True when ``COMMANDER_BUILDER_CARD_SCORE`` opts this run in."""
     try:
@@ -639,6 +653,16 @@ def _heuristic_swap_recommendations(
     # audit on a Scryfall fetch.
     politics_guard = politics_guard_enabled(deck_text or "")
 
+    # Commander-reading shield (2026-12-20, opt-in). EDHREC absence is a
+    # popularity signal, so this loop cuts niche cards first — the wrong
+    # direction for the owner's ``engine_pieces`` and
+    # ``synergy_over_power`` rules. With
+    # ``COMMANDER_BUILDER_COMMANDER_READING`` set, a card whose oracle
+    # text multiplies, copies, untaps or keeps feeding the commander
+    # (``commander_reading`` tiers ``engine`` / ``feeder``) is skipped.
+    # Flag off = an empty set = unchanged cuts.
+    engine_shield = _commander_reading_shield(deck_cards, edhrec_page.commander_name)
+
     # ``deck_cards`` is a set, and with more absence-candidates than
     # ``cut_limit`` the truncation below would otherwise keep whichever
     # cards happened to iterate first — set order varies per process
@@ -670,6 +694,8 @@ def _heuristic_swap_recommendations(
             if commander_tribal and _card_has_subtype(card, commander_tribal):
                 # In-tribe card -- preserve it even though EDHREC's
                 # commander page didn't list it.
+                continue
+            if card.lower() in engine_shield:
                 continue
             if politics_guard and is_politics_card_name(card,
                                                         _cached_scryfall):

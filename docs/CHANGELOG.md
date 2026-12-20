@@ -6,6 +6,44 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — `commander-reading`: what the commander does, and how the 99 meets it
+
+Blind-spots survey gap 1 (owner-approved 2026-12-20). The tool read a
+commander's oracle text only for a creature type, so every card was
+graded on generic signals.
+
+- **New core module `commander_reading`, CLI `commander-reading
+  <deck.dck>`.** It reads the commander's text into triggers, products,
+  needs and named types, then reads each card against that and reports
+  relations (`enabler`, `multiplier`, `fuel`, `payoff`, `copy`, `type`,
+  `trap`) with the clause of the card each came from, and a tier per
+  card: `trap`, `engine`, `feeder`, `synergy`, `body`, `none`. `--card
+  NAME` reads a candidate that is not in the deck; `--json`;
+  `--oracle-json FILE` reads card text from a capture file.
+- **On the owner's Batch 1 Trostani list:** 10 engine pieces (the five
+  token doublers and Ojer Taq, Elspeth, Cleric Class, Seedborn Muse,
+  Halo Fountain), 15 feeders, 19 other synergy cards, 8 bodies, 32 with
+  no interaction read. Of the four batch-1 cuts it tiers Boon Reflection
+  `engine` (it doubles the life Trostani gains), Lathiel and Black
+  Panther `synergy`, Omnipresence `none`.
+- **The rule file's own examples read correctly:** Roaming Throne with
+  Zada and Helm of the Host with Yennett are `engine`; Chandra's Ignition
+  with Zada is `trap`; Expedite with Zada is an enabler; Kiki-Jiki is not
+  a copy effect for a legendary commander.
+- **It says what it cannot read.** A fixed pattern vocabulary. Commander
+  lines with no pattern are listed as not read; a commander it cannot
+  read at all tiers every card `unknown`, never `none`.
+- **No existing output changes.** With
+  `COMMANDER_BUILDER_COMMANDER_READING=1` the Claude advisor request
+  gains a `commander_interaction` key, the deck-judge prompt gains a
+  block reading each changed card against the commander, and the
+  heuristic advisor stops offering engine pieces and feeders as
+  "off-theme" cuts (unset, it offers Anointed Procession as a cut from
+  the owner's deck). Unset, all three are byte-identical to before.
+- New `oracle_file` module: loads capture-lane oracle JSON as an offline
+  card lookup. New fixtures: real oracle text for the three Miku lists
+  (123 cards) and 26 cards for the other commanders.
+
 ### 2026-12-20 — `commander recs`: deck-conditional recommendations (FP-021 phase 1)
 
 - **`commander recs <deck.dck>`** (`build_assist.py`): for every nonland

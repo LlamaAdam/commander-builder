@@ -1,0 +1,2353 @@
+{
+"_provenance": {
+"source": "scryfall bulk oracle_cards",
+"download_uri": "https://data.scryfall.io/oracle-cards/oracle-cards-20261220100207.jsonl.gz",
+"updated_at": "2026-12-20T10:02:07.666+00:00",
+"names_file": "tests/fixtures/_captures/names_miku_decks.txt",
+"requested": 124,
+"found": 123,
+"missing": [
+"Ojer Taq, Deepest Foundation"
+],
+"captured": "2026-12-20 via the capture lane oracle-names: form (request commit 3c7ec3e); file unedited apart from this key and the note below",
+"note": "`missing` lists 'Ojer Taq, Deepest Foundation' only because the names file carried both the front-face name and the full 'Front // Back' name; the card is present under its full name"
+},
+"cards": {
+"Accomplished Alchemist": {
+"name": "Accomplished Alchemist",
+"type_line": "Creature — Elf Druid",
+"oracle_text": "{T}: Add one mana of any color.\n{T}: Add X mana of any one color, where X is the amount of life you gained this turn.",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "2",
+"toughness": "5",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Advent of the Wurm": {
+"name": "Advent of the Wurm",
+"type_line": "Instant",
+"oracle_text": "Create a 5/5 green Wurm creature token with trample.",
+"mana_cost": "{1}{G}{G}{W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Aetherflux Reservoir": {
+"name": "Aetherflux Reservoir",
+"type_line": "Artifact",
+"oracle_text": "Whenever you cast a spell, you gain 1 life for each spell you've cast this turn.\nPay 50 life: This artifact deals 50 damage to any target.",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Ajani, Strength of the Pride": {
+"name": "Ajani, Strength of the Pride",
+"type_line": "Legendary Planeswalker — Ajani",
+"oracle_text": "+1: You gain life equal to the number of creatures you control plus the number of planeswalkers you control.\n−2: Create a 2/2 white Cat Soldier creature token named Ajani's Pridemate with \"Whenever you gain life, put a +1/+1 counter on this token.\"\n0: If you have at least 15 life more than your starting life total, exile Ajani and each artifact and creature your opponents control.",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Akroma's Will": {
+"name": "Akroma's Will",
+"type_line": "Instant",
+"oracle_text": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn.",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Angel of Sanctions": {
+"name": "Angel of Sanctions",
+"type_line": "Creature — Angel",
+"oracle_text": "Flying\nWhen this creature enters, you may exile target nonland permanent an opponent controls until this creature leaves the battlefield.\nEmbalm {5}{W} ({5}{W}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a white Zombie Angel with no mana cost. Embalm only as a sorcery.)",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying",
+"Embalm"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Angelic Accord": {
+"name": "Angelic Accord",
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of each end step, if you gained 4 or more life this turn, create a 4/4 white Angel creature token with flying.",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Anointed Procession": {
+"name": "Anointed Procession",
+"type_line": "Enchantment",
+"oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Arcane Signet": {
+"name": "Arcane Signet",
+"type_line": "Artifact",
+"oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Archangel of Thune": {
+"name": "Archangel of Thune",
+"type_line": "Creature — Angel",
+"oracle_text": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever you gain life, put a +1/+1 counter on each creature you control.",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying",
+"Lifelink"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Aura Shards": {
+"name": "Aura Shards",
+"type_line": "Enchantment",
+"oracle_text": "Whenever a creature you control enters, you may destroy target artifact or enchantment.",
+"mana_cost": "{1}{G}{W}",
+"cmc": 3.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": true
+},
+"Avacyn's Pilgrim": {
+"name": "Avacyn's Pilgrim",
+"type_line": "Creature — Human Monk",
+"oracle_text": "{T}: Add {W}.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": [
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Battle Angels of Tyr": {
+"name": "Battle Angels of Tyr",
+"type_line": "Creature — Angel Knight",
+"oracle_text": "Flying, myriad\nWhenever this creature deals combat damage to a player, draw a card if that player has more cards in hand than each other player. Then you create a Treasure token if that player controls more lands than each other player. Then you gain 3 life if that player has more life than each other player.",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Myriad",
+"Flying",
+"Treasure"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Birds of Paradise": {
+"name": "Birds of Paradise",
+"type_line": "Creature — Bird",
+"oracle_text": "Flying\n{T}: Add one mana of any color.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "0",
+"toughness": "1",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Black Panther, Wakandan King": {
+"name": "Black Panther, Wakandan King",
+"type_line": "Legendary Creature — Human Noble Hero",
+"oracle_text": "First strike\nSurvey the Realm — Whenever Black Panther or another creature you control enters, put a +1/+1 counter on target land you control.\nMine Vibranium — {3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card.",
+"mana_cost": "{G}{W}",
+"cmc": 2.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Mine Vibranium",
+"First strike",
+"Survey the Realm"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Bloombrute": {
+"name": "Bloombrute",
+"type_line": "Creature — Plant Elemental",
+"oracle_text": "Whenever you gain life, draw a card. This ability triggers only once each turn.\n{4}{G}{W}: Target creature gains trample and lifelink until end of turn.",
+"mana_cost": "{2}{G}{W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Blossoming Bogbeast": {
+"name": "Blossoming Bogbeast",
+"type_line": "Creature — Beast",
+"oracle_text": "Whenever this creature attacks, you gain 2 life. Then creatures you control gain trample and get +X/+X until end of turn, where X is the amount of life you gained this turn.",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "3",
+"toughness": "3",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Boon Reflection": {
+"name": "Boon Reflection",
+"type_line": "Enchantment",
+"oracle_text": "If you would gain life, you gain twice that much life instead.",
+"mana_cost": "{4}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Bountiful Promenade": {
+"name": "Bountiful Promenade",
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you have two or more opponents.\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Bramble Sovereign": {
+"name": "Bramble Sovereign",
+"type_line": "Creature — Dryad",
+"oracle_text": "Whenever another nontoken creature enters, you may pay {1}{G}. If you do, that creature's controller creates a token that's a copy of that creature.",
+"mana_cost": "{2}{G}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Break Down": {
+"name": "Break Down",
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment. Create a Junk token. (It's an artifact with \"{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.\")",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Brushland": {
+"name": "Brushland",
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{T}: Add {G} or {W}. This land deals 1 damage to you.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C",
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Canopy Vista": {
+"name": "Canopy Vista",
+"type_line": "Land — Forest Plains",
+"oracle_text": "({T}: Add {G} or {W}.)\nThis land enters tapped unless you control two or more basic lands.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Circuitous Route": {
+"name": "Circuitous Route",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle.",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Cleric Class": {
+"name": "Cleric Class",
+"type_line": "Enchantment — Class",
+"oracle_text": "(Gain the next level as a sorcery to add its ability.)\nIf you would gain life, you gain that much life plus 1 instead.\n{3}{W}: Level 2\nWhenever you gain life, put a +1/+1 counter on target creature you control.\n{4}{W}: Level 3\nWhen this Class becomes level 3, return target creature card from your graveyard to the battlefield. You gain life equal to that creature's toughness.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "class",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Clever Concealment": {
+"name": "Clever Concealment",
+"type_line": "Instant",
+"oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAny number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Convoke"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Command Tower": {
+"name": "Command Tower",
+"type_line": "Land",
+"oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Conclave Evangelist": {
+"name": "Conclave Evangelist",
+"type_line": "Creature — Elephant Cleric",
+"oracle_text": "Myriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)\nWhenever this creature deals combat damage to a player, create a token that's a copy of this creature.",
+"mana_cost": "{3}{G/W}{G/W}",
+"cmc": 5.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Myriad"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Craterhoof Behemoth": {
+"name": "Craterhoof Behemoth",
+"type_line": "Creature — Beast",
+"oracle_text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.",
+"mana_cost": "{5}{G}{G}{G}",
+"cmc": 8.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Haste"
+],
+"layout": "normal",
+"power": "5",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Crested Sunmare": {
+"name": "Crested Sunmare",
+"type_line": "Creature — Horse",
+"oracle_text": "Other Horses you control have indestructible.\nAt the beginning of each end step, if you gained life this turn, create a 5/5 white Horse creature token.",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "5",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Cultivate": {
+"name": "Cultivate",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Dance of the Tumbleweeds": {
+"name": "Dance of the Tumbleweeds",
+"type_line": "Sorcery",
+"oracle_text": "Spree (Choose one or more additional costs.)\n+ {1} — Search your library for a basic land card or a Desert card, put it onto the battlefield, then shuffle.\n+ {3} — Create an X/X green Elemental creature token, where X is the number of lands you control.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Spree"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Doubling Season": {
+"name": "Doubling Season",
+"type_line": "Enchantment",
+"oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.",
+"mana_cost": "{4}{G}",
+"cmc": 5.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Eladamri's Call": {
+"name": "Eladamri's Call",
+"type_line": "Instant",
+"oracle_text": "Search your library for a creature card, reveal that card, put it into your hand, then shuffle.",
+"mana_cost": "{G}{W}",
+"cmc": 2.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Elemental Bond": {
+"name": "Elemental Bond",
+"type_line": "Enchantment",
+"oracle_text": "Whenever a creature you control with power 3 or greater enters, draw a card.",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Elspeth, Storm Slayer": {
+"name": "Elspeth, Storm Slayer",
+"type_line": "Legendary Planeswalker — Elspeth",
+"oracle_text": "If one or more tokens would be created under your control, twice that many of those tokens are created instead.\n+1: Create a 1/1 white Soldier creature token.\n0: Put a +1/+1 counter on each creature you control. Those creatures gain flying until your next turn.\n−3: Destroy target creature an opponent controls with mana value 3 or greater.",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Emeria's Call // Emeria, Shattered Skyclave": {
+"name": "Emeria's Call // Emeria, Shattered Skyclave",
+"type_line": "Sorcery // Land",
+"oracle_text": "Create two 4/4 white Angel Warrior creature tokens with flying. Non-Angel creatures you control gain indestructible until your next turn.\n//\nAs this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}.",
+"mana_cost": "{4}{W}{W}{W} // ",
+"cmc": 7.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "modal_dfc",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Entreat the Angels": {
+"name": "Entreat the Angels",
+"type_line": "Sorcery",
+"oracle_text": "Create X 4/4 white Angel creature tokens with flying.\nMiracle {X}{W}{W} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)",
+"mana_cost": "{X}{X}{W}{W}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Miracle"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Evendo, Waking Haven": {
+"name": "Evendo, Waking Haven",
+"type_line": "Land — Planet",
+"oracle_text": "This land enters tapped.\n{T}: Add {G}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)\n12+ | {G}, {T}: Add {G} for each creature you control.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Station"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Exalted Sunborn": {
+"name": "Exalted Sunborn",
+"type_line": "Creature — Angel Wizard",
+"oracle_text": "Flying, lifelink\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying",
+"Lifelink",
+"Warp"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Fabled Passage": {
+"name": "Fabled Passage",
+"type_line": "Land",
+"oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Fanatic of Rhonas": {
+"name": "Fanatic of Rhonas",
+"type_line": "Creature — Snake Druid",
+"oracle_text": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Ferocious",
+"Eternalize"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "4",
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Farseek": {
+"name": "Farseek",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Finale of Devastation": {
+"name": "Finale of Devastation",
+"type_line": "Sorcery",
+"oracle_text": "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn.",
+"mana_cost": "{X}{G}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Flawless Maneuver": {
+"name": "Flawless Maneuver",
+"type_line": "Instant",
+"oracle_text": "If you control a commander, you may cast this spell without paying its mana cost.\nCreatures you control gain indestructible until end of turn.",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Forest": {
+"name": "Forest",
+"type_line": "Basic Land — Forest",
+"oracle_text": "({T}: Add {G}.)",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Fortified Village": {
+"name": "Fortified Village",
+"type_line": "Land",
+"oracle_text": "As this land enters, you may reveal a Forest or Plains card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Gaea's Cradle": {
+"name": "Gaea's Cradle",
+"type_line": "Legendary Land",
+"oracle_text": "{T}: Add {G} for each creature you control.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": true
+},
+"Garruk's Uprising": {
+"name": "Garruk's Uprising",
+"type_line": "Enchantment",
+"oracle_text": "When this enchantment enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever a creature you control with power 4 or greater enters, draw a card.",
+"mana_cost": "{2}{G}",
+"cmc": 3.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Garruk, Curse Breaker": {
+"name": "Garruk, Curse Breaker",
+"type_line": "Legendary Planeswalker — Garruk",
+"oracle_text": "Whenever a creature you control with power 4 or greater enters, draw a card.\n+2: Untap up to two target lands.\n−3: Create a 4/4 green Beast creature token with trample.\n−4: Until your next turn, whenever one or more creatures attack one of your opponents, those creatures get +2/+2 and gain trample until end of turn.",
+"mana_cost": "{3}{G}{G}",
+"cmc": 5.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Gavony Township": {
+"name": "Gavony Township",
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{2}{G}{W}, {T}: Put a +1/+1 counter on each creature you control.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Ghalta and Mavren": {
+"name": "Ghalta and Mavren",
+"type_line": "Legendary Creature — Dinosaur Vampire",
+"oracle_text": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures.",
+"mana_cost": "{3}{G}{G}{W}{W}",
+"cmc": 7.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Trample"
+],
+"layout": "normal",
+"power": "12",
+"toughness": "12",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Grand Crescendo": {
+"name": "Grand Crescendo",
+"type_line": "Instant",
+"oracle_text": "Create X 1/1 green and white Citizen creature tokens. Creatures you control gain indestructible until end of turn.",
+"mana_cost": "{X}{W}{W}",
+"cmc": 2.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Grove of the Guardian": {
+"name": "Grove of the Guardian",
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{3}{G}{W}, {T}, Tap two untapped creatures you control, Sacrifice this land: Create an 8/8 green and white Elemental creature token with vigilance.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Growing Ranks": {
+"name": "Growing Ranks",
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of your upkeep, populate. (Create a token that's a copy of a creature token you control.)",
+"mana_cost": "{2}{G/W}{G/W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Populate"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Halo Fountain": {
+"name": "Halo Fountain",
+"type_line": "Artifact",
+"oracle_text": "{W}, {T}, Untap a tapped creature you control: Create a 1/1 green and white Citizen creature token.\n{W}{W}, {T}, Untap two tapped creatures you control: Draw a card.\n{W}{W}{W}{W}{W}, {T}, Untap fifteen tapped creatures you control: You win the game.",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Herald of the Host": {
+"name": "Herald of the Host",
+"type_line": "Creature — Angel",
+"oracle_text": "Flying, vigilance\nMyriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)",
+"mana_cost": "{3}{W}{W}",
+"cmc": 5.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Myriad",
+"Flying",
+"Vigilance"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Heroic Intervention": {
+"name": "Heroic Intervention",
+"type_line": "Instant",
+"oracle_text": "Permanents you control gain hexproof and indestructible until end of turn.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Hour of Reckoning": {
+"name": "Hour of Reckoning",
+"type_line": "Sorcery",
+"oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nDestroy all nontoken creatures.",
+"mana_cost": "{4}{W}{W}{W}",
+"cmc": 7.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Convoke"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Hushwood Verge": {
+"name": "Hushwood Verge",
+"type_line": "Land",
+"oracle_text": "{T}: Add {G}.\n{T}: Add {W}. Activate only if you control a Forest or a Plains.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Idol of Oblivion": {
+"name": "Idol of Oblivion",
+"type_line": "Artifact",
+"oracle_text": "{T}: Draw a card. Activate only if you created a token this turn.\n{8}, {T}, Sacrifice this artifact: Create a 10/10 colorless Eldrazi creature token.",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Krosan Verge": {
+"name": "Krosan Verge",
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Kwia Vigorbloom": {
+"name": "Kwia Vigorbloom",
+"type_line": "Legendary Creature — Elder Sphinx",
+"oracle_text": "Flying, vigilance, lifelink, ward {2}\nWhenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn.",
+"mana_cost": "{3}{G}{W}{W}",
+"cmc": 6.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Flying",
+"Lifelink",
+"Vigilance",
+"Ward"
+],
+"layout": "normal",
+"power": "6",
+"toughness": "6",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Lathiel, the Bounteous Dawn": {
+"name": "Lathiel, the Bounteous Dawn",
+"type_line": "Legendary Creature — Unicorn",
+"oracle_text": "Lifelink\nAt the beginning of each end step, if you gained life this turn, distribute up to that many +1/+1 counters among any number of other target creatures.",
+"mana_cost": "{2}{G}{W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Lifelink"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Llanowar Elves": {
+"name": "Llanowar Elves",
+"type_line": "Creature — Elf Druid",
+"oracle_text": "{T}: Add {G}.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Luminarch Ascension": {
+"name": "Luminarch Ascension",
+"type_line": "Enchantment",
+"oracle_text": "At the beginning of each opponent's end step, if you didn't lose life this turn, you may put a quest counter on this enchantment. (Damage causes loss of life.)\n{1}{W}: Create a 4/4 white Angel creature token with flying. Activate only if this enchantment has four or more quest counters on it.",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Mirari's Wake": {
+"name": "Mirari's Wake",
+"type_line": "Enchantment",
+"oracle_text": "Creatures you control get +1/+1.\nWhenever you tap a land for mana, add one mana of any type that land produced.",
+"mana_cost": "{3}{G}{W}",
+"cmc": 5.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Mondrak, Glory Dominus": {
+"name": "Mondrak, Glory Dominus",
+"type_line": "Legendary Creature — Phyrexian Horror",
+"oracle_text": "If one or more tokens would be created under your control, twice that many of those tokens are created instead.\n{1}{W/P}{W/P}, Sacrifice two other artifacts and/or creatures: Put an indestructible counter on Mondrak. ({W/P} can be paid with either {W} or 2 life.)",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Nature's Lore": {
+"name": "Nature's Lore",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Nesting Dovehawk": {
+"name": "Nesting Dovehawk",
+"type_line": "Creature — Bird",
+"oracle_text": "Flying\nAt the beginning of combat on your turn, populate. (Create a token that's a copy of a creature token you control.)\nWhenever a creature token you control enters, put a +1/+1 counter on this creature.",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying",
+"Populate"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Nykthos Paragon": {
+"name": "Nykthos Paragon",
+"type_line": "Enchantment Creature — Human Soldier",
+"oracle_text": "Whenever you gain life, you may put that many +1/+1 counters on each creature you control. Do this only once each turn.",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "4",
+"toughness": "6",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Ob Nixilis, the Ascended": {
+"name": "Ob Nixilis, the Ascended",
+"type_line": "Legendary Creature — Angel",
+"oracle_text": "Flying\nWhen Ob Nixilis enters, destroy all tapped creatures your opponents control. You gain 1 life for each creature destroyed this way.\nAt the beginning of each end step, if you gained life this turn, create a 4/4 white Angel creature token with flying.",
+"mana_cost": "{5}{W}{W}",
+"cmc": 7.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Ocelot Pride": {
+"name": "Ocelot Pride",
+"type_line": "Creature — Cat",
+"oracle_text": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Lifelink",
+"Ascend",
+"First strike"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Ojer Taq, Deepest Foundation // Temple of Civilization": {
+"name": "Ojer Taq, Deepest Foundation // Temple of Civilization",
+"type_line": "Legendary Creature — God // Land",
+"oracle_text": "Vigilance\nIf one or more creature tokens would be created under your control, three times that many of those tokens are created instead.\nWhen Ojer Taq dies, return it to the battlefield tapped and transformed under its owner's control.\n//\n(Transforms from Ojer Taq, Deepest Foundation.)\n{T}: Add {W}.\n{2}{W}, {T}: Transform this land. Activate only if you attacked with three or more creatures this turn and only as a sorcery.",
+"mana_cost": "{4}{W}{W} // ",
+"cmc": 6.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Vigilance",
+"Transform"
+],
+"layout": "transform",
+"power": "6",
+"toughness": "6",
+"produced_mana": [
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Omnipresence": {
+"name": "Omnipresence",
+"type_line": "Enchantment",
+"oracle_text": "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.",
+"mana_cost": "{5}{G}{G}{G}",
+"cmc": 8.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Overgrown Farmland": {
+"name": "Overgrown Farmland",
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Parallel Lives": {
+"name": "Parallel Lives",
+"type_line": "Enchantment",
+"oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Path to Exile": {
+"name": "Path to Exile",
+"type_line": "Instant",
+"oracle_text": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Phyrexian Processor": {
+"name": "Phyrexian Processor",
+"type_line": "Artifact",
+"oracle_text": "As this artifact enters, pay any amount of life.\n{4}, {T}: Create an X/X black Phyrexian Minion creature token, where X is the life paid as this artifact entered.",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Plains": {
+"name": "Plains",
+"type_line": "Basic Land — Plains",
+"oracle_text": "({T}: Add {W}.)",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Prosperous Innkeeper": {
+"name": "Prosperous Innkeeper",
+"type_line": "Creature — Halfling Citizen",
+"oracle_text": "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever another creature you control enters, you gain 1 life.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Treasure"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Rampant Growth": {
+"name": "Rampant Growth",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Razorverge Thicket": {
+"name": "Razorverge Thicket",
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Resplendent Angel": {
+"name": "Resplendent Angel",
+"type_line": "Creature — Angel",
+"oracle_text": "Flying\nAt the beginning of each end step, if you gained 5 or more life this turn, create a 4/4 white Angel creature token with flying and vigilance.\n{3}{W}{W}{W}: Until end of turn, this creature gets +2/+2 and gains lifelink.",
+"mana_cost": "{1}{W}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "3",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Restless Prairie": {
+"name": "Restless Prairie",
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\n{T}: Add {G} or {W}.\n{2}{G}{W}: This land becomes a 3/3 green and white Llama creature until end of turn. It's still a land.\nWhenever this land attacks, other creatures you control get +1/+1 until end of turn.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Rhys the Redeemed": {
+"name": "Rhys the Redeemed",
+"type_line": "Legendary Creature — Elf Warrior",
+"oracle_text": "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature.",
+"mana_cost": "{G/W}",
+"cmc": 1.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Righteous Valkyrie": {
+"name": "Righteous Valkyrie",
+"type_line": "Creature — Angel Cleric",
+"oracle_text": "Flying\nWhenever another Angel or Cleric you control enters, you gain life equal to that creature's toughness.\nAs long as you have at least 7 life more than your starting life total, creatures you control get +2/+2.",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Rootborn Defenses": {
+"name": "Rootborn Defenses",
+"type_line": "Instant",
+"oracle_text": "Populate. Creatures you control gain indestructible until end of turn. (To populate, create a token that's a copy of a creature token you control.)",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Populate"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sakura-Tribe Elder": {
+"name": "Sakura-Tribe Elder",
+"type_line": "Creature — Snake Shaman",
+"oracle_text": "Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Savannah": {
+"name": "Savannah",
+"type_line": "Land — Forest Plains",
+"oracle_text": "({T}: Add {G} or {W}.)",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Second Harvest": {
+"name": "Second Harvest",
+"type_line": "Instant",
+"oracle_text": "For each token you control, create a token that's a copy of that permanent.",
+"mana_cost": "{2}{G}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Seedborn Muse": {
+"name": "Seedborn Muse",
+"type_line": "Creature — Spirit",
+"oracle_text": "Untap all permanents you control during each other player's untap step.",
+"mana_cost": "{3}{G}{G}",
+"cmc": 5.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": "2",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": true
+},
+"Serra Ascendant": {
+"name": "Serra Ascendant",
+"type_line": "Creature — Human Monk",
+"oracle_text": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nAs long as you have 30 or more life, this creature gets +5/+5 and has flying.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Lifelink"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Serra the Benevolent": {
+"name": "Serra the Benevolent",
+"type_line": "Legendary Planeswalker — Serra",
+"oracle_text": "+2: Creatures you control with flying get +1/+1 until end of turn.\n−3: Create a 4/4 white Angel creature token with flying and vigilance.\n−6: You get an emblem with \"If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead.\"",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Shalai, Voice of Plenty": {
+"name": "Shalai, Voice of Plenty",
+"type_line": "Legendary Creature — Angel",
+"oracle_text": "Flying\nYou, planeswalkers you control, and other creatures you control have hexproof.\n{4}{G}{G}: Put a +1/+1 counter on each creature you control.",
+"mana_cost": "{3}{W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Shamanic Revelation": {
+"name": "Shamanic Revelation",
+"type_line": "Sorcery",
+"oracle_text": "Draw a card for each creature you control.\nFerocious — You gain 4 life for each creature you control with power 4 or greater.",
+"mana_cost": "{3}{G}{G}",
+"cmc": 5.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Ferocious"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Shared Roots": {
+"name": "Shared Roots",
+"type_line": "Sorcery — Lesson",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"mana_cost": "{1}{G}",
+"cmc": 2.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Skullclamp": {
+"name": "Skullclamp",
+"type_line": "Artifact — Equipment",
+"oracle_text": "Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}",
+"mana_cost": "{1}",
+"cmc": 1.0,
+"color_identity": [],
+"keywords": [
+"Equip"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sol Ring": {
+"name": "Sol Ring",
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {C}{C}.",
+"mana_cost": "{1}",
+"cmc": 1.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Song of the Worldsoul": {
+"name": "Song of the Worldsoul",
+"type_line": "Enchantment",
+"oracle_text": "Whenever you cast a spell, populate. (Create a token that's a copy of a creature token you control.)",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Populate"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Soul Warden": {
+"name": "Soul Warden",
+"type_line": "Creature — Human Cleric",
+"oracle_text": "Whenever another creature enters, you gain 1 life.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Speaker of the Heavens": {
+"name": "Speaker of the Heavens",
+"type_line": "Creature — Human Cleric",
+"oracle_text": "Vigilance, lifelink (Attacking doesn't cause this creature to tap. Damage dealt by this creature also causes you to gain that much life.)\n{T}: Create a 4/4 white Angel creature token with flying. Activate only if you have at least 7 life more than your starting life total and only as a sorcery.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Lifelink",
+"Vigilance"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Starnheim Unleashed": {
+"name": "Starnheim Unleashed",
+"type_line": "Sorcery",
+"oracle_text": "Create a 4/4 white Angel Warrior creature token with flying and vigilance. If this spell was foretold, create X of those tokens instead.\nForetell {X}{X}{W} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+"mana_cost": "{2}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Foretell"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sundering Growth": {
+"name": "Sundering Growth",
+"type_line": "Instant",
+"oracle_text": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)",
+"mana_cost": "{G/W}{G/W}",
+"cmc": 2.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Populate"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sungrass Prairie": {
+"name": "Sungrass Prairie",
+"type_line": "Land",
+"oracle_text": "{1}, {T}: Add {G}{W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sunpetal Grove": {
+"name": "Sunpetal Grove",
+"type_line": "Land",
+"oracle_text": "This land enters tapped unless you control a Forest or a Plains.\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Suture Priest": {
+"name": "Suture Priest",
+"type_line": "Creature — Phyrexian Cleric",
+"oracle_text": "Whenever another creature you control enters, you may gain 1 life.\nWhenever a creature an opponent controls enters, you may have that player lose 1 life.",
+"mana_cost": "{1}{W}",
+"cmc": 2.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Swords to Plowshares": {
+"name": "Swords to Plowshares",
+"type_line": "Instant",
+"oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Temple Garden": {
+"name": "Temple Garden",
+"type_line": "Land — Forest Plains",
+"oracle_text": "({T}: Add {G} or {W}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Temple of Plenty": {
+"name": "Temple of Plenty",
+"type_line": "Land",
+"oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Scry"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Terramorph": {
+"name": "Terramorph",
+"type_line": "Sorcery",
+"oracle_text": "Search your library for a basic land card, put it onto the battlefield, then shuffle.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+"mana_cost": "{3}{G}",
+"cmc": 4.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Rebound"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"The Book of Exalted Deeds": {
+"name": "The Book of Exalted Deeds",
+"type_line": "Legendary Artifact — Book",
+"oracle_text": "At the beginning of your end step, if you gained 3 or more life this turn, create a 3/3 white Angel creature token with flying.\n{W}{W}{W}, {T}, Exile The Book of Exalted Deeds: Put an enlightened counter on target Angel. It gains \"You can't lose the game and your opponents can't win the game.\" Activate only as a sorcery.",
+"mana_cost": "{W}{W}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Tocasia's Welcome": {
+"name": "Tocasia's Welcome",
+"type_line": "Enchantment",
+"oracle_text": "Whenever one or more creatures you control with mana value 3 or less enter, draw a card. This ability triggers only once each turn.",
+"mana_cost": "{2}{W}",
+"cmc": 3.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Trostani, Selesnya's Voice": {
+"name": "Trostani, Selesnya's Voice",
+"type_line": "Legendary Creature — Dryad",
+"oracle_text": "Whenever another creature you control enters, you gain life equal to that creature's toughness.\n{1}{G}{W}, {T}: Populate. (Create a token that's a copy of a creature token you control.)",
+"mana_cost": "{G}{G}{W}{W}",
+"cmc": 4.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [
+"Populate"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Utopia Sprawl": {
+"name": "Utopia Sprawl",
+"type_line": "Enchantment — Aura",
+"oracle_text": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Enchant"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Valkyrie Harbinger": {
+"name": "Valkyrie Harbinger",
+"type_line": "Creature — Angel Cleric",
+"oracle_text": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of each end step, if you gained 4 or more life this turn, create a 4/4 white Angel creature token with flying and vigilance.",
+"mana_cost": "{4}{W}{W}",
+"cmc": 6.0,
+"color_identity": [
+"W"
+],
+"keywords": [
+"Flying",
+"Lifelink"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Voice of Resurgence": {
+"name": "Voice of Resurgence",
+"type_line": "Creature — Elemental",
+"oracle_text": "Whenever an opponent casts a spell during your turn and when this creature dies, create a green and white Elemental creature token with \"This token's power and toughness are each equal to the number of creatures you control.\"",
+"mana_cost": "{G}{W}",
+"cmc": 2.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Vorinclex, Voice of Hunger": {
+"name": "Vorinclex, Voice of Hunger",
+"type_line": "Legendary Creature — Phyrexian Praetor",
+"oracle_text": "Trample\nWhenever you tap a land for mana, add one mana of any type that land produced.\nWhenever an opponent taps a land for mana, that land doesn't untap during its controller's next untap step.",
+"mana_cost": "{6}{G}{G}",
+"cmc": 8.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Trample"
+],
+"layout": "normal",
+"power": "7",
+"toughness": "6",
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Wild Growth": {
+"name": "Wild Growth",
+"type_line": "Enchantment — Aura",
+"oracle_text": "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [
+"Enchant"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Windswept Heath": {
+"name": "Windswept Heath",
+"type_line": "Land",
+"oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Witch Enchanter // Witch-Blessed Meadow": {
+"name": "Witch Enchanter // Witch-Blessed Meadow",
+"type_line": "Creature — Human Warlock // Land",
+"oracle_text": "When this creature enters, destroy target artifact or enchantment an opponent controls.\n//\nAs this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}.",
+"mana_cost": "{3}{W} // ",
+"cmc": 4.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "modal_dfc",
+"power": "2",
+"toughness": "2",
+"produced_mana": [
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Wooded Bastion": {
+"name": "Wooded Bastion",
+"type_line": "Land",
+"oracle_text": "{T}: Add {C}.\n{G/W}, {T}: Add {G}{G}, {G}{W}, or {W}{W}.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [
+"G",
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C",
+"G",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Yavimaya, Cradle of Growth": {
+"name": "Yavimaya, Cradle of Growth",
+"type_line": "Legendary Land",
+"oracle_text": "Each land is a Forest in addition to its other land types.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"G"
+],
+"legal_commander": "legal",
+"game_changer": false
+}
+}
+}
