@@ -1,0 +1,389 @@
+"""Read-only audit: decks whose declared ``[B<n>]`` tag the bracket rules
+of 2026-12-14 contradict.
+
+WHY THIS MODULE (2026-12-20, owner decision BR-D2: "list them, never
+rename"). WotC's update changed what Brackets 3, 4 and 5 mean, so a deck
+that was a correct ``[B3]`` list on 2026-12-13 can break Bracket 3 today
+without having changed: a Permanent Fast Mana Game Changer, a late-game
+two-card combo, two extra-turn spells. The owner wants to SEE those
+decks, with the reason in plain words, and decide per deck. This module
+only reads: it never writes, renames or retags a file.
+
+WHAT "CONTRADICT" MEANS. A deck is listed when a countable RULE puts its
+floor above the declared bracket (``bracket_estimator``'s hard floor,
+which reads the one table in ``bracket_rules``). The weighted estimate
+merely disagreeing with the tag is a heuristic opinion, not a
+contradiction; it is reported beside each deck (with the estimator's own
+confidence and "insufficient signal" state) and counted in the summary,
+but never the reason a deck is listed.
+
+OFFLINE BY DEFAULT. The Game Changers list is read from the on-disk
+cache or the bundled copy, card data from the local oracle snapshots
+only, and the report says what it could not check (cards missing from
+the oracle cache, an absent salt cache, a bundled Game Changers list).
+``online=True`` lets the estimator's context lookups use the network.
+
+The pool re-curation script (``scripts/recurate_bracket_pools.py``,
+decision BR-D3) reuses :func:`audit_deck` so both tools give one deck
+one answer.
+
+Core-layer module: no web imports.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator, Optional
+
+from . import bracket_rules as _rules
+
+_BRACKET_TAG = re.compile(r"\[B([1-5])\]")
+_NUMBER_WORDS = {0: "zero", 1: "one", 2: "two", 3: "three", 4: "four",
+                 5: "five", 6: "six"}
+
+
+def declared_bracket(filename: str) -> Optional[int]:
+    """The ``[B<n>]`` tag in a deck filename, or None when untagged."""
+    m = _BRACKET_TAG.search(filename)
+    return int(m.group(1)) if m else None
+
+
+@contextmanager
+def offline_game_changers() -> Iterator[bool]:
+    """Make ``load_game_changers`` serve the offline list for the block.
+
+    WHY: the estimator calls ``load_game_changers``, which refreshes a
+    stale cache over the network — right for a dashboard, wrong for a
+    report that promised to stay offline. Pinning the loader's own
+    process memo to ``game_changers.offline_game_changers()`` is the one
+    seam that does not change the estimator's signature for every other
+    caller. Yields True when the BUNDLED list (not a trusted cache) is
+    what got pinned. The previous memo is restored on exit.
+    """
+    from . import game_changers as gc
+
+    names = gc.offline_game_changers()
+    bundled = bool(gc._FALLBACK_USED)
+    saved = gc._MEMO
+    gc._MEMO = (time.monotonic(), frozenset(names), float("inf"))
+    try:
+        yield bundled
+    finally:
+        gc._MEMO = saved
+
+
+def _display_names(deck_text: str) -> dict[str, str]:
+    """lowercase -> the spelling the deck file uses (signals are lowercase)."""
+    from .deck_library_analyzer import iter_deck_cards
+    out: dict[str, str] = {}
+    for _qty, name in iter_deck_cards(deck_text or ""):
+        out.setdefault(name.lower(), name)
+    return out
+
+
+def _word(n: int) -> str:
+    return _NUMBER_WORDS.get(n, str(n))
+
+
+def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
+    """Why the rules of 2026-12-14 do not admit this deck at ``declared``,
+    one plain sentence per broken rule. Empty when the deck fits.
+
+    Built from the estimator's own signals, so the audit can never
+    disagree with the floor it reports.
+    """
+    signals = estimate.get("signals") or {}
+    shown = _display_names(deck_text)
+    name = lambda low: shown.get(str(low).lower(), str(low))  # noqa: E731
+    rule = _rules.BRACKETS.get(declared)
+    if rule is None:
+        return []
+    reasons: list[str] = []
+
+    gcs = list(signals.get("game_changers") or [])
+    fast = list(signals.get("permanent_fast_mana") or [])
+    cap = rule.max_game_changers
+    if cap is not None and len(gcs) > cap:
+        if cap == 0:
+            reasons.append(
+                f"{len(gcs)} Game Changer{'s' if len(gcs) != 1 else ''} "
+                f"({', '.join(gcs)}) — Bracket {declared} allows none"
+            )
+        else:
+            reasons.append(
+                f"{len(gcs)} Game Changers exceeds Bracket {declared}'s "
+                f"{_word(cap)} ({', '.join(gcs)})"
+            )
+    fast_cap = rule.max_permanent_fast_mana
+    if fast_cap == 0 and cap:
+        reasons.extend(
+            f"{card} is {_rules.PERMANENT_FAST_MANA} — not allowed in "
+            f"Bracket {declared}" for card in fast
+        )
+    elif fast_cap and len(fast) > fast_cap:
+        reasons.append(
+            f"{len(fast)} {_rules.PERMANENT_FAST_MANA} Game Changers "
+            f"exceeds Bracket {declared}'s {_word(fast_cap)} "
+            f"({', '.join(fast)})"
+        )
+
+    from .bracket_estimator import _detect_game_ending_combos
+    for combo in _detect_game_ending_combos(deck_text):
+        cards = [name(c) for c in combo.get("cards") or []]
+        floor = int(combo.get("bracket_floor") or 1)
+        if floor <= declared:
+            continue
+        if len(cards) <= 2:
+            reasons.append(
+                f"two-card combo {' + '.join(cards)} floors at {floor}"
+            )
+        else:
+            reasons.append(
+                f"{len(cards)}-card game-ending combo {' + '.join(cards)} "
+                f"floors at {floor} (repo heuristic, not a WotC rule)"
+            )
+
+    turns = [name(c) for c in signals.get("extra_turn_cards") or []]
+    engines = [name(c) for c in
+               signals.get("extra_turn_repeatable_enablers") or []]
+    if not rule.multiple_extra_turns:
+        if len(turns) >= 2:
+            reasons.append(
+                f"{len(turns)} extra-turn cards ({', '.join(turns)}) — "
+                f"Bracket {declared} expects at most one"
+            )
+        elif turns and engines:
+            reasons.append(
+                f"1 extra-turn card ({turns[0]}) with a repeatable "
+                f"recursion engine ({', '.join(engines[:3])}) — built to "
+                f"take more than one extra turn"
+            )
+    mld = [name(c) for c in signals.get("mld_cards") or []]
+    if mld and not rule.mass_land_denial:
+        reasons.append(
+            f"mass land denial ({', '.join(mld)}) — only Bracket 5 allows it"
+        )
+    return reasons
+
+
+def _estimate(deck_text: str, declared: Optional[int], path: Optional[Path],
+              online: bool) -> tuple[dict, list[str]]:
+    """``(estimate, unchecked)`` — the estimator's result plus what the
+    offline run could not look at for this deck."""
+    from .bracket_estimator import derive_signals, estimate_bracket
+    from .scryfall_client import lookup_card
+
+    missing: list[str] = []
+
+    def cached(card: str):
+        data = lookup_card(card, cache_only=not online)
+        if not data:
+            missing.append(card)
+        return data
+
+    avg_cmc, archetype = derive_signals(deck_text, path, lookup=cached)
+    result = estimate_bracket(
+        deck_text, declared=declared, avg_cmc=avg_cmc, archetype=archetype,
+    )
+    unchecked: list[str] = []
+    if missing:
+        where = "Scryfall" if online else "the local oracle cache"
+        unchecked.append(
+            f"curve: {len(missing)} card(s) not in {where}"
+            + (" — average mana value unavailable" if avg_cmc is None
+               else " — average mana value is partial")
+        )
+    if (result.get("signals") or {}).get("salt_count") is None:
+        unchecked.append("salt: no local EDHREC salt cache")
+    return result, unchecked
+
+
+def audit_deck(
+    path: Path, *, against: Optional[int] = None, online: bool = False,
+) -> dict:
+    """One deck's finding. Never raises on a readable file; never writes.
+
+    ``against`` checks the deck against that bracket instead of its
+    filename tag (the pool re-curation asks "does this deck fit the
+    Bracket 4 POOL", whatever its tag says).
+
+    ``contradicted`` is True when a rule floors the deck above its tag.
+    ``state`` is ``"contradicted"``, ``"ok"``, ``"untagged"`` or
+    ``"unreadable"``; ``estimate_note`` carries the estimator's
+    confidence, including its "insufficient signal" state.
+    """
+    from .dck_utils import read_deck_text
+
+    path = Path(path)
+    declared = against if against is not None else declared_bracket(path.name)
+    finding: dict = {
+        "deck": path.name, "path": str(path), "declared": declared,
+        "floor": None, "estimate": None, "confidence": None,
+        "mismatch_level": None, "contradicted": False, "reasons": [],
+        "unchecked": [], "state": "ok", "estimate_note": "",
+    }
+    try:
+        text = read_deck_text(path, warn=False)
+    except OSError as exc:
+        finding.update(state="unreadable",
+                       unchecked=[f"file could not be read ({exc})"])
+        return finding
+    result, unchecked = _estimate(text, declared, path, online)
+    finding.update(
+        floor=result["floor"], estimate=result["estimate"],
+        confidence=result["confidence"],
+        mismatch_level=result.get("mismatch_level"), unchecked=unchecked,
+    )
+    if result.get("mismatch_level") == "low_signal":
+        finding["estimate_note"] = (
+            f"estimates B{result['estimate']}? — insufficient signal "
+            f"(low confidence)"
+        )
+    else:
+        finding["estimate_note"] = (
+            f"estimates B{result['estimate']} "
+            f"({result['confidence']} confidence)"
+        )
+    if declared is None:
+        finding["state"] = "untagged"
+        return finding
+    if result["floor"] > declared:
+        reasons = rule_reasons(text, declared, result)
+        # The floor is authoritative; if no sentence was built for it
+        # (a rule added to the estimator but not here), fall back to the
+        # estimator's own floor lines rather than list a deck silently.
+        finding["reasons"] = reasons or [
+            r for r in result["reasons"] if r.startswith("floor")
+        ]
+        finding["contradicted"] = True
+        finding["state"] = "contradicted"
+    return finding
+
+
+def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
+    """Audit every ``*.dck`` directly inside each of ``deck_dirs``."""
+    findings: list[dict] = []
+    missing_dirs: list[str] = []
+    global_unchecked: list[str] = []
+
+    def _run() -> None:
+        for deck_dir in deck_dirs:
+            deck_dir = Path(deck_dir)
+            if not deck_dir.is_dir():
+                missing_dirs.append(str(deck_dir))
+                continue
+            for path in sorted(deck_dir.glob("*.dck")):
+                findings.append(audit_deck(path, online=online))
+
+    if online:
+        _run()
+    else:
+        with offline_game_changers() as bundled:
+            if bundled:
+                global_unchecked.append(
+                    "Game Changers: no trusted local cache — the bundled "
+                    "list was used"
+                )
+            _run()
+    tagged = [f for f in findings if f["declared"] is not None]
+    contradicted = [f for f in findings if f["contradicted"]]
+    return {
+        "rules_as_of": _rules.RULES_AS_OF,
+        "online": online,
+        "deck_dirs": [str(d) for d in deck_dirs],
+        "missing_dirs": missing_dirs,
+        "decks_scanned": len(findings),
+        "decks_tagged": len(tagged),
+        "untagged": sum(1 for f in findings if f["state"] == "untagged"),
+        "unreadable": sum(1 for f in findings if f["state"] == "unreadable"),
+        "contradicted": contradicted,
+        # Heuristic disagreement only (the weighted estimate differs but
+        # no rule is broken): counted, never listed as a contradiction.
+        "estimate_differs_only": sum(
+            1 for f in tagged
+            if not f["contradicted"]
+            and f["mismatch_level"] in ("check", "mismatch")
+        ),
+        "insufficient_signal": sum(
+            1 for f in tagged if f["mismatch_level"] == "low_signal"
+        ),
+        "unchecked": global_unchecked,
+        "decks_with_unchecked": sum(1 for f in findings if f["unchecked"]),
+        "findings": findings,
+    }
+
+
+def format_text(report: dict) -> str:
+    lines = [
+        f"Bracket audit — decks whose [B<n>] tag the rules of "
+        f"{report['rules_as_of']} contradict",
+        f"  mode: {'online' if report['online'] else 'offline (local caches only)'}"
+        f"   read-only: nothing is written, renamed or retagged",
+        f"  scanned: {report['decks_scanned']} deck(s), "
+        f"{report['decks_tagged']} tagged, {report['untagged']} untagged, "
+        f"{report['unreadable']} unreadable",
+    ]
+    for d in report["missing_dirs"]:
+        lines.append(f"  WARNING: deck directory not found: {d}")
+    lines.append("")
+    hits = report["contradicted"]
+    if not hits:
+        lines.append("  No tagged deck breaks its declared bracket's rules.")
+    for f in hits:
+        lines.append(
+            f"  {f['deck']}\n"
+            f"    declares B{f['declared']}, rules floor B{f['floor']}; "
+            f"{f['estimate_note']}"
+        )
+        lines.extend(f"      - {r}" for r in f["reasons"])
+        lines.extend(f"      (not checked: {u})" for u in f["unchecked"])
+    lines += [
+        "",
+        f"  listed: {len(hits)}   estimate differs but no rule broken "
+        f"(not listed): {report['estimate_differs_only']}   "
+        f"insufficient signal: {report['insufficient_signal']}",
+    ]
+    for u in report["unchecked"]:
+        lines.append(f"  not checked: {u}")
+    if report["decks_with_unchecked"]:
+        lines.append(
+            f"  not checked: {report['decks_with_unchecked']} deck(s) had "
+            f"cards missing from the local caches (curve / salt signals "
+            f"only — the rule floors above are name-based and complete); "
+            f"--json lists them per deck"
+        )
+    return "\n".join(lines)
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    from .pool_curator import DECK_DIR
+
+    ap = argparse.ArgumentParser(
+        prog="commander-bracket-audit",
+        description="List decks whose declared [B<n>] tag the Commander "
+                    "bracket rules of 2026-12-14 contradict (read-only).",
+    )
+    ap.add_argument("--deck-dir", action="append", default=None,
+                    help=f"directory of .dck files; repeatable "
+                         f"(default: {DECK_DIR})")
+    ap.add_argument("--json", action="store_true",
+                    help="emit the full report as JSON")
+    ap.add_argument("--online", action="store_true",
+                    help="allow network lookups (default: offline, local "
+                         "caches only)")
+    args = ap.parse_args(argv)
+    dirs = [Path(d) for d in (args.deck_dir or [DECK_DIR])]
+    report = audit_dir(dirs, online=args.online)
+    print(json.dumps(report, indent=2) if args.json else format_text(report))
+    if report["missing_dirs"] and not report["decks_scanned"]:
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

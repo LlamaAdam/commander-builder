@@ -106,6 +106,9 @@ commander-adopt       = "commander_builder.adopt:main"
 # result). Imports a hand-filled CSV, fills the computed columns, exports
 # CSV / XLSX.
 commander-ledger      = "commander_builder.swap_ledger:main"
+# `commander-bracket-audit` (2026-12-20, owner decision BR-D2): read-only
+# list of decks whose [B<n>] tag the 2026-12-14 bracket rules contradict.
+commander-bracket-audit = "commander_builder.bracket_audit:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
