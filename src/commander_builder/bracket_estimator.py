@@ -6,13 +6,15 @@ they poison sim pools or mislead the dashboard.
 
 WHERE THE RULES COME FROM — this module deliberately invents nothing.
 Every hard bound and weighted signal cites an existing encoding of the
-official bracket rules already in this repo, read against the
-2025-10-21 WotC bracket update (and the 2026-02-09 B&R follow-up):
+official bracket rules already in this repo. As of 2026-12-19 the
+rules are WotC's Commander Brackets Beta Update of 2026-12-14 (it
+superseded the 2025-10-21 reading this module used before):
 
-  * ``prompts/moxfield_audit_v3.md`` "BRACKET RULES" table — the
-    repo's canonical transcription of WotC's per-bracket Game Changer
-    caps: B1/B2 allow ZERO Game Changers, B3 allows a MAX of 3,
-    B4/B5 are unlimited.
+  * ``bracket_rules`` — THE table (2026-12-14): B1/B2 allow ZERO Game
+    Changers; B3 a MAX of 3 and NONE from Permanent Fast Mana; B4 a
+    max of 6, at most 3 Permanent Fast Mana; B5 no restrictions.
+    Two-card combos and multiple extra turns need B4; mass land
+    denial needs B5. ``prompts/moxfield_audit_v3.md`` transcribes it.
   * The same prompt's "Auto-Bracket Bumper Heuristic" reference data —
     the LAND DESTRUCTION/MLD and EXTRA TURNS seed lists reproduced
     (and since extended) below. NOTE the prompt's "stacking 4+
@@ -24,14 +26,12 @@ official bracket rules already in this repo, read against the
     (weighted signal), never a rule citation — see DEFAULT_WEIGHTS.
   * ``game_changers.py`` — the official Game Changers list
     (``load_game_changers``), dynamic-fetch + offline fallback.
-  * ``combo_detection.py`` — ``combo_bracket_floor``: the 2025-10-21
-    rules gate two-card game-ending combos on SPEED, not bare count —
-    an early-assembling pair floors at B4 while a late-assembling
-    (~turn 6+) pair is B3-legal; a 3+-card game-ending combo floors
-    at B3. This module defers to that per-combo floor verbatim
-    (combo_detection still floors B4 when the speed can't be resolved
-    offline — conservative on missing data). See the combo floor
-    comment in ``_estimate_bracket_inner``.
+  * ``combo_detection.py`` — ``combo_bracket_floor``: a game-ending
+    two-card combo floors at B4 whatever its speed (the 2026-12-14
+    update dropped "before turn six"); a 3+-card game-ending combo
+    floors at B3 (repo heuristic). This module defers to that
+    per-combo floor verbatim. See the combo floor comment in
+    ``_estimate_bracket_inner``.
   * ``deck_dashboard._power_bracket`` — the pre-existing nudge
     heuristic whose curve bands (<=2.6 tight / >3.4 high) and
     combo/stax archetype nudges the weighted signals mirror.
@@ -46,7 +46,7 @@ DESIGN — hard bounds first, weighted signals inside them:
      ceiling: a precon-level list with one Game Changer is still a
      B3 deck by rule, so the floor is the only bound.
   2. WEIGHTED SIGNALS. Inside the bounds, a score starting at the
-     B2/"Core" precon baseline accumulates per-signal contributions
+     B2 precon-level baseline accumulates per-signal contributions
      (weights live in ``DEFAULT_WEIGHTS``, one documented dict).
      The rounded score, clamped to ``[floor, 5]``, is the estimate.
 
@@ -82,6 +82,8 @@ import json
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import bracket_rules as _rules
+
 # Resolves a card name to its Scryfall dict (or None when unknown). The
 # injectable seam every derivation here routes through, so callers with an
 # existing cached lookup reuse it and tests stay offline.
@@ -95,7 +97,8 @@ CardLookup = Callable[[str], Optional[dict]]
 # "Auto-Bracket Bumper Heuristic" -> "LAND DESTRUCTION/MLD" list;
 # extended 2026-08 with the well-known misses (Sunder through Death
 # Cloud below). WotC's bracket guidance prohibits mass land denial in
-# brackets 1-3, so ANY of these is a hard B4 floor — see the floors in
+# brackets 1-4 (2026-12-14: the new Bracket 4 keeps "no mass land
+# denial"), so ANY of these is a hard B5 floor — see the floors in
 # ``_estimate_bracket_inner``. This is the OFFLINE FALLBACK: the
 # refresh tooling (scripts/refresh_card_lists.py --only mld, backed by
 # _card_list_refresh.mld_names_from_snapshots) diffs it against the
@@ -116,13 +119,12 @@ _MLD_CARDS = frozenset(c.lower() for c in (
 # _card_list_refresh.extra_turn_names_from_snapshots ("take(s) an/N
 # extra turn(s)" oracle text over the local snapshot store).
 #
-# BRACKET READING (2025-10-21 rules): B1/B2 no extra turns; B3 allows
-# them in LOW QUANTITIES so long as they are not CHAINED or looped.
-# The bare count-of-two proxy this module used to floor on encoded the
-# stricter pre-Oct-2025 beta reading; the chaining operationalization
-# now lives in ``_estimate_bracket_inner`` (see the extra-turn floor
-# comment there and ``_EXTRA_TURN_REPEATABLE_ENABLERS`` /
-# ``_EXTRA_TURN_ONESHOT_REBUYS``).
+# BRACKET READING (2026-12-14 rules): B1-B3 expect "0 - 1 intentional
+# extra turns" — the test is "do you intend to take more than one
+# additional turn?", with "no more than one extra-turn card per deck"
+# as WotC's own heuristic; B4+ allow them. The floor lives in
+# ``_estimate_bracket_inner`` (see the extra-turn floor comment there
+# and ``_EXTRA_TURN_REPEATABLE_ENABLERS`` / ``_EXTRA_TURN_ONESHOT_REBUYS``).
 _EXTRA_TURN_CARDS = frozenset(c.lower() for c in (
     # Audit-prompt seed list
     "Time Warp", "Temporal Manipulation", "Walk the Aeons",
@@ -140,10 +142,9 @@ _EXTRA_TURN_CARDS = frozenset(c.lower() for c in (
 # recursion — human judgment stays in the loop, same stance as the
 # tutor list).
 #
-# SPLIT BY REPEATABILITY (round-2 bracket-floor correctness pass). The
-# 2025-10-21 WotC bracket language restricts extra turns below B4 when
-# they are "CHAINED OR LOOPED"; B3 allows them in low quantities
-# otherwise. A chain/loop needs an engine that rebuys or copies turn
+# SPLIT BY REPEATABILITY (round-2 bracket-floor correctness pass;
+# written against the 2025-10-21 "CHAINED OR LOOPED" wording — the
+# 2026-12-14 use of the split is in the last paragraph). A chain/loop needs an engine that rebuys or copies turn
 # spells REPEATEDLY — a ONE-SHOT rebuy (Eternal Witness returning one
 # Time Warp, Fork copying one) yields exactly one additional turn and
 # then is spent: that is "low quantities plus value", not a chain, and
@@ -151,14 +152,14 @@ _EXTRA_TURN_CARDS = frozenset(c.lower() for c in (
 # separates the buckets is: after the enabler does its thing once, can
 # it do it again without outside help?
 #
-#   * REPEATABLE (hard B4 floor at 2+ extra-turn cards): the enabler
+#   * REPEATABLE (hard B4 floor next to any extra-turn card): the enabler
 #     survives its own use or rebuys spells en masse — buyback returns
 #     the copy engine to hand every cast (Reiterate); a permanent
 #     copies every turn spell you cast, forever (Mirari); a fetchable
 #     land re-tops the turn spell each time it re-enters (Mystic
 #     Sanctuary); a mass rebuy hands the whole graveyard back
 #     (Timetwister, Underworld Breach, Past in Flames).
-#   * ONE-SHOT (weighted signal, NO hard floor at 2): single rebuys and
+#   * ONE-SHOT (weighted signal, never a floor by itself): single rebuys and
 #     single copies — Eternal Witness / Regrowth / Mystic Retrieval
 #     (one card back, once), Snapcaster Mage / Torrential Gearhulk
 #     (one flashback / one free cast), Twincast / Fork (one copy),
@@ -169,11 +170,12 @@ _EXTRA_TURN_CARDS = frozenset(c.lower() for c in (
 #     repeating those requires a blink engine, which is out of static
 #     name-list reach, so the bare creatures stay one-shot.
 #
-# Used by the extra-turn chaining floor below: 2+ extra-turn spells
-# PLUS a REPEATABLE engine is a credible loop (hard B4 floor); 2 with
-# only one-shot rebuys is the "low quantities" B3 allowance carrying an
-# extra weighted nudge (see DEFAULT_WEIGHTS["extra_turn_oneshot_rebuy"]).
-# The 3+ raw-density floor is unchanged and independent of this split.
+# Used by the extra-turn floor below. 2026-12-19: under the 2026-12-14
+# rules 2+ extra-turn cards floor at B4 on their own, so this split now
+# decides the ONE-card case: one extra-turn card plus a REPEATABLE
+# engine is a plan to take it again (hard B4 floor); one card with only
+# one-shot rebuys stays a weighted nudge
+# (see DEFAULT_WEIGHTS["extra_turn_oneshot_rebuy"]).
 _EXTRA_TURN_REPEATABLE_ENABLERS = frozenset(c.lower() for c in (
     # Buyback / permanent copy engines
     "Reiterate", "Mirari",
@@ -226,16 +228,17 @@ _TUTOR_CARDS = frozenset(c.lower() for c in (
 ))
 
 # Fast mana, for the density signal. Restricted to NON-Game-Changer
-# entries: GC-listed fast mana (Mana Vault, Grim Monolith, Chrome Mox,
-# Mox Diamond, Lion's Eye Diamond, Ancient Tomb — see
-# game_changers._FALLBACK) is already counted by the GC signal, and
-# counting it twice would double-charge one card. Mana Crypt / Jeweled
+# entries: GC-listed fast mana (the Permanent Fast Mana category — see
+# game_changers._FALLBACK_BY_CATEGORY) is already counted by the GC
+# signal, and counting it twice would double-charge one card. Mox Opal
+# and Mox Amber left this list on 2026-12-19 for exactly that reason
+# (they joined the Game Changers on 2026-12-14). Mana Crypt / Jeweled
 # Lotus / Dockside are Commander-BANNED (web/routes_decks._CORE_BANS)
 # but old deck files still carry them — if present they are exactly the
 # power signal this estimator exists to catch, so they stay listed.
 _FAST_MANA_CARDS = frozenset(c.lower() for c in (
-    "Mana Crypt", "Jeweled Lotus", "Lotus Petal", "Mox Opal",
-    "Mox Amber", "Dark Ritual", "Cabal Ritual", "Rite of Flame",
+    "Mana Crypt", "Jeweled Lotus", "Lotus Petal",
+    "Dark Ritual", "Cabal Ritual", "Rite of Flame",
     "Pyretic Ritual", "Desperate Ritual", "Seething Song",
     "Simian Spirit Guide", "Elvish Spirit Guide", "Culling the Weak",
 ))
@@ -255,7 +258,7 @@ _SALT_COUNT_TRIGGER = 5
 # Weighted-signal weights — ONE documented dict (the tuning surface)
 # ---------------------------------------------------------------------------
 
-# The score starts at 2.0 = B2 "Core" (the precon baseline per the
+# The score starts at 2.0 = B2 (the precon-level baseline per the
 # prompt's bracket table: a stock precon is the definitional B2 deck).
 # Each signal ADDS its weight x its (capped) count; the rounded sum,
 # clamped to [hard floor, 5], is the estimate.
@@ -284,19 +287,19 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     # charges (capped at 2 counted) — a deck with several combo lines
     # is more committed than one accidental pairing.
     "combo_line": 0.25,
-    # Per NON-CHAINING extra-turn card, capped at 2 counted (B3 allows
-    # "low quantities" of un-chained extra turns — 2025-10-21 rules).
-    # A chaining count/setup is a hard B4 floor instead, so this
-    # weight only ever fires for 1-2 cards without a repeatable chain
-    # engine.
+    # The ONE extra-turn card B1-B3 allow (2026-12-14: "0 - 1
+    # intentional extra turns"). Two or more, or one plus a repeatable
+    # engine, is a hard B4 floor instead, so this weight only ever
+    # fires for a single card.
     "extra_turn_single": 0.25,
-    # Per ONE-SHOT rebuy/copy piece (capped at 2 counted) alongside 2+
-    # extra-turn cards. One-shot rebuys (Eternal Witness, Fork, ...)
-    # can't sustain the "chained or looped" line the 2025-10-21 rules
-    # floor on, so they are a power nudge — same magnitude per card as
-    # extra_turn_single — never a floor. Fires only at 2+ extra-turn
-    # cards: a single Time Warp plus Snapcaster is generic value, not
-    # extra-turn pressure.
+    # Per ONE-SHOT rebuy/copy piece (capped at 2 counted) alongside
+    # that single extra-turn card. One-shot rebuys (Eternal Witness,
+    # Fork, ...) are the same generic value they are for any spell, so
+    # they are a power nudge — same magnitude per card as
+    # extra_turn_single — never a floor. WHY it fires at ONE card now
+    # (it used to need 2+): since 2026-12-14 a deck "where you plan to
+    # recur" its extra-turn card is the stated concern, and 2+ cards
+    # no longer reach the weighted signals at all.
     "extra_turn_oneshot_rebuy": 0.25,
     # Curve bands from _power_bracket: <=2.6 avg CMC reads "tuned low
     # curve"; >=3.8 reads "casual battlecruiser" and pulls DOWN.
@@ -642,106 +645,89 @@ def _estimate_bracket_inner(
 
     # --- HARD FLOORS (official rules; floors only, never ceilings) ----------
     floor = 1
-    if n_gc >= 1:
-        # prompts/moxfield_audit_v3.md bracket table: B1/B2 GC limit is
-        # ZERO — any Game Changer makes the deck at least B3 by rule.
-        floor = max(floor, 3)
-        reasons.append(
-            f"floor B3: {n_gc} Game Changer(s) present "
-            f"(B1/B2 allow zero — bracket rules table)"
-        )
-    if n_gc >= 4:
-        # Same table: B3 caps at "Max 3" GCs. NOTE deliberately 4+, not
-        # the 3+ that _power_bracket guesses at — 3 GCs is still a
-        # legal B3 deck; the prompt table is authoritative here.
-        floor = max(floor, 4)
-        reasons.append(
-            f"floor B4: {n_gc} Game Changers exceeds B3's max of 3 "
-            f"(bracket rules table)"
-        )
+    # Game Changer floors — bracket_rules is the one table (2026-12-19,
+    # WotC update of 2026-12-14): any GC -> B3; any Permanent Fast Mana
+    # GC or 4+ GCs -> B4; 7+ GCs or 4+ Permanent Fast Mana -> B5.
+    gc_floor, gc_reasons = _rules.game_changer_floor(gc_names)
+    fast_mana_gcs = _rules.fast_mana_among(gc_names)
+    floor = max(floor, gc_floor)
+    reasons.extend(gc_reasons)
     if combos:
         # Defer to combo_detection.combo_bracket_floor per combo (the
         # ``bracket_floor`` annotation each entry already carries).
-        # That is the repo's encoding of the OFFICIAL 2025-10-21 rule:
-        # only CHEAP/EARLY-assembling two-card game-ending combos are
-        # prohibited below B4; a late-assembling (~turn 6+, proxied by
-        # summed mana value) two-card combo is B3-legal, as is any
-        # 3+-card game-ending combo. This module used to hard-floor
-        # EVERY two-card combo at B4 (the stricter pre-Oct-2025 beta
-        # reading) — that slammed canonical B3 lists like Exquisite
-        # Blood + Sanguine Bond up to Optimized. Cache-state wobble is
-        # accepted: combo_bracket_floor already returns the STRICT B4
-        # floor when a piece's mana value can't be resolved offline
-        # (cold cache), so uncertainty degrades conservative, never
-        # permissive.
+        # WHY NO SPEED TEST ANY MORE (2026-12-19): WotC's update of
+        # 2026-12-14 removed "before turn six" — "If you want two-card
+        # combos, you need to move up to Bracket 4." So every
+        # game-ending two-card combo floors at B4, including the
+        # late-game pairs (Exquisite Blood + Sanguine Bond) that the
+        # 2025-10-21 rules let a B3 deck run. A 3+-card game-ending
+        # line still floors at B3: the announcement bars only two-card
+        # combos, so that floor stays the repo heuristic it always was
+        # (bracket_rules.MULTI_CARD_COMBO_FLOOR).
         combo_floor = max(
             int(c.get("bracket_floor") or 1) for c in combos
         )
-        n_early = sum(
-            1 for c in combos if int(c.get("bracket_floor") or 1) >= 4
-        )
-        if combo_floor >= 4:
-            floor = max(floor, 4)
+        if combo_floor >= _rules.TWO_CARD_COMBO_FLOOR:
+            floor = max(floor, combo_floor)
             reasons.append(
-                f"floor B4: {n_early} cheap/early two-card game-ending "
-                f"combo(s) detected (combo_detection speed-refined "
-                f"bracket floor; B1-B3 prohibit early two-card combos)"
+                f"floor B4: {n_two_card_combos} two-card game-ending "
+                f"combo(s) detected (B1-B3 bar two-card combos outright "
+                f"since {_rules.RULES_AS_OF} — no turn-six allowance)"
             )
-        elif combo_floor >= 3:
-            floor = max(floor, 3)
+        elif combo_floor >= _rules.MULTI_CARD_COMBO_FLOOR:
+            floor = max(floor, combo_floor)
             reasons.append(
                 f"floor B3: {len(combos)} game-ending combo(s), all "
-                f"late-game two-card or 3+-card lines (combo_detection "
-                f"bracket floor; B3-legal per the 2025-10-21 rules)"
+                f"3+-card lines (heuristic — the bracket rules bar only "
+                f"two-card combos)"
             )
     if mld_hits:
-        # Mass land denial is prohibited below B4 (WotC guidance; the
-        # audit prompt's MLD auto-bumper list is the repo encoding).
-        floor = max(floor, 4)
+        # Mass land denial: only Bracket 5 has no restrictions (the
+        # 2026-12-14 Bracket 4 keeps "No mass land denial"; under the
+        # 2025-10-21 rules this was a B4 floor).
+        floor = max(floor, _rules.MASS_LAND_DENIAL_FLOOR)
         reasons.append(
-            f"floor B4: mass land denial present ({', '.join(mld_hits)})"
+            f"floor B5: mass land denial present ({', '.join(mld_hits)}) "
+            f"— barred in Brackets 1-4 since {_rules.RULES_AS_OF}"
         )
-    # Extra turns: the 2025-10-21 rules target extra turns that are
-    # "CHAINED OR LOOPED"; B3 explicitly allows "low quantities" of
-    # non-chaining ones, so a bare count of 2 is no longer a floor
-    # (that was the pre-Oct-2025 beta reading). OPERATIONALIZATION of
-    # "chained or looped", from a static list: (a) 3+ extra-turn cards
-    # — at that density the turns realistically cast back-to-back,
-    # which is the chained experience the rule targets regardless of
-    # intent; or (b) 2+ extra-turn cards alongside a REPEATABLE
-    # rebuy/copy engine (_EXTRA_TURN_REPEATABLE_ENABLERS) that can
-    # recur or duplicate them turn after turn — a credible loop.
-    # ONE-SHOT rebuys (_EXTRA_TURN_ONESHOT_REBUYS — Eternal Witness,
-    # Fork, bare Archaeomancer, ...) buy back a single turn once and
-    # are spent: that cannot sustain a chain, so they contribute the
-    # extra_turn_oneshot_rebuy weighted nudge instead of a floor (see
-    # the repeatability split comment on the two frozensets). A single
-    # extra-turn card never floors, even with recursion present (one
-    # Time Warp + Archaeomancer is a slow 2-card value engine
-    # combo_detection would flag separately if it were game-ending).
+    # Extra turns (2026-12-19). The 2026-12-14 rules replaced "chained
+    # or looped" with one question: "Do you intend to take more than
+    # one additional turn?" B1-B3 expect "0 - 1 intentional extra
+    # turns"; B4+ allow them. OPERATIONALIZATION, from a static list:
+    # (a) 2+ extra-turn cards — WotC's own heuristic ("no more than
+    # one extra-turn card per deck"); the old 3+ density bar and the
+    # 2-card "low quantities" allowance are both gone; or (b) ONE
+    # extra-turn card alongside a REPEATABLE rebuy/copy engine
+    # (_EXTRA_TURN_REPEATABLE_ENABLERS) — the announcement's "a single
+    # Time Warp in your deck that contains a lot of ways to recur
+    # instants and sorceries, is not fine". ONE-SHOT rebuys
+    # (_EXTRA_TURN_ONESHOT_REBUYS — Eternal Witness, Fork, bare
+    # Archaeomancer, ...) next to a single card stay a weighted nudge:
+    # one Regrowth is generic value, not "a lot of ways", and flooring
+    # on it would put every blue-green goodstuff list at B4.
     extra_turns_chain = (
-        len(extra_turn_hits) >= 3
-        or (len(extra_turn_hits) >= 2 and extra_turn_repeatable_hits)
+        len(extra_turn_hits) >= 2
+        or (len(extra_turn_hits) >= 1 and extra_turn_repeatable_hits)
     )
     if extra_turns_chain:
-        floor = max(floor, 4)
-        if len(extra_turn_hits) >= 3:
+        floor = max(floor, _rules.MULTIPLE_EXTRA_TURNS_FLOOR)
+        if len(extra_turn_hits) >= 2:
             reasons.append(
                 f"floor B4: {len(extra_turn_hits)} extra-turn cards — "
-                f"density reads as chaining (B3 allows only low "
-                f"quantities of non-chaining extra turns)"
+                f"more than one reads as intent to take multiple extra "
+                f"turns (B1-B3 expect 0-1 since {_rules.RULES_AS_OF})"
             )
         else:
             reasons.append(
-                f"floor B4: {len(extra_turn_hits)} extra-turn cards "
+                f"floor B4: {len(extra_turn_hits)} extra-turn card "
                 f"plus repeatable recursion/copy engine "
                 f"({', '.join(extra_turn_repeatable_hits[:3])}) — "
-                f"chaining potential (the 2025-10-21 rules floor "
-                f"chained-or-looped extra turns at B4)"
+                f"built to take it more than once (B1-B3 expect 0-1 "
+                f"intentional extra turns since {_rules.RULES_AS_OF})"
             )
 
     # --- WEIGHTED SIGNALS inside the bounds ---------------------------------
-    # Base = 2.0: the stock-precon B2 "Core" baseline (prompt table).
+    # Base = 2.0: the stock-precon B2 baseline (prompt table).
     score = 2.0
     fired = 0  # distinct weighted signals that contributed
 
@@ -795,19 +781,19 @@ def _estimate_bracket_inner(
             f"+{pts:.1f}: {len(combos)} game-ending combo line(s)"
         )
     if extra_turn_hits and not extra_turns_chain:
-        # Non-chaining low quantities (1-2 cards): B3-legal by rule,
-        # so a weighted nudge per card rather than a floor.
+        # The single extra-turn card B1-B3 allow: a weighted nudge,
+        # not a floor (2+ cards never reach here since 2026-12-14).
         pts = w["extra_turn_single"] * min(len(extra_turn_hits), 2)
         score += pts
         fired += 1
         reasons.append(
-            f"+{pts:.1f}: {len(extra_turn_hits)} non-chaining "
+            f"+{pts:.1f}: {len(extra_turn_hits)} single "
             f"extra-turn card(s) ({', '.join(extra_turn_hits[:2])})"
         )
-        if len(extra_turn_hits) >= 2 and extra_turn_oneshot_hits:
-            # One-shot rebuys/copies alongside 2 extra-turn cards: a
-            # single extra rebuy each, not a chain — the demoted form
-            # of the old hard floor (see the repeatability split).
+        if extra_turn_oneshot_hits:
+            # One-shot rebuys/copies alongside the one extra-turn card:
+            # generic value, not a plan — a nudge, never a floor (see
+            # the repeatability split).
             pts = w["extra_turn_oneshot_rebuy"] * min(
                 len(extra_turn_oneshot_hits), 2
             )
@@ -817,7 +803,7 @@ def _estimate_bracket_inner(
                 f"+{pts:.1f}: {len(extra_turn_oneshot_hits)} one-shot "
                 f"extra-turn rebuy/copy piece(s) "
                 f"({', '.join(extra_turn_oneshot_hits[:2])}) — single "
-                f"rebuys, not a chain (no B4 floor)"
+                f"rebuys, not a plan (no B4 floor)"
             )
     if avg_cmc is not None and avg_cmc > 0:
         # Curve bands lifted from deck_dashboard._power_bracket:
@@ -886,12 +872,15 @@ def _estimate_bracket_inner(
         "signals": {
             "n_game_changers": n_gc,
             "game_changers": gc_names,
+            # 2026-12-19: the Permanent Fast Mana subset (none allowed
+            # in B3, at most three in B4 — rules of 2026-12-14).
+            "permanent_fast_mana": fast_mana_gcs,
             "n_game_ending_combos": len(combos),
             "n_two_card_combos": n_two_card_combos,
             "mld_cards": mld_hits,
             "extra_turn_cards": extra_turn_hits,
-            # Split by repeatability (2025-10-21 "chained or looped"):
-            # only the repeatable engines participate in the B4 floor.
+            # Split by repeatability: only the repeatable engines
+            # participate in the one-card B4 floor (2026-12-14 rules).
             # "extra_turn_chain_enablers" keeps the pre-split key name
             # for payload consumers and now carries the floor-relevant
             # (repeatable) hits.

@@ -73,6 +73,27 @@ Constraints:
 DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-5"
 
 
+def advisor_system_prompt() -> str:
+    """The system prompt actually sent: the base prompt above, then the
+    deck owner's rules, then the optional checklist contract.
+
+    2026-12-19 (handoff task 1). WHY BUILT AT CALL TIME rather than
+    baked into ``_CLAUDE_ADVISOR_SYSTEM``: the rules are a file the owner
+    edits (``data/user_rules.yaml`` or his own copy), so the text is read
+    through ``user_rules`` on every call and never hardcoded here. A
+    rules file that fails validation raises; ``advise()`` turns that into
+    its loud heuristic fallback, which names the broken rule.
+
+    The base prompt's JSON contract is unchanged. The checklist is an
+    OPTIONAL extra key (see ``advisor_checklist``).
+    """
+    from .advisor_checklist import CHECKLIST_PROMPT
+    from .user_rules import advisor_block
+    return (
+        _CLAUDE_ADVISOR_SYSTEM + "\n" + advisor_block() + "\n" + CHECKLIST_PROMPT
+    )
+
+
 def _claude_swap_recommendations(
     deck_filename: str,
     bracket: int,
@@ -155,7 +176,7 @@ def _claude_swap_recommendations(
     response = client.messages.create(
         model=model,
         max_tokens=2048,
-        system=_CLAUDE_ADVISOR_SYSTEM,
+        system=advisor_system_prompt(),
         messages=[{"role": "user", "content": user_message}],
     )
     text = ""
@@ -179,15 +200,38 @@ def _claude_swap_recommendations(
         context=f"claude advisor (model={model}, response {len(text)} chars)",
     )
     rationale = str(parsed.get("rationale", ""))
+    # 2026-12-19: the optional per-swap checklist (quadrants, role for
+    # role, confidence ...). Parsed tolerantly — a reply without one, or
+    # with a mangled one, is still a successful audit. Each checklist
+    # rides on BOTH recommendations of its pair under
+    # ``evidence["checklist"]`` so the swap ledger can find it from
+    # either card; recommendations no checklist names are unchanged.
+    from .collection import match_key
+    from .advisor_checklist import parse_checklists
+    by_in: dict[str, dict] = {}
+    by_out: dict[str, dict] = {}
+    for chk in parse_checklists(parsed):
+        by_in.setdefault(match_key(chk.card_in), chk.to_dict())
+        by_out.setdefault(match_key(chk.card_out), chk.to_dict())
+
+    def _evidence(lookup: dict[str, dict], name: str) -> dict:
+        evidence: dict = {"source": "claude"}
+        chk = lookup.get(match_key(name))
+        if chk is not None:
+            evidence["checklist"] = chk
+        return evidence
+
     recs: list[SwapRecommendation] = []
     for name in parsed.get("added", []) or []:
         recs.append(SwapRecommendation(
             card=str(name), action="add",
-            reason="recommended by Claude advisor", evidence={"source": "claude"},
+            reason="recommended by Claude advisor",
+            evidence=_evidence(by_in, str(name)),
         ))
     for name in parsed.get("removed", []) or []:
         recs.append(SwapRecommendation(
             card=str(name), action="cut",
-            reason="recommended by Claude advisor", evidence={"source": "claude"},
+            reason="recommended by Claude advisor",
+            evidence=_evidence(by_out, str(name)),
         ))
     return recs, rationale

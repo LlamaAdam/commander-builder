@@ -1,0 +1,448 @@
+<!--
+Provenance: VERBATIM segments of the server-rendered article body of
+https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
+("Commander Brackets Beta Update - December 14, 2026", Gavin Verhey for
+the Commander Format Panel), fetched 2026-12-19 via the CI capture lane
+(capture page_3b2408e2; HTTP 200, text/html, 285,730 bytes, User-Agent
+"commander-builder/0.2").
+Kept byte-for-byte, three segments separated by a line of five equals
+signs: (1) from "That brings your list ..." through the paragraph after
+the five category blocks -- the full Game Changers list by colour, then
+by category; (2) the extra-turns / permanent-fast-mana / two-card-combo
+clarifications; (3) from the Bracket 1 heading through the recap list --
+the per-bracket expectations. The rest of the article (per-card
+rationale, future updates, site chrome, the duplicate client payload) is
+omitted. This is a frozen news post: the scraper does NOT read it (see
+game_changers.WOTC_URL); it is the citation the bundled list and
+bracket_rules are pinned against.
+-->
+<p>That brings your list of all the Game Changers to the following:</p>
+
+<script language='javascript'>
+function hideAllButThis(blockName) {
+    jQuery(".activecardblock").addClass("inactivecardblock");
+    jQuery("#" + blockName).removeClass("inactivecardblock");
+    jQuery(".activecardblock").removeClass("activecardblock");
+    jQuery("#" + blockName).addClass("activecardblock");
+    jQuery(".inactivecardblock").fadeOut("slow");
+    jQuery(".activecardblock").delay(600).fadeIn("slow");
+}
+</script>
+
+<div id="GCCards" style="text-align: center; scroll-margin-top:70px;">
+<a onclick="javascript: hideAllButThis('divwhite'); return false;" href="#"><img alt="White" src="https://media.wizards.com/2023/images/daily/w.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divblue'); return false;" href="#"><img alt="Blue" src="https://media.wizards.com/2023/images/daily/u.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divblack'); return false;" href="#"><img alt="Black" src="https://media.wizards.com/2023/images/daily/b.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divred'); return false;" href="#"><img alt="Red" src="https://media.wizards.com/2023/images/daily/r.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divgreen'); return false;" href="#"><img alt="Green" src="https://media.wizards.com/2023/images/daily/g.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divmulticolor'); return false;" href="#"><img alt="Multicolor" src="https://media.wizards.com/2023/images/daily/m.png" style="width:50px"></a> &nbsp; <a onclick="javascript: hideAllButThis('divcolorless'); return false;" href="#"><img alt="Colorless" src="https://media.wizards.com/2023/images/daily/c.png" style="width:50px"></a>
+</div>
+
+<p class="rtecenter" style="font-size:smaller"><i>Select a symbol to see a card list.</i></p>
+
+<!--WHITE-->
+<div style="display:none" class="activecardblock" id="divwhite">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#FFFFE5, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">White</h3>
+<auto-card>Drannith Magistrate</auto-card><br>
+<auto-card>Enlightened Tutor</auto-card><br>
+<auto-card>Farewell</auto-card><br>
+<auto-card>Humility</auto-card><br>
+<auto-card>Serra's Sanctum</auto-card><br>
+<auto-card>Smothering Tithe</auto-card><br>
+<auto-card>Teferi's Protection</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--BLUE-->
+<div style="display:none" class="activecardblock" id="divblue">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#E5FDFF, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Blue</h3>
+<auto-card>Cyclonic Rift</auto-card><br>
+<auto-card>Displacer Kitten</auto-card><br>
+<auto-card>Fierce Guardianship</auto-card><br>
+<auto-card>Force of Will</auto-card><br>
+<auto-card>Gifts Ungiven</auto-card><br>
+<auto-card>Intuition</auto-card><br>
+<auto-card>Mana Drain</auto-card><br>
+<auto-card>Mystical Tutor</auto-card><br>
+<auto-card>Narset, Parter of Veils</auto-card><br>
+<auto-card>Rhystic Study</auto-card><br>
+<auto-card>Thassa's Oracle</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--BLACK-->
+<div style="display:none" class="activecardblock" id="divblack">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#FCE5FF, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Black</h3>
+<auto-card>Ad Nauseam</auto-card><br>
+<auto-card>Bolas's Citadel</auto-card><br>
+<auto-card>Braids, Cabal Minion</auto-card><br>
+<auto-card>Demonic Consultation</auto-card><br>
+<auto-card>Demonic Tutor</auto-card><br>
+<auto-card>Entomb</auto-card><br>
+<auto-card>Griselbrand</auto-card><br>
+<auto-card>Imperial Seal</auto-card><br>
+<auto-card>Necropotence</auto-card><br>
+<auto-card>Opposition Agent</auto-card><br>
+<auto-card>Orcish Bowmasters</auto-card><br>
+<auto-card>Tainted Pact</auto-card><br>
+<auto-card>Tergrid, God of Fright</auto-card><br>
+<auto-card>Vampiric Tutor</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--RED-->
+<div style="display:none" class="activecardblock" id="divred">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#FFE5E5, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Red</h3>
+<auto-card>Gamble</auto-card><br>
+<auto-card>Jeska's Will</auto-card><br>
+<auto-card>Underworld Breach</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--GREEN-->
+<div style="display:none" class="activecardblock" id="divgreen">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#E5FFE5, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Green</h3>
+<auto-card>Crop Rotation</auto-card><br>
+<auto-card>Gaea's Cradle</auto-card><br>
+<auto-card>Natural Order</auto-card><br>
+<auto-card>Seedborn Muse</auto-card><br>
+<auto-card>Survival of the Fittest</auto-card><br>
+<auto-card face="https://gatherer-static.wizards.com/Cards/medium/5F1A0E5FD61B011263C8690733747538CA0ABC67AA54C005A77855DC8DAF0778.webp">Sylvan Primordial</auto-card><br>
+<auto-card>Worldly Tutor</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--MULTICOLOR-->
+<div style="display:none" class="activecardblock" id="divmulticolor">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#D3B46D, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Multicolor</h3>
+<auto-card>Aura Shards</auto-card><br>
+<auto-card>Grand Arbiter Augustin IV</auto-card><br>
+<auto-card>Notion Thief</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--COLORLESS-->
+<div style="display:none" class="activecardblock" id="divcolorless">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#f1f1f1, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Colorless</h3>
+<auto-card>Ancient Tomb</auto-card><br>
+<auto-card>Chrome Mox</auto-card><br>
+<auto-card>Field of the Dead</auto-card><br>
+<auto-card>Gemstone Caverns</auto-card><br>
+<auto-card>Glacial Chasm</auto-card><br>
+<auto-card>Grim Monolith</auto-card><br>
+<auto-card>Lion's Eye Diamond</auto-card><br>
+<auto-card>Mana Vault</auto-card><br>
+<auto-card>Mishra's Workshop</auto-card><br>
+<auto-card face="https://gatherer-static.wizards.com/Cards/medium/D6E53111FC5437EF603B7C6A5DDFDC7C5A9127DDE2C49856462FA26C21B6A496.webp">Mox Amber</auto-card><br>
+<auto-card>Mox Diamond</auto-card><br>
+<auto-card>Mox Opal</auto-card><br>
+<auto-card>The One Ring</auto-card><br>
+<auto-card>The Tabernacle at Pendrell Vale</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<p>So, what was that about categorization?</p>
+
+<p>One huge success of the Commander Brackets system has been providing more nomenclature for people to describe what kind of games they want to play. The Game Changers list, for example, is an excellent way to reference cards. Until now, they've all been sorted by color—which is somewhat helpful when deck building but not really indicative of the reasons they're there.</p>
+
+<p>So, we wanted to sort them all into categories of cards so you can talk about them. This will be relevant for a piece of the brackets I'll get into later, and we could also imagine it helping create conversations like "I'm playing Bracket 3, but no Game Changer tutors, please" or "I'm playing a bunch of denial cards—is that all right with you?" If it has that effect, great! If not, they serve as extra ways you can talk about your cards.</p>
+
+<p>The five categories are:</p>
+
+<p><b>Disruption</b>: These either make it difficult to interact with you or make it difficult for others to play their game.</p>
+
+<p><b>Tutors</b>: These cards search your library for one or more cards and increase consistency.</p>
+
+<p><b>Resource Advantage</b>: These give you a tremendous resource advantage, either immediately or snowballing over time.</p>
+
+<p><b>Permanent Fast Mana</b>: These are permanents that accelerate how much mana you have access to.</p>
+
+<p><b>Combo Pieces</b>: These are cards whose primary function is being a part of a combo, often leading to an extreme advantage or ending the game.</p>
+
+<p class="rtecenter" style="font-size:smaller"><i>Click on a category below to see which cards fall into that list.</i></p>
+
+<script language='javascript'>
+function hideAllButThisCat(blockName) {
+    jQuery(".activecatblock").addClass("inactivecatblock");
+    jQuery("#" + blockName).removeClass("inactivecatblock");
+    jQuery(".activecatblock").removeClass("activecatblock");
+    jQuery("#" + blockName).addClass("activecatblock");
+    jQuery(".inactivecatblock").fadeOut("slow");
+    jQuery(".activecatblock").delay(600).fadeIn("slow");
+}
+</script>
+
+<h3 id="GCCategories" style="text-align: center; scroll-margin-top: 70px;"><a onclick="javascript: hideAllButThisCat('catdisruption'); return false;" href="#"><u>Disruption</u></a> &nbsp; <a onclick="javascript: hideAllButThisCat('cattutors'); return false;" href="#"><u>Tutors</u></a> &nbsp; <a onclick="javascript: hideAllButThisCat('catresourceadvantage'); return false;" href="#"><u>Resource Advantage</u></a> &nbsp; <a onclick="javascript: hideAllButThisCat('catpermanentfastmana'); return false;" href="#"><u>Permanent Fast Mana</u></a> &nbsp; <a onclick="javascript: hideAllButThisCat('catcombopieces'); return false;" href="#"><u>Combo Pieces</u></a></h3>
+
+<!--DISRUPTION-->
+<div style="display:none" class="activecatblock" id="catdisruption">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#E8E5FF, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Disruption</h3>
+<auto-card>Aura Shards</auto-card><br>
+<auto-card>Braids, Cabal Minion</auto-card><br>
+<auto-card>Cyclonic Rift</auto-card><br>
+<auto-card>Drannith Magistrate</auto-card><br>
+<auto-card>Farewell</auto-card><br>
+<auto-card>Fierce Guardianship</auto-card><br>
+<auto-card>Force of Will</auto-card><br>
+<auto-card>Glacial Chasm</auto-card><br>
+<auto-card>Grand Arbiter Augustin IV</auto-card><br>
+<auto-card>Humility</auto-card><br>
+<auto-card>Narset, Parter of Veils</auto-card><br>
+<auto-card>Notion Thief</auto-card><br>
+<auto-card>Opposition Agent</auto-card><br>
+<auto-card>Orcish Bowmasters</auto-card><br>
+<auto-card>Teferi's Protection</auto-card><br>
+<auto-card>Tergrid, God of Fright</auto-card><br>
+<auto-card>The Tabernacle at Pendrell Vale</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--TUTORS-->
+<div style="display:none" class="activecatblock" id="cattutors">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#FFF1D6, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Tutors</h3>
+<auto-card>Crop Rotation</auto-card><br>
+<auto-card>Demonic Consultation</auto-card><br>
+<auto-card>Demonic Tutor</auto-card><br>
+<auto-card>Enlightened Tutor</auto-card><br>
+<auto-card>Entomb</auto-card><br>
+<auto-card>Gamble</auto-card><br>
+<auto-card>Gifts Ungiven</auto-card><br>
+<auto-card>Imperial Seal</auto-card><br>
+<auto-card>Intuition</auto-card><br>
+<auto-card>Mystical Tutor</auto-card><br>
+<auto-card>Natural Order</auto-card><br>
+<auto-card>Survival of the Fittest</auto-card><br>
+<auto-card>Tainted Pact</auto-card><br>
+<auto-card>Vampiric Tutor</auto-card><br>
+<auto-card>Worldly Tutor</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--RESOURCE ADVANTAGE-->
+<div style="display:none" class="activecatblock" id="catresourceadvantage">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#E5FFF4, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Resource Advantage</h3>
+<auto-card>Bolas's Citadel</auto-card><br>
+<auto-card>Field of the Dead</auto-card><br>
+<auto-card>Griselbrand</auto-card><br>
+<auto-card>Jeska's Will</auto-card><br>
+<auto-card>Mana Drain</auto-card><br>
+<auto-card>Necropotence</auto-card><br>
+<auto-card>Rhystic Study</auto-card><br>
+<auto-card>Seedborn Muse</auto-card><br>
+<auto-card>Smothering Tithe</auto-card><br>
+<auto-card face="https://gatherer-static.wizards.com/Cards/medium/5F1A0E5FD61B011263C8690733747538CA0ABC67AA54C005A77855DC8DAF0778.webp">Sylvan Primordial</auto-card><br>
+<auto-card>The One Ring</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--PERMANENT FAST MANA-->
+<div style="display:none" class="activecatblock" id="catpermanentfastmana">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#FFE5EE, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Permanent Fast Mana</h3>
+<auto-card>Ancient Tomb</auto-card><br>
+<auto-card>Chrome Mox</auto-card><br>
+<auto-card>Gaea's Cradle</auto-card><br>
+<auto-card>Gemstone Caverns</auto-card><br>
+<auto-card>Grim Monolith</auto-card><br>
+<auto-card>Lion's Eye Diamond</auto-card><br>
+<auto-card>Mana Vault</auto-card><br>
+<auto-card>Mishra's Workshop</auto-card><br>
+<auto-card face="https://gatherer-static.wizards.com/Cards/medium/D6E53111FC5437EF603B7C6A5DDFDC7C5A9127DDE2C49856462FA26C21B6A496.webp">Mox Amber</auto-card><br>
+<auto-card>Mox Diamond</auto-card><br>
+<auto-card>Mox Opal</auto-card><br>
+<auto-card>Serra's Sanctum</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<!--COMBO PIECES-->
+<div style="display:none" class="activecatblock" id="catcombopieces">
+<div style="text-align: center; padding: 4px;">
+<div style="display: inline-block; width: 100%; max-width: 49%; min-width: min(330px, 100%); box-sizing: border-box; vertical-align: top;">
+<div style="text-align: center; margin: 15px auto; padding: 15px; box-sizing: border-box; max-width: calc(100% - 20px); background-image: linear-gradient(#E5F0FF, white);">
+<h3 style="text-align: center; margin: 0 0 10px 0;">Combo Pieces</h3>
+<auto-card>Ad Nauseam</auto-card><br>
+<auto-card>Displacer Kitten</auto-card><br>
+<auto-card>Thassa's Oracle</auto-card><br>
+<auto-card>Underworld Breach</auto-card>
+</div>
+</div>
+</div>
+</div>
+
+<br>
+
+<p>These are the five categories we divided everything into. Not every category is perfect—<auto-card>Tainted Pact</auto-card> is both a tutor and a combo piece, and <auto-card>Teferi's Protection</auto-card> is only partly a disruption card—but this generally categorizes the kinds of effects that go on this list and creates ways for people to talk about them.</p>
+=====
+<p>The first has to do with extra turns.</p>
+
+<p>Previously, we called out chaining extra turns in our brackets. That led to a lot of discussion over what that meant and how it worked. What is chaining an extra turn anyway? What counts? Can I take an extra turn every other turn? And is <auto-card>Ral Zarek</auto-card> not legal because he could theoretically take up to five additional turns even though it's quite unlikely he'll ever ultimate? If you include a <auto-card>Time Warp</auto-card> in your deck and Gonti someone's <auto-card>Twincast</auto-card> and copy it, does that mean you're breaking the rules?</p>
+
+<p>It's tough because one extra turn can be fun, but taking multiple extra turns in a game can be frustrating. We could simply say no extra turns at all in lower brackets, but cutting that off entirely doesn't feel correct.</p>
+
+<p>So, we wanted to try something new. And our new metric is this question: Do you intend to take more than one additional turn?</p>
+
+<p>This means including a single <auto-card>Time Warp</auto-card> is still fine. Including two Time Warps, or a single <auto-card>Time Warp</auto-card> in your deck that contains a lot of ways to recur instants and sorceries, is not fine. Including <auto-card>Ral Zarek</auto-card> on his own? Sure, it's pretty unlikely you'll get there. Getting a second turn because your cards and your opponents' cards interacted strangely in ways you didn't build for? Fine—you didn't plan for that.</p>
+
+<p>This means you really shouldn't have more than one flat extra-turn effect per deck, and you should avoid them in decks where you plan to recur them—they tend to be the best thing to bring back and do again. While this system certainly requires you to apply some intent, we hope this is clearer than questions about what exactly chaining extra turns means.</p>
+
+<p>If you find you're having trouble applying this heuristic, following the rule of no more than one extra-turn card per deck will generally get you there.</p>
+
+<p>Second, there's something new we're calling out: permanent fast mana.</p>
+
+<p>We looked at a lot of decklists labeled Brackets 3 and 4 to try to pull apart major differentiators, which Game Changers people were choosing to run, and which decks tended to feel most miscategorized. I want to give a huge shoutout here to Rebell, who did a ton of work sifting through thousands of Commander decks' worth of data.</p>
+
+<p>One of the largest indicators within the brackets that tends to make games imbalanced is when one player has a substantial burst of fast mana early. And it's not just drawing one piece; it's that each of these pieces compounds. Once you have some fast mana, you want to play more fast mana, and that leads to decks that are focused on doing that and that deploy their powerful six-mana cards while you're still on turn two or three.</p>
+
+<p>Game Changers are all powerful in their own right, but we know some of them are more powerful in some contexts than others, like <auto-card>Farewell</auto-card> in lower brackets versus <auto-card>Imperial Seal</auto-card> in cEDH. The most consistent and common signal of a deck acting out of its bracket involved fast-mana Game Changers, like <auto-card>Ancient Tomb</auto-card> or <auto-card>Chrome Mox</auto-card>. The reality is that almost every deck has strong cards that cost five or six mana, and if you get there all around the same time or even a couple of turns off it's likely to be okay. But when somebody casts a lot of fast mana and starts snowballing an advantage early, it can be both not very fun and hard to come back from.</p>
+
+<p>So, from the categorization of Game Changers above, we want to use the "Permanent Fast Mana" category. You'll see how we use this below, but that's where this comes from.</p>
+
+<p>Now, the obvious first question: Will <auto-card>Sol Ring</auto-card> be on this list? We talked about it a lot and certainly recognize that <auto-card>Sol Ring</auto-card> is stronger than several of the cards on the list. We talked about solutions, such as allowing "one piece of fast mana per deck" to help the <auto-card>Sol Ring</auto-card> make sense, which would let each deck choose its own piece of fast mana. However, the idea of someone in Bracket 2 trading out <auto-card>Sol Ring</auto-card> for <auto-card>Gaea's Cradle</auto-card> or similar felt so wrong and seemed to contradict safeguarding you from certain cards in the brackets. We thought we'd just stick with what we all know and most Commander players love: Every Commander deck gets a <auto-card>Sol Ring</auto-card>. It's iconic and beloved. The reality of fast mana is that it all compounds and a <auto-card>Sol Ring</auto-card> in each deck is something we're okay with given that it's only a single card.</p>
+
+<p>You'll see how this is all used below.</p>
+
+<p>One more point of clarity I want to touch on is about two-card combos. In each bracket that bars two-card combos, the implication there is that you intended for those combos to happen. Not unlike some of the extra-turn aspects above, you will often end up in situations where a two-card combo is possible either because of a card you took from someone else, an unintended effect, or just not realizing it was possible in your deck. (We've all been there!) You should strive not to have these in your deck at those brackets and replace them if you do find them, but running into a two-card combo that is possible with your opponent's cards isn't barred. (I would personally suggest that good etiquette is to simply not win with a two-card combo when you accidentally discover you put one in your own deck at Brackets 1, 2, and 3.)</p>
+
+
+=====
+<h3>Bracket 1: Exhibition</h3>
+
+<p>This bracket remains pretty much as is. Those who play it enjoy it, and it's great to have this level around for those who really want a thematic-first experience. And that's the biggest part of Bracket 1 to emphasize: the commitment to theme.</p>
+
+<p>At Bracket 1, you can expect flexible format rules guided by the rule of cool as agreed upon by the table, and thematic decks that are guided not by power but by flavor, novelty, and entertainment. It's a great bracket for flexible format rules. Strange commanders that aren't legal? <i>Unglued</i> cards? Unknown playtest cards? This is a great place to try to include them.</p>
+
+<p>Let's look at some bracket restrictions!</p>
+
+<p>In this bracket, unless players agree or specify otherwise (which can certainly happen when you're building around unusual themes), you can expect the following:</p>
+
+<ul>
+  <li>Around nine turns of setup before losing</li>
+  <li>No Game Changers</li>
+  <li>No intent to take multiple extra turns</li>
+  <li>No two-card combos</li>
+  <li>No mass land denial</li>
+</ul>
+
+<h3>Bracket 2: Battlecruiser</h3>
+
+<p>The first thing you may notice: We have a fresh name. We are trying to rename the brackets in some places to better convey what we're going for. When we started the bracket system, Bracket 2 was tied to preconstructed-level decks, and that's no longer true. A lot of people enjoy traditional Commander "battlecruiser" <i>Magic</i>, with games that go longer and are more incremental, and that's what we're trying to capture here. We think many people will have decks that fall into this bracket.</p>
+
+<p>That certainly doesn't mean Bracket 2 is necessarily weak: I would still expect decks to have a focused game plan here. But when it comes to what to expect, there's generally low early-game pressure, and the wins will be more incremental and set up over several turns.</p>
+
+<p>In this bracket, unless players agree otherwise, you should expect the following:</p>
+
+<ul>
+  <li>Around eight turns of setup before losing</li>
+  <li>No Game Changers</li>
+  <li>No intent to take multiple extra turns</li>
+  <li>No two-card combos</li>
+  <li>No mass land denial</li>
+</ul>
+
+<h3>Bracket 3: Clash</h3>
+
+<p>There are also a lot of changes happening with the third bracket. First, like Bracket 2, I'll call out the new name. "Upgraded" was a bit misleading, especially because that term is most commonly used in reference to upgrading preconstructed decks. Our goal is to shift some of these decks to Bracket 2 without Game Changers and shift others to Bracket 4 to help better classify the gameplay experience people are looking for.</p>
+
+<p>At Bracket 3, you can expect a lot more disruption, consistency, and power. You also begin seeing Game Changers at this bracket.</p>
+
+<p>What has changed is that cards labeled Permanent Fast Mana on the Game Changers list are not allowed here. Those are reserved for Bracket 4 and above. Those games operate at a much faster pace, and this helps separate them out.</p>
+
+<p>Additionally, Bracket 3 now preserves the "no two-card combos" rule. Gone is the "before turn six" phrasing—we found that was mostly confusing and led people to think that if they held their combo they could deploy it on their sixth turn. If you want two-card combos, you need to move up to Bracket 4.</p>
+
+<p>In this bracket, unless players agree otherwise, you should expect the following:</p>
+
+<ul>
+  <li>Around seven turns of setup before losing</li>
+  <li>Up to three Game Changers</li>
+  <li>No fast-mana Game Changers</li>
+  <li>No intent to take multiple extra turns</li>
+  <li>No two-card combos</li>
+  <li>No mass land denial</li>
+</ul>
+
+<h3>Bracket 4: High-Power</h3>
+
+<p>We want to call this bracket what it is: high-power. A lot of people were calling their Bracket 4 or "3.5" decks high-power already, and this solidifies that a bit.</p>
+
+<p>This is the bracket that removes many of the restrictions. These are meant to be explosive and powerful decks that are well tuned. They aren't the absolute strongest Commander decks you can possibly build, but if you want to cast really powerful spells and have access to a lot of Game Changers, this is where a lot of games will live. Extra turns and combos are fully allowed here, and you get more Game Changers, including some fast-mana ones. This creates a clearer step between Brackets 3 and 5.</p>
+
+<p>At this bracket, unless players agree otherwise, you should expect the following:</p>
+
+<ul>
+  <li>Around five turns of setup before losing</li>
+  <li>Up to six Game Changers, and up to three of them can be fast mana</li>
+  <li>No mass land denial</li>
+</ul>
+
+<h3>Bracket 5: Unlimited</h3>
+
+<p>Previously, Bracket 5 was solely meant for cEDH. It was identical to the previous bracket, just with metagame as the only differentiating factor.</p>
+
+<p>It's important we have a clear bracket that cEDH plays at. However, cEDH players are already very good at distinguishing themselves—in a way, cEDH is the clearest pregame conversation. So, our new Bracket 5 includes cEDH but is not limited to cEDH. This is about building the strongest possible decks you can, prioritizing victory over everything. The decks are fast and can end games very quickly. And some of these are cEDH decks, but not all of Bracket 5 is cEDH metagame. (Though I would expect decks at this level to at least be able to hang in a cEDH pod.)</p>
+
+<p>At this level, there are no restrictions whatsoever. The expectation is that you're trying to win!</p>
+
+<p>There's a graphic that captures all of this in one place:</p>
+
+<p class="rtecenter"><a href="https://media.wizards.com/2026/images/daily/Commander Brackets_12.14.2026_Hsdj38dhhD.pdf" target="_blank"><img alt="Commander Brackets December 14, 2026" src="https://media.wizards.com/2026/images/daily/Hsdj38dhhD2.webp" /></a></p>
+
+<p class="rtecenter" style="font-size:smaller"><a href="https://media.wizards.com/2026/images/daily/Commander Brackets_12.14.2026_Hsdj38dhhD.pdf" target="_blank"><i>Click here to download this file for printing.</a></i></p>
+
+<p>I know that's a lot to all browse through and spot the differences, so let's recap the major changes:</p>
+
+<ul>
+  <li>The current Brackets 4 and 5 have been combined into a new Bracket 5. This carves off a place for the upper end of Bracket 3, creating a new space. Bracket 5 is inclusive of cEDH, but not all Bracket 5 play is cEDH.</li>
+  <li>Bracket 3 no longer allows permanent fast mana on the Game Changers list or two-card combos.</li>
+  <li>Bracket 4 allows up to six Game Changers and up to three from the "Permanent Fast Mana" category.</li>
+  <li>The wording around extra turns, instead of being about chaining, is as follows, "Do you intend to take more than one additional turn?" A good basic heuristic for this is whether you have more than one extra-turn card in your deck.</li>
+</ul>
+

@@ -2,15 +2,111 @@
 
 > Consolidated 2026-05-26 from the per-FP plan docs; **reordered
 > 2026-07-25** — active / work-needed items at the top, shipped or
-> fully-parked reference material at the bottom. **STATUS.md -> Parked
-> plans is the authoritative status**; this file collects the detailed
-> findings/plans in one place.
+> fully-parked reference material at the bottom. **The dated Status
+> line under each FP heading here is authoritative for that FP; STATUS.md
+> holds the ranked queue and the parked-plans rationale** (corrected
+> 2026-09-09 — STATUS.md had drifted behind this file twice).
 
 ---
 
 # ── ACTIVE / WORK NEEDED ──────────────────────────────────────────────
 
+# Commander Brackets update of 2026-12-14 — deferred
+
+**Status (2026-12-19): rules, list, scraper, audit and UI SHIPPED (see
+CHANGELOG 2026-12-19 and `docs/bracket-rules-2026-12-14.md`). The items
+below were NOT decided — each needs the owner.**
+
+WotC's update of 2026-12-14 changed what the numbers 3, 4 and 5 mean
+without anyone's deck changing. The code now applies the new rules going
+forward; nothing stored was rewritten.
+
+Owner decisions (BR-D1…D5):
+
+- **BR-D1 — measurement eras.** Should `knowledge_log.MEASUREMENT_ERAS`
+  gain an era starting 2026-12-14? Rows before that date carry a
+  `bracket` under the old meaning (old B4 = unrestricted, old B5 = cEDH
+  only); rows after carry the new one. Verdicts and win rates are
+  computed the same way, so this is a *labeling* split, not a
+  measurement-method split like eras 1–4 — which is the argument against
+  reusing the era field for it. Alternative: a separate
+  `bracket_rules_as_of` stamp on new rows. Until decided, per-bracket
+  aggregates over B3/B4/B5 pool both meanings.
+- **BR-D2 — declared tags the new rules contradict.** The estimator now
+  reports e.g. "declares B3, estimates B4" for decks that were correct B3
+  lists on 2026-12-13 (a late-game two-card combo, a Gaea's Cradle, two
+  extra-turn spells), and B5 for old `[B4]` decks over the new B4 limits.
+  Retag them (owner action, per deck), or keep the tag and accept the
+  mismatch note? The repo will not rename files on its own.
+- **BR-D3 — curated pools and reference decks.** `_pools/B4.json` /
+  `_pools/B5.json` and the `[REF]` / `[CONTROL]` sets were curated under the old
+  meanings. Old-B4 decks over the new limits are B5 decks now; a B4 pool
+  containing them is stronger than a new-B4 table. Re-curate, or
+  grandfather? Related: FP-017's edhtop16 source is gated to bracket 5 as
+  "cEDH tournament humans"; that is still true of the data but no longer
+  describes all of Bracket 5.
+- **BR-D4 — third-party bracket vocab.** `edhrec_client` builds URLs from
+  EDHREC's own bracket slugs (`exhibition/core/upgraded/optimized/cedh`,
+  also mirrored in `web/static/avg_deck_preview.js`) and
+  `moxfield_import` reads Moxfield's `autoBracket`. Neither site has been
+  captured since the update, so both were left exactly as they are; they
+  need a capture through the CI lane before anything is changed. The
+  audit prompt now says `autoBracket` may lag the new rules.
+- **BR-D5 — heuristics that were tuned on the old ladder.**
+  `bracket_estimator.DEFAULT_WEIGHTS`, `card_score.TUTOR_BUDGET` /
+  `FAST_MANA_BUDGET` / `BRACKET_CURVE_TILT`, `interaction` targets and the
+  `lift_analysis` bracket bands still treat B4 and B5 as "unrestricted"
+  tiers (`None` budgets at both). They are heuristics, not rule
+  encodings, and were left alone; whether the new B4 should get budgets
+  of its own wants data, not a guess.
+
+Smaller follow-ups (no decision needed, just not done here):
+
+- `combo_detection._combined_mana_value` and the reanimation repricing no
+  longer feed any floor (speed stopped mattering). Kept, with its tests,
+  as the descriptive `is_late_game_combo`; delete or find it a consumer.
+- "Intent" (two-card combos, extra turns) cannot be read from a list; a
+  detected combo is treated as intended. A per-deck "accepted, not
+  intended" override would let an owner silence a known accidental pair.
+- Griselbrand and Sylvan Primordial were unbanned the same day. Legality
+  is read from Scryfall snapshots (`legalities.commander`), which have no
+  TTL — run `commander-oracle-refresh --from-bulk`, or both keep reading
+  "banned" from an old snapshot.
+- The scraper's 80 % overlap gate is measured against the bundled list;
+  after this update a truncated list that lost only the Permanent Fast
+  Mana entry lands at 0.797. The completeness gate covers it; revisit the
+  threshold if the list grows.
+
+
+# FP-020 — Win routes: every deck needs a way to win, and the tool must know which
+
+**Status (2026-09-26): PROPOSED — scoping note + research in
+mtga-advisor (`docs/ollama-analysis/WIN_ROUTES_SCOPE.md`,
+`WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5). No
+code yet.** Owner premise: "every deck needs a win on either an
+infinite combo or some other way." The research (58 most-liked primer
+decks, real oracle text + Spellbook top-1500 via the capture lane)
+found a win route in 53/58 and pilot agreement in 28/29 — while the
+current `ROLE_TARGETS["finisher"] = 3` reading fails 45/58 (19 at
+zero, every cEDH combo list among them). Plan: a `win_routes` module
+(nine routes; kill-vs-resource combos with outlets), a deck-health
+tile, the finisher target satisfied by any non-thin route,
+`Intent.key_wincons` from route pieces + outlets, stated-vs-detected
+on adopt, the judge's plan-coherence gloss naming the route. The
+capture lane gained `oracle-names:` and `combos:` request forms for
+this (2026-09-26); the captures were consumed into the mtga-advisor
+research record and deleted here per the lane discipline.
+
+
 # FP-018 — Adopt a deck: primer-guided understanding + gentle personalization
+
+**Status (2026-09-09): slices 018.1–018.3 SHIPPED 2026-08-27 (PR #83);
+018.4 corpus DONE (two batches, 62 decks — study in mtga-advisor
+`PRIMER_CORPUS.md`). Round-3 review (2026-09-03) found the shipped
+018.2 had no production writer, DFC card-links never matched the
+front-face `.dck` names, and the Moxfield lane wrote no sidecar — all
+corrected in PR #86 (F-01…F-18). Open owner decision R3-D1: whether
+PR #85's removal of primer card-link auto-Protect stands.**
 
 Owner, 2026-08-27: "the primer could let someone use a deck and
 understand it and do small modifications on that deck list to what they
@@ -27,7 +123,7 @@ with the overhaul path structurally off the table.
 |---|---|
 | Primer arrives with the deck | `archidekt_client` captures `description` (Quill Delta JSON — parser needed, shape pinned by `tests/fixtures/hazel_primer.md`) |
 | "Small, not crazy" | `change_budget` polish tier; the rebuild tier is ALREADY opt-in (decision C4) |
-| "Don't touch the identity" | `Protect=` + `intent.key_wincons` auto-protection; politics guard |
+| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decides whether the auto-protect stays |
 | "What the pilot likes" | `intent` themes soft-bias the advisor's candidate pool; `deck_builder_personalize` (FP-014.3) already does like-for-like preference passes under the 99/CI/singleton invariants |
 | "Is this change true to the deck" | `deck_judge` (observe-only) judges against intent — needs the free-text field its boundary tests were built to force a decision on |
 
@@ -211,11 +307,12 @@ signal predicts margin" should be low.
 
 # FP-015 — Unified per-card scoring formula (`CardScore`)
 
-**Status (2026-08-03): SHIPPED behind default-off flag; whole-ordering
-validation CONCLUDED (gate FAIL 2026-07-28 and 2026-07-31 — see the
-dated GATED RESULT sections); per-swap validation harness BUILT
-(PR #63) with its gated run IN FLIGHT — the flag's fate rides on that
-result. `COMMANDER_BUILDER_CARD_SCORE` remains default-off.**
+**Status (2026-09-09, superseding the 2026-08-03 line): CLOSED.
+Whole-ordering validation failed its gate twice (2026-07-28,
+2026-07-31) and the per-swap pooled gate FAILED on 2026-08-05 with a
+negative rho — see "FP-015 FINAL" below. `COMMANDER_BUILDER_CARD_SCORE`
+stays default-off; the code and the harness remain for a replication
+of box2b's arm or a new pre-registered design, nothing is in flight.**
 Original implementation note (2026-07-25): The spec below (2026-07-24) was
 implemented alongside the build-order items from
 `docs/archive/REVIEW-2026-07-24.md`: `card_score.py`
@@ -1555,14 +1652,34 @@ failure; `iter_cached_names` single-field parse; collection file
 read-once per build; `deck_pricing` single deck walk.
 
 **Open bugs from the audit (not perf)**
-1. WotC Game Changers scrape broken in production — every process serves
+1. ~~WotC Game Changers scrape broken in production — every process serves
    the bundled `_FALLBACK` list; parser needs updating for the current
-   page structure, and the divergence alarm only goes to stderr.
-2. Mixed snapshot schema in the shared oracle cache dir — trimmed
+   page structure.~~ *Fixed 2026-09-09:* the page is client-rendered and
+   the list lives in a JS payload; `game_changers` now parses that payload
+   first (legacy `<li>` scan kept as the fallback shape), pinned against a
+   verbatim CI capture of the live page — 53 names, identical to the
+   bundled list, trusted. The fallback path had already been made loud
+   (round-3 F-15).
+2. ~~Mixed snapshot schema in the shared oracle cache dir — trimmed
    `forge_py` snapshots lack `prices`, silently dropping cards from
-   `deck_pricing` totals.
-3. `tests/conftest.py` has no network-blocking autouse fixture — unpatched
-   lookup paths can still make live HTTP calls in tests.
+   `deck_pricing` totals.~~ *Fixed 2026-09-09:* the reader side —
+   `price_status` (core) + `deck_pricing.price_deck_text` count and NAME
+   every unpriced card with a reason, flag the total `partial`, and print
+   one loud `[pricing]` line for the trimmed-schema case; the dashboard
+   tile, audit payload, `save_iteration` row and `commander-status` all
+   carry/render the partial label. The trimmed writer is `forge_py`'s
+   (not in this repo); every writer here persists the full object and is
+   now pinned to keep doing so. The schema stays mixed until forge_py's
+   writer keeps `prices` — the reader tolerates it indefinitely.
+3. ~~`tests/conftest.py` has no network-blocking autouse fixture — unpatched
+   lookup paths can still make live HTTP calls in tests.~~ *Fixed
+   2026-09-09:* autouse `network_block` refuses every non-loopback connect
+   (loud error naming test + host; teardown failure when a degrade guard
+   swallowed it), strips the loopback egress proxy, honors `live` +
+   `--run-live`. Every test that tripped it was fixed at the module seams
+   (shared `offline_scryfall` / `offline_edhrec` / `offline_game_changers`
+   fixtures); the three `test_deck_builder` cases dropped from 34-44 s to
+   milliseconds.
 
 ---
 
@@ -1861,3 +1978,97 @@ deck-filter markup and the Replays section; `/api/health` ok with
 runs; `/api/dashboard/core?deck=…` → 200 advertising
 `deferred_sections: [lift_picks, pricing]`, and both
 `/api/dashboard/section/<name>?deck=…` fetches → 200 `status: ok`.
+
+## Round-4 follow-ups (2026-09-16)
+
+- **Intermittent setup ERROR in
+  `tests/test_web_app.py::test_build_deck_defaults_bracket_to_3`**
+  (seen 2026-09-16 by the round-4 fixer and 2026-09-28, each once in a
+  full-suite run; never in isolation, never in the module alone; clean
+  on the next full run both times). Cross-module ordering/timing on the
+  `client` + `deck_dir` fixtures around the async build job. Reproduce
+  under random ordering or repeated runs, then pin. Not caused by either
+  change that surfaced it.
+
+The 11 FOLLOW-UP items of negative-mode round 4
+(`docs/ollama-analysis/NEGATIVE_MODE_ROUND4.md` §4), plus two sweeps the
+FIX-NOW batch deliberately left out. Each is minor; none blocks the PR.
+
+- ~~**A-04** — era-boundary report / `apply_era_shift`: select rows in
+  Python on `_row_instant_utc(created_at).date()` and print the UTC
+  instant; touch `measurement_era_for` only with a pinned offset table~~ — done 2026-10-02.
+- ~~**A-08** — floor gate before the LLM verdict rung: return the
+  heuristic's `inconclusive` without escalating when decisive < floor;
+  treat a missing/unknown label as a parse failure~~ — done 2026-10-02.
+- ~~**A-11** — dashboard price tile: label "N priced non-land cards" and
+  count trimmed-schema lands as unpriced rather than asserting
+  `partial: False`~~ — done 2026-10-02.
+- ~~**A-12** — legacy era-4 AB-shaped rows: `margin = NULL WHERE margin = 0
+  AND win_rate_old IS NULL AND win_rate_new IS NULL` in the dry-run
+  backfill, or document the shape test~~ — done 2026-10-02.
+- ~~**A-13** — explicit `--sim-fillers` seating `[REF]`/`[CONTROL]` decks:
+  one `NOTE:` line naming the excluded prefixes plus
+  `sim_report["fillers_overridden"] = True`~~ — done 2026-10-02.
+- ~~**B-05** — `judge_agreement`: G1/G2/G3 per prompt version
+  (`{version: analyze(rows)}`), pooled block informational when mixed~~ — done 2026-10-02.
+- ~~**B-06** — negation window: drop `against`/`nothing` as POST cues and
+  `drop*`/`skip*`/`nothing` as PRE cues; `but`/`only`/`except` as scope
+  breakers; the six sentences and the three appendix slug lists as pins~~ — done 2026-10-02.
+- ~~**B-07** — win-heading rule: require a `fullmatch` short title (≤ 4
+  words) or a markdown marker before quoting the body~~ — done 2026-10-02.
+- ~~**B-10** — Game Changers payload: trust only when all seven colour
+  entries matched with ≥ 1 name; never harvest the Info entry~~ — done 2026-10-02.
+- ~~**B-11** — `atomic_write_text`: `os.path.realpath` first so a symlinked
+  `config.json` is written through, not replaced; document that an
+  existing parent's mode is not narrowed~~ — done 2026-10-02.
+- ~~**B-18** — proposer cut guard: `match_key` at the two `lower()` sites so
+  a curly-apostrophe `Protect=` holds on `commander improve`/auto-curate~~ — done 2026-10-02.
+- ~~**B-02 sweep** — migrate the remaining strict CLI deck readers to
+  `dck_utils.read_deck_text` (`archetype.py` first: its failure is
+  swallowed into a silent "midrange")~~ — done 2026-10-02.
+- ~~**B-14 diacritics** — NFKD/ASCII folding in `collection.match_key`
+  (`Lim-Dûl's` vs `Lim-Dul's`, `Æther` vs `Aether`); a matching-semantics
+  change, so separate~~ — done 2026-10-02.
+
+
+---
+
+## Handoff follow-ups (2026-12-19) — after user rules + swap ledger
+
+Open work recorded when handoff tasks 1–2 landed. The grading comparison
+of the owner's batch 1 against the repo's own tools is the evidence for
+the first two.
+
+- **The heuristic add gate should read synergy and the expensive page.**
+  `_advisor_heuristic` gates adds on regular-page inclusion (>= 30%). The
+  owner's four batch-1 adds sit at 25 / 21 / 16 / 15% there, so the repo
+  would have recommended none of them; on the expensive page Ocelot Pride
+  is at 59%. Inclusion is skewed by price — his `edhrec_synergy` signal
+  says so. `fetch_commander_page(..., budget="expensive")` now exists;
+  the gate should rank on synergy and lift from both pages.
+- **Token-maker / token-doubler roles for `role_for_role`.** The role
+  taxonomy has neither; six of the eight batch-1 cards classify as
+  `threat` or `other`, so role-for-role cannot be checked in code and is
+  advisor text only. Add the buckets, then `role_for_role` can move from
+  a signal the advisor writes to a column the tool fills.
+- **Carry the advisor's checklists into the iteration manifest.** The
+  ledger already reads `audit_manifest["checklists"]` and
+  `--advice report.json`; the curator path does not write the key yet,
+  so logged swaps arrive with blank judgement cells.
+- **Run the user guards on the other swap paths.** They run in
+  `auto_propose` and in `apply_proposal_to_deck`. The bandit / search
+  arms (`improve_search`) and the web audit endpoint build swaps on their
+  own and are not covered.
+- **`no_land_for_spell`'s exception is manual.** "39+ lands in a
+  low-curve deck with heavy ramp" needs a curve and ramp judgement; the
+  code always refuses a land-for-spell cut and the exception is a hand
+  edit. `consistency` could supply the numbers.
+- **`combo_check` is only as good as the local combo list.** Without
+  `commander-combos --refresh` the ledger checks the 20 built-in combos
+  and says so in the cell; the owner's rule asks for Commander Spellbook
+  on the full 100.
+- **`CommanderPage.deck_count` reads the wrong number on the live page.**
+  `_walk_for_int(payload, "num_decks")` returns the first `num_decks` in
+  document order, which on the 2026-12-19 Trostani payload is a panel
+  figure (109), not the commander's 13,353. Not used by the ledger;
+  noticed while pinning the captures.

@@ -19,13 +19,17 @@ refactor (tier-3 issue #3.1).
 
 from __future__ import annotations
 
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 from uuid import uuid4
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
+
+from ..dck_meta import line_ending
+from ..dck_utils import read_deck_text
 
 from ._helpers import (
     _bracket_from_filename,
@@ -33,11 +37,6 @@ from ._helpers import (
     _resolve_deck_path,
     atomic_write_text,
 )
-
-
-_BRACKET_NAMES = {
-    1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "cEDH",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -204,6 +203,40 @@ def _build_summary(result) -> dict:
     }
 
 
+
+def _store_import_primer(target: Path, deck_json: Optional[dict],
+                         public_id: Optional[str]) -> Optional[dict]:
+    """Write the primer sidecar for a URL import (R4 B-12) and describe the
+    outcome for the JSON reply: ``{action, path, words, warning}`` or
+    ``None`` when the import was a paste (no description to store)."""
+    if not deck_json or not deck_json.get("description"):
+        return None
+    from ..primer import (
+        primer_word_count, read_primer_sidecar, store_primer_sidecar,
+    )
+    warning: Optional[str] = None
+    try:
+        outcome = store_primer_sidecar(
+            target, deck_json.get("description"), source_id=public_id or None,
+        )
+    except OSError as exc:
+        warning = (f"primer sidecar could not be written "
+                   f"({type(exc).__name__}: {exc}); the deck imported fine.")
+        print(f"[import] WARN: {warning}", file=sys.stderr, flush=True)
+        return {"action": "error", "path": None, "words": 0, "warning": warning}
+    if outcome.action == "refused":
+        warning = f"primer sidecar NOT written — {outcome.reason}"
+        print(f"[import] WARN: {warning}", file=sys.stderr, flush=True)
+    words = 0
+    if outcome.path is not None and outcome.action != "refused":
+        words = primer_word_count(read_primer_sidecar(target) or "")
+    return {
+        "action": outcome.action,
+        "path": str(outcome.path) if outcome.path is not None else None,
+        "words": words,
+        "warning": warning,
+    }
+
 def make_decks_blueprint(deck_dir: Path) -> Blueprint:
     """Build a Flask Blueprint for the deck-edit / deck-info route
     group.
@@ -292,7 +325,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
         if request.method == "GET":
             try:
-                text = path.read_text(encoding="utf-8")
+                text = read_deck_text(path)
             except OSError as exc:
                 return jsonify({"error": str(exc)}), 500
             return jsonify({
@@ -350,7 +383,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             if declared is not None:
                 from .. import dck_meta, dck_utils
                 try:
-                    old_text = path.read_text(encoding="utf-8")
+                    old_text = read_deck_text(path)
                 except OSError:
                     old_text = None
                 changed = old_text is not None and (
@@ -383,7 +416,22 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             path.unlink()
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
-        return jsonify({"deck": deck_id, "deleted": True})
+        # The primer sidecar goes with its deck (R3 F-07, 2026-09-03): an
+        # orphaned `<stem>.primer.md` used to be inherited by whatever
+        # deck next landed under the same stem.
+        from ..primer import primer_sidecar_path
+        sidecar = primer_sidecar_path(path)
+        sidecar_deleted = False
+        if sidecar.exists():
+            try:
+                sidecar.unlink()
+                sidecar_deleted = True
+            except OSError as exc:
+                current_app.logger.warning(
+                    "primer sidecar for %s not deleted: %s", path.name, exc,
+                )
+        return jsonify({"deck": deck_id, "deleted": True,
+                        "sidecar_deleted": sidecar_deleted})
 
     @bp.route("/api/import_deck", methods=["POST"])
     def import_deck():
@@ -413,7 +461,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # single-digit 1..5 — an unvalidated "[B9]" (or "[B-1]")
         # filename would silently break bracket resolution for the
         # deck's whole lifetime. Absent/empty means "not specified"
-        # and defaults to 3 (Upgraded); an explicitly-provided bad
+        # and defaults to 3 (Clash); an explicitly-provided bad
         # value is a client error and gets a 400.
         bracket_raw = payload.get("bracket")
         if bracket_raw in (None, ""):
@@ -432,24 +480,33 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
         if not url and not paste:
             return jsonify({
-                "error": "need moxfield_url or paste_text",
+                "error": "need moxfield_url (a Moxfield or Archidekt URL) or paste_text",
             }), 400
 
         deck_text_out: str
         derived_name = name
+        deck_json: Optional[dict] = None
+        public_id: Optional[str] = None
         if url:
+            # Host-dispatched (2026-10-02, see _helpers.fetch_deck_from_url):
+            # an Archidekt URL used to be read as a Moxfield id.
+            from ._helpers import fetch_deck_from_url
+            source_label = "Moxfield"
             try:
-                from ..moxfield_import import (
-                    fetch_deck, parse_deck_id, to_dck,
-                )
-                public_id = parse_deck_id(url)
-                deck_json = fetch_deck(public_id)
-                deck_text_out = to_dck(deck_json)
+                from ..moxfield_import import _insert_metadata_lines, to_dck
+                try:
+                    deck_json, public_id, provenance, source_label = (
+                        fetch_deck_from_url(url))
+                except ValueError as exc:
+                    # R3 W-06: not a deck URL / id — a client error,
+                    # never a fetch of a nonsense path.
+                    return jsonify({"error": str(exc)}), 400
+                deck_text_out = _insert_metadata_lines(to_dck(deck_json), provenance)
                 if not derived_name:
                     derived_name = deck_json.get("name", "Imported")
             except Exception as exc:
                 return jsonify({
-                    "error": "Moxfield fetch failed",
+                    "error": f"{source_label} fetch failed",
                     "detail": f"{type(exc).__name__}: {exc}",
                 }), 502
         else:
@@ -472,11 +529,22 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             if not derived_name:
                 derived_name = "Pasted Deck"
 
-        # Filename: [USER] <name> [B<bracket>].dck. Sanitize invalid
-        # path chars (keep brackets — they're meaningful here).
+        # Filename: [USER] <name> [B<bracket>].dck. ONE sanitizer with
+        # the CLI importer (R3 W-05, 2026-09-03): the route's own regex
+        # let newlines, tabs, control bytes and RTL overrides into
+        # filenames (a newline split ``Name=`` across two lines), and a
+        # NUL / 300-char name reached ``exists()`` / ``write_text`` and
+        # rendered as an HTML 500. Those two are client errors.
         import re as _re
-        safe = _re.sub(r"[<>:\"/\\|?*]", "_", derived_name)
-        safe = safe.strip().strip(".")
+        from ..moxfield_import import _MAX_STEM_LEN, safe_filename
+        if "\x00" in derived_name:
+            return jsonify({"error": "name contains a NUL byte"}), 400
+        if len(derived_name) > _MAX_STEM_LEN:
+            return jsonify({
+                "error": f"name too long ({len(derived_name)} chars; "
+                         f"max {_MAX_STEM_LEN})",
+            }), 400
+        safe = safe_filename(derived_name)
         if not safe.lower().startswith("[user]"):
             safe = f"[USER] {safe}"
         if not _re.search(r"\[B\d\]$", safe):
@@ -489,6 +557,8 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "error": "deck with this name already exists",
                 "filename": filename,
             }), 409
+        # (The exists() check above is advisory; the ``open(..., "x")``
+        # below is the real guard — R3 W-09 closed the exists→write race.)
         # Stamp Name= from the final filename stem so Forge's deck picker
         # and every name-keyed pipeline (compare_versions, pool_curator)
         # can map this file back to itself even when the sanitizer above
@@ -504,14 +574,31 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             # may not have created the deck dir yet. Create parents so
             # the import doesn't fail with ENOENT on a missing parent.
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(deck_text_out, encoding="utf-8")
+            # Exclusive create: two concurrent imports of one name cannot
+            # both pass ``exists()`` and then both write (R3 W-09).
+            with open(target, "x", encoding="utf-8", newline="") as fh:
+                fh.write(deck_text_out)
+        except FileExistsError:
+            return jsonify({
+                "error": "deck with this name already exists",
+                "filename": filename,
+            }), 409
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
+        # Primer sidecar for the UI import lane (R4 B-12, 2026-09-16): the
+        # CLI's Moxfield and Archidekt lanes have written one since R3
+        # F-06, but this route dropped ``deck_json["description"]`` on the
+        # floor, so every desktop-imported deck answered ``commander
+        # adopt`` with "no primer sidecar found — common (~75 %)" and had
+        # no ``stated`` intent. Same WARN-on-refused handling as the CLI;
+        # a sidecar I/O failure never unwinds the import that succeeded.
+        primer_info = _store_import_primer(target, deck_json, public_id)
         return jsonify({
             "id": target.stem,
             "name": _re.sub(r"^\[USER\]\s*", "", target.stem),
             "filename": filename,
             "path": str(target),
+            "primer": primer_info,
         })
 
     @bp.route("/api/build_deck", methods=["POST"])
@@ -569,7 +656,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                     "error": "partner must be a different card from commander",
                 }), 400
 
-        # Bracket 1..5. Absent/empty defaults to 3 (Upgraded) — matches the
+        # Bracket 1..5. Absent/empty defaults to 3 (Clash) — matches the
         # import route and the CLI default. An explicitly-bad value is a
         # client error (a nonsense bracket would steer the build into a
         # meaningless target), so 400 it rather than silently coercing.
@@ -646,7 +733,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 # refresh, not 409.
                 deck_dir.mkdir(parents=True, exist_ok=True)
                 target = deck_dir / f"{result.stem}.dck"
-                target.write_text(result.text, encoding="utf-8")
+                atomic_write_text(target, result.text)  # R3 W-09
 
                 import re as _re
                 _set_build_job(job_id, status="done", result={
@@ -775,12 +862,17 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         if path is None:
             return jsonify({"error": "deck not found"}), 404
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_deck_text(path)
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
 
         import re as _re
-        existing = _re.search(r"^Moxfield=(.+)$", text, _re.MULTILINE)
+        # ``[^\r\n]`` rather than ``.`` (R4 B-09, 2026-09-16): ``.``
+        # matches a carriage return, so on a CRLF deck the replace ate
+        # the CR and the clear left one bare-LF line — the W-10 defect
+        # ``dck_meta._NAME_LINE`` was rewritten to avoid; the inserted
+        # line uses the file's own ending for the same reason.
+        existing = _re.search(r"^Moxfield=([^\r\n]+)(?=\r?$)", text, _re.MULTILINE)
 
         if request.method == "GET":
             mox_id = existing.group(1).strip() if existing else None
@@ -803,6 +895,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
         url = (payload.get("moxfield_url") or "").strip()
         if url:
+            # R3 W-01 (2026-09-03): the value used to land in [metadata]
+            # verbatim — a multi-line payload wrote Protect= /
+            # PoliticsGuard=off / a second [Main] section, and any pasted
+            # URL without /decks/<id> became ``Moxfield=<raw url>``.
+            # ``parse_deck_id`` now accepts only a Moxfield URL or an id
+            # of the shape ``[A-Za-z0-9_-]+`` (ValueError otherwise).
             try:
                 from ..moxfield_import import parse_deck_id
                 mox_id = parse_deck_id(url)
@@ -812,9 +910,10 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                     "detail": str(exc),
                 }), 400
             new_meta = f"Moxfield={mox_id}"
+            nl = line_ending(text)  # R4 B-09
             if existing:
                 text = _re.sub(
-                    r"^Moxfield=.+$", new_meta, text, count=1,
+                    r"^Moxfield=[^\r\n]*(?=\r?$)", new_meta, text, count=1,
                     flags=_re.MULTILINE,
                 )
             else:
@@ -822,12 +921,15 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 if "[metadata]" in text.lower():
                     text = _re.sub(
                         r"(\[metadata\][^\n]*\n)",
-                        rf"\1{new_meta}\n", text, count=1,
-                        flags=_re.IGNORECASE,
+                        lambda m: f"{m.group(1)}{new_meta}{nl}", text,
+                        count=1, flags=_re.IGNORECASE,
                     )
                 else:
-                    text = f"[metadata]\n{new_meta}\n\n" + text
-            path.write_text(text, encoding="utf-8")
+                    text = f"[metadata]{nl}{new_meta}{nl}{nl}" + text
+            try:
+                atomic_write_text(path, text)  # R3 W-09
+            except OSError as exc:
+                return jsonify({"error": str(exc)}), 500
             return jsonify({
                 "deck": deck_id, "moxfield_id": mox_id,
                 "moxfield_url": f"https://moxfield.com/decks/{mox_id}",
@@ -836,9 +938,13 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # Empty URL → clear the metadata line.
         if existing:
             text = _re.sub(
-                r"^Moxfield=.+\n?", "", text, count=1, flags=_re.MULTILINE,
+                r"^Moxfield=[^\r\n]*\r?\n?", "", text, count=1,
+                flags=_re.MULTILINE,
             )
-            path.write_text(text, encoding="utf-8")
+            try:
+                atomic_write_text(path, text)  # R3 W-09
+            except OSError as exc:
+                return jsonify({"error": str(exc)}), 500
         return jsonify({
             "deck": deck_id, "moxfield_id": None, "moxfield_url": None,
         })
@@ -873,7 +979,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         if path is None:
             return jsonify({"error": "deck not found"}), 404
         try:
-            text = path.read_text(encoding="utf-8")
+            text = read_deck_text(path)
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
         import re as _re
@@ -884,6 +990,15 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "hint": "PUT /api/deck_source first",
             }), 400
         mox_id = m.group(1).strip()
+        from ..moxfield_import import MOXFIELD_ID_RE
+        if not MOXFIELD_ID_RE.match(mox_id):
+            # R3 W-06: a hand-edited Moxfield= line is not an id; it must
+            # never be spliced into the upstream URL path.
+            return jsonify({
+                "error": "the deck's Moxfield= line is not a Moxfield id",
+                "moxfield_id": mox_id,
+                "hint": "PUT /api/deck_source with the deck's URL to fix it",
+            }), 400
         try:
             from ..moxfield_import import fetch_deck, to_dck
             deck_json = fetch_deck(mox_id)
@@ -947,12 +1062,17 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
     def game_changers_route():
         """Return the loaded Game Changers list. Used by the topbar
         Game Changers button + by the dashboard to flag in-deck cards."""
+        from .. import bracket_rules
         from ..game_changers import load_game_changers
         try:
             cards = sorted(load_game_changers())
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
-        return jsonify({"cards": cards, "count": len(cards)})
+        # ``categories`` (2026-12-19): card -> WotC category, for the modal.
+        return jsonify({
+            "cards": cards, "count": len(cards),
+            "categories": {c: bracket_rules.category_of(c) for c in cards},
+        })
 
     @bp.route("/api/deck_audit")
     def deck_audit():
@@ -963,6 +1083,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
               "deck_id": "...",
               "bracket": 3,
               "in_deck_game_changers": [...],
+              "game_changer_categories": {name: category | null},
               "illegal_cards": [...],     # banned in Commander
               "unverified_cards": [...],  # ban status unknown
               "warnings": [...],
@@ -1009,7 +1130,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
         # Read deck card names.
         try:
-            deck_text = path.read_text(encoding="utf-8")
+            deck_text = read_deck_text(path)
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
         names: list[str] = []
@@ -1092,13 +1213,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             banned = list(scan.banned)
             unverified = list(scan.unverified)
 
-        warnings = []
-        if bracket and bracket <= 3 and present_gc:
-            warnings.append(
-                f"Bracket {bracket} ({_BRACKET_NAMES.get(bracket, '?')}) "
-                f"expects 0 Game Changers; deck contains "
-                f"{len(present_gc)}."
-            )
+        # 2026-12-19: bracket_rules words these (rules of 2026-12-14). The
+        # old "Bracket <= 3 expects 0 Game Changers" was wrong for B3; a
+        # Permanent Fast Mana card in a [B3] deck is flagged BY NAME.
+        from .. import bracket_rules
+        gc_fields = bracket_rules.legality_fields(bracket or None, present_gc)
+        warnings = list(gc_fields["bracket_warnings"])
         if banned:
             warnings.append(
                 f"{len(banned)} card(s) are banned in Commander."
@@ -1113,6 +1233,8 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             "deck_id": deck_id,
             "bracket": bracket,
             "in_deck_game_changers": present_gc,
+            "game_changer_categories": gc_fields["game_changer_categories"],
+            "bracket_warnings": gc_fields["bracket_warnings"],
             "illegal_cards": banned,
             "unverified_cards": unverified,
             "warnings": warnings,

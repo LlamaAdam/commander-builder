@@ -1,0 +1,21 @@
+swap_ledger_miku_2026-12-19.csv
+
+source:    the deck owner's own hand-filled ledger, `swap_ledger_miku.csv`,
+           from his handoff of 2026-12-19 (batch 1 of the Miku rework:
+           four token-maker swaps and the required Gaea's Cradle cut).
+captured:  2026-12-19, copied byte for byte. It is the ledger SCHEMA: its
+           33 columns, in this order, are what swap_ledger.BASE_COLUMNS pins.
+trimmed:   nothing. Not edited, not re-quoted, line endings as received.
+note:      the provenance lives in this sidecar because a comment line in
+           the CSV would break the byte-stable round-trip test that reads it.
+           The sim columns are empty because no sim had run when he wrote it.
+
+miku_current_2026-12-19.dck / miku_batch1_2026-12-19.dck
+
+source:    the same handoff: `[USER] Miku Current [B3].dck` (his deck as it
+           was, still holding Gaea's Cradle) and `[USER] Miku Batch1 [B3].dck`
+           (Current plus the five batch-1 swaps). Copied byte for byte;
+           renamed only so the fixture names carry no brackets or spaces.
+note:      per the handoff, three Secret Lair cards whose Oracle names were
+           not known are temporary Plains in both files, and the commander
+           is listed under its Oracle name, Trostani, Selesnya's Voice.

@@ -1,0 +1,14 @@
+{
+  "_note": "Each entry is one commander-compare run in CI (.github/workflows/sim-compare.yml). Decks live under sims/<dir>/. Bump 'run' to re-run without changing a deck. Run 2 (2026-12-19): batch-1 compare only, because run 1 lost its Ezuri pod to a Forge start-up exit (code 1 after 4.7 s) and rests on one pod.",
+  "run": 2,
+  "compares": [
+    {
+      "id": "miku-current-vs-batch1",
+      "dir": "miku",
+      "old": "[USER] Miku Current [B3].dck",
+      "new": "[USER] Miku Batch1 [B3].dck",
+      "bracket": 3,
+      "games": 40
+    }
+  ]
+}

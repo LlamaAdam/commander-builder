@@ -115,6 +115,9 @@ COMMANDS: tuple[Command, ...] = (
     # -- analyze ----------------------------------------------------------
     Command("advise", "commander-advise", "improvement_advisor:main", "analyze",
             "Suggest swaps for a deck without a browser-Claude session."),
+    Command("flow", "commander-flow", "flow_report:main", "analyze",
+            "Where a deck stalls: missed land drops, dead turns, held cards, "
+            "from Forge sim logs."),
     Command("top", "commander-top", "edhrec_client:top_main", "analyze",
             "List EDHREC's most-played cards for a window / card type."),
     Command("combos", "commander-combos", "combo_detection:main", "analyze",
@@ -133,6 +136,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("adopt", "commander-adopt", "adopt:main", "analyze",
             "Understand an imported deck (primer vs. list) and get small "
             "preference-steered swap suggestions (polish-capped)."),
+    Command("ledger", "commander-ledger", "swap_ledger:main", "analyze",
+            "Swap ledger: one row per swap, the reasons next to the sim "
+            "result (import a hand-filled CSV, export CSV / XLSX)."),
     # -- web --------------------------------------------------------------
     Command("builder-desktop", "commander-builder-desktop", "desktop:main", "web",
             "Run Commander Builder as a native desktop window."),

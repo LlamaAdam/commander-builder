@@ -233,14 +233,33 @@
       [cards.length + " Game Changers"
        + (data.source === "cache" ? " (cached)" : data.source === "fallback" ? " (offline)" : "")]);
     container.appendChild(header);
-    const grid = navEl("div", { style: "display:flex;flex-wrap:wrap;gap:4px;" }, []);
+    // Grouped by WotC category since the 2026-12-14 update (2026-12-19);
+    // a payload without ``categories`` renders as one ungrouped grid.
+    const categories = data.categories || {};
+    const groups = new Map();
     cards.sort().forEach((name) => {
-      grid.appendChild(navEl("span", {
-        style: "background:var(--panel-2);border:1px solid var(--border);"
-             + "border-radius:4px;padding:2px 7px;font-size:11px;",
-      }, [name]));
+      const key = categories[name] || "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(name);
     });
-    container.appendChild(grid);
+    const order = (data.category_order || []).filter((c) => groups.has(c));
+    [...groups.keys()].forEach((k) => { if (!order.includes(k)) order.push(k); });
+    order.forEach((key) => {
+      if (key) {
+        container.appendChild(navEl("p", {
+          style: "font-size:12px;font-weight:600;margin:8px 0 4px;",
+          "data-gc-group": key,
+        }, [key + " (" + groups.get(key).length + ")"]));
+      }
+      const grid = navEl("div", { style: "display:flex;flex-wrap:wrap;gap:4px;" }, []);
+      groups.get(key).forEach((name) => {
+        grid.appendChild(navEl("span", {
+          style: "background:var(--panel-2);border:1px solid var(--border);"
+               + "border-radius:4px;padding:2px 7px;font-size:11px;",
+        }, [name]));
+      });
+      container.appendChild(grid);
+    });
   }
 
   function wireRulesSearch() {

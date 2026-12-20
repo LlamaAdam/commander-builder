@@ -14,9 +14,16 @@ authors = [
 ]
 keywords = ["mtg", "commander", "edh", "forge", "deckbuilding"]
 
-# Standard library only for the core. Optional extras opt into network /
-# clipboard / LLM backends.
-dependencies = []
+# One core dependency. Everything else in the core is standard library;
+# optional extras opt into network / clipboard / LLM backends.
+#
+# 2026-12-19: PyYAML is the FIRST core dependency, added on purpose. The
+# deck owner's rules (data/user_rules.yaml) arrived as YAML and are meant
+# to be edited by hand; the advisor prompt and the swap guards both read
+# them, so the parser cannot be an optional extra. It is pure Python with
+# an optional C speedup, and PyInstaller bundles it from the import in
+# user_rules.py (the desktop spec also names it as a hidden import).
+dependencies = ["pyyaml>=6.0"]
 
 [project.optional-dependencies]
 clipboard = ["pyperclip>=1.8"]
@@ -24,6 +31,9 @@ claude = ["anthropic>=0.30"]
 web = ["flask>=3.0"]
 # Desktop EXE (FP-010): native window via pywebview + PyInstaller freeze.
 desktop = ["flask>=3.0", "pywebview>=5.0", "pyinstaller>=6.0"]
+# Swap ledger as a workbook (2026-12-19): `commander-ledger --out x.xlsx`.
+# CSV output needs nothing.
+ledger = ["openpyxl>=3.1"]
 test = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
@@ -62,6 +72,9 @@ commander-history    = "commander_builder.report:main"
 commander-export     = "commander_builder.export:main"
 commander-advise     = "commander_builder.improvement_advisor:main"
 commander-top        = "commander_builder.edhrec_client:top_main"
+# `commander-flow` (2026-12-19): where a deck stalls, read from Forge sim
+# logs (stock log, plus Flow lines when the patched build produced them).
+commander-flow       = "commander_builder.flow_report:main"
 commander-combos     = "commander_builder.combo_detection:main"
 commander-meta-test  = "commander_builder.meta_test:main"
 commander-auto-curate = "commander_builder.proposer:auto_curate_main"
@@ -89,6 +102,10 @@ commander-judge       = "commander_builder.deck_judge:main"
 # FP-018.3 (2026-08-27): adopt a deck — primer-grounded explanation plus
 # polish-capped, preference-steered swap suggestions. Read-only, offline.
 commander-adopt       = "commander_builder.adopt:main"
+# 2026-12-19: the swap ledger (one row per swap; reasons next to the sim
+# result). Imports a hand-filled CSV, fills the computed columns, exports
+# CSV / XLSX.
+commander-ledger      = "commander_builder.swap_ledger:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -96,13 +113,15 @@ include = ["commander_builder*"]
 
 [tool.setuptools.package-data]
 "commander_builder.web" = ["templates/*.html", "static/*.css", "static/*.js"]
-"commander_builder.data" = ["*.json"]
+# *.yaml: the deck owner's rules (user_rules.yaml), 2026-12-19.
+"commander_builder.data" = ["*.json", "*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "slow: integration tests that exercise the full advisor or auto-curate pipeline (skipped by default; pass --run-slow to include). See tests/conftest.py for the fast/slow lane policy.",
+    "live: tests that contact real services and may consume subscription/API usage (requires explicit --run-live in addition to any --run-slow selection).",
 ]
 # pytest auto-discovers tests/conftest.py which puts src/ on sys.path even
 # without a `pip install -e .`, so the suite runs both ways.

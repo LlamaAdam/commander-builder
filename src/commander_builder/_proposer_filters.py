@@ -28,9 +28,16 @@ from typing import Optional
 
 
 # Threshold below which game-changers get filtered out entirely. Comes
-# from the WotC bracket guidelines: B1 (Exhibition), B2 (Core) -- no
-# game-changers allowed. B3 (Upgraded) and B4 (Optimized) permit up to
-# ``_BRACKET_B3_B4_GAME_CHANGER_CAP`` (3); B5 (cEDH) is unbounded.
+# from the WotC bracket guidelines: B1 (Exhibition), B2 (Battlecruiser)
+# -- no game-changers allowed.
+#
+# 2026-12-19 (WotC Commander Brackets update of 2026-12-14): the caps
+# above that are read from ``bracket_rules`` -- B3 (Clash) up to 3 and
+# NONE from Permanent Fast Mana; B4 (High-Power) up to 6, at most 3
+# Permanent Fast Mana; B5 (Unlimited) unbounded. Before that date this
+# module capped B3 AND B4 at 3 with no fast-mana rule.
+# ``_BRACKET_B3_B4_GAME_CHANGER_CAP`` keeps its name for importers and
+# now holds only the B3 figure.
 _BRACKET_NO_GAME_CHANGERS_THRESHOLD = 3
 _BRACKET_B3_B4_GAME_CHANGER_CAP = 3
 
@@ -51,30 +58,40 @@ def enforce_bracket_caps(
     adds: list[str], bracket: int,
     *,
     current_game_changer_count: Optional[int] = None,
+    current_fast_mana_count: Optional[int] = None,
 ) -> tuple[list[str], list[str]]:
     """Split ``adds`` into (kept, dropped) by the bracket cap rule.
 
     Below B3 (i.e. B1 + B2), game-changers are stripped from adds and
     returned separately so the caller can log them.
 
-    At B3 + B4 (Upgraded + Optimized), the WotC guideline caps the deck
-    at 3 game-changers total. When ``current_game_changer_count`` is
-    provided, the curator's proposed game-changer adds are limited to
-    ``3 - current_game_changer_count`` (clamped to 0) so the resulting
-    deck doesn't exceed the cap. Non-game-changer adds always pass
-    through. ``None`` (the legacy default) means "don't enforce the
-    3-card cap" — used by callers that haven't been wired to count
-    existing game-changers yet, preserving pre-2026-05-16 pass-through
-    behavior.
+    At B3 (Clash) the deck may hold 3 game-changers, at B4 (High-Power)
+    6 (``bracket_rules``, WotC update of 2026-12-14). When
+    ``current_game_changer_count`` is provided, the curator's proposed
+    game-changer adds are limited to ``cap - current_game_changer_count``
+    (clamped to 0) so the resulting deck doesn't exceed the cap.
+    Non-game-changer adds always pass through. ``None`` (the legacy
+    default) means "don't enforce the count cap" — used by callers that
+    haven't been wired to count existing game-changers yet, preserving
+    pre-2026-05-16 pass-through behavior.
 
-    At B5 (cEDH), there is no cap; this function is a pass-through.
+    PERMANENT FAST MANA (2026-12-19). At B3 a Permanent Fast Mana
+    game-changer add is ALWAYS dropped — the rule is "none", so no count
+    is needed and the legacy ``None`` pass-through does not apply to it.
+    At B4 at most 3 are allowed: enforced against
+    ``current_fast_mana_count`` when provided (``None`` = not counted,
+    pass-through, same contract as the count cap).
+
+    At B5 (Unlimited), there is no cap; this function is a pass-through.
 
     Card-name comparison is case-insensitive: the game-changers set
     holds the canonical Scryfall casing, but EDHREC scrape / Moxfield
     export sometimes vary, so we fold both sides before comparing.
     """
-    # B5 (cEDH): unbounded.
-    if bracket > _BRACKET_B3_B4_GAME_CHANGER_CAP + 1:
+    from . import bracket_rules
+    gc_cap = bracket_rules.game_changer_cap(bracket)
+    # B5 (Unlimited): unbounded.
+    if gc_cap is None:
         return list(adds), []
 
     gc_set = _load_game_changers()
@@ -91,18 +108,27 @@ def enforce_bracket_caps(
                 kept.append(card)
         return kept, dropped
 
-    # B3/B4: pass-through unless caller provided the existing count
-    # so we can enforce the 3-card cap.
+    # B3/B4: the count cap applies only when the caller provided the
+    # existing count; the Permanent Fast Mana rule is described above.
+    fast_cap = bracket_rules.permanent_fast_mana_cap(bracket) or 0
+    if fast_cap and current_fast_mana_count is None:
+        fast_remaining = len(adds)          # B4, not counted: pass-through
+    else:
+        fast_remaining = max(0, fast_cap - int(current_fast_mana_count or 0))
     if current_game_changer_count is None:
-        return list(adds), []
-
-    remaining = max(0, _BRACKET_B3_B4_GAME_CHANGER_CAP - int(current_game_changer_count))
+        remaining = len(adds)
+    else:
+        remaining = max(0, gc_cap - int(current_game_changer_count))
     kept = []
     dropped = []
     used = 0
     for card in adds:
         if card.lower() in gc_lower:
-            if used < remaining:
+            is_fast = bracket_rules.is_permanent_fast_mana(card)
+            if is_fast and fast_remaining <= 0:
+                dropped.append(card)
+            elif used < remaining:
+                fast_remaining -= 1 if is_fast else 0
                 kept.append(card)
                 used += 1
             else:
@@ -115,7 +141,7 @@ def enforce_bracket_caps(
 def count_game_changers_in_deck(deck_text: str) -> int:
     """Count distinct game-changer cards in the [Main] section of a
     .dck blob. Used by the B3/B4 cap enforcement so the curator can
-    only add as many game-changers as remain under the 3-card limit.
+    only add as many game-changers as remain under the bracket's limit.
 
     Quantity-aware: ``2 Smothering Tithe`` counts as 2 against the cap,
     matching how WotC's deck-level audit reads the rule. Comparison
@@ -128,6 +154,18 @@ def count_game_changers_in_deck(deck_text: str) -> int:
         if name.lower() in gc_lower:
             total += qty
     return total
+
+
+def count_fast_mana_in_deck(deck_text: str) -> int:
+    """Count Permanent Fast Mana game-changers in the [Main] section
+    (2026-12-19; the B4 "at most three" cap of the 2026-12-14 rules).
+    Quantity-aware and case-insensitive like its sibling above."""
+    from . import bracket_rules
+    from .deck_health import _iter_main_cards
+    return sum(
+        qty for qty, name in _iter_main_cards(deck_text)
+        if bracket_rules.is_permanent_fast_mana(name)
+    )
 
 
 def enforce_ownership(

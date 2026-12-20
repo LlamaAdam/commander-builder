@@ -1,0 +1,95 @@
+# Flow report for a deck over many games (2026-12-19).
+#
+# WHY: the owner's question is "where is the deck having issues during
+# play". sim-compare answers "which version wins"; this lane plays one
+# deck against three filler seats on the PATCHED Forge (per-turn Flow
+# lines: hand, mana, cards held) and prints `commander-flow`'s report --
+# missed land drops, unspent mana, clogged turns, cards held while
+# affordable, cards never cast. Push-triggered on the working branch
+# (dispatchable only once on the default branch).
+name: sim-flow
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths: [".github/workflows/sim-flow.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: miku-current
+            deck: "sims/miku/[USER] Miku Current [B3].dck"
+          - id: miku-batch1
+            deck: "sims/miku/[USER] Miku Batch1 [B3].dck"
+          - id: trostani-target
+            deck: "sims/miku/[REF] Trostani Big Token Target [B3].dck"
+    name: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e .
+      - id: forge
+        uses: ./.github/actions/patched-forge
+      - name: 24 games with flow logging, then the report
+        env:
+          COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
+          COMMANDER_BUILDER_FORGE_FLOW: "1"
+          DECK: ${{ matrix.deck }}
+          GAMES: "24"
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from commander_builder.bootstrap import ensure_forge_profile
+          from commander_builder.dck_meta import rewrite_name
+          from commander_builder.forge_runner import ForgeRunner
+          from commander_builder import flow_report
+
+          runner = ForgeRunner.locate()
+          ensure_forge_profile(runner.forge_dir)
+          dest = runner.forge_dir / "userdata" / "decks" / "commander"
+          deck_path = Path(os.environ["DECK"])
+          # Filler seats: two real fixture lists (Muxus goblins twice, Ezuri
+          # elves once) -- not a curated bracket pool; say so with the result.
+          srcs = [(deck_path.stem, str(deck_path)),
+                  ("Filler Muxus 1 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck"),
+                  ("Filler Ezuri 1 [B3]", "tests/fixtures/e2e_walkthrough_green.dck"),
+                  ("Filler Muxus 2 [B3]", "tests/fixtures/e2e_walkthrough_muxus.dck")]
+          decks = []
+          for stem, src in srcs:
+              (dest / f"{stem}.dck").write_text(
+                  rewrite_name(Path(src).read_text(encoding="utf-8"), stem), encoding="utf-8")
+              decks.append(f"{stem}.dck")
+          games = int(os.environ["GAMES"])
+          # Three batches so one Forge start-up exit cannot lose the lot.
+          logs = []
+          for batch in range(3):
+              res = runner.run(deck_filenames=decks, num_games=games // 3, timeout_sec=games // 3 * 240)
+              flows = sum(1 for l in res.stdout.splitlines() if l.startswith("Flow: "))
+              print(f"batch {batch + 1}: returncode={res.returncode} timed_out={res.timed_out} "
+                    f"flow_lines={flows} sec={res.duration_sec:.0f}", flush=True)
+              logs.append(res.stdout + "\n" + res.stderr)
+          decklist = flow_report.read_decklist(deck_path)
+          report = flow_report.build_report(
+              logs, deck=deck_path.stem.split("] ", 1)[-1].rsplit(" [", 1)[0],
+              decklist=decklist,
+              ai_hints=flow_report.read_ai_hints(decklist["main"], runner.forge_dir / "res"))
+          print("== FLOW REPORT BEGIN")
+          print(flow_report.render_text(report, max_cards=110))
+          print("== FLOW REPORT END")
+          PY

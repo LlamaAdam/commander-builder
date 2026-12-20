@@ -78,6 +78,42 @@ class CardEntry:
     inclusion_pct: float = 0.0
     synergy_pct: float = 0.0
     num_decks: int = 0
+    # EDHREC's own pairwise-lift score for the card against the page's
+    # subject (commander or card). Live payloads carry it on every
+    # cardview (2026-10-02 capture: 221/221); 0.0 when absent.
+    lift: float = 0.0
+
+
+def _entry_from_cardview(cv: dict) -> CardEntry:
+    """The ONE CardEntry builder for a json.edhrec.com cardview.
+
+    DRIFT PINNED 2026-10-02 (tests/fixtures/edhrec_commander_page_krenko
+    _2026-10-02.json): live cardviews carry ``num_decks`` +
+    ``potential_decks`` + ``synergy`` + ``lift`` + ``trend_zscore`` and
+    NO ``inclusion`` key at all (0 of 221 on the Krenko page). Reading
+    ``cv["inclusion"]`` therefore yielded ``inclusion_pct == 0.0`` for
+    every card, which silently emptied every ``MIN_INCLUSION_PCT_FOR_ADD``
+    gate in the heuristic advisor. Inclusion is what EDHREC itself
+    displays: ``num_decks / potential_decks`` (decks running the card
+    over decks where it is legal), as a percentage. ``inclusion`` is
+    still honored first for any page that carries it.
+    """
+    num_decks = int(cv.get("num_decks", 0) or 0)
+    potential = int(cv.get("potential_decks", 0) or 0)
+    raw_incl = cv.get("inclusion")
+    if raw_incl not in (None, "", 0):
+        inclusion = float(raw_incl)
+    elif potential > 0:
+        inclusion = 100.0 * num_decks / potential
+    else:
+        inclusion = 0.0
+    return CardEntry(
+        name=str(cv.get("name", cv.get("sanitized", ""))),
+        inclusion_pct=inclusion,
+        synergy_pct=float(cv.get("synergy", 0) or 0) * 100,
+        num_decks=num_decks,
+        lift=float(cv.get("lift", 0) or 0),
+    )
 
 
 @dataclass
@@ -104,6 +140,12 @@ class CommanderPage:
     average_deck_url: Optional[str] = None
     deck_count: Optional[int] = None
     raw_size_bytes: int = 0
+    #: True for a tag page fetched on the strength of FREE TEXT alone (an
+    #: intent's primer / pilot preferences — R3 F-03, 2026-09-03). Such a
+    #: page ranks candidate ADDS like any other but never joins the
+    #: cut-protection known-set: words in a primer are not evidence that
+    #: a card belongs in the deck.
+    soft_bias: bool = False
 
     def all_known_cards(self) -> set[str]:
         """Return the lowercase union of every card across every section.
@@ -407,12 +449,7 @@ def _walk_for_cardlists(node, out: dict[str, list[CardEntry]]) -> None:
             for cv in node["cardviews"]:
                 if not isinstance(cv, dict):
                     continue
-                bucket.append(CardEntry(
-                    name=str(cv.get("name", cv.get("sanitized", ""))),
-                    inclusion_pct=float(cv.get("inclusion", 0) or 0),
-                    synergy_pct=float(cv.get("synergy", 0) or 0) * 100,
-                    num_decks=int(cv.get("num_decks", 0) or 0),
-                ))
+                bucket.append(_entry_from_cardview(cv))
             # Bucket the section under a normalized key so the parser
             # tolerates EDHREC's variations ("Top Cards", "topcards", etc.).
             if "high synergy" in header or "high-synergy" in header:
@@ -791,6 +828,7 @@ def fetch_commander_page(
     commander_or_slug: str,
     cache: bool = True,
     ttl_hours: int = CACHE_TTL_HOURS,
+    budget: Optional[str] = None,
 ) -> Optional[CommanderPage]:
     """Fetch + parse one commander's EDHREC page. Caches the parsed
     CommanderPage to disk; subsequent calls within `ttl_hours` skip the
@@ -799,10 +837,24 @@ def fetch_commander_page(
     ``__NEXT_DATA__`` scrape on any JSON-path failure. Returns ``None``
     when EDHREC has no page (404 — unknown/mis-slugged commander), the
     retries are exhausted, or parsing fails; callers must handle None
-    (the heuristic recommender already does)."""
+    (the heuristic recommender already does).
+
+    ``budget`` (2026-12-19): ``"expensive"`` or ``"budget"`` selects the
+    commander's price-filtered page (``/commanders/<slug>/expensive``) —
+    the same document shape, computed over only the decks in that price
+    band. WHY: inclusion on the regular page is skewed by price (a $48
+    card sits in 25% of all Trostani decks and 59% of the expensive
+    ones), so the swap ledger reads synergy and lift from BOTH pages.
+    Same JSON-first path, same HTML fallback, same cache-poisoning
+    guard; only the URL suffix and the cache key differ. ``None`` (the
+    default) is byte-identical to the call before this parameter existed.
+    """
+    if budget not in (None, "expensive", "budget"):
+        raise ValueError(f"budget must be 'expensive', 'budget' or None, got {budget!r}")
     slug = commander_or_slug if "-" in commander_or_slug and commander_or_slug.islower() \
         else commander_slug(commander_or_slug)
-    cache_path = _cache_path(slug)
+    suffix = f"/{budget}" if budget else ""
+    cache_path = _cache_path(f"{slug}__{budget}" if budget else slug)
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
@@ -814,7 +866,7 @@ def fetch_commander_page(
     # embeds, without the CDN bot-challenge risk. Any failure (or a
     # payload with no card signal) falls through to the HTML scrape, so
     # behavior can only improve.
-    got = _try_fetch_page_payload(f"commanders/{urllib.parse.quote(slug)}")
+    got = _try_fetch_page_payload(f"commanders/{urllib.parse.quote(slug)}{suffix}")
     if got is not None:
         payload, raw_size = got
         page = _page_from_payload(
@@ -829,7 +881,7 @@ def fetch_commander_page(
     # No extra sleep here: the JSON probe above already paid this
     # logical fetch's polite delay (one sleep per fetch, not per URL —
     # the old double-sleep made every fallback cost 2x REQUEST_SLEEP_SEC).
-    url = f"{EDHREC_BASE}/commanders/{urllib.parse.quote(slug)}"
+    url = f"{EDHREC_BASE}/commanders/{urllib.parse.quote(slug)}{suffix}"
     try:
         html = _http_get_text_with_retry(url)
     except urllib.error.HTTPError as exc:
@@ -971,7 +1023,7 @@ def fetch_salt_list(
     is with opponents (Smothering Tithe, Rhystic Study, Cyclonic
     Rift, Stasis, etc.). Higher = more "salt" = more likely to
     cause table-talk problems. Used by the audit to flag
-    bracket-mismatched picks (a B1/B2 Exhibition/Core deck
+    bracket-mismatched picks (a B1/B2 Exhibition/Battlecruiser deck
     shouldn't include the top-10 saltiest cards).
 
     Returns an empty dict on fetch failure. Cached for 168h
@@ -1356,12 +1408,9 @@ def _walk_for_average_deck_cards(node) -> list[CardEntry]:
                     if not name or name.lower() in seen:
                         continue
                     seen.add(name.lower())
-                    out.append(CardEntry(
-                        name=name,
-                        inclusion_pct=float(cv.get("inclusion", 0) or 0),
-                        synergy_pct=float(cv.get("synergy", 0) or 0) * 100,
-                        num_decks=int(cv.get("num_decks", 0) or 0),
-                    ))
+                    entry = _entry_from_cardview(cv)
+                    entry.name = name
+                    out.append(entry)
             for v in n.values():
                 _walk(v)
         elif isinstance(n, list):

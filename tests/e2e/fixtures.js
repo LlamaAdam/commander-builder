@@ -23,6 +23,8 @@ const DECKS = {
   editorPlain: "[USER] Smoke Charlie",
   eraMix: "[USER] Era Mix [B3]",
   eraPure: "[USER] Era Pure [B3]",
+  // [B3] deck with Gaea's Cradle (Permanent Fast Mana) + Rhystic Study.
+  fastMana: "[USER] Smoke Cradle [B3]",
 };
 
 /**

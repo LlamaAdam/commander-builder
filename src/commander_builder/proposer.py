@@ -444,6 +444,15 @@ class Proposal:
     # pool"). Empty when the deck opts out via
     # ``[metadata] PoliticsGuard=off``.
     dropped_for_politics: list[str] = field(default_factory=list)
+    # 2026-12-19: swaps refused by the deck owner's own guards
+    # (``user_guards``; rules in data/user_rules.yaml) that had no bucket
+    # before — ``no_land_for_spell`` and ``combo_check``. Each entry is
+    # ``{"guard": <id>, "add": <name|None>, "cut": <name|None>,
+    # "reason": <text>}``. The other two code-enforced guards reuse the
+    # buckets that already meant the same thing: ``bracket_legal`` files
+    # under dropped_for_bracket, ``protected_cards`` under
+    # dropped_for_protection. A sim result never moves a card out of here.
+    dropped_for_user_guard: list[dict] = field(default_factory=list)
     # Populated by apply_proposal_to_deck. Empty until that call.
     applied_adds: list[str] = field(default_factory=list)
     applied_cuts: list[str] = field(default_factory=list)
@@ -492,8 +501,8 @@ from ._proposer_filters import (  # noqa: E402
 
 
 _AUTO_PROPOSE_SYSTEM_PROMPT = """You are a Commander deck curator. The user
-will give you a target bracket (1=Exhibition, 2=Core, 3=Upgraded,
-4=Optimized, 5=cEDH), a deck's current contents, and a CANDIDATE POOL of
+will give you a target bracket (1=Exhibition, 2=Battlecruiser, 3=Clash,
+4=High-Power, 5=Unlimited), a deck's current contents, and a CANDIDATE POOL of
 adds + cuts already filtered by the EDHREC heuristic advisor.
 
 Your job: pick a small, applicable subset of those candidates that will
@@ -722,7 +731,13 @@ def auto_propose(
     candidates_removed = list(advice_report.get("removed", []) or [])
     advisor_rationale = str(advice_report.get("rationale", ""))
     protected_list = list(protected_cards)
-    protected_lower = {p.lower() for p in protected_list}
+    # R4-FU B-18 (2026-10-02): keyed with ``match_key``, not ``lower()`` —
+    # WHY: a curly-apostrophe ``Protect=Jeska’s Will`` keyed ``lower()``
+    # never equalled the proposal's ``Jeska's Will``, so the one path that
+    # actually CUTS (``commander improve`` / auto-curate) ignored the lock
+    # that ``adopt`` (R3 F-10) already honoured. Same key both sides.
+    from .collection import match_key as _match_key
+    protected_lower = {_match_key(p) for p in protected_list}
 
     # Curation-intensity hint to Claude. The hard caps (max_adds /
     # max_cuts) clip the output; this block tells the curator how
@@ -834,15 +849,15 @@ def auto_propose(
     rationale = str(payload.get("rationale", "")).strip()
 
     # Bracket-cap filter BEFORE applying max_adds so the cap counts only
-    # bracket-allowed cards. At B3/B4 the WotC guideline caps the deck
-    # at 3 game-changers total; we count the current deck's GCs so the
-    # curator can only add what remains under the cap. At B1/B2 the
-    # count is ignored (all GCs are stripped); at B5 the cap is no-op.
-    from ._proposer_filters import count_game_changers_in_deck
-    current_gc_count = count_game_changers_in_deck(deck_text)
+    # bracket-allowed cards. B3 caps the deck at 3 game-changers (none
+    # Permanent Fast Mana), B4 at 6 (three fast mana) -- 2026-12-14
+    # rules; we count the current deck's GCs so the curator can only add
+    # what remains. B1/B2 strip all GCs; at B5 the cap is no-op.
+    from . import _proposer_filters as _pf
     kept_adds, dropped_for_bracket = enforce_bracket_caps(
         raw_adds, bracket,
-        current_game_changer_count=current_gc_count,
+        current_game_changer_count=_pf.count_game_changers_in_deck(deck_text),
+        current_fast_mana_count=_pf.count_fast_mana_in_deck(deck_text),
     )
 
     # Color-identity filter: strip any add whose color identity isn't
@@ -903,7 +918,7 @@ def auto_propose(
     kept_cuts: list[str] = []
     dropped_for_protection: list[str] = []
     for c in raw_cuts:
-        if c.lower() in protected_lower:
+        if _match_key(c) in protected_lower:
             dropped_for_protection.append(c)
         else:
             kept_cuts.append(c)
@@ -955,9 +970,20 @@ def auto_propose(
     capped_adds = kept_adds[:max_adds]
     capped_cuts = kept_cuts[:max_cuts]
 
-    return Proposal(
-        adds=capped_adds,
-        cuts=capped_cuts,
+    # The deck owner's guards (2026-12-19, ``user_guards``): land for
+    # land only, no new two-card combo below the bracket that allows it,
+    # plus a pair-level re-check of bracket and protection. Runs LAST, on
+    # the capped lists, because the combo guard needs the deck exactly as
+    # it would be written; and before any sim, which can never reinstate
+    # what a guard refused.
+    from . import user_guards
+    guarded = user_guards.filter_swaps(
+        deck_text, capped_adds, capped_cuts,
+        bracket=bracket, protected=protected_list,
+    )
+    proposal = Proposal(
+        adds=guarded.adds,
+        cuts=guarded.cuts,
         rationale=rationale,
         source="claude-auto",
         dropped_for_bracket=dropped_for_bracket,
@@ -966,6 +992,8 @@ def auto_propose(
         dropped_for_unowned=dropped_for_unowned,
         dropped_for_politics=dropped_for_politics,
     )
+    user_guards.record_refusals(proposal, guarded.refusals)
+    return proposal
 
 
 # Filename version-bump regex. Matches optional `v<N>` immediately before
@@ -1099,19 +1127,48 @@ def apply_proposal_to_deck(
     # list lives in the deck's [metadata] section so we read it
     # straight from disk -- no extra arg-passing needed.
     from .web._helpers import read_protected_cards
+    from .collection import match_key as _match_key
     src_text_for_protect = src_path.read_text(encoding="utf-8")
-    protected_lower = {p.lower() for p in read_protected_cards(src_text_for_protect)}
+    # ``match_key`` on both sides (R4-FU B-18, 2026-10-02; see auto_propose).
+    protected_lower = {
+        _match_key(p) for p in read_protected_cards(src_text_for_protect)
+    }
     cuts_to_apply: list[str] = []
     for c in proposal.cuts:
-        if c.lower() in protected_lower:
+        if _match_key(c) in protected_lower:
             if c not in proposal.dropped_for_protection:
                 proposal.dropped_for_protection.append(c)
         else:
             cuts_to_apply.append(c)
 
+    # Defense-in-depth for the owner's guards too (2026-12-19): a
+    # hand-built proposal, or one whose lists were edited after
+    # auto_propose, is checked again against the deck being written.
+    # Three of the four guards run here — the ones that read only local
+    # data. ``bracket_legal`` is left to propose time: it needs the Game
+    # Changers list, whose loader may go to the network, and this write
+    # path never did. The bracket (for the combo guard) comes from the
+    # filename's ``[B<n>]`` tag, since this function has no bracket
+    # argument; an untagged file reads as bracket 5, where no combo is
+    # barred.
+    from . import user_guards
+    _bm = _VERSION_BRACKET_RE.match(src_path.name)
+    guarded = user_guards.filter_swaps(
+        src_text_for_protect, list(proposal.adds), cuts_to_apply,
+        bracket=int(_bm.group("bracket")) if _bm else 5,
+        protected=protected_lower,
+        guards=("protected_cards", "no_land_for_spell", "combo_check"),
+        # Lenient about adds this machine has no snapshot of: the
+        # manabase rebuild sends real lands through here and a cache miss
+        # must not refuse its land-for-land plan (``default_is_land``).
+        unknown_add_may_be_land=True,
+    )
+    user_guards.record_refusals(proposal, guarded.refusals)
+    cuts_to_apply = guarded.cuts
+
     recs: list[SwapRecommendation] = [
         SwapRecommendation(card=c, action="add", reason="claude-auto")
-        for c in proposal.adds
+        for c in guarded.adds
     ] + [
         SwapRecommendation(card=c, action="cut", reason="claude-auto")
         for c in cuts_to_apply

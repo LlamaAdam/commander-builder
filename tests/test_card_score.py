@@ -408,9 +408,37 @@ def test_bracket_cap_gate_zeroes_a_game_changer_over_the_cap():
     gate = next(g for g in result.gates if g.name == "bracket_cap")
     assert gate.passed is False
     assert "Game Changer" in gate.reason and "bracket 2" in gate.reason
-    # B4 is unrestricted, so the same card sails through.
+    # B4 has room (2026-12-19: "unrestricted" until the 2026-12-14 rules
+    # gave it a cap of six), so the same card sails through.
     b4 = _ctx(deck, bracket=4, game_changers=["Sol Ring"])
     assert cs.score_card("Sol Ring", b4, inclusion_pct=71.0).total > 0.0
+
+
+def test_bracket_cap_gate_caps_bracket_4_at_six_and_fast_mana_at_three():
+    """NEW 2026-12-19 (rules of 2026-12-14): Bracket 4 holds at most six
+    Game Changers, at most three of them Permanent Fast Mana; Bracket 3
+    holds none of that category; Bracket 5 has no gate."""
+    six = ["Rhystic Study", "Demonic Tutor", "Vampiric Tutor",
+           "Cyclonic Rift", "Smothering Tithe", "Mystical Tutor"]
+    gc = six + ["Force of Will", "Gaea's Cradle", "Ancient Tomb",
+                "Chrome Mox", "Mana Vault"]
+
+    def gate(deck_extra, card, bracket):
+        ctx = _ctx(_blue_deck(deck_extra), bracket=bracket, game_changers=gc)
+        result = cs.score_card(card, ctx, inclusion_pct=50.0)
+        return next(g for g in result.gates if g.name == "bracket_cap")
+
+    full = gate(six, "Force of Will", 4)
+    assert full.passed is False and "allows 6" in full.reason
+    assert gate(six[:5], "Force of Will", 4).passed is True
+    fast = ["Ancient Tomb", "Chrome Mox", "Mana Vault"]
+    over = gate(fast, "Gaea's Cradle", 4)
+    assert over.passed is False
+    assert "Permanent Fast Mana" in over.reason and "allows 3" in over.reason
+    assert gate(fast[:2], "Gaea's Cradle", 4).passed is True
+    b3 = gate([], "Gaea's Cradle", 3)
+    assert b3.passed is False and "Permanent Fast Mana" in b3.reason
+    assert gate(six + fast, "Gaea's Cradle", 5).passed is True
 
 
 def test_bracket_cap_gate_counts_the_decks_existing_game_changers():
@@ -717,11 +745,38 @@ def test_bracket_pressure_is_clamped_to_its_documented_floor():
 
 
 def test_bracket_pressure_charges_a_second_extra_turn_spell_at_b3():
+    """2026-12-19: the explanation no longer says "chaining" — WotC's
+    update of 2026-12-14 replaced that wording with "more than one
+    extra-turn card"; the charge itself is unchanged."""
     ctx = _ctx(["Island"] * 35 + ["Temporal Manipulation"], bracket=3,
                commander_names=[])
     result = cs.score_card("Time Warp", ctx, apply_gates=False)
     mod = next(m for m in result.modifiers if m.name == "bracket_pressure")
-    assert "chaining" in mod.explanation
+    assert "at most one extra-turn card" in mod.explanation
+    assert mod.points == -10.0
+
+
+@pytest.mark.parametrize("bracket", [1, 2, 3])
+def test_bracket_pressure_allows_the_first_extra_turn_spell(bracket):
+    """NEW 2026-12-19 (rules of 2026-12-14): B1-B3 expect "0 - 1
+    intentional extra turns", so the FIRST extra-turn card is free even
+    at B1/B2 (it used to be charged there as "not allowed")."""
+    ctx = _ctx(["Island"] * 36, bracket=bracket, commander_names=[])
+    result = cs.score_card("Time Warp", ctx, apply_gates=False)
+    assert not [m for m in result.modifiers if m.name == "bracket_pressure"]
+
+
+def test_bracket_pressure_charges_mass_land_denial_at_b4_not_b5():
+    """NEW 2026-12-19 (rules of 2026-12-14): Bracket 4 keeps "No mass
+    land denial"; only Bracket 5 is unrestricted. The charge used to
+    stop at B3."""
+    b4 = _ctx(["Island"] * 36, bracket=4, commander_names=[])
+    mods = cs.score_card("Armageddon", b4, apply_gates=False).modifiers
+    assert any(m.name == "bracket_pressure" and "mass land denial"
+               in m.explanation for m in mods)
+    b5 = _ctx(["Island"] * 36, bracket=5, commander_names=[])
+    mods = cs.score_card("Armageddon", b5, apply_gates=False).modifiers
+    assert not [m for m in mods if m.name == "bracket_pressure"]
 
 
 def test_price_penalty_scales_with_the_overage():

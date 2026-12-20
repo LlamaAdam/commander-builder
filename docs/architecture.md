@@ -48,6 +48,8 @@
 │    snapshot_deck.py         (deck versioning)                   │
 │    meta_test.py             (consensus reference benchmark)     │
 │    game_changers.py         (WotC Game Changers fetch + cache)  │
+│    user_rules.py / user_guards.py (owner's rules + swap guards) │
+│    swap_ledger.py           (one row per swap: why + sim)       │
 │    archetype.py             (deck classifier)                   │
 │    staples.py               (universal staples + role classifier)│
 │    forge_py_correlation.py  (optional forge_py↔Forge harness)   │
@@ -97,19 +99,25 @@ read any layer. Everything else honors the invariant.
 |--------|------|-------------|
 | `forge_runner` | Spawn Forge JVM, capture stdout/stderr/returncode, timeout enforcement, streaming + per-line abort_check, jar-version detection | Parsing the output. That's `log_parser`. |
 | `log_parser` | `Match Result`, `Game Result`, unsupported-card flags, active-player attribution | Per-game life curves. That's `game_analyzer`. |
+| `flow_report` | Where a deck stalls, per deck: land drops, dead turns, mana left unused, first cast by mana value, commander timing, and a per-card table (seen / cast / held while affordable / activations / AI flags). Reads the stock sim log and, when present, the patched build's `Flow:` lines. CLI `commander-flow`. | Running sims or building Forge. `forge_runner` runs; `forge-patches/` + `.github/actions/patched-forge` build. Win rates — `log_parser`. |
 | `game_analyzer` | Per-game telemetry: end_turn, winner, life curves, eliminations, draws | Match-level totals. That's `log_parser`. |
 | `moxfield_import` | Pull Moxfield deck JSON, convert to Forge `.dck`, bulk harvest by bracket | Knowing what to pull. The user/curator picks. |
 | `moxfield_push` | Render `.dck` as Moxfield textarea format (pipe→parens), clipboard copy | Authentication. `_api_push` is a typed stub (won't-do). |
-| `primer` (FP-018.1) | Deck primers: the Quill-Delta/plain-text provenance branch (`parse_primer` — card-link embeds are the only trusted card names), `<deckstem>.primer.md` sidecar read/write (card-links block included), the marked prompt clip (`clip_for_prompt`), verbatim win-line quoting | Deciding when to write a sidecar (`moxfield_import` does) or what the primer means (`adopt` / the judge consume). |
+| `primer` (FP-018.1) | Deck primers: the Quill-Delta/plain-text provenance branch (`parse_primer` — card-link embeds are the only trusted card names; non-Delta JSON is refused), `<deckstem>.primer.md` sidecar read/write with the `primer-source` identity header (source id + description hash — `store_primer_sidecar` reports written/refreshed/unchanged/refused, `sidecar_identity_warning` names a mismatch; R3 F-07/F-08), the marked prompt clip (`clip_for_prompt`), word-bounded heading-aware win-line quoting | Deciding when to write a sidecar (`moxfield_import` does, on BOTH lanes since R3 F-06) or what the primer means (`adopt` / the judge consume). |
 | `scryfall_client` | Card lookups, disk cache, color identity, forced refresh | Anything beyond card metadata (archetype is its own thing). |
 | `edhrec_client` | EDHREC commander page + average-deck fetch, schema-tolerant `__NEXT_DATA__` walk, retry-with-backoff (5xx/429/URLError, `Retry-After` honored, capped at 30 s) | What to do with the data. Heuristic advisor + meta-test consume. |
 | `staples` | `UNIVERSAL_STAPLES_LC`, `BASIC_LANDS_LC`, `classify_role_extended` (canonical), frequency labels, confidence tiers, role saturation thresholds, manabase essentials, tribal essentials, `card_theme_slugs` (per-card theme membership; `detect_themes` sums it, so deck- and card-level answers cannot drift) | Recommendation logic. Advisors use these. |
 | `archetype` | Deck-classifier v2: oracle-derived signals (combos+tutors, interaction, stax patterns, tribal, curve) with a filename hint and a midrange default | Proposing changes. The old Claude/Ollama stubs are GONE (pinned by `test_llm_stubs_are_gone`); local tagging now lives in `local_model`. |
-| `deck_judge` / `_deck_judge_prompt` | FP-016 Phase 1: blinded 6-judgment panel (3 per order, deck-keyed agreement, 5-of-panel supermajority), diff-focused intent-anchored prompts, schema-v4 `judge_verdict`/`judge_report` beside the sim verdict | Advancing decks or gating anything — observe-only by contract. Game outcomes: Forge decides which deck is BETTER, only Forge. |
+| `deck_judge` / `_deck_judge_prompt` | FP-016 Phase 1: blinded 6-judgment panel (3 per order, deck-keyed agreement, 5-of-panel supermajority), diff-focused intent-anchored prompts (free text — the deck's primer sidecar and `--preferences` — quoted inside a hash-keyed `<<<FREE-TEXT` fence the system prompt declares data, R3 F-05), schema-v4 `judge_verdict`/`judge_report` beside the sim verdict, `prompt_version` stamped on every report and tallied by `judge_agreement` | Advancing decks or gating anything — observe-only by contract. Game outcomes: Forge decides which deck is BETTER, only Forge. |
 | `cli` | The `commander` umbrella: 29-subcommand registry (1:1 aliases of every console script), grouped help from each module's own docstring, verbatim argv/exit-code passthrough | Any behavior. It is an alias layer — the hyphenated scripts stay canonical. |
 | `init_cli` | Guided first-run sequencing (deps → oracle prime → decks → pool) with measured cost warnings, `--yes`/`--dry-run`, resumable by probing real artifacts rather than a state file | The steps themselves — it composes `bootstrap`, `oracle_store`, `moxfield_import`, `pool_curator`. |
 | `local_model` | Local-model tier (A4): preflight, schema-first tasks with the evidence supplied, closed-taxonomy validation, degrade-to-deterministic routers, agreement harness | Proposals and verdicts — those stay on Claude. It also owns no taxonomy of its own; it imports `staples`' and `archetype`'s. |
-| `game_changers` | WotC Game Changers list (HTML scrape, 7-day cache, bundled fallback); `offline_game_changers()` for cache-only callers (trusted disk cache → bundled fallback, never network — the deck judge's swap labeling uses it) | Bracket-fitting. The advisor + dashboard consume. |
+| `bracket_rules` | The ONE table of WotC's Commander Bracket rules (2026-12-14 update): names, Game Changer and Permanent Fast Mana caps, the combo / extra-turn / mass-land-denial floors, and the by-name audit wording (`game_changer_floor`, `game_changer_violations`, `adding_breaks_cap`, `rules_table`) | Estimating a bracket (that's `bracket_estimator`) or holding the list (that's `game_changers`). |
+| `user_rules` | Loads and validates the deck owner's own rules (`data/user_rules.yaml`: guards / signals / process) and renders the "User rules" block the advisor prompt appends (`load_user_rules`, `advisor_block`). Loud `UserRulesError` naming the rule on an unknown kind, a duplicate id or a missing text. | Enforcing anything (that's `user_guards`). |
+| `user_guards` | The four owner guards that can be checked from a decklist, on swap PAIRS: `bracket_legal` (delegates to `bracket_rules`), `no_land_for_spell`, `protected_cards`, `combo_check` (`check_swap`, `filter_swaps`, `record_refusals`). Called by `auto_propose` and by the deck writer. Takes no sim input. | The three guards that need a reading of the cards — those are advisor prompt text only. |
+| `advisor_checklist` | The optional per-swap checklist in the advisor's reply (quadrants in/out, role for role, confidence …): prompt text, a parser that never fails an audit, and the mapping onto ledger columns. | Deciding swaps. |
+| `swap_ledger` (+ `_swap_ledger_fill`) | The swap ledger: one CSV/XLSX row per swap — the owner's 33 columns plus lift, `signal_conflict` and `sim_source`. Import/merge of a hand-filled file, cell-ownership rules (`set_cell`: probation columns are never written by a refresh), fills from EDHREC regular + expensive pages, collection, price snapshots, `bracket_rules`, `combo_detection`, knowledge-log iterations and `commander-compare` reports. `commander-ledger`. | Running sims or choosing swaps. Stored beside the knowledge log, never in the repo. |
+| `game_changers` | WotC Game Changers list (HTML scrape of the category-shaped payload, legacy colour shape as fallback, 7-day cache, bundled fallback) with each card's category — `game_changer_categories()`, `permanent_fast_mana()`; `offline_game_changers()` for cache-only callers (trusted disk cache → bundled fallback, never network — the deck judge's swap labeling uses it) | Bracket-fitting. The advisor + dashboard consume. |
 | `pool_curator` | Round-robin tournament, candidate ranking, top-6 split with archetype/color diversity, persisted pool JSON | Picking candidates. That's the user / `moxfield_import`. |
 | `run_match` | User deck vs curated pool (or fallback opponents), `MatchupReport` | Improvement decisions. That's the analyst loop. |
 | `compare_versions` | Old-vs-new head-to-head A/B sim; parallel pod dispatch; adaptive early-stop; intra-pod abort; card-level diff | Whether the new version is "better". That's `analyst`. |
@@ -124,16 +132,18 @@ read any layer. Everything else honors the invariant.
 | `_advisor_filters` | Card-name validator + saturation guard (`_filter_for_saturation`, `_validate_card_names`) | Recommendation logic. Called post-advice. |
 | `_advisor_manabase` | Curated manabase essentials (`_missing_manabase_recommendations`) | Role-based adds. That's other advisor paths. |
 | `_advisor_role_helpers` | Thin role-classifier wrapper for advisor use | Core classification. That's `staples.classify_role_extended`. |
-| `analyst` | Verdict (`kept` / `reverted` / `neutral`) with confidence + reasoning + lessons | Running the comparison itself. |
+| `analyst` | Verdict (`kept` / `reverted` / `neutral` / `inconclusive` — the last for sub-floor sims since 2026-09-03, R3 C-01) with confidence + reasoning + lessons | Running the comparison itself. |
 | `_llm_json` | Shared robust JSON extraction for LLM responses: `try_extract_json_object` (fence strip / brace-scan recovery) + `extract_json_object` raising a loud `LLMJsonError` with context + response snippets | Prompting or calling the LLM. Analyst / proposer / curator / advisor call it on the raw reply. |
 | `proposer` (orchestrator) | Router for manual / Claude proposers; the `Proposal` dataclass; `auto_propose()` curator pipeline; `apply_proposal_to_deck`; `_extract_curator_json` | Validating proposals (`compare_versions` + `analyst` do). Local-model proposing — retired 2026-08-17, see `local_model`. |
 | `_proposer_filters` | Post-response curator filters: `enforce_bracket_caps` (game-changers stripped at B1/B2), `enforce_color_identity` (off-color adds rejected via Scryfall CI), `_load_game_changers` | Recommendation logic. The advisor / curator generate; filters reject. |
-| `_proposer_sim` | Forge A/B sim glue: `_verdict_from_ab` (binomial-significance verdict → kept/reverted/neutral), `_ab_to_iteration_fields`, bracket-aware `_pick_filler_decks`, `_run_sim_and_record`, `_log_auto_curate_iteration` | Running the sim itself. `forge_runner` + `compare_versions` do. |
+| `_proposer_sim` | Forge A/B sim glue: `_verdict_from_ab` (binomial-significance verdict → kept/reverted/neutral/inconclusive), `_ab_to_iteration_fields`, bracket-aware `_pick_filler_decks`, `_run_sim_and_record`, `_log_auto_curate_iteration` | Running the sim itself. `forge_runner` + `compare_versions` do. Owning the filler-exclusion list — `filler_policy` does. |
+| `filler_policy` | Decision C1's filler-seat eligibility: the one `[USER]`/`[CONTROL]`/`[PREMADE]`/`[REF]` exclusion tuple + `partition_filler_candidates`, applied by `_pick_filler_decks`, `compare_versions._pick_filler_pairs` and `run_match._fallback_opponents` (R3 C-03, 2026-09-03) | Pool *candidacy* — `pool_curator` decides that, and keeps `[REF]` as a ranked candidate on purpose. |
+| `deck_identity` | The stable `deck_id`: `Moxfield=` publicId, else `archidekt:<id>`, else the version-stripped stem (`stable_deck_stem`, via the proposer's version regexes); `resolve_deck_id` for every writer and reader; `stable_deck_id_for_row` for `scripts/backfill_deck_ids.py` (R3 C-08, 2026-09-03) | Rewriting existing rows — the dry-run-default script does, on request. |
 | `_proposer_cli` | `auto_curate_main` (the `commander-auto-curate` console_script) — argparse + end-to-end orchestration of advisor → curator → apply → sim | Pipeline stages themselves; lives here only as a thin wrapper. |
 | `_card_list_refresh` | Hardcoded-list staleness diff helpers (`diff_card_lists`, `parse_mdfc_lands_from_response`, `fetch_mdfc_lands`); used by `scripts/refresh_card_lists.py` | Mutating `deck_health`'s lists. Manual review only. |
 | `consistency` | Opening-hand / mulligan / commander-on-curve math: exact hypergeometric + seeded Monte Carlo (`opening_hand_stats`). Wired 2026-08 into `deck_health`'s additive `consistency` signal → `/api/audit` payload → audit-panel tile | The letter grade. Deliberately display-only — folding it into `compute_health_grade` would silently re-grade every deck. |
-| `iteration_loop` | Wiring compare → analyst → knowledge_log; `propose_then_iterate()` | Multi-iteration loop (FP-012 territory). |
-| `knowledge_log` | SQLite-backed iteration history; lineage chains via `parent_id`; legacy deck_id migration | Reporting. `report.py` does. |
+| `iteration_loop` | Wiring compare → analyst → knowledge_log (verdict provenance stamped, R3 C-09); `propose_then_iterate()`; re-exports `resolve_deck_id` from `deck_identity` | Multi-iteration loop (FP-012 territory). |
+| `knowledge_log` | SQLite-backed iteration history; lineage chains via `parent_id`; legacy deck_id migration; the column-convention helpers every writer routes through (`decisive_win_rate`, `decisive_margin` — NULL when nothing was decisive, R3 C-14); `measurement_era_for` fails closed on non-ISO stamps (R3 C-06) | Reporting. `report.py` does. |
 | `report` | Markdown rendering of one deck's iteration lineage; cross-deck recent-iterations summary | Mutating the log. Read-only. |
 | `revert_to` | Restore deck to a previous iteration's snapshot blob; emits Moxfield push blob | Push step. User pastes. |
 | `export` | JSON dump/restore of knowledge_log (full / per-deck / recent-N filter); skip-existing semantics | Schema validation. Trusts the dump. |
@@ -143,10 +153,12 @@ read any layer. Everything else honors the invariant.
 | `deck_builder` (FP-014 orchestrator) | Build-from-scratch: commander + bracket → legal exactly-99. Seeds from `edhrec_client.fetch_average_deck` (or a role-target shell), enforces commander/singleton/99/color-identity, owns the land budget, renders the `.dck`; `commander-build` CLI + `--improve` hand-off | Manabase fill + personalization (its two sub-modules); running the sim (`commander-improve`). |
 | `deck_builder_manabase` (FP-014.2) | Color-source manabase: land count from the curve, per-color source targets (full Karsten per-CMC table, most-demanding-card rule; two-anchor fallback for unresolvable costs), fill order (keep seed lands → top-up fixing from advisor land tiers → basics). Degrades to basics-only when card data can't resolve | The 99-card budget + nonland trim. `deck_builder` owns those. |
 | `deck_builder_personalize` (FP-014.3) | Three net-zero like-for-like nonland-spell passes — lift co-occurrence picks (skips without a ≥10-deck corpus), bracket-steer, owned-collection bias — each preserving exactly-99 / singleton / color-identity | Sourcing, rendering, re-validation. `deck_builder` owns those. |
-| `adopt` (FP-018.3) | `commander adopt`: deterministic/offline primer-vs-list explanation (card-link cross-check, role/theme packages, quoted win lines) + preference-steered like-for-like suggestions via `deck_builder_personalize.lift_swaps`, budget hard-clamped to the polish tier with auto-Protected primer-linked cards | Applying changes (read-only; suggestions only) and any overhaul — the rebuild tier is structurally unreachable here; `commander improve` owns big changes. |
+| `adopt` (FP-018.3) | `commander adopt`: deterministic/offline primer-vs-list explanation (card-link cross-check through `collection.match_key` — one front-face key, so DFC embeds match; resolved drift vs unrecognized links reported separately; role/theme packages; quoted win lines) + preference-steered (negation-aware, R3 F-04) like-for-like suggestions via `deck_builder_personalize.lift_swaps`, budget hard-clamped to the polish tier with auto-Protected primer-linked cards; unresolved cards are never proposed as cuts and a cold cache refuses the pass | Applying changes (read-only; suggestions only) and any overhaul — the rebuild tier is structurally unreachable here; `commander improve` owns big changes. |
 | `forge_py_correlation` | Paired-verdict logging (Forge vs forge_py); CSV append; agreement-rate summary | Driving forge_py. Imported lazily; opt-in via env var. |
 | `web/app.py` (orchestrator) | Flask app creation; blueprint registration; `create_app()` entry point; stale file cleanup; deck listing; path resolution | Business logic. Blueprints call into the layers above. |
-| `web/_helpers.py` | Flask-independent helpers (`_apply_swaps_to_dck`, `_normalize_pasted_deck`, `_format_added_line`, etc.); `_BASIC_LANDS` constant; `atomic_write_text`, the crash-safe `.dck` overwrite shared by the two blueprints that write decks | Route-specific logic. Each blueprint uses as needed. |
+| `web/_helpers.py` | Flask-independent helpers (`_apply_swaps_to_dck`, `_normalize_pasted_deck`, `_format_added_line`, etc.); `_BASIC_LANDS` constant; re-exports `atomic_io.atomic_write_text` (moved to core on 2026-09-03, R3 W-09) for the deck-writing blueprints | Route-specific logic. Each blueprint uses as needed. |
+| `atomic_io` | `atomic_write_text` — temp file in the same dir + fsync + `os.replace`, bytes written verbatim (`newline=""`), mode inherited or explicit; every `.dck` and `config.json` writer routes through it (R3 W-08/W-09/W-10) | Deciding what to write. |
+| `dck_utils` (readers) | `strip_bom` (the three `[metadata]` parsers call it) and `read_deck_text` — the ONE `.dck` reader: BOM-stripped UTF-8, non-UTF-8 decoded with replacement plus a loud per-file stderr warning (R3 W-03/W-04) | Choosing which files to read; callers glob. |
 | `web/routes_audit.py` | Audit + streaming (`GET /api/audit`, `GET /api/audit/stream`, `GET /api/advise`); wires `improvement_advisor` | Other route groups. Each lives in its own blueprint. |
 | `web/routes_sim.py` | Propose-swap + iteration CRUD (`POST /api/propose_swap`, `POST /api/save_iteration`, `GET /api/iteration/<id>`, comparisons, snapshots) | Other endpoints. Organized by business domain. |
 | `web/routes_decks.py` | Deck CRUD + import/GC (`GET/PUT/DELETE /api/deck_text`, `POST /api/import_deck`, `GET/PUT /api/deck_source`, manabase verification, audit) | Other routes. Grouped by deck lifecycle. |
@@ -438,6 +450,51 @@ in scope across the module boundary after the split.
 
 ---
 
+## Patched Forge and the flow report (2026-12-19)
+
+Why: win rate says whether a deck won, not why it felt clunky. The owner's
+question is "where is the deck having issues during play".
+
+What the stock log already has: `Turn:`, `Land: <player> played <card>`,
+`Add To Stack: <player> cast|activated|triggered <card>`, `Mana:`,
+`Combat:`, `Damage:`, `Life:`, `Mulligan:`, `Zone Change:`, `Game
+Outcome:`. `flow_report` gets land drops, spells per turn, dead turns,
+commander timing, mulligans and the loss reason from those alone.
+
+What it lacks, and the patch adds: hand contents at end of turn, mana left
+unused, lands held but not played, which cards reached the hand and when,
+mana actually paid, board counts, commander zone. These arrive as one
+`Flow: {json}` line per turn (schema in `forge-patches/README.md`).
+
+```
+forge-patches/*.patch + UPSTREAM_TAG
+        │  .github/actions/patched-forge (clone tag, git apply, mvn, cache)
+        ▼
+vendor/forge-patched/{jar, res/}        (never replaces vendor/forge)
+        │  COMMANDER_BUILDER_FORGE_JAR + COMMANDER_BUILDER_FORGE_FLOW=1
+        ▼
+forge_runner  ──stdout (stock lines + Flow: lines)──▶  flow_report / commander-flow
+```
+
+Rules of the arrangement:
+
+- Stock is the default. Both variables unset means the command line and
+  jar are what they always were; `forge-canary` keeps testing stock
+  latest. The `forge-build` lane proves the patched jar prints no `Flow:`
+  line without the flag.
+- There is no fork repository. The series is plain diffs against a pinned
+  tag; Forge is GPL-3.0 and the patches carry the same licence.
+- Existing parsers ignore `Flow:` lines (pinned in
+  `tests/test_flow_report.py`), so a log with them is still a valid input
+  to `log_parser`, `game_analyzer` and `replay_timeline`.
+- The patch only observes. It changes no AI decision; the investigation of
+  two mechanics the AI was expected to misplay is in
+  `docs/forge-ai-populate-halo-fountain.md`.
+- AI-struggle markers (`confirmAction` warnings) are on stderr in Forge
+  2.0.16 and worded differently from the pattern in `log_parser`; pass
+  stderr to `commander-flow` as well if the per-card marker column should
+  be non-zero.
+
 ## Persistence locations
 
 | Path | Owner | What |
@@ -474,6 +531,8 @@ noted.
 | `COMMANDER_BUILDER_REPLAY_DIR` | `replay_store` | Where replay-lite game records are written |
 | `COMMANDER_BUILDER_REPLAY_CAP_MB` | `replay_store` | Byte cap for the replay store before eviction |
 | `COMMANDER_BUILDER_KEEP_GAME_LOGS` | `forge_runner` | Keep raw Forge stdout per game (soak debugging; large) |
+| `COMMANDER_BUILDER_FORGE_JAR` | `forge_runner` | Use this Forge fat jar instead of `vendor/forge` (default unset = stock). Its directory becomes Forge's cwd and must hold the matching `res/`; a set-but-missing path raises |
+| `COMMANDER_BUILDER_FORGE_FLOW` | `forge_runner` | `1` adds `-Dcb.flow=1` so the patched jar prints one `Flow: {json}` line per turn (default OFF; stock Forge ignores the property) |
 | `COMMANDER_BUILDER_LOCK_DIR` | `forge_batch` | Override where per-profile `.commander-builder.lock` files live |
 | `COMMANDER_BUILDER_CARD_SCORE` | `card_score` | Enable the FP-015 CardScore path (default OFF — failed three pre-registered gates) |
 | `COMMANDER_BUILDER_REBUILD_TIER` | `change_budget` | Allow auto-mode to select the 30+30 rebuild tier (default OFF — that 6× cost multiplier is gated on an unvalidated health score; `--mode rebuild` is unaffected) |
@@ -486,6 +545,52 @@ noted.
 | `COMMANDER_BUILDER_FORGEPY_SCREEN` | `forge_py_screen` | Pre-screen candidates with forge_py before spending JVM time |
 | `COMMANDER_BUILDER_LOG_DECISIONS` | `_advisor_logging` | Write advisor decision traces for debugging |
 | `MTG_CARDS_DIR` | `scryfall_client` | Oracle-snapshot directory shared with `forge_py` (defaults to an OS-appropriate path; historically a Windows dev path) |
+
+---
+
+## Browser test lanes (Playwright, `tests/e2e/`)
+
+Two lanes share one client (`@playwright/test`, pinned in `package.json`)
+and nothing else:
+
+| Lane | Config | Server | Scope | Runs where |
+|------|--------|--------|-------|------------|
+| **Web smokes** | `playwright.config.js` | `tests/e2e/server.py` — temp state, stubbed Scryfall/EDHREC, sockets blocked, six synthetic decks | ~10 regression pins over `app.js` (verdict default, editor save, error paths, SSE parser, era sub-line) | `web-smokes.yml` on PR/merge, ~2 min |
+| **Full walkthrough** (2026-10-02) | `playwright.full.config.js` | `tests/e2e/server_full.py` — temp state, live network, Forge-capable deck dir, four untagged filler seats; or `E2E_BASE_URL` = an app already running | `tests/e2e/full-walkthrough.spec.js`: two real decks, every route/page/action, one real Forge compare; writes `e2e-results/CHECKLIST.md` + `checklist.json` + one screenshot per row and never fails on a row | `e2e-full.yml` (dispatch), or the local runner below |
+
+**CI dispatch.** Actions → *e2e-full* → *Run workflow* on the branch.
+The job installs the app, Chromium, Temurin 17 and the weekly-cached
+Forge bundle, points Forge at `./userdata`, runs the spec with
+`CB_E2E_FULL_DECK_DIR=vendor/forge/userdata/decks/commander`, prints
+`CHECKLIST.md` into the job log and always uploads `e2e-results/` as
+the `e2e-results` artifact (45-minute budget; the compare alone may take
+10–20 minutes).
+
+**Local runner (owner's PC, installed Chrome, real `vendor/forge`).**
+Start the app (`python -m commander_builder.web`, port 5000 by default,
+or the desktop launcher — its window shows the port), then:
+
+```
+scripts\walkthrough_local.cmd                                     (Windows)
+E2E_BASE_URL=http://127.0.0.1:5000 scripts/walkthrough_local.sh   (macOS/Linux)
+```
+
+It refuses in one line if `E2E_BASE_URL/api/health` is not reachable,
+runs `npm ci` when `node_modules/` is missing, runs only the walkthrough
+spec headed in Chrome (`E2E_CHROME=1`), commits `e2e-results/` with
+`chore: local walkthrough results <date>` and pushes the current
+branch, then prints the checklist. The decks the run creates
+(`… E2E [B3]`) are deleted at the end unless `E2E_KEEP_DECKS=1`; the
+iteration rows it seeds through `/api/save_iteration` stay in the
+knowledge log. `e2e-results/` is a run artifact — delete it after
+reading (see its README).
+
+**Switches the spec honors.** `E2E_BASE_URL` (use a running app; no
+fixture server), `E2E_CHROME=1` (channel `chrome`, headed),
+`E2E_OFFLINE=1` (sandbox: network/Forge rows become SKIP and the fixture
+server stubs lookups), `E2E_KEEP_DECKS=1`, `E2E_PYTHON` (interpreter for
+the two CLI rows: the Archidekt import lane and `commander-adopt`),
+`E2E_FORGE_WAIT_MS` (compare budget, default 25 min).
 
 ---
 
@@ -703,8 +808,11 @@ load-bearing decisions:
   decks whose Moxfield-confirmed bracket matches.
 - **`publicId` as `deck_id` for lineage durability.** Moxfield deck
   renames break filename-keyed lineage. The `Moxfield=<publicId>`
-  metadata line in `.dck` files survives renames; iteration_loop
-  reads it preferentially.
+  metadata line in `.dck` files survives renames; `deck_identity`
+  reads it preferentially, then `Archidekt=` (namespaced), then the
+  VERSION-STRIPPED stem — so a deck without a provenance line still
+  keeps one id across the `v2`/`v3`… renames the pipeline itself
+  performs (R3 C-08, 2026-09-03).
 - **Personal-project scope cuts.** Moxfield API push (FP-005) closed
   as WON'T-DO — clipboard textarea is the final design. LICENSE
   deferred to "TBD" — adopt when going public.

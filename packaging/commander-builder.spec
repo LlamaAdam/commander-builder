@@ -27,7 +27,8 @@ PKG = ROOT / "src" / "commander_builder"
 # oracle_diff_buckets.json (FP-009 oracle-text presentation, read via
 # Path(__file__).parent / "data" in oracle_diff.py) in addition to the
 # optional app icon — bundling the dir keeps future package-data files
-# from silently missing in the EXE. Repo-root data/ (combos.json,
+# from silently missing in the EXE. (2026-12-19: user_rules.yaml, the
+# deck owner's rules, rides in the same way.) Repo-root data/ (combos.json,
 # corpus_theme_norms.v1.json) is NOT bundled: those are gitignored
 # derived artifacts and every reader has an explicit in-code fallback /
 # flag-gate for their absence, same as a fresh dev checkout.
@@ -48,7 +49,11 @@ datas = [
 hiddenimports = (
     collect_submodules("commander_builder")
     + collect_submodules("webview")
-    + ["flask", "jinja2"]
+    # yaml (2026-12-19): the first core dependency. user_rules.py imports
+    # it inside a function, which the freezer's bytecode scan does find,
+    # but a rules file that cannot be parsed in the EXE would silently
+    # cost the advisor its rules block — so it is named here too.
+    + ["flask", "jinja2", "yaml"]
 )
 
 block_cipher = None

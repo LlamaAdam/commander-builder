@@ -3,15 +3,13 @@
 Pins:
   * every HARD BOUND against the repo's encoded bracket rules
     (prompts/moxfield_audit_v3.md table + combo_detection floors, read
-    against the 2025-10-21 WotC update): any GC -> floor 3, >3 GCs ->
-    floor 4 (3 GCs stays floor 3 — the table says "Max 3"); the
-    2-card game-ending combo floor DEFERS to combo_detection's speed
-    rule (cheap/unknown-speed pair -> 4, late-game pair -> 3, with
-    reanimation-aware effective pricing); MLD -> floor 4; extra turns
-    floor 4 only when they can CHAIN (3+ density, or 2+ with a
-    REPEATABLE rebuy/copy engine — the 2025-10-21 "chained or looped"
-    axis) — non-chaining low quantities and one-shot rebuys are
-    weighted nudges, never floors;
+    against WotC's Commander Brackets update of 2026-12-14 — repinned
+    2026-12-19 from the 2025-10-21 reading): any GC -> floor 3, >3 GCs
+    or any Permanent Fast Mana GC -> floor 4, >6 GCs or >3 Permanent
+    Fast Mana -> floor 5; every 2-card game-ending combo -> floor 4
+    (no speed test any more); MLD -> floor 5; extra turns floor 4 at
+    2+ cards, or 1 card with a REPEATABLE rebuy/copy engine — a single
+    card and one-shot rebuys are weighted nudges, never floors;
   * each weighted signal's DIRECTION (tutors / fast mana / archetype /
     curve / salt push the raw score the right way), and that the
     tutor-density reason is labeled a HEURISTIC (the official tutor
@@ -182,8 +180,12 @@ def test_two_card_combo_with_unknown_speed_floors_4(monkeypatch, tmp_path):
 
 
 def test_cheap_two_card_combo_floors_4(monkeypatch, tmp_path):
-    """A cheap (early-assembling) two-card game-ending combo is the
-    case the official rules prohibit below B4."""
+    """A cheap (early-assembling) two-card game-ending combo is barred
+    below B4.
+
+    2026-12-19: the reason no longer says "cheap/early" — WotC's
+    Commander Brackets update of 2026-12-14 dropped the speed test, so
+    the floor reason cites the outright two-card bar instead."""
     _warm_snapshot_cache(monkeypatch, tmp_path, {
         "Mikaeus, the Unhallowed": 2.0, "Triskelion": 1.0,
     })
@@ -191,23 +193,28 @@ def test_cheap_two_card_combo_floors_4(monkeypatch, tmp_path):
         "Mikaeus, the Unhallowed", "Triskelion", filler=30,
     ))
     assert r["floor"] == 4
-    assert any("cheap/early" in reason for reason in r["reasons"])
+    assert any("two-card game-ending" in reason and "2026-12-14" in reason
+               for reason in r["reasons"])
 
 
 def test_late_game_two_card_combo_floors_3_not_4(monkeypatch, tmp_path):
-    """The 2025-10-21 rules make a late-assembling two-card combo
-    B3-legal. Mikaeus (6) + Triskelion (6) = 12 total MV, well past
-    combo_detection's late-game threshold — the old count-only B4
-    floor here was the repealed stricter reading."""
+    """REPINNED 2026-12-19 (name kept so history stays greppable): this
+    used to assert floor 3 — the 2025-10-21 rules made a late-assembling
+    two-card combo B3-legal. WotC's update of 2026-12-14 removed that
+    allowance ("Gone is the 'before turn six' phrasing ... If you want
+    two-card combos, you need to move up to Bracket 4"), so Mikaeus (6)
+    + Triskelion (6) = 12 total MV now floors at B4 exactly like a cheap
+    pair, and no reason may call it "late-game" legal."""
     _warm_snapshot_cache(monkeypatch, tmp_path, {
         "Mikaeus, the Unhallowed": 6.0, "Triskelion": 6.0,
     })
     r = estimate_bracket(_deck(
         "Mikaeus, the Unhallowed", "Triskelion", filler=30,
     ))
-    assert r["floor"] == 3
+    assert r["floor"] == 4
     assert r["signals"]["n_two_card_combos"] == 1
-    assert any("late-game" in reason for reason in r["reasons"])
+    assert not any("late-game" in reason for reason in r["reasons"])
+    assert any("no turn-six allowance" in reason for reason in r["reasons"])
 
 
 def test_three_card_game_ending_combo_floors_3():
@@ -225,48 +232,65 @@ def test_three_card_game_ending_combo_floors_3():
 # ---------------------------------------------------------------------------
 
 def test_mass_land_denial_floors_4():
+    """REPINNED 2026-12-19 (name kept): floor 5, not 4. Under the
+    2026-12-14 rules the new Bracket 4 (High-Power) still says "No mass
+    land denial"; only Bracket 5 (Unlimited) has no restrictions."""
     r = estimate_bracket(_deck("Armageddon", filler=30))
-    assert r["floor"] == 4
+    assert r["floor"] == 5
     assert r["signals"]["mld_cards"] == ["armageddon"]
+    assert any("floor B5: mass land denial" in reason
+               for reason in r["reasons"])
 
 
 def test_expanded_mld_names_floor_4():
     """The 2026-08 list extension: long-standing MLD staples the
-    audit-prompt seed list missed must floor exactly like Armageddon."""
+    audit-prompt seed list missed must floor exactly like Armageddon.
+    REPINNED 2026-12-19 (name kept): that floor is B5 since the
+    2026-12-14 rules (see test_mass_land_denial_floors_4)."""
     for card in ("Sunder", "Fall of the Thran", "Death Cloud",
                  "Keldon Firebombers"):
         r = estimate_bracket(_deck(card, filler=30))
-        assert r["floor"] == 4, card
+        assert r["floor"] == 5, card
         assert r["signals"]["mld_cards"] == [card.lower()]
 
 
 def test_two_extra_turn_cards_without_chain_support_is_nudge_not_floor():
-    """2025-10-21 rules: B3 allows LOW QUANTITIES of non-chaining
-    extra turns. Two bare extra-turn spells (no recursion/copy, under
-    the 3-density line) must NOT floor at B4 — the old count==2 floor
-    encoded the repealed stricter beta reading."""
+    """REPINNED 2026-12-19 (name kept): two bare extra-turn spells NOW
+    FLOOR AT B4. The 2025-10-21 rules let B3 run "low quantities" of
+    non-chaining extra turns, so this used to assert floor 1 and a
+    "non-chaining" nudge. The 2026-12-14 rules ask "do you intend to
+    take more than one additional turn?" and give the heuristic "no more
+    than one extra-turn card per deck" — two cards fail it."""
     r = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
                                filler=30))
-    assert r["floor"] == 1
+    assert r["floor"] == 4
     assert r["signals"]["extra_turn_cards"] == [
         "temporal manipulation", "time warp",
     ]
-    assert any("non-chaining" in reason for reason in r["reasons"])
+    assert any("floor B4: 2 extra-turn cards" in reason
+               for reason in r["reasons"])
+    # The single-card nudge must not ALSO fire: a floor replaces it.
+    assert not any("single extra-turn" in reason for reason in r["reasons"])
 
 
 def test_three_extra_turn_cards_floor_4():
-    """Density operationalization of chaining: at 3+ extra-turn cards
-    the turns realistically cast back-to-back."""
+    """Three extra-turn cards floor at B4. 2026-12-19: the reason no
+    longer talks about "density" (that was the 2025-10-21 chaining
+    operationalization); since 2026-12-14 anything past ONE card is the
+    floor, and the reason says so."""
     r = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
                                "Time Stretch", filler=30))
     assert r["floor"] == 4
-    assert any("density" in reason for reason in r["reasons"])
+    assert any("more than one" in reason for reason in r["reasons"])
 
 
 def test_two_extra_turn_cards_with_repeatable_engine_floor_4():
-    """Support operationalization of "chained or looped" (2025-10-21
-    language): 2 extra-turn spells plus a REPEATABLE rebuy/copy engine
-    (buyback Reiterate) is a credible loop -> hard B4 floor."""
+    """2 extra-turn spells plus a REPEATABLE rebuy/copy engine (buyback
+    Reiterate) -> hard B4 floor. 2026-12-19: under the 2026-12-14 rules
+    the two cards already floor on their own, so the reason is the
+    count one; the repeatable engine is still reported in the signals
+    (and decides the ONE-card case — see
+    test_single_extra_turn_card_with_repeatable_engine_floors_4)."""
     r = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
                                "Reiterate", filler=30))
     assert r["floor"] == 4
@@ -274,7 +298,32 @@ def test_two_extra_turn_cards_with_repeatable_engine_floor_4():
     # Pre-split payload key stays present and carries the floor-relevant
     # (repeatable) hits.
     assert r["signals"]["extra_turn_chain_enablers"] == ["reiterate"]
-    assert any("repeatable" in reason for reason in r["reasons"])
+    assert any("floor B4: 2 extra-turn cards" in reason
+               for reason in r["reasons"])
+
+
+@pytest.mark.parametrize("engine", [
+    "Reiterate", "Mirari", "Mystic Sanctuary", "Timetwister",
+    "Underworld Breach", "Past in Flames",
+])
+def test_single_extra_turn_card_with_repeatable_engine_floors_4(engine):
+    """NEW 2026-12-19 (rules of 2026-12-14): "a single Time Warp in your
+    deck that contains a lot of ways to recur instants and sorceries, is
+    not fine". One extra-turn card next to an engine that rebuys or
+    copies it repeatedly is built to take that turn more than once."""
+    r = estimate_bracket(_deck("Time Warp", engine, filler=30))
+    assert r["floor"] == 4, engine
+    assert any("repeatable" in reason and "floor B4" in reason
+               for reason in r["reasons"]), engine
+
+
+def test_single_extra_turn_card_alone_never_floors():
+    """NEW 2026-12-19: B1-B3 expect "0 - 1 intentional extra turns" —
+    one bare Time Warp is allowed everywhere, so it is a weighted nudge
+    and never a floor."""
+    r = estimate_bracket(_deck("Time Warp", filler=30))
+    assert r["floor"] == 1
+    assert any("single extra-turn" in reason for reason in r["reasons"])
 
 
 @pytest.mark.parametrize("engine", [
@@ -292,17 +341,20 @@ def test_each_repeatable_engine_floors_4_with_two_extra_turns(engine):
 
 
 def test_two_extra_turn_cards_with_oneshot_rebuy_is_nudge_not_floor():
-    """The repeatability split (round-2): a ONE-SHOT rebuy (Eternal
-    Witness returns one turn spell once, then is spent) cannot sustain
-    the "chained or looped" line the rules floor on. Demoted from the
-    old hard B4 floor to a weighted signal."""
+    """REPINNED 2026-12-19 (name kept): this deck now floors at B4 — not
+    because of Eternal Witness (a one-shot rebuy still never floors by
+    itself) but because TWO extra-turn cards fail the 2026-12-14 "more
+    than one extra-turn card" heuristic. The one-shot hit is still
+    reported in the signals; with a floor in place its weighted nudge
+    stays silent."""
     r = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
                                "Eternal Witness", filler=30))
-    assert r["floor"] == 1
+    assert r["floor"] == 4
     assert r["signals"]["extra_turn_oneshot_rebuys"] == ["eternal witness"]
     assert r["signals"]["extra_turn_repeatable_enablers"] == []
-    assert not any("floor B4" in reason for reason in r["reasons"])
-    assert any("one-shot" in reason for reason in r["reasons"])
+    assert any("floor B4: 2 extra-turn cards" in reason
+               for reason in r["reasons"])
+    assert not any("one-shot" in reason for reason in r["reasons"])
 
 
 @pytest.mark.parametrize("rebuy", [
@@ -320,27 +372,47 @@ def test_two_extra_turn_cards_with_oneshot_rebuy_is_nudge_not_floor():
     "Dualcaster Mage",
 ])
 def test_each_oneshot_rebuy_never_floors_with_two_extra_turns(rebuy):
-    r = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
-                               rebuy, filler=30))
-    assert r["floor"] == 1, rebuy
+    """REPINNED 2026-12-19 (name kept). The property a one-shot rebuy
+    must keep is "never floors BY ITSELF": next to ONE extra-turn card
+    (the count B1-B3 allow since 2026-12-14) the deck stays unfloored.
+    The old pin used two extra-turn cards, which now floor at B4 on
+    their own count whatever sits beside them — also asserted, so the
+    two cases cannot be confused."""
+    one = estimate_bracket(_deck("Time Warp", rebuy, filler=30))
+    assert one["floor"] == 1, rebuy
+    two = estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
+                                 rebuy, filler=30))
+    assert two["floor"] == 4, rebuy
 
 
 def test_oneshot_rebuy_weight_pushes_the_score_up():
-    """The demotion is to a MODEST weighted signal (same per-card
+    """The one-shot rebuy is a MODEST weighted signal (same per-card
     magnitude as extra_turn_single), so the deck still reads more
-    powerful than bare extra turns."""
-    bare = _raw(_deck("Time Warp", "Temporal Manipulation", filler=30))
-    rebuy = _raw(_deck("Time Warp", "Temporal Manipulation",
-                       "Eternal Witness", filler=30))
+    powerful than a bare extra turn. REPINNED 2026-12-19: measured next
+    to ONE extra-turn card — two now floor at B4 (2026-12-14 rules) and
+    never reach the weighted signals."""
+    bare = _raw(_deck("Time Warp", filler=30))
+    rebuy = _raw(_deck("Time Warp", "Eternal Witness", filler=30))
     assert rebuy == pytest.approx(bare + 0.25)
 
 
 def test_oneshot_rebuy_weight_needs_two_extra_turn_cards():
-    """A single Time Warp plus Snapcaster is generic value, not
-    extra-turn pressure — the one-shot weight stays silent below 2."""
+    """REPINNED 2026-12-19 (name kept): the one-shot weight used to stay
+    silent below two extra-turn cards ("a single Time Warp plus
+    Snapcaster is generic value"). Since the 2026-12-14 rules two cards
+    floor at B4 and skip the weighted signals entirely, so a 2+ gate
+    would make this weight dead code; and the announcement names "a
+    deck where you plan to recur" the single card as the concern. It
+    now fires at ONE card — still only a nudge, never a floor — and
+    stays silent with no extra-turn card at all."""
     one_bare = _raw(_deck("Time Warp", filler=30))
     one_rebuy = _raw(_deck("Time Warp", "Snapcaster Mage", filler=30))
-    assert one_rebuy == pytest.approx(one_bare)
+    assert one_rebuy == pytest.approx(one_bare + 0.25)
+    assert estimate_bracket(
+        _deck("Time Warp", "Snapcaster Mage", filler=30))["floor"] == 1
+    none_bare = _raw(_deck(filler=30))
+    none_rebuy = _raw(_deck("Snapcaster Mage", filler=30))
+    assert none_rebuy == pytest.approx(none_bare)
 
 
 def test_single_extra_turn_card_is_nudge_not_floor():
@@ -387,22 +459,31 @@ def _b3ish_turns_deck(*extra: str) -> str:
 
 
 def test_calibration_b3ish_deck_with_oneshot_rebuy_does_not_floor_4():
-    """B3-ish deck + 2 extra turns + Eternal Witness: the one-shot rebuy
-    must NOT hard-floor B4 — the deck stays a legal B3 by rule."""
-    r = estimate_bracket(_b3ish_turns_deck("Eternal Witness"))
+    """REPINNED 2026-12-19 (name kept). B3-ish deck + ONE extra turn +
+    Eternal Witness: the one-shot rebuy must NOT hard-floor B4 — the
+    deck stays a legal B3 by rule. The old version of this deck held TWO
+    extra-turn spells, which the 2026-12-14 rules floor at B4
+    regardless; that half is pinned right below."""
+    r = estimate_bracket(_deck(
+        "Rhystic Study", "Time Warp", "Eternal Witness", filler=30,
+    ))
     assert r["floor"] == 3  # the Game Changer floor, not an extra-turn B4
     assert r["estimate"] == 3
     assert not any("floor B4" in reason for reason in r["reasons"])
+    two = estimate_bracket(_b3ish_turns_deck("Eternal Witness"))
+    assert two["floor"] == 4
 
 
 def test_calibration_same_deck_with_reiterate_must_floor_4():
-    """Identical list with Reiterate instead: buyback makes the turns
-    chainable -> hard B4 floor."""
+    """Identical list with Reiterate instead -> hard B4 floor.
+    2026-12-19: the two extra-turn cards carry the floor reason now
+    (2026-12-14 rules); the "repeatable" reason is reserved for the
+    one-card case."""
     r = estimate_bracket(_b3ish_turns_deck("Reiterate"))
     assert r["floor"] == 4
     assert r["estimate"] >= 4
     assert any(
-        "floor B4" in reason and "repeatable" in reason
+        "floor B4" in reason and "extra-turn" in reason
         for reason in r["reasons"]
     )
 
@@ -410,10 +491,11 @@ def test_calibration_same_deck_with_reiterate_must_floor_4():
 def test_calibration_worldgorger_reanimator_must_floor_4(
     monkeypatch, tmp_path,
 ):
-    """Worldgorger Dragon + Animate Dead with REAL oracle snapshots and
-    printed MVs (6 + 2 = 8, past the late-game threshold of 7): the
-    reanimation-aware pricing (2 + min(6, 2) = 4) must floor the deck at
-    B4. Before the fix this deck estimated floor 3 ("late-game pair")."""
+    """Worldgorger Dragon + Animate Dead with REAL oracle snapshots must
+    floor the deck at B4. 2026-12-19: the floor no longer depends on the
+    reanimation-aware pricing at all — since the 2026-12-14 rules every
+    game-ending two-card combo floors at B4 — so the reason cites the
+    two-card bar rather than "cheap/early"."""
     from tests.fixtures.real_oracles import ORACLES
     _warm_snapshot_cache(monkeypatch, tmp_path, {
         "Worldgorger Dragon": {"cmc": 6.0, **ORACLES["Worldgorger Dragon"]},
@@ -424,7 +506,7 @@ def test_calibration_worldgorger_reanimator_must_floor_4(
     ))
     assert r["floor"] == 4
     assert r["signals"]["n_two_card_combos"] == 1
-    assert any("cheap/early" in reason for reason in r["reasons"])
+    assert any("two-card game-ending" in reason for reason in r["reasons"])
 
 
 # ---------------------------------------------------------------------------
@@ -460,17 +542,27 @@ def test_tutor_density_reason_is_labeled_heuristic_not_official_rule():
 
 
 def test_two_non_chaining_extra_turn_cards_nudge_twice_a_single():
-    """The nudge is per card (capped at 2): two non-chaining extra-turn
-    spells score 2x the single-card weight."""
+    """REPINNED 2026-12-19 (name kept): there is no "two non-chaining
+    cards" nudge any more. One card adds the single-card weight; a
+    second turns the nudge into a B4 floor (2026-12-14 rules), so the
+    raw score does NOT grow by a second weight."""
     base = _raw(_deck(filler=30))
     one = _raw(_deck("Time Warp", filler=30))
     two = _raw(_deck("Time Warp", "Temporal Manipulation", filler=30))
-    assert (two - base) == pytest.approx(2 * (one - base))
+    assert (one - base) == pytest.approx(0.25)
+    assert two == pytest.approx(base)
+    assert estimate_bracket(_deck("Time Warp", "Temporal Manipulation",
+                                  filler=30))["floor"] == 4
 
 
 def test_fast_mana_pushes_up():
     base = _raw(_deck(filler=30))
-    fast = _raw(_deck("Dark Ritual", "Lotus Petal", "Mox Opal", filler=30))
+    # 2026-12-19: Culling the Weak replaces Mox Opal here — Mox Opal
+    # became a Game Changer on 2026-12-14 and left the NON-GC fast-mana
+    # list (the GC signal charges it instead; pinned in
+    # tests/test_bracket_rules.py).
+    fast = _raw(_deck("Dark Ritual", "Lotus Petal", "Culling the Weak",
+                      filler=30))
     assert fast > base
 
 
@@ -657,6 +749,9 @@ def test_small_lists_are_low_confidence():
 # Dashboard payload shape
 # ---------------------------------------------------------------------------
 
+# build_dashboard's salt probe reached json.edhrec.com behind a degrade
+# guard (audit open bug 3, 2026-09-09); miss instantly at the seam instead.
+@pytest.mark.usefixtures("offline_edhrec")
 def test_dashboard_payload_gains_bracket_estimate(tmp_path, monkeypatch):
     from commander_builder.deck_dashboard import build_dashboard
 

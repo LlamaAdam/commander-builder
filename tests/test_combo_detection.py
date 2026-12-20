@@ -166,23 +166,41 @@ def test_cheap_two_card_combo_still_floors_4():
 
 
 def test_expensive_two_card_combo_floors_3_not_4():
-    """Mikaeus + Triskelion is 12 total mana — you are not doing that early,
-    and B3 permits late-game two-card infinites. Floor 3."""
+    """REPINNED 2026-12-19 (name kept so history stays greppable): floor
+    4, not 3. Mikaeus + Triskelion is 12 total mana and the 2025-10-21
+    rules ("no two-card combos before turn six") let B3 run it. WotC's
+    Commander Brackets update of 2026-12-14 deleted "before turn six":
+    "If you want two-card combos, you need to move up to Bracket 4."
+    The pair is still DESCRIBED as late-game (is_late_game_combo); that
+    no longer buys a lower floor."""
+    from commander_builder.combo_detection import is_late_game_combo
     combo = {"cards": ["Mikaeus, the Unhallowed", "Triskelion"],
              "produces": "Infinite damage"}
     lookup = _mv_lookup(**{"Mikaeus,_the_Unhallowed": 6.0, "Triskelion": 6.0})
-    assert combo_bracket_floor(combo, lookup=lookup) == 3
+    assert combo_bracket_floor(combo, lookup=lookup) == 4
+    assert is_late_game_combo(combo, lookup=lookup) is True
 
 
 def test_late_game_threshold_is_inclusive():
     """Pin the documented constant's boundary: >= _LATE_GAME_COMBO_MV is
-    late, one below it is early."""
-    from commander_builder.combo_detection import _LATE_GAME_COMBO_MV
+    late, one below it is early.
+
+    REPINNED 2026-12-19: the boundary is asserted on the descriptive
+    ``is_late_game_combo`` now. It used to be asserted through
+    ``combo_bracket_floor`` (3 at the boundary, 4 below); since the
+    2026-12-14 rules the floor is 4 on BOTH sides, which is asserted
+    too so a speed exemption cannot quietly come back."""
+    from commander_builder.combo_detection import (
+        _LATE_GAME_COMBO_MV, is_late_game_combo,
+    )
     at = {"cards": ["A", "B"], "produces": "Win the game"}
-    assert combo_bracket_floor(
-        at, lookup=_mv_lookup(A=_LATE_GAME_COMBO_MV - 1, B=1)) == 3
-    assert combo_bracket_floor(
-        at, lookup=_mv_lookup(A=_LATE_GAME_COMBO_MV - 2, B=1)) == 4
+    late = _mv_lookup(A=_LATE_GAME_COMBO_MV - 1, B=1)
+    early = _mv_lookup(A=_LATE_GAME_COMBO_MV - 2, B=1)
+    assert is_late_game_combo(at, lookup=late) is True
+    assert is_late_game_combo(at, lookup=early) is False
+    assert is_late_game_combo(at, lookup=lambda n: None) is None
+    assert combo_bracket_floor(at, lookup=late) == 4
+    assert combo_bracket_floor(at, lookup=early) == 4
 
 
 def test_unresolvable_combo_keeps_the_strict_floor_of_4():
@@ -381,7 +399,11 @@ def test_cheap_partner_keeps_its_printed_cost_under_the_min():
 def test_non_creature_partner_is_never_repriced():
     """Reanimation cheats out CREATURE cards; a resolvable non-creature
     partner keeps its printed MV, so an expensive enchantment + Animate
-    Dead stays a late-game pair (floor 3)."""
+    Dead stays a late-game pair.
+
+    REPINNED 2026-12-19: the pricing half is unchanged; the floor half
+    was 3 ("late-game pair") and is 4 since the 2026-12-14 rules bar
+    every two-card combo below Bracket 4."""
     table = {
         "Animate Dead": _scry("Animate Dead", 2.0),
         "Huge Enchantment": {"cmc": 6.0, "type_line": "Enchantment",
@@ -390,7 +412,8 @@ def test_non_creature_partner_is_never_repriced():
     combo = {"cards": ["Huge Enchantment", "Animate Dead"],
              "produces": "Win the game"}
     assert combo_detection._combined_mana_value(combo, table.get) == 8.0
-    assert combo_bracket_floor(combo, lookup=table.get) == 3
+    assert combo_detection.is_late_game_combo(combo, lookup=table.get) is True
+    assert combo_bracket_floor(combo, lookup=table.get) == 4
 
 
 def test_unknown_partner_type_reprices_in_the_strict_direction():
@@ -415,14 +438,17 @@ def test_reanimation_combo_with_unresolvable_piece_stays_floor_4():
 
 
 def test_non_reanimation_pairs_keep_the_printed_sum():
-    """No reanimation piece -> the pre-existing printed-MV rule is
-    untouched (Sanguine Bond + Exquisite Blood stays the canonical
-    late-game B3 pair)."""
+    """No reanimation piece -> the printed-MV sum is untouched.
+
+    REPINNED 2026-12-19: Sanguine Bond + Exquisite Blood was "the
+    canonical late-game B3 pair" and this asserted floor 3. It is the
+    canonical casualty of WotC's update of 2026-12-14: an 11-mana
+    two-card combo is still a two-card combo, so the floor is 4."""
     lookup = _mv_lookup(**{"Sanguine_Bond": 5.0, "Exquisite_Blood": 6.0})
     combo = {"cards": ["Sanguine Bond", "Exquisite Blood"],
              "produces": "Infinite life drain"}
     assert combo_detection._combined_mana_value(combo, lookup) == 11.0
-    assert combo_bracket_floor(combo, lookup=lookup) == 3
+    assert combo_bracket_floor(combo, lookup=lookup) == 4
 
 
 def test_split_card_oracle_text_is_read_from_card_faces():
@@ -523,7 +549,12 @@ def test_one_piece_away_is_sorted_by_popularity_desc():
 
 def test_one_piece_away_carries_the_bracket_floor_completion_would_create():
     """So a B2 deck gets WARNED off the same row a B4 deck gets tempted by.
-    Cheap pair -> 4 (early-game, B3-illegal); expensive pair -> 3."""
+
+    REPINNED 2026-12-19: both rows carry floor 4. The expensive pair
+    (Sanguine Bond + Exquisite Blood, 11 mana) used to carry 3 under the
+    2025-10-21 "before turn six" rule, which the 2026-12-14 update
+    removed — completing EITHER two-card combo now takes a deck out of
+    Bracket 3."""
     deck = _deck("Thassa's Oracle", "Sanguine Bond")
     lookup = _mv_lookup(**{
         "Thassa's_Oracle": 2, "Demonic_Consultation": 1,   # 3 total -> early
@@ -532,7 +563,7 @@ def test_one_piece_away_carries_the_bracket_floor_completion_would_create():
     floors = {r["missing"]: r["bracket_floor"]
               for r in one_piece_away(deck, combos=_OPA_COMBOS, lookup=lookup)}
     assert floors["Demonic Consultation"] == 4
-    assert floors["Exquisite Blood"] == 3
+    assert floors["Exquisite Blood"] == 4
 
 
 def test_one_piece_away_matching_is_case_insensitive():

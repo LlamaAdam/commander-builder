@@ -1413,7 +1413,7 @@ def main(argv=None) -> int:
                              "legality is checked from local card data when "
                              "available (see the build module's policy).")
     parser.add_argument("--bracket", type=int, default=3,
-                        help="Target power bracket 1-5 (default 3 = Upgraded).")
+                        help="Target power bracket 1-5 (default 3 = Clash).")
     parser.add_argument("--deck-dir", "--out", dest="deck_dir", default=None,
                         help="Directory to write the .dck into "
                              "(default: the project's commander deck dir).")

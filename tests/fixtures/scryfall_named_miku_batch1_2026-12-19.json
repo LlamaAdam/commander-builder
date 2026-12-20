@@ -1,0 +1,220 @@
+{
+ "_provenance": {
+  "source": "https://api.scryfall.com/cards/named?exact=<name> (one request per card; each entry's _source is its URL)",
+  "captured": "2026-12-19 via the capture lane url: form",
+  "trimmed": "per card: name/layout/type_line/oracle_text/mana_cost/cmc/color_identity/game_changer/prices only (ids, image uris, legalities, set data dropped); values unedited"
+ },
+ "cards": {
+  "Omnipresence": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Omnipresence",
+   "name": "Omnipresence",
+   "layout": "normal",
+   "type_line": "Enchantment",
+   "oracle_text": "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.",
+   "mana_cost": "{5}{G}{G}{G}",
+   "cmc": 8.0,
+   "color_identity": [
+    "G"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "1.44",
+    "usd_foil": "1.76",
+    "usd_etched": null,
+    "eur": "1.36",
+    "eur_foil": "2.45",
+    "tix": "0.51"
+   }
+  },
+  "Boon Reflection": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Boon%20Reflection",
+   "name": "Boon Reflection",
+   "layout": "normal",
+   "type_line": "Enchantment",
+   "oracle_text": "If you would gain life, you gain twice that much life instead.",
+   "mana_cost": "{4}{W}",
+   "cmc": 5.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "8.11",
+    "usd_foil": "13.47",
+    "usd_etched": null,
+    "eur": "5.24",
+    "eur_foil": "8.11",
+    "tix": "0.02"
+   }
+  },
+  "Trostani, Selesnya's Voice": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Trostani%2C%20Selesnya%27s%20Voice",
+   "name": "Trostani, Selesnya's Voice",
+   "layout": "normal",
+   "type_line": "Legendary Creature — Dryad",
+   "oracle_text": "Whenever another creature you control enters, you gain life equal to that creature's toughness.\n{1}{G}{W}, {T}: Populate. (Create a token that's a copy of a creature token you control.)",
+   "mana_cost": "{G}{G}{W}{W}",
+   "cmc": 4.0,
+   "color_identity": [
+    "G",
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "4.90",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "1.93",
+    "eur_foil": null,
+    "tix": null
+   }
+  },
+  "Ojer Taq, Deepest Foundation // Temple of Civilization": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Ojer%20Taq%2C%20Deepest%20Foundation",
+   "name": "Ojer Taq, Deepest Foundation // Temple of Civilization",
+   "layout": "transform",
+   "type_line": "Legendary Creature — God // Land",
+   "cmc": 6.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "34.00",
+    "usd_foil": "37.19",
+    "usd_etched": null,
+    "eur": "22.88",
+    "eur_foil": "23.60",
+    "tix": "0.02"
+   }
+  },
+  "Ocelot Pride": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Ocelot%20Pride",
+   "name": "Ocelot Pride",
+   "layout": "normal",
+   "type_line": "Creature — Cat",
+   "oracle_text": "First strike, lifelink\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your end step, if you gained life this turn, create a 1/1 white Cat creature token. Then if you have the city's blessing, for each token you control that entered this turn, create a token that's a copy of it.",
+   "mana_cost": "{W}",
+   "cmc": 1.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "48.28",
+    "usd_foil": "48.51",
+    "usd_etched": null,
+    "eur": "40.01",
+    "eur_foil": "44.97",
+    "tix": "4.47"
+   }
+  },
+  "Black Panther, Wakandan King": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Black%20Panther%2C%20Wakandan%20King",
+   "name": "Black Panther, Wakandan King",
+   "layout": "normal",
+   "type_line": "Legendary Creature — Human Noble Hero",
+   "oracle_text": "First strike\nSurvey the Realm — Whenever Black Panther or another creature you control enters, put a +1/+1 counter on target land you control.\nMine Vibranium — {3}: Move all +1/+1 counters from target land you control onto target creature. If one or more +1/+1 counters are moved this way, you gain that much life and draw a card.",
+   "mana_cost": "{G}{W}",
+   "cmc": 2.0,
+   "color_identity": [
+    "G",
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "3.34",
+    "usd_foil": "5.22",
+    "usd_etched": null,
+    "eur": "2.54",
+    "eur_foil": "4.97",
+    "tix": "1.28"
+   }
+  },
+  "Angelic Accord": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Angelic%20Accord",
+   "name": "Angelic Accord",
+   "layout": "normal",
+   "type_line": "Enchantment",
+   "oracle_text": "At the beginning of each end step, if you gained 4 or more life this turn, create a 4/4 white Angel creature token with flying.",
+   "mana_cost": "{3}{W}",
+   "cmc": 4.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "2.05",
+    "usd_foil": "6.27",
+    "usd_etched": null,
+    "eur": "1.38",
+    "eur_foil": "5.37",
+    "tix": "0.04"
+   }
+  },
+  "Exalted Sunborn": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Exalted%20Sunborn",
+   "name": "Exalted Sunborn",
+   "layout": "normal",
+   "type_line": "Creature — Angel Wizard",
+   "oracle_text": "Flying, lifelink\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)",
+   "mana_cost": "{3}{W}{W}",
+   "cmc": 5.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "26.26",
+    "usd_foil": "28.86",
+    "usd_etched": null,
+    "eur": "19.93",
+    "eur_foil": "21.34",
+    "tix": "0.07"
+   }
+  },
+  "Halo Fountain": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Halo%20Fountain",
+   "name": "Halo Fountain",
+   "layout": "normal",
+   "type_line": "Artifact",
+   "oracle_text": "{W}, {T}, Untap a tapped creature you control: Create a 1/1 green and white Citizen creature token.\n{W}{W}, {T}, Untap two tapped creatures you control: Draw a card.\n{W}{W}{W}{W}{W}, {T}, Untap fifteen tapped creatures you control: You win the game.",
+   "mana_cost": "{2}{W}",
+   "cmc": 3.0,
+   "color_identity": [
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "7.50",
+    "usd_foil": "8.11",
+    "usd_etched": null,
+    "eur": "5.78",
+    "eur_foil": "6.89",
+    "tix": "0.02"
+   }
+  },
+  "Lathiel, the Bounteous Dawn": {
+   "_source": "https://api.scryfall.com/cards/named?exact=Lathiel%2C%20the%20Bounteous%20Dawn",
+   "name": "Lathiel, the Bounteous Dawn",
+   "layout": "normal",
+   "type_line": "Legendary Creature — Unicorn",
+   "oracle_text": "Lifelink\nAt the beginning of each end step, if you gained life this turn, distribute up to that many +1/+1 counters among any number of other target creatures.",
+   "mana_cost": "{2}{G}{W}",
+   "cmc": 4.0,
+   "color_identity": [
+    "G",
+    "W"
+   ],
+   "game_changer": false,
+   "prices": {
+    "usd": "0.78",
+    "usd_foil": "1.06",
+    "usd_etched": null,
+    "eur": "0.54",
+    "eur_foil": "0.92",
+    "tix": "0.27"
+   }
+  }
+ }
+}

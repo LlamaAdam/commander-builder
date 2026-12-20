@@ -118,6 +118,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Callable, Iterable, Optional
 
+from . import bracket_rules as _bracket_rules
 from .lift_analysis import MIN_CORPUS_DECKS
 from .staples import (
     POLITICS_SHIELD_REASON,
@@ -264,11 +265,12 @@ BRACKET_CURVE_TILT: dict[int, float] = {1: 0.15, 2: 0.10, 3: 0.0,
                                         4: -0.15, 5: -0.25}
 
 # --- bracket_pressure ------------------------------------------------------
-#: Game Changer cap per bracket, from WotC's bracket table: B1/B2 allow
-#: none, B3 allows 3, B4/B5 are unrestricted (``None`` == no cap). This
-#: is the ``bracket_cap`` GATE's table, not a modifier.
-GAME_CHANGER_CAP: dict[int, Optional[int]] = {1: 0, 2: 0, 3: 3,
-                                              4: None, 5: None}
+#: Game Changer cap per bracket, read from ``bracket_rules`` (2026-12-19;
+#: WotC update of 2026-12-14): B1/B2 none, B3 3, B4 6 -- it was
+#: unrestricted before -- B5 unrestricted (``None`` == no cap). This is
+#: the ``bracket_cap`` GATE's table, not a modifier.
+GAME_CHANGER_CAP: dict[int, Optional[int]] = {
+    n: r.max_game_changers for n, r in _bracket_rules.BRACKETS.items()}
 #: How many tutors a bracket tolerates before an extra one reads as
 #: bracket pressure. "Tutors should be sparse" at B1/B2 per the WotC
 #: guidance the audit prompt encodes.
@@ -282,7 +284,7 @@ FAST_MANA_BUDGET: dict[int, Optional[int]] = {1: 0, 2: 0, 3: 2,
 _PRESSURE_TUTOR = -8.0
 _PRESSURE_FAST_MANA = -6.0
 _PRESSURE_EXTRA_TURN = -10.0
-_PRESSURE_MLD = -20.0        # WotC prohibits mass land denial at B1-B3.
+_PRESSURE_MLD = -20.0        # WotC prohibits mass land denial at B1-B4.
 
 # --- salt ------------------------------------------------------------------
 # Mirrors ``web/deck_insights._SALT_WARN_THRESHOLD`` (1.5 on EDHREC's
@@ -1192,13 +1194,13 @@ def _gate_bracket_cap(name: str, ctx: DeckContext) -> Gate:
         # Already counted in the deck total — scoring it in place (cut
         # scoring) must not charge it for its own presence.
         return Gate("bracket_cap", True, "")
-    if ctx.game_changer_count >= cap:
-        return Gate(
-            "bracket_cap", False,
-            f"{name} is a Game Changer and bracket {ctx.bracket} allows "
-            f"{cap} (deck already has {ctx.game_changer_count})",
-        )
-    return Gate("bracket_cap", True, "")
+    # Count cap AND the Permanent Fast Mana cap (none at B3, three at
+    # B4 — 2026-12-14 rules); bracket_rules words the refusal.
+    why = _bracket_rules.adding_breaks_cap(
+        name, int(ctx.bracket),
+        [n for n in ctx.deck_cards if ctx.is_game_changer(n)],
+    )
+    return Gate("bracket_cap", why is None, why or "")
 
 
 def _gates(name: str, ctx: DeckContext) -> tuple[Gate, ...]:
@@ -1606,21 +1608,22 @@ def _mod_bracket_pressure(name: str, ctx: DeckContext) -> Optional[Modifier]:
     points = 0.0
     reasons: list[str] = []
 
-    if key in _MLD_CARDS and bracket <= 3:
+    if key in _MLD_CARDS and bracket < _bracket_rules.MASS_LAND_DENIAL_FLOOR:
         points += _PRESSURE_MLD
         reasons.append(
             f"mass land denial is prohibited at bracket {bracket}",
         )
     if key in _EXTRA_TURN_CARDS:
         already = ctx.extra_turn_count - (1 if in_deck else 0)
-        if bracket <= 2:
-            points += _PRESSURE_EXTRA_TURN
-            reasons.append(f"extra-turn spells are not allowed at "
-                           f"bracket {bracket}")
-        elif bracket == 3 and already >= 1:
+        # 2026-12-19 (rules of 2026-12-14): B1-B3 expect "0 - 1
+        # intentional extra turns" — ONE extra-turn card is fine even at
+        # B1/B2 (it used to be charged there); a second is not.
+        if (bracket < _bracket_rules.MULTIPLE_EXTRA_TURNS_FLOOR
+                and already >= 1):
             points += _PRESSURE_EXTRA_TURN
             reasons.append(f"deck already runs {already} extra-turn "
-                           f"spell(s); bracket 3 forbids chaining them")
+                           f"spell(s); bracket {bracket} expects at "
+                           f"most one extra-turn card")
     budget = TUTOR_BUDGET.get(bracket)
     if budget is not None and key in _TUTOR_CARDS:
         already = ctx.tutor_count - (1 if in_deck else 0)

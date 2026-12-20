@@ -1,0 +1,75 @@
+{
+  "old_deck": "[USER] Miku Current [B3].dck",
+  "new_deck": "[USER] Miku Batch1 [B3].dck",
+  "bracket": 3,
+  "timestamp": "2026-12-19T18:33:23.941870+00:00",
+  "mode": "pod",
+  "games_per_pod": 40,
+  "filler_pairs_used": [
+    [
+      "Filler Ezuri 1 [B3].dck",
+      "Filler Ezuri 2 [B3].dck"
+    ],
+    [
+      "Filler Muxus 1 [B3].dck",
+      "Filler Muxus 2 [B3].dck"
+    ]
+  ],
+  "total_games": 36,
+  "draws": 0,
+  "old_stats": {
+    "deck_filename": "[USER] Miku Current [B3].dck",
+    "games": 36,
+    "wins": 9,
+    "avg_ending_life": 0.5,
+    "avg_damage_taken": 84.3,
+    "avg_turns_when_won": 19.6,
+    "avg_turns_when_lost": 19.7,
+    "fastest_elimination_turn": 20,
+    "eliminations": 22
+  },
+  "new_stats": {
+    "deck_filename": "[USER] Miku Batch1 [B3].dck",
+    "games": 36,
+    "wins": 15,
+    "avg_ending_life": 80.1,
+    "avg_damage_taken": 55.0,
+    "avg_turns_when_won": 20.7,
+    "avg_turns_when_lost": 18.9,
+    "fastest_elimination_turn": 23,
+    "eliminations": 17
+  },
+  "pods": [],
+  "card_diff": {
+    "removed": [
+      "1 Black Panther, Wakandan King",
+      "1 Boon Reflection",
+      "1 Gaea's Cradle",
+      "1 Lathiel, the Bounteous Dawn",
+      "1 Omnipresence",
+      "7 Plains"
+    ],
+    "added": [
+      "1 Angelic Accord",
+      "1 Exalted Sunborn",
+      "1 Ocelot Pride",
+      "1 Ojer Taq, Deepest Foundation",
+      "8 Plains"
+    ]
+  },
+  "stopped_early": false,
+  "pods_planned": 2,
+  "failed_pods": 1,
+  "timed_out_pods": 0,
+  "excluded_games": 0,
+  "pod_failures": [],
+  "draw_policy": "plain_draw",
+  "h2h_seat_balance": {
+    "old_first": 0,
+    "new_first": 0
+  },
+  "winner": "new",
+  "margin": 6,
+  "signed_margin": 6,
+  "h2h_decisive": 24
+}

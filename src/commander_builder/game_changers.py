@@ -5,7 +5,23 @@ sub-cEDH brackets). The audit prompt's hardcoded fallback can drift; this
 module fetches the canonical list and caches it locally.
 
 Authoritative source: WotC's Commander Brackets page. Format isn't a JSON
-API — it's an HTML list — so we parse the page and extract card names.
+API. Since the 2026 site refresh the page is CLIENT-RENDERED: the list is
+not in the HTML body at all but inside a JavaScript payload as escaped
+strings (``entryTitle:"... Game Changer Wiki <group>" ... copy:"\u003Cli
+\u003E\u003Cauto-card\u003ENAME..."``). The ``<li>`` scan that used to
+work could only ever see site chrome, which is why every process served
+the bundled fallback (audit open bug 1, fixed 2026-09-09 against a real
+capture -- ``tests/fixtures/wotc_commander_page_2026-09-09.txt``).
+
+CATEGORIES (2026-12-19). WotC's Commander Brackets Beta Update of
+2026-12-14 sorted every Game Changer into exactly one of five categories
+(``CATEGORIES``) and made one of them -- Permanent Fast Mana -- a bracket
+rule (barred in Bracket 3, capped at three in Bracket 4; see
+``bracket_rules``). The page changed shape with it: the ``<group>`` in
+the entry title is now a CATEGORY, not a colour, which the colour-only
+parser rejected outright (so every process was back on the stale bundled
+list). Both shapes are parsed now; the category shape is pinned by
+``tests/fixtures/wotc_commander_page_2026-12-19.txt``.
 
 Cache: 7-day TTL since WotC updates are infrequent. On fetch failure, return
 the bundled fallback so audits keep running.
@@ -25,6 +41,13 @@ Public API:
 
     cards = offline_game_changers()  # same list, GUARANTEED no network
                                      # (cache-if-trusted, else bundled)
+
+    from commander_builder.game_changers import (
+        game_changer_categories, permanent_fast_mana,
+    )
+
+    game_changer_categories()["Gaea's Cradle"]  # -> "Permanent Fast Mana"
+    "Sol Ring" in permanent_fast_mana()         # -> False (not a GC)
 
 The fallback list mirrors `prompts/moxfield_audit_v3.md` reference data so
 the two stay in sync if WotC changes either side.
@@ -47,7 +70,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # (over-permissive) parser. Bumping the suffix is the simplest "invalidate
 # polluted caches everywhere" mechanism -- old game_changers.json files are
 # just orphaned. Bump again whenever the schema or parser changes shape.
-CACHE_PATH = REPO_ROOT / ".cache" / "game_changers.v2.json"
+#
+# v3 (2026-12-19). WHY a bump and not just a new key: a v2 cache holds the
+# pre-2026-12-14 list, and that list still shares 49 of its 53 names with
+# the new 59-card bundled list (83 % >= the 80 % trust bar) -- so an old
+# cache would have been TRUSTED and kept serving Biorhythm, Coalition
+# Victory, Consecrated Sphinx and Panoptic Mirror as Game Changers, with
+# no categories, for as long as the file existed. v3 also carries the
+# ``categories`` map.
+CACHE_PATH = REPO_ROOT / ".cache" / "game_changers.v3.json"
 USER_AGENT = "commander-builder/0.2"
 # WotC's MAINTAINED Commander format page — the living Game Changers list.
 #
@@ -68,8 +99,8 @@ CACHE_TTL_DAYS = 7
 # also the only way a parser regression can silently gut the list, so the
 # scrape has to earn it by looking like the real thing:
 #
-#   * ``_MIN_SCRAPED_NAMES`` — the official list has been in the 40-55 card
-#     range since launch (the bundled fallback is 53). A parse that yields
+#   * ``_MIN_SCRAPED_NAMES`` — the official list has been in the 40-60 card
+#     range since launch (the bundled fallback is 59). A parse that yields
 #     fewer than 40 plausible names found a redesigned page, a cookie wall,
 #     or an error page — not the list.
 #   * ``_MIN_FALLBACK_OVERLAP`` — the list changes by a handful of cards per
@@ -78,7 +109,7 @@ CACHE_TTL_DAYS = 7
 #     different page, not a WotC update.
 #
 # Both are deliberately loose enough to let a real revision through (WotC
-# could drop ~10 of 53 cards and still clear 80%) and tight enough that
+# could drop ~11 of 59 cards and still clear 80%) and tight enough that
 # garbage never replaces a known-good list. When the checks fail we use the
 # fallback WHOLESALE and do not cache — conservative on missing data.
 _MIN_SCRAPED_NAMES = 40
@@ -96,35 +127,71 @@ _MIN_FALLBACK_OVERLAP = 0.80
 # degradation. Reset by clear_memo (test isolation seam).
 _LAST_FETCH_DEGRADED = False
 
+#: The five categories WotC sorts the Game Changers into (2026-12-14
+#: update), in the order the page lists them. Every Game Changer is in
+#: exactly one. Only ``PERMANENT_FAST_MANA`` carries a bracket rule.
+PERMANENT_FAST_MANA = "Permanent Fast Mana"
+CATEGORIES: tuple[str, ...] = (
+    "Disruption", "Tutors", "Resource Advantage", PERMANENT_FAST_MANA,
+    "Combo Pieces",
+)
+
 # Fallback list — keep in sync with prompts/moxfield_audit_v3.md "Hardcoded
 # fallback" section. Update when the prompt updates (or when this module's
 # dynamic fetch surfaces additions).
-_FALLBACK = frozenset({
-    # White
-    "Drannith Magistrate", "Enlightened Tutor", "Farewell", "Humility",
-    "Serra's Sanctum", "Smothering Tithe", "Teferi's Protection",
-    # Blue
-    "Consecrated Sphinx", "Cyclonic Rift", "Force of Will",
-    "Fierce Guardianship", "Gifts Ungiven", "Intuition", "Mystical Tutor",
-    "Narset, Parter of Veils", "Rhystic Study", "Thassa's Oracle",
-    # Black
-    "Ad Nauseam", "Bolas's Citadel", "Braids, Cabal Minion",
-    "Demonic Tutor", "Imperial Seal", "Necropotence", "Opposition Agent",
-    "Orcish Bowmasters", "Tergrid, God of Fright", "Vampiric Tutor",
-    # Red
-    "Gamble", "Jeska's Will", "Underworld Breach",
-    # Green
-    "Biorhythm", "Crop Rotation", "Gaea's Cradle", "Natural Order",
-    "Seedborn Muse", "Survival of the Fittest", "Worldly Tutor",
-    # Multicolor
-    "Aura Shards", "Coalition Victory", "Grand Arbiter Augustin IV",
-    "Notion Thief",
-    # Colorless
-    "Ancient Tomb", "Chrome Mox", "Field of the Dead", "Glacial Chasm",
-    "Grim Monolith", "Lion's Eye Diamond", "Mana Vault", "Mishra's Workshop",
-    "Mox Diamond", "Panoptic Mirror", "The One Ring",
-    "The Tabernacle at Pendrell Vale",
-})
+#
+# 2026-12-19: the 59-card list of WotC's Commander Brackets Beta Update of
+# 2026-12-14, keyed by category. Versus the 53-card list bundled before:
+#   ADDED    Griselbrand, Sylvan Primordial (both unbanned the same day),
+#            Entomb, Demonic Consultation, Tainted Pact, Displacer Kitten,
+#            Mana Drain, Mox Opal, Mox Amber, Gemstone Caverns;
+#   REMOVED  Biorhythm, Coalition Victory, Consecrated Sphinx, Panoptic
+#            Mirror.
+# By colour: W 7 · U 11 · B 14 · R 3 · G 7 · Multi 3 · Colorless 14.
+# Pinned name-for-name against both verbatim captures (the announcement
+# and the maintained format page) in tests/test_game_changers.py.
+# Sol Ring is deliberately absent: "Sol Ring is not a Game Changer and is
+# not counted as Permanent Fast Mana."
+_FALLBACK_BY_CATEGORY: dict[str, tuple[str, ...]] = {
+    "Disruption": (  # 17
+        "Aura Shards", "Braids, Cabal Minion", "Cyclonic Rift",
+        "Drannith Magistrate", "Farewell", "Fierce Guardianship",
+        "Force of Will", "Glacial Chasm", "Grand Arbiter Augustin IV",
+        "Humility", "Narset, Parter of Veils", "Notion Thief",
+        "Opposition Agent", "Orcish Bowmasters", "Teferi's Protection",
+        "Tergrid, God of Fright", "The Tabernacle at Pendrell Vale",
+    ),
+    "Tutors": (  # 15
+        "Crop Rotation", "Demonic Consultation", "Demonic Tutor",
+        "Enlightened Tutor", "Entomb", "Gamble", "Gifts Ungiven",
+        "Imperial Seal", "Intuition", "Mystical Tutor", "Natural Order",
+        "Survival of the Fittest", "Tainted Pact", "Vampiric Tutor",
+        "Worldly Tutor",
+    ),
+    "Resource Advantage": (  # 11
+        "Bolas's Citadel", "Field of the Dead", "Griselbrand",
+        "Jeska's Will", "Mana Drain", "Necropotence", "Rhystic Study",
+        "Seedborn Muse", "Smothering Tithe", "Sylvan Primordial",
+        "The One Ring",
+    ),
+    PERMANENT_FAST_MANA: (  # 12
+        "Ancient Tomb", "Chrome Mox", "Gaea's Cradle", "Gemstone Caverns",
+        "Grim Monolith", "Lion's Eye Diamond", "Mana Vault",
+        "Mishra's Workshop", "Mox Amber", "Mox Diamond", "Mox Opal",
+        "Serra's Sanctum",
+    ),
+    "Combo Pieces": (  # 4
+        "Ad Nauseam", "Displacer Kitten", "Thassa's Oracle",
+        "Underworld Breach",
+    ),
+}
+#: card -> its one category, for the bundled list.
+_FALLBACK_CATEGORIES: dict[str, str] = {
+    name: category
+    for category, names in _FALLBACK_BY_CATEGORY.items()
+    for name in names
+}
+_FALLBACK = frozenset(_FALLBACK_CATEGORIES)
 
 
 def _cache_is_fresh(path: Path, ttl_days: int = CACHE_TTL_DAYS) -> bool:
@@ -168,8 +235,176 @@ def _looks_like_card_name(text: str) -> bool:
     return True
 
 
+# --- Client-rendered payload (2026-09-09; category shape 2026-12-19) --------
+# The current page ships its content as a JavaScript object literal. Each
+# content entry carries ``entryTitle:"..."`` and a ``copy:"..."`` string
+# whose value is HTML with JS-style escapes (``\u003C`` for ``<``,
+# ``\u002F`` for ``/``). The Game Changers live in entries titled
+# "Formats | Commander Refresh | Game Changer Wiki <group>" as
+# ``<li><auto-card>NAME</auto-card></li>`` items. Other entries on the
+# same page (nav, footer, product carousels) never carry "Game Changer"
+# in their title, which is the selector -- pinned by the verbatim
+# fixtures, not assumed.
+#
+# TWO SHAPES of <group>, both pinned by a real capture:
+#   * 2026-09-09: seven COLOUR entries (W, U, B, R, G, Multi, Colorless).
+#   * 2026-12-19: five CATEGORY entries (``CATEGORIES``); the colours
+#     moved INSIDE each entry's copy as ``<h3>`` sub-headings. The old
+#     ``(\w+)$`` title pattern read "Permanent Fast Mana" as "Mana" and
+#     "Resource Advantage" as "Advantage", found none of the seven
+#     colours, and rejected the page.
+# WHY ``<auto-card\b[^>]*>``: the 2026-12-19 page writes Mox Amber as
+# ``<auto-card face="https://...">Mox Amber</auto-card>``. A bare
+# ``<auto-card>`` match silently dropped that one card -- 58 names, well
+# inside every trust gate.
+_PAYLOAD_ENTRY_RE = re.compile(
+    r'entryTitle:"([^"]*Game Changer[^"]*)"[^{}]*?copy:"((?:[^"\\]|\\.)*)"',
+)
+_AUTO_CARD_RE = re.compile(r"<auto-card\b[^>]*>(.*?)</auto-card>", re.DOTALL)
+_JS_UNICODE_ESCAPE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _decode_js_string(value: str) -> str:
+    """Undo the JS string escapes the payload uses (``\\uXXXX``, ``\\/``,
+    ``\\"``, ``\\n``). Only these four occur in the captured page; anything
+    else is left alone rather than guessed at."""
+    value = _JS_UNICODE_ESCAPE_RE.sub(lambda m: chr(int(m.group(1), 16)), value)
+    return (value.replace("\\/", "/").replace('\\"', '"')
+                 .replace("\\n", "\n"))
+
+
+#: The seven colour entries the 2026-09-09 list is split across (R4-FU
+#: B-10, 2026-10-02), as the ``entryTitle`` suffix after "Game Changer
+#: Wiki ". Pinned by the verbatim fixture. The "Game Changers Info" entry
+#: is prose about the list and is never harvested.
+_PAYLOAD_COLOUR_ENTRIES: tuple[str, ...] = (
+    "W", "U", "B", "R", "G", "Multi", "Colorless",
+)
+_PAYLOAD_GROUP_TITLE_RE = re.compile(r"Game Changer Wiki (.+?)\s*$")
+_KNOWN_GROUPS = frozenset(_PAYLOAD_COLOUR_ENTRIES) | frozenset(CATEGORIES)
+
+
+def _parse_payload_entries(html: str) -> dict[str, set[str]]:
+    """``{group: names}`` for every ``Game Changer Wiki <group>`` entry in
+    the payload, where ``<group>`` is one of the seven colours (legacy
+    shape) or one of the five ``CATEGORIES`` (current shape). Entries
+    whose title names neither (the Info entry, any future "Game Changer
+    ..." prose block) are skipped."""
+    import html as _html_mod
+    entries: dict[str, set[str]] = {}
+    for m in _PAYLOAD_ENTRY_RE.finditer(html):
+        title_m = _PAYLOAD_GROUP_TITLE_RE.search(m.group(1))
+        if title_m is None or title_m.group(1) not in _KNOWN_GROUPS:
+            continue
+        copy = _decode_js_string(m.group(2))
+        names = entries.setdefault(title_m.group(1), set())
+        for raw_name in _AUTO_CARD_RE.findall(copy):
+            text = _html_mod.unescape(_TAG_RE.sub("", raw_name)).strip()
+            if _looks_like_card_name(text):
+                names.add(text)
+    return entries
+
+
+def _payload_required_entries(entries: dict[str, set[str]]) -> tuple[str, ...]:
+    """Which complete set of entries this payload must carry: the five
+    categories as soon as ANY category entry is present (the current
+    shape wins -- a page mid-migration must not pass on its colour
+    leftovers), else the seven colours."""
+    if any(c in entries for c in CATEGORIES):
+        return CATEGORIES
+    return _PAYLOAD_COLOUR_ENTRIES
+
+
+def _payload_missing_entries(entries: dict[str, set[str]]) -> list[str]:
+    """The required entries that are absent or carry no name (R4-FU B-10;
+    adapted 2026-12-19 to whichever shape the payload is in)."""
+    return [g for g in _payload_required_entries(entries) if not entries.get(g)]
+
+
+def _parse_card_names_from_payload(html: str) -> set[str]:
+    """Card names from the client-rendered payload (see the block comment
+    above). Returns an empty set when the page carries no such payload --
+    the caller then falls back to the legacy ``<li>`` scan, which keeps
+    the pre-refresh page shape (and its tests) working. Only the entries
+    of the payload's own shape are read; the Info entry never is."""
+    entries = _parse_payload_entries(html)
+    names: set[str] = set()
+    for group in _payload_required_entries(entries):
+        names |= entries.get(group, set())
+    return names
+
+
+def _parse_categories_from_html(html: str) -> dict[str, str]:
+    """``{card: category}`` from a category-shaped payload; ``{}`` for the
+    colour shape, the ``<li>`` shape, or an incomplete payload.
+
+    WotC says every Game Changer is in exactly one category but also that
+    "some cards ... fit more than one". Should a card ever be LISTED under
+    two, Permanent Fast Mana wins (it is the only category with a rule
+    attached, so that is the strict direction), then page order.
+    """
+    entries = _parse_payload_entries(html)
+    if _payload_required_entries(entries) is not CATEGORIES:
+        return {}
+    if _payload_missing_entries(entries):
+        return {}
+    out: dict[str, str] = {}
+    order = (PERMANENT_FAST_MANA,) + tuple(
+        c for c in CATEGORIES if c != PERMANENT_FAST_MANA)
+    for category in order:
+        for name in entries[category]:
+            out.setdefault(name, category)
+    return out
+
+
 def _parse_card_names_from_html(html: str) -> set[str]:
-    """Best-effort extraction of card names from the WotC announcement page.
+    """Card names from the WotC page: payload first, legacy ``<li>`` scan
+    second (2026-09-09).
+
+    The payload parser wins whenever it finds anything, because on the
+    current page the ``<li>`` scan finds ONLY chrome ("Accounts", "Card
+    Database", ...) -- five names, zero overlap with the list -- and the
+    trust gate then rejected the scrape in every process for months.
+
+    COMPLETENESS (R4-FU B-10, 2026-10-02; category shape 2026-12-19). WHY
+    a first line before the 80 % gate: the list is split across entries
+    (2026-12-19: Disruption 17 · Tutors 15 · Resource Advantage 11 ·
+    Permanent Fast Mana 12 · Combo Pieces 4 = 59 names), so a page that
+    lost the Resource Advantage or the Combo Pieces entry still clears
+    the overlap gate (48 / 55 names, 0.81 / 0.93), is cached for seven
+    days and served as the list. Losing Permanent Fast Mana lands at
+    47/59 = 0.797 — rejected by ONE card's margin, and one more WotC
+    addition elsewhere would let through a list on which every fast-mana
+    Game Changer reads as legal in Bracket 3. A payload is trusted
+    only when ALL the entries of its shape matched with at least one name
+    each (five categories, or the seven colours of the 2026-09-09 shape);
+    otherwise it is rejected here, by name, and nothing is cached. The
+    80 % gate stays as the second line (a parser regression that returns
+    junk in every entry).
+    """
+    entries = _parse_payload_entries(html)
+    if entries:
+        missing = _payload_missing_entries(entries)
+        if missing:
+            required = _payload_required_entries(entries)
+            kind = "category" if required is CATEGORIES else "colour"
+            print(
+                f"[game_changers] rejecting the WotC payload: {kind} "
+                f"entr{'y' if len(missing) == 1 else 'ies'} "
+                f"{', '.join(missing)} missing or empty (need all "
+                f"{len(required)}: {', '.join(required)}) — the page "
+                f"layout moved or the fetch was cut short; using the "
+                f"bundled fallback, not caching.",
+                file=sys.stderr, flush=True,
+            )
+            return set()
+        return _parse_card_names_from_payload(html)
+    return _parse_card_names_from_li_html(html)
+
+
+def _parse_card_names_from_li_html(html: str) -> set[str]:
+    """Legacy extraction: ``<li>`` items of the pre-refresh server-rendered page.
 
     Two defenses against polluting the result with site-chrome links (the
     prior scraper let "About", "Privacy Policy", "Wizards Play Network",
@@ -250,15 +485,39 @@ def offline_game_changers() -> frozenset[str]:
     immutable answer cannot be mutated back into the module's caches).
     Never raises: a corrupt cache degrades to the bundled list.
     """
+    global _FALLBACK_USED
+    why: str
     try:
         data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
         cached = {c for c in data.get("cards", []) if _looks_like_card_name(c)}
-        trusted, _overlap = _scrape_is_trustworthy(cached)
+        trusted, overlap = _scrape_is_trustworthy(cached)
         if trusted:
+            _FALLBACK_USED = False
             return frozenset(cached)
-    except (OSError, ValueError, AttributeError):
-        pass
+        why = (f"cache at {CACHE_PATH} failed the trust bar "
+               f"({len(cached)} names, {overlap:.0%} overlap with the "
+               f"bundled list)")
+    except (OSError, ValueError, AttributeError) as exc:
+        why = f"cache at {CACHE_PATH} unreadable ({type(exc).__name__}: {exc})"
+    # Loud once per process (2026-09-03, R3 F-15): this used to degrade
+    # with no output and no flag, so which list labeled a G3 row was
+    # unrecorded. The flag is what ``_deck_judge_prompt`` stamps into
+    # ``swap_label["staple_list_source"]``.
+    _FALLBACK_USED = True
+    if why not in _FALLBACK_WARNED:
+        _FALLBACK_WARNED.add(why)
+        print(f"[game_changers] WARN: using the BUNDLED Game Changers list "
+              f"({len(_FALLBACK)} cards, hand-synced) — {why}. Run "
+              f"load_game_changers() online to refresh.",
+              file=sys.stderr, flush=True)
     return _FALLBACK
+
+
+#: True when the last ``offline_game_changers()`` call served the bundled
+#: list instead of a trusted cache (R3 F-15). Read by the judge's swap
+#: labeling so the agreement table can separate rows by list source.
+_FALLBACK_USED: bool = False
+_FALLBACK_WARNED: set[str] = set()
 
 
 def _log_divergence(names: set[str]) -> None:
@@ -334,9 +593,11 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
         except (OSError, ValueError):
             pass  # Re-fetch on cache corruption.
 
+    categories: dict[str, str] = {}
     try:
         html = _http_get_text(WOTC_URL)
         scraped = _parse_card_names_from_html(html)
+        categories = _parse_categories_from_html(html)
     except (urllib.error.URLError, urllib.error.HTTPError, OSError, TimeoutError):
         scraped = set()
 
@@ -369,6 +630,10 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
                 "fetched_at": datetime.now(timezone.utc).isoformat(),
                 "source_url": WOTC_URL,
                 "cards": sorted(merged),
+                # 2026-12-19: card -> category as scraped ({} when the
+                # page was in a shape without categories).
+                "categories": {n: categories[n] for n in sorted(categories)
+                               if n in merged},
                 "scraped_count": len(scraped),
                 "fallback_count": len(_FALLBACK),
                 "fallback_overlap": round(overlap, 4),
@@ -407,8 +672,9 @@ _FOLDED: Optional[tuple[frozenset[str], frozenset[str]]] = None
 
 def clear_memo() -> None:
     """Reset the in-process memos (test isolation seam)."""
-    global _MEMO, _FOLDED, _LAST_FETCH_DEGRADED
+    global _MEMO, _FOLDED, _LAST_FETCH_DEGRADED, _CATEGORY_MEMO
     _MEMO = None
+    _CATEGORY_MEMO = None
     _FOLDED = None
     _LAST_FETCH_DEGRADED = False
 
@@ -446,6 +712,61 @@ def load_game_changers(force_refresh: bool = False) -> set[str]:
     return set(result)
 
 
+def game_changer_categories() -> dict[str, str]:
+    """``{card: category}`` for the Game Changers list (2026-12-19).
+
+    NEVER fetches (the same promise as :func:`offline_game_changers`):
+    the on-disk cache's scraped ``categories`` when the cache passes the
+    trust bar and carries them, else the bundled map. A card on a trusted
+    list whose category was not scraped (a legacy-shape cache) keeps its
+    bundled category when it has one and is otherwise simply absent --
+    callers must read "absent" as "uncategorised", never as fast mana.
+    Never raises. Memoized on the cache file's identity + mtime, because
+    per-card callers (the score gates) ask once per candidate.
+    """
+    global _CATEGORY_MEMO
+    try:
+        stamp = (str(CACHE_PATH), CACHE_PATH.stat().st_mtime_ns)
+    except OSError:
+        stamp = (str(CACHE_PATH), None)
+    if _CATEGORY_MEMO is not None and _CATEGORY_MEMO[0] == stamp:
+        return dict(_CATEGORY_MEMO[1])
+    result = _read_categories()
+    _CATEGORY_MEMO = (stamp, result)
+    return dict(result)
+
+
+_CATEGORY_MEMO: Optional[tuple[tuple, dict[str, str]]] = None
+
+
+def _read_categories() -> dict[str, str]:
+    try:
+        data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        cards = {c for c in data.get("cards", []) if _looks_like_card_name(c)}
+        scraped = data.get("categories") or {}
+        if _scrape_is_trustworthy(cards)[0] and isinstance(scraped, dict):
+            live = {n: c for n, c in scraped.items()
+                    if n in cards and c in CATEGORIES}
+            if live:
+                for name in cards - live.keys():
+                    if name in _FALLBACK_CATEGORIES:
+                        live[name] = _FALLBACK_CATEGORIES[name]
+                return live
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return dict(_FALLBACK_CATEGORIES)
+
+
+def permanent_fast_mana() -> frozenset[str]:
+    """The Game Changers in the Permanent Fast Mana category -- the only
+    category WotC's bracket rules count (none in Bracket 3, at most three
+    in Bracket 4). Sol Ring is not in it. Never fetches, never raises."""
+    return frozenset(
+        name for name, category in game_changer_categories().items()
+        if category == PERMANENT_FAST_MANA
+    )
+
+
 def is_game_changer(card_name: str) -> bool:
     """Convenience wrapper — `True` if `card_name` is on the GC list.
 
@@ -470,5 +791,6 @@ if __name__ == "__main__":
     print(json.dumps({
         "total": len(cards),
         "fallback_count": len(_FALLBACK),
+        "permanent_fast_mana": sorted(permanent_fast_mana()),
         "first_10": sorted(cards)[:10],
     }, indent=2))
