@@ -12,8 +12,8 @@ This module plays the list by itself — no opponents, no blockers, no
 interaction — for the first turns of a few thousand shuffled games and
 reports, per turn: lands on the battlefield, land drops missed, mana
 available / spent / left unused, cards in hand, and when ramp and the
-commander come down. It runs in about a second, before and after any
-swap, with no Forge.
+commander come down. It runs in well under a second, before and after
+any swap, with no Forge.
 
 WHAT A GOLDFISH IS, AND IS NOT. It is the list's own speed with a pilot
 that plays a land every turn it can and spends its mana. It is NOT a
@@ -73,7 +73,8 @@ THE MODEL (every simplification, in one place)
   are not used. An ``{X}`` spell is cast with X = 1 and then takes all
   the mana left.
 * Hand size is cut to seven at end of turn.
-* Only the first cast of the commander is modelled (no commander tax).
+* Only the first cast of the commander is modelled (no commander tax),
+  and only the first commander listed (a partner is not cast).
 
 DESIGN CONTRACT (the same as ``consistency``): offline through an
 injected ``lookup``; deterministic for a given seed; pure stdlib; and
@@ -471,7 +472,7 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
     extra: list[frozenset] = []       # rocks, creatures, auras: one colour set per mana
     pending: list[frozenset] = []     # extra mana that starts next turn
     doublers = pending_doublers = 0
-    tapped_now = 0                    # lands that arrived tapped this turn
+    tapped_idx: set[int] = set()      # lands (by index) that arrived tapped this turn
     drawn = 0
     commander_cast: Optional[int] = None
     first_spell: Optional[int] = None
@@ -481,12 +482,17 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
     rebounds: list[_GCard] = []       # land ramp that resolves again next turn
 
     def fetch(spell: _GCard, pool: Optional[list]) -> None:
+        """Resolve a land-ramp spell. ``pool`` is the mana pool of a
+        spell cast mid-turn (an untapped land adds to it), or ``None``
+        for a rebound at upkeep (the pool is built afterwards)."""
         for _ in range(spell.fetch_count):
             got = _take_land(library, drawn, spell)
             if got is None:
                 break
             lands.append(got)
-            if pool is not None and not spell.fetch_tapped:
+            if spell.fetch_tapped:
+                tapped_idx.add(len(lands) - 1)
+            elif pool is not None:
                 pool.append(got.sources)
                 pool.extend([any_colour] * doublers)
         for _ in range(spell.fetch_to_hand):
@@ -506,15 +512,10 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
         pending = []
         doublers += pending_doublers
         pending_doublers = 0
-        tapped_now = 0
-        early_lands: list[_GCard] = []
+        tapped_idx.clear()              # everything untaps
         for spell in rebounds:          # upkeep, before the draw
-            before = len(lands)
             fetch(spell, None)
-            early_lands += [] if spell.fetch_tapped else lands[before:]
-            tapped_now += len(lands) - before if spell.fetch_tapped else 0
         rebounds = []
-        rebound_tapped = tapped_now
         draw()
         # -- land drop ----------------------------------------------------
         in_play_colours = set().union(*(l.sources for l in lands)) if lands else set()
@@ -534,17 +535,10 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
             land = hand.pop(land_idx)
             lands.append(land)
             if land.enters_tapped:
-                tapped_now += 1
+                tapped_idx.add(len(lands) - 1)
         # -- mana ---------------------------------------------------------
-        # Lands that arrived tapped this turn give no mana: a tapped land
-        # drop is the last in the list, tapped rebound lands sit before it.
-        dead = set()
-        if tapped_now > rebound_tapped:
-            dead.add(len(lands) - 1)
-        if rebound_tapped:
-            first = len(lands) - (1 if land_played else 0) - len(early_lands) - rebound_tapped
-            dead.update(range(first, first + rebound_tapped))
-        pool: list = [l.sources for i, l in enumerate(lands) if i not in dead]
+        # Lands that arrived tapped this turn give no mana.
+        pool: list = [l.sources for i, l in enumerate(lands) if i not in tapped_idx]
         pool += [any_colour] * (doublers * len(pool))
         pool += extra
         spells = 0
