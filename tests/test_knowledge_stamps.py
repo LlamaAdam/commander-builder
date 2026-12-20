@@ -414,3 +414,20 @@ def test_verdict_breakdown_route_reports_the_stamps(db, monkeypatch, tmp_path):
     assert body["stamps"]["mixes_sim_pilots"] is True
     assert body["stamps"]["by_sim_pilot"] == {
         "unstamped": 2, "stock": 1, "patched+ai": 1}
+
+
+@pytest.mark.parametrize("env, pilot", [
+    ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
+      "COMMANDER_BUILDER_FORGE_AI": "engines, commander"},
+     "patched+ai(engines,commander)"),
+    ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
+      "COMMANDER_BUILDER_FORGE_AI": "1",
+      "COMMANDER_BUILDER_FORGE_AI_ONLY": "[USER]"},
+     "patched+ai(only=[USER])"),
+    ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
+      "COMMANDER_BUILDER_FORGE_AI": "off"}, "patched"),
+    ({"COMMANDER_BUILDER_FORGE_AI": "engines"}, "stock"),
+])
+def test_sim_pilot_names_a_partial_ai_setup(env, pilot):
+    """A fix-name list or a seat filter is not 'every fix, every seat'."""
+    assert ks.current_sim_pilot(env) == pilot

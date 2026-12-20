@@ -18,7 +18,12 @@ a change of measurement METHOD):
 ``sim_pilot``
     Which Forge build piloted the games behind the row: ``stock`` (the
     default jar), ``patched`` (``COMMANDER_BUILDER_FORGE_JAR`` set) or
-    ``patched+ai`` (``COMMANDER_BUILDER_FORGE_AI=1`` as well). The owner
+    ``patched+ai`` (``COMMANDER_BUILDER_FORGE_AI=1`` as well; a list of fix
+    names or ``COMMANDER_BUILDER_FORGE_AI_ONLY`` is spelled out in
+    brackets, e.g. ``patched+ai(engines,commander; only=[USER])``). The
+    stamp reads the jar variable: a patched build laid out as
+    ``vendor/forge`` WITHOUT that variable is stamped ``stock``, so set
+    it. The owner
     asked whether sims run before the AI fixes are still useful; they
     are, as long as they stay distinguishable from sims run on the
     improved AI. NULL = the row predates the stamp, i.e. stock.
@@ -62,7 +67,9 @@ SIM_PILOTS = (SIM_PILOT_STOCK, SIM_PILOT_PATCHED, SIM_PILOT_PATCHED_AI)
 
 FORGE_JAR_ENV = "COMMANDER_BUILDER_FORGE_JAR"
 FORGE_AI_ENV = "COMMANDER_BUILDER_FORGE_AI"
+FORGE_AI_ONLY_ENV = "COMMANDER_BUILDER_FORGE_AI_ONLY"
 _TRUTHY = ("1", "true", "yes", "on")
+_FALSY = ("", "0", "false", "no", "off")
 
 #: Brackets whose meaning the 2026-12-14 update changed.
 REDEFINED_BRACKETS = (3, 4, 5)
@@ -80,9 +87,22 @@ def current_sim_pilot(env: Optional[Mapping[str, str]] = None) -> str:
     env = os.environ if env is None else env
     if not str(env.get(FORGE_JAR_ENV) or "").strip():
         return SIM_PILOT_STOCK
-    if str(env.get(FORGE_AI_ENV) or "").strip().lower() in _TRUTHY:
-        return SIM_PILOT_PATCHED_AI
-    return SIM_PILOT_PATCHED
+    raw = str(env.get(FORGE_AI_ENV) or "").strip().lower().replace(" ", "")
+    if raw in _FALSY:
+        return SIM_PILOT_PATCHED
+    # A subset of the fixes, or fixes limited to some seats, is a different
+    # pilot from "every fix, every seat": say which, so the rows never pool
+    # silently. (A malformed value never gets here on a real run:
+    # forge_runner.ai_fixes_flag raises before a game is played.)
+    detail = []
+    if raw not in _TRUTHY:
+        detail.append(raw)
+    only = str(env.get(FORGE_AI_ONLY_ENV) or "").strip()
+    if only:
+        detail.append(f"only={only}")
+    if detail:
+        return f"{SIM_PILOT_PATCHED_AI}({'; '.join(detail)})"
+    return SIM_PILOT_PATCHED_AI
 
 
 def bracket_rules_stamp_for(created_at: Optional[str]) -> Optional[str]:
