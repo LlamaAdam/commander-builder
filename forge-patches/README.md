@@ -272,10 +272,16 @@ the jar's directory becomes Forge's working directory.
 override that points elsewhere is refused with that explanation. Then:
 
 ```
+export COMMANDER_BUILDER_FORGE_JAR=vendor/forge/forge-gui-desktop-2.0.16-jar-with-dependencies.jar
 export COMMANDER_BUILDER_FORGE_FLOW=1
 export COMMANDER_BUILDER_FORGE_AI=1
 commander-compare --old "<old>.dck" --new "<new>.dck" --bracket 3 --games 40
 ```
+
+The first line changes nothing about which jar runs (it is the one in
+`vendor/forge` either way); it is what tells the knowledge log that these
+games were piloted by the patched build, so they are stamped
+`patched+ai` and stay apart from stock results.
 
 With flow logging on, the per-game logs are kept (as with `--keep-logs`)
 and a `commander-flow` report for each version is printed after the A/B

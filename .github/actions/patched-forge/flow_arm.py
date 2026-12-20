@@ -117,6 +117,9 @@ def main() -> int:
         "label": args.label, "deck": args.deck.stem, "ai": ai,
         "games": report["games"], "complete": report["complete_games"],
         "wins": report["results"]["wins"],
+        "losses": report["results"]["losses"],
+        # Games Forge stopped at its 120 s limit: neither a win nor a loss.
+        "cut_off": report["results"]["cut_off"],
         "avg_own_turns": report["results"]["avg_own_turns"],
         "commander_games_cast": report["commander"]["games_cast"],
         "commander_avg_first_cast": report["commander"]["avg_first_cast_turn"],

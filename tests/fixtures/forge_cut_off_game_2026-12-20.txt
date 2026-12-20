@@ -1,0 +1,59 @@
+# PROVENANCE: real Forge output, not synthesized. One 4-player Commander game
+# of a local `commander-compare` run on the patched build (upstream tag
+# forge-2.0.16 + forge-patches/, -Dcb.flow=1 -Dcb.ai=1) in the development
+# sandbox on 2026-12-20, as saved by the replay store (game_1.log). Forge
+# stopped the game at its 120-second limit. Trimmed to the line kinds
+# Stopping slow match / Mulligan / Turn / Game Outcome / Match Result / Game
+# Result (52 of 2535 lines kept); no line is altered.
+Stopping slow match as draw
+Mulligan: Ai(2)-[USER] Miku Batch1 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(2)-[USER] Miku Batch1 [B3] has mulliganed down to 6 cards.
+Mulligan: Ai(4)-Filler Ezuri 2 [B3] has kept a hand of 7 cards
+Mulligan: Ai(1)-[USER] Miku Current [B3] has kept a hand of 7 cards
+Mulligan: Ai(2)-[USER] Miku Batch1 [B3] has kept a hand of 6 cards
+Mulligan: Ai(3)-Filler Ezuri 1 [B3] has kept a hand of 7 cards
+Turn: Turn 1 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 2 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 3 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 4 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 5 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 6 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 7 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 8 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 9 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 10 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 11 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 12 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 13 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 14 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 15 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 16 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 17 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 18 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 19 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 20 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 21 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 22 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 23 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 24 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 25 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 26 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 27 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 28 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 29 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 30 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 31 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 32 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 33 (Ai(4)-Filler Ezuri 2 [B3])
+Turn: Turn 34 (Ai(1)-[USER] Miku Current [B3])
+Turn: Turn 35 (Ai(2)-[USER] Miku Batch1 [B3])
+Turn: Turn 36 (Ai(3)-Filler Ezuri 1 [B3])
+Turn: Turn 37 (Ai(4)-Filler Ezuri 2 [B3])
+Game Outcome: Match Duration 1m : 59s
+Game Outcome: Turn 19
+Game Outcome: Ai(1)-[USER] Miku Current [B3] has won because all opponents have lost
+Game Outcome: Ai(2)-[USER] Miku Batch1 [B3] has won because all opponents have lost
+Game Outcome: Ai(3)-Filler Ezuri 1 [B3] has won because all opponents have lost
+Game Outcome: Ai(4)-Filler Ezuri 2 [B3] has won because all opponents have lost
+Match Result: Ai(1)-[USER] Miku Current [B3]: 0 Ai(2)-[USER] Miku Batch1 [B3]: 1 Ai(3)-Filler Ezuri 1 [B3]: 0 Ai(4)-Filler Ezuri 2 [B3]: 0
+Game Result: Game 1 ended in 120081 ms. Ai(2)-[USER] Miku Batch1 [B3] has won!

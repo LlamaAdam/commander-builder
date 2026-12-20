@@ -44,6 +44,8 @@ _MULLIGAN = re.compile(
     r"^Mulligan:\s+(Ai\(\d+\)-.+?) has (?:kept a hand of|mulliganed down to) (\d+) cards")
 _OUTCOME = re.compile(r"^Game Outcome:\s+(Ai\(\d+\)-.+?) has (won|lost) because (.+?)\s*$")
 _GAME_RESULT = re.compile(r"^Game Result: Game \d+ ended")
+# Printed by Forge's sim when a game exceeds its time limit (120 s).
+_CUT_OFF = "Stopping slow match as draw"
 # The real 2.0.16 wording is "default (ie. inherited from base class)
 # implementation of confirmAction is used by <card> for <AI class>", and it
 # goes to STDERR. Tolerant on purpose so older wordings still count.
@@ -74,6 +76,11 @@ class GameRec:
     won: Optional[bool] = None
     reason: Optional[str] = None
     complete: bool = False
+    # Forge stopped the game at its own time limit (2026-12-20). WHY it is
+    # kept apart: Forge then logs EVERY player as "has won because all
+    # opponents have lost", so counting those lines credited a win to each
+    # deck at the table.
+    cut_off: bool = False
 
     def ordered(self) -> list[TurnRec]:
         out = [self.turns[k] for k in sorted(self.turns)]
@@ -142,6 +149,10 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
                 games.append(game)
                 index += 1
                 game, active, current, touched = GameRec(game=(src, index)), None, None, False
+                continue
+            if line.startswith(_CUT_OFF):
+                game.cut_off = True
+                touched = True
                 continue
             marker = _AI_MARKER.search(line)
             if marker and "is used by" in line:
@@ -451,8 +462,9 @@ def build_report(
         "deck": player, "games": len(games),
         "complete_games": sum(1 for g in games if g.complete),
         "has_flow": has_flow, "own_turns": total_turns,
-        "results": {"wins": sum(1 for g in games if g.won),
-                    "losses": sum(1 for g in games if g.won is False),
+        "results": {"wins": sum(1 for g in games if g.won and not g.cut_off),
+                    "losses": sum(1 for g in games if g.won is False and not g.cut_off),
+                    "cut_off": sum(1 for g in games if g.cut_off),
                     "loss_reasons": dict(losses),
                     "avg_own_turns": _avg([len(g.turns) for g in games])},
         "mulligans": {"games_with_mulligan": sum(1 for g in games if g.mulligans),
@@ -550,6 +562,9 @@ def render_text(r: dict, max_cards: int = 40) -> str:
     ]
     if res["loss_reasons"]:
         lines.append("lost because: " + "; ".join(f"{k} x{v}" for k, v in res["loss_reasons"].items()))
+    if res.get("cut_off"):
+        lines.append(f"stopped by Forge's time limit: {res['cut_off']} game(s) — counted as neither "
+                     "win nor loss (Forge logs every player as the winner of such a game)")
     m = r["mulligans"]
     lines.append(f"mulligans: {m['games_with_mulligan']} game(s); kept hand sizes {m['kept_sizes']}")
     lines += ["", "Where it stalls"]

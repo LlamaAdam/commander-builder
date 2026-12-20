@@ -11,7 +11,8 @@
 # branch by a change to this file (bump `run:` below to repeat);
 # dispatchable once it is on the default branch.
 #
-# run: 4 (runs 2 and 3 were cancelled for patch changes; run 1 measured five candidate fixes: two were dropped, one was
+# run: 5 (run 4 counted games Forge stopped at its time limit as wins;
+# runs 2 and 3 were cancelled for patch changes; run 1 measured five candidate fixes: two were dropped, one was
 # generalised, one was added; see forge-patches/README.md)
 name: sim-ai
 
@@ -53,7 +54,8 @@ jobs:
           - {id: batch1-engines, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "engines", samples: "0"}
           - {id: batch1-commander, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "commander", samples: "0"}
           - {id: batch1-main2token, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "main2token", samples: "0"}
-          - {id: batch1-paylife, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "paylife,main2token", samples: "0"}
+          - {id: batch1-paylife, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "paylife", samples: "0"}
+          - {id: batch1-paylife-main2token, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "paylife,main2token", samples: "0"}
           - {id: batch1-all, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "1", samples: "0"}
           # Fixes for the deck under test only; its three opponents keep the
           # stock decisions. This is the arm to read the win rate from: with

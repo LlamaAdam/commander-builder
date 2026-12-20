@@ -252,6 +252,32 @@ def test_unify_seat_follows_a_deck_across_seats():
     assert "Ai(2)-Filler Muxus 1 [B3]" in flow_report.unify_seat([GAME], "[USER] Miku Current [B3]")[0]
 
 
+# -- games Forge stops at its time limit --------------------------------------
+
+CUT_OFF_GAME = (FIXTURES / "forge_cut_off_game_2026-12-20.txt").read_text(encoding="utf-8")
+
+
+def test_cut_off_game_logs_every_player_as_winner():
+    # The trap, pinned on real output: four "has won" lines for one game.
+    assert "Stopping slow match as draw" in CUT_OFF_GAME
+    assert CUT_OFF_GAME.count("has won because all opponents have lost") == 4
+
+
+@pytest.mark.parametrize("deck", ["[USER] Miku Current [B3]", "[USER] Miku Batch1 [B3]"])
+def test_cut_off_game_is_neither_win_nor_loss(deck):
+    report = flow_report.build_report(flow_report.unify_seat([CUT_OFF_GAME], deck), deck=deck)
+    assert report["games"] == 1
+    assert report["results"]["wins"] == 0 and report["results"]["losses"] == 0
+    assert report["results"]["cut_off"] == 1
+    assert "stopped by Forge's time limit: 1 game(s)" in flow_report.render_text(report)
+
+
+def test_a_normal_game_has_no_cut_off_line():
+    report = flow_report.build_report([GAME])
+    assert report["results"]["cut_off"] == 0
+    assert "time limit" not in flow_report.render_text(report)
+
+
 # -- commander-compare on the patched build ---------------------------------
 
 def test_compare_refuses_a_jar_override_outside_vendor(tmp_path, monkeypatch):
