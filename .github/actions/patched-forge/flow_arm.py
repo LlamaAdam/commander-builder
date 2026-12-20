@@ -68,6 +68,9 @@ def main() -> int:
     # turn is not in it, so every activation in the log is counted here too.
     me_stack = f"Add To Stack: Ai(1)-{args.deck.stem} activated "
     activated: dict[str, int] = {}
+    # The turn planner (fix "plan") logs one AiPlan line per planned decision.
+    me_plan = f'"player":"Ai(1)-{args.deck.stem}"'
+    plans = {"planned": 0, "changed": 0, "waited": 0}
     print(f"arm label={args.label!r} deck={args.deck.stem!r} ai={ai} games={args.games} "
           f"batch={args.batch} seed_base={args.seed_base}", flush=True)
     logs = []
@@ -87,10 +90,14 @@ def main() -> int:
             if l.startswith(me_stack):
                 card = l[len(me_stack):].split(" targeting ")[0].strip()
                 activated[card] = activated.get(card, 0) + 1
+            elif l.startswith("AiPlan: ") and me_plan in l:
+                plans["planned"] += 1
+                plans["changed"] += '"changed":true' in l
+                plans["waited"] += '"play":null' in l
         if i == 0 and args.samples:
             me = f'"player":"Ai(1)-{args.deck.stem}"'
             print("== RAW SAMPLE BEGIN")
-            for prefix in ("Flow: ", "AiDecision: "):
+            for prefix in ("Flow: ", "AiDecision: ", "AiPlan: "):
                 shown = 0
                 for l in lines:
                     if l.startswith(prefix) and me in l and shown < args.samples:
@@ -113,12 +120,13 @@ def main() -> int:
     print(flow_report.render_text(report, max_cards=args.max_cards))
     print("== FLOW REPORT END")
     by_turn = {str(b["own_turn"]): b for b in report["by_turn"]}
+    TURNS = ("3", "4", "5", "6", "7", "8", "9", "10")
     summary = {
         "label": args.label, "deck": args.deck.stem, "ai": ai,
         "games": report["games"], "complete": report["complete_games"],
         "wins": report["results"]["wins"],
         "losses": report["results"]["losses"],
-        # Games Forge stopped at its 120 s limit: neither a win nor a loss.
+        # Games Forge stopped at its clock (300 s): neither a win nor a loss.
         "cut_off": report["results"]["cut_off"],
         "avg_own_turns": report["results"]["avg_own_turns"],
         "commander_games_cast": report["commander"]["games_cast"],
@@ -126,12 +134,15 @@ def main() -> int:
         # The average hides the games where it was never cast; the list does not.
         "commander_first_cast_turns": sorted(report["commander"]["first_cast_turns"]),
         "dead_turns": report["dead_turns"]["count"], "own_turns": report["own_turns"],
-        "mana_unused": {t: by_turn[t]["avg_mana_unused"] for t in ("4", "5", "6", "7", "8") if t in by_turn},
-        "spells": {t: by_turn[t]["avg_spells_cast"] for t in ("4", "5", "6", "7", "8") if t in by_turn},
+        "mana_unused": {t: by_turn[t]["avg_mana_unused"] for t in TURNS if t in by_turn},
+        "spells": {t: by_turn[t]["avg_spells_cast"] for t in TURNS if t in by_turn},
+        # Turns behind each of those averages, so arms can be pooled by weight.
+        "turn_games": {t: by_turn[t]["games"] for t in TURNS if t in by_turn},
         "cards": {c["name"]: [c["games_seen"], c["games_cast"], c["turns_held_castable"],
                               c["turns_held"], c["activations"], c["avg_cast_turn"]]
                   for c in report["cards"] if not c["land"]},
         "activated_any_turn": dict(sorted(activated.items())),
+        "plans": plans,
         "ai_markers": sum(report["ai_markers"].values()),
     }
     print("ARM-SUMMARY " + json.dumps(summary, sort_keys=True))

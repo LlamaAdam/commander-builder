@@ -29,6 +29,7 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
 | `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey`, `TokenAi.checkPhaseRestrictions` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, such cards are no longer skipped as unplayable, and their token ability is used in the AI's own second main phase. |
+| `0007-ai-plan-the-turn.patch` | `CbAi`, `AiController.chooseSpellAbilitiesToPlayFromList`, `ComputerUtil.castPermanentInMain1`, `ComputerUtilAbility` | Fix `plan`: in its own main phases the AI picks a set of plays for the mana it has instead of the first play it approves of. Under measurement (`sim-ai.yml` run 8); see below. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
