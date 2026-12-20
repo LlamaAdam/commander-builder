@@ -90,6 +90,7 @@ jobs:
           {
             echo "COMMANDER_BUILDER_FORGE_FLOW=1"
             echo "COMMANDER_BUILDER_FORGE_AI=${{ matrix.ai || '0' }}"
+            echo "COMMANDER_BUILDER_FORGE_AI_ONLY=${{ matrix.ai_only }}"
             echo "COMMANDER_BUILDER_REPLAY_DIR=$RUNNER_TEMP/replays"
           } >> "$GITHUB_ENV"
           ls -la vendor/forge
