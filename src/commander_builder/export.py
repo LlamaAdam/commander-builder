@@ -36,6 +36,7 @@ from typing import Optional
 # ``_resolve_db_path`` (not a from-import of DEFAULT_DB_PATH) so the default
 # database is looked up at call time — a module-level constant copy would
 # bypass the test suite's DEFAULT_DB_PATH isolation patch.
+from .knowledge_stamps import STAMP_COLUMNS, carried_stamps
 from .knowledge_log import (
     Iteration,
     _resolve_db_path,
@@ -141,6 +142,11 @@ def _content_hash(row: dict) -> str:
     so ``scripts/merge_soak.py``'s fold dedupe shares the identical hash
     instead of copy-pasting it. This wrapper just binds export/import's
     identity choice: everything semantic, minus the machine-local ids."""
+    # 2026-12-20: an export taken before the provenance stamps existed
+    # has no stamp keys; the same row read locally has them as None.
+    # Absent and None are the same fact ("unstamped"), so they must
+    # hash alike or every pre-stamp backup re-imports as a "variant".
+    row = {**{col: None for col in STAMP_COLUMNS}, **row}
     return canonical_content_hash(row, _LOCAL_ONLY_COLUMNS)
 
 
@@ -254,6 +260,10 @@ def import_knowledge_log(
                 # number — NULL (chain root) is the honest fallback.
                 row_copy["parent_id"] = None
                 unresolved_parents += 1
+        # 2026-12-20: carry the source's stamps verbatim — a row from
+        # another machine was not piloted by THIS process's Forge, and an
+        # unstamped row must stay unstamped (owner decision BR-D1).
+        row_copy.update(carried_stamps(row))
         new_id = record_iteration(Iteration(**row_copy), db_path=db_path)
         inserted += 1
         if source_id is not None:

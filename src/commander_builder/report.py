@@ -191,6 +191,15 @@ def render_deck_history(
             f"— verdicts are only comparable within an era "
             f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested)"
         )
+    # 2026-12-20 (BR-D1): same idea for the two provenance stamps — the
+    # tally and the trajectory below pool rows across the 2026-12-14
+    # bracket update and across Forge pilots; name it when they do.
+    from .knowledge_stamps import summarize
+    for note in summarize(
+        {"bracket": it.bracket, "bracket_rules_as_of": it.bracket_rules_as_of,
+         "sim_pilot": it.sim_pilot} for it in history
+    )["notes"]:
+        lines.append(f"**Note**: {note}")
     lines.append("")
 
     # Win-rate trajectory (era-gated, 2026-08-20).

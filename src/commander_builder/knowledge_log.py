@@ -93,7 +93,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
 
-from . import dck_utils
+from . import dck_utils, knowledge_stamps
 from .forge_runner import VENDOR_FORGE
 
 DEFAULT_DB_PATH = VENDOR_FORGE.parent.parent / "knowledge_log.sqlite"
@@ -414,7 +414,7 @@ def _has_iso_date_prefix(stamp: str) -> bool:
     return True
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -441,6 +441,8 @@ CREATE TABLE IF NOT EXISTS iterations (
     measurement_era INTEGER,         -- v3: MEASUREMENT_ERAS key, NULL = unknown/mixed
     judge_verdict   TEXT,            -- v4 (FP-016): LLM panel opinion, NULL = judge did not run
     judge_report    TEXT,            -- v4: JSON JudgeReport
+    bracket_rules_as_of TEXT,        -- v5: bracket rules in force, NULL = before 2026-12-14 or unknown
+    sim_pilot       TEXT,            -- v5: stock / patched / patched+ai, NULL = stock (pre-stamp)
     FOREIGN KEY (parent_id) REFERENCES iterations(id)
 );
 
@@ -591,6 +593,12 @@ class Iteration:
     # facts and only NULL says the first one.
     judge_verdict: Optional[str] = None
     judge_report: Optional[dict] = None
+    # v5 (2026-12-20, owner decision BR-D1): provenance stamps, see
+    # ``knowledge_stamps``. None = "work it out" (``to_row`` stamps the
+    # rules in force and this process's Forge pilot);
+    # ``knowledge_stamps.UNSTAMPED`` = "store NULL".
+    bracket_rules_as_of: Optional[str] = None
+    sim_pilot: Optional[str] = None
     id: Optional[int] = None  # Set after insert.
 
     def to_row(self) -> dict:
@@ -608,6 +616,9 @@ class Iteration:
         # stays None (NULL) rather than being rounded to an era.
         if d.get("measurement_era") is None:
             d["measurement_era"] = measurement_era_for(d["created_at"])
+        # 2026-12-20: a row whose timestamp the writer left to the log
+        # is live work, so this process's environment names its pilot.
+        knowledge_stamps.stamp_row(d, live=self.created_at is None)
         d.pop("id", None)
         return d
 
@@ -654,6 +665,14 @@ class Iteration:
                 if "judge_report" in row.keys() and row["judge_report"]
                 else None
             ),
+            # Same legacy guard for the schema v5 stamps (2026-12-20).
+            bracket_rules_as_of=(
+                row["bracket_rules_as_of"]
+                if "bracket_rules_as_of" in row.keys() else None
+            ),
+            sim_pilot=(
+                row["sim_pilot"] if "sim_pilot" in row.keys() else None
+            ),
         )
 
 
@@ -699,6 +718,9 @@ def init_db(db_path: Optional[Path] = None) -> None:
       v3 → v4: add ``judge_verdict`` / ``judge_report`` + partial index
                for the FP-016 LLM deck judge. No backfill — see
                ``_migrate_to_v4`` (2026-08-20).
+      v4 → v5: add ``bracket_rules_as_of`` / ``sim_pilot`` provenance
+               stamps. No backfill, ever — see
+               ``knowledge_stamps.migrate_add_stamps`` (2026-12-20).
     """
     with _connect(_resolve_db_path(db_path)) as conn:
         # Per-statement execute, NOT executescript(): executescript()
@@ -715,6 +737,7 @@ def init_db(db_path: Optional[Path] = None) -> None:
         _migrate_to_v2(conn)
         _migrate_to_v3(conn)
         _migrate_to_v4(conn)
+        knowledge_stamps.migrate_add_stamps(conn)
         cur = conn.execute("SELECT version FROM schema_version")
         rows = cur.fetchall()
         if len(rows) > 1:
@@ -1103,6 +1126,10 @@ def stats_summary(db_path: Optional[Path] = None) -> dict:
             "pending": conn.execute("SELECT COUNT(*) FROM iterations WHERE verdict = 'pending'").fetchone()[0],
             "unique_decks": conn.execute("SELECT COUNT(DISTINCT deck_id) FROM iterations").fetchone()[0],
         }
+    # 2026-12-20 (BR-D1): the counts above pool every bracket-rules
+    # version and every sim pilot, unchanged; ``stamps`` sits beside
+    # them with the split and says when they are mixed.
+    rows["stamps"] = knowledge_stamps.stamp_summary(db_path)
     return rows
 
 
@@ -1173,7 +1200,8 @@ def fp013_gate_progress(
     init_db(db_path)
     with _connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT sim_report, measurement_era FROM iterations "
+            "SELECT sim_report, measurement_era, bracket, "
+            "bracket_rules_as_of, sim_pilot FROM iterations "
             "WHERE audit_manifest IS NOT NULL "
             "AND verdict IN ('kept', 'reverted', 'neutral') "
             "AND sim_report IS NOT NULL"
@@ -1181,6 +1209,7 @@ def fp013_gate_progress(
     count = 0
     relabelable = 0
     excluded_by_era = 0
+    counted: list[dict] = []  # 2026-12-20: for the stamp split below
     for row in rows:
         try:
             report = json.loads(row["sim_report"])
@@ -1194,6 +1223,7 @@ def fp013_gate_progress(
         era = row["measurement_era"]
         if isinstance(era, int) and era >= min_era:
             count += 1
+            counted.append(dict(row))
         elif era == FP013_RELABELABLE_ERA:
             relabelable += 1
         else:
@@ -1206,6 +1236,9 @@ def fp013_gate_progress(
         "relabelable": relabelable,
         "excluded_by_era": excluded_by_era,
         "pct": round(100.0 * count / target, 1) if target else 0.0,
+        # 2026-12-20 (BR-D1): ``count`` is unchanged and still pools
+        # bracket-rules versions and sim pilots; this says how.
+        "stamps": knowledge_stamps.summarize(counted),
     }
 
 

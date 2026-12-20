@@ -174,6 +174,7 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
     Gauntlet-mode rows are SKIPPED, not folded — separate schema, see
     ``_is_gauntlet_row``.
     """
+    from commander_builder.knowledge_stamps import carried_stamps
     from commander_builder.knowledge_log import (
         Iteration, _resolve_db_path, all_iterations, decisive_win_rate,
         record_iteration,
@@ -257,6 +258,10 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
             win_rate_old=decisive_win_rate(wa, decisive),
             win_rate_new=decisive_win_rate(wb, decisive),
             margin=delta,
+            # 2026-12-20: the stamps the soak row itself carries (soak
+            # writers stamp new rows); a row from before that stays
+            # unstamped — this fold did not run the games.
+            **carried_stamps(r),
         )
         record_iteration(it, db_path=db)
         # Register the fresh row immediately so a duplicate later in this
