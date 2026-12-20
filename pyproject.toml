@@ -76,6 +76,8 @@ commander-top        = "commander_builder.edhrec_client:top_main"
 # logs (stock log, plus Flow lines when the patched build produced them).
 commander-flow       = "commander_builder.flow_report:main"
 commander-combos     = "commander_builder.combo_detection:main"
+# `commander-win-routes` (FP-020, 2026-12-20): how a deck ends the game.
+commander-win-routes = "commander_builder.win_routes:main"
 commander-meta-test  = "commander_builder.meta_test:main"
 commander-auto-curate = "commander_builder.proposer:auto_curate_main"
 commander-improve     = "commander_builder.improve:improve_main"

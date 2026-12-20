@@ -122,6 +122,9 @@ _EMPTY_DECK_HEALTH = {
     "mana_sinks": {"count": 0, "cards": []},
     "wincon_protection": {"count": 0, "cards": []},
     "self_mill": {"count": 0, "cards": []},
+    # Win routes (FP-020): None is the "unavailable" shape, as for
+    # consistency below.
+    "win_routes": None,
     "role_targets": {"roles": {}, "under_built": []},
     # Consistency's unavailable shape IS None (the outage contract, same
     # as spell_density/mana_sinks when their lookups fail) -- the UI

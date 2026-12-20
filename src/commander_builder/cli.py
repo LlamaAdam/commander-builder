@@ -122,6 +122,8 @@ COMMANDS: tuple[Command, ...] = (
             "List EDHREC's most-played cards for a window / card type."),
     Command("combos", "commander-combos", "combo_detection:main", "analyze",
             "Detect infinite combos in a deck, or refresh the combo DB."),
+    Command("win-routes", "commander-win-routes", "win_routes:main", "analyze",
+            "How a deck ends the game: each win route as present / thin / none."),
     Command("meta-test", "commander-meta-test", "meta_test:main", "analyze",
             "Pit your deck against canonical reference builds at a bracket."),
     Command("corpus-themes", "commander-corpus-themes", "corpus_themes:main", "analyze",

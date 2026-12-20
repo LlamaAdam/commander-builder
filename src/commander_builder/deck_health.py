@@ -649,16 +649,25 @@ def compute_deck_health(deck_text: str) -> dict:
     docstring's contract). The UI renders None as an explicit
     "unavailable" tile.
     """
+    win_routes = win_routes_signal(deck_text)
     return {
         "mdfc": count_mdfc_lands(deck_text),
         "spell_density": compute_spell_density(deck_text),
         "mana_sinks": count_mana_sinks(deck_text),
         "wincon_protection": count_wincon_protection(deck_text),
         "self_mill": count_self_mill_enablers(deck_text),
+        # Win routes (FP-020): how the deck ends the game — present /
+        # thin / none per route. None under the outage contract.
+        # Schema-additive and NOT a grade input of its own; its one
+        # effect on the grade is through role_targets below, where a
+        # deck with a real route stops being told it lacks finishers.
+        "win_routes": win_routes,
         # Role target ratios (F2): flag roles below the gold-standard
         # template minimums (ramp/draw/removal/wipe/protection). The
         # complement of the saturation guard, which flags excess.
-        "role_targets": _role_targets_signal(deck_text),
+        "role_targets": _role_targets_signal(
+            deck_text,
+            win_route_verdict=(win_routes or {}).get("verdict", "unknown")),
         # Opening-hand consistency (consistency.py, wired 2026-08).
         # Schema-additive: a new reported key, NOT a grade input --
         # compute_health_grade must keep ignoring it (see module
@@ -667,7 +676,44 @@ def compute_deck_health(deck_text: str) -> dict:
     }
 
 
-def _role_targets_signal(deck_text: str) -> dict:
+#: Lookups that may all miss before ``win_routes_signal`` stops asking.
+_WIN_ROUTE_OUTAGE_MISSES = 8
+
+
+def win_routes_signal(deck_text: str) -> Optional[dict]:
+    """Deck-health signal: ``win_routes.detect_win_routes`` as a dict.
+
+    ``None`` when the verdict is ``unknown`` or the scan fails — the
+    outage contract every Scryfall-typed signal here follows: a deck
+    whose card text could not be read must render "unavailable", never
+    "no way to win". Uses the same fetching lookup as the other typed
+    signals so the tile fills on a cold cache the way they do.
+    """
+    # Outage breaker: this is the panel's Nth pass over the same card
+    # names, so during a Scryfall outage every lookup is another failed
+    # connection. Once the first lookups have all missed, stop asking —
+    # the verdict is "unknown" either way.
+    state = {"hits": 0, "misses": 0}
+
+    def _lookup(name: str):
+        if state["hits"] == 0 and state["misses"] >= _WIN_ROUTE_OUTAGE_MISSES:
+            return None
+        card = _lookup_card_safe(name)
+        state["hits" if card else "misses"] += 1
+        return card
+
+    try:
+        from .win_routes import detect_win_routes
+        wr = detect_win_routes(deck_text, lookup=_lookup)
+    except Exception:  # noqa: BLE001 -- degrade, never break the panel
+        return None
+    if wr.verdict == "unknown":
+        return None
+    return wr.to_dict()
+
+
+def _role_targets_signal(deck_text: str, *,
+                         win_route_verdict: Optional[str] = None) -> dict:
     """Deck-health signal: role counts vs ROLE_TARGETS minimums. Degrades
     to an empty shape on any failure so the rest of the panel renders.
 
@@ -682,7 +728,8 @@ def _role_targets_signal(deck_text: str) -> dict:
         from .staples import role_target_report
         names = [name for _qty, name in _iter_main_cards(deck_text)]
         commanders = [name for _qty, name in _iter_commander_cards(deck_text)]
-        return role_target_report(names, commanders)
+        return role_target_report(names, commanders,
+                                  win_route_verdict=win_route_verdict)
     except Exception:  # noqa: BLE001
         return {"roles": {}, "under_built": []}
 

@@ -157,6 +157,56 @@ function renderDeckHealthTiles(health, grade, suggestion) {
     flavor: wp.count >= 3 ? "good" : (wp.count >= 1 ? "neutral" : "warn"),
   }));
 
+  // Win-route tile (FP-020): how the deck ends the game. Three states,
+  // like the consistency tile below: key absent (legacy payload) renders
+  // nothing; null is the outage contract ("unavailable", never "none");
+  // a dict shows the verdict, the primary route, and in the tooltip
+  // every route with its pieces plus — for thin / none — what would
+  // count. Nothing here adds a card: the candidates are for the pilot.
+  const wr = health.win_routes;
+  if (wr === null) {
+    row.appendChild(renderHealthTile({
+      label: "Win route",
+      value: "—",
+      tooltip: "Win-route check unavailable (card text could not be read "
+        + "for most of the deck).",
+      flavor: "muted",
+    }));
+  } else if (wr !== undefined) {
+    const wrRoutes = wr.routes || [];
+    const wrPrimary = wrRoutes.find((r) => r.kind === wr.primary);
+    const wrLines = wrRoutes.map((r) => {
+      const pieces = (r.pieces || []).slice(0, 6).join(", ")
+        + ((r.pieces || []).length > 6 ? ` +${r.pieces.length - 6} more` : "");
+      const outlets = (r.outlets || []).length
+        ? `\n   outlets: ${r.outlets.slice(0, 6).join(", ")}` : "";
+      const note = r.note ? `\n   ${r.note}` : "";
+      return `${r.status === "present" ? "✓" : "~"} ${r.label}: ${pieces}`
+        + outlets + note;
+    });
+    const wrCands = (wr.candidates || []).slice(0, 5).map((c) => `- ${c.text}`);
+    const wrValue = { present: "Yes", thin: "Thin", none: "None" }[wr.verdict]
+      || wr.verdict;
+    row.appendChild(renderHealthTile({
+      label: "Win route",
+      value: wrValue,
+      sub: wrPrimary ? wrPrimary.label
+        : (wr.verdict === "none" ? "no closer detected" : ""),
+      tooltip: `How this deck ends the game: ${wr.summary}`
+        + (wrLines.length ? `\n\n${wrLines.join("\n")}` : "")
+        + ((wr.notes || []).length ? `\n\n${wr.notes.join("\n")}` : "")
+        + (wrCands.length
+          ? `\n\nWhat would count (nothing is added for you):\n`
+            + wrCands.join("\n")
+          : "")
+        + `\n\nRoutes checked: combo kill, alternate win card, drain, burn, `
+        + `poison, mill, go-wide, voltron, big creatures. A lock is not a `
+        + `route. "Thin" means a route is there but short of its bar.`,
+      flavor: wr.verdict === "present" ? "good"
+            : (wr.verdict === "thin" ? "neutral" : "warn"),
+    }));
+  }
+
   // Self-mill enablement tile.
   const sm = health.self_mill || { count: 0, cards: [] };
   row.appendChild(renderHealthTile({

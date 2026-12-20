@@ -109,10 +109,31 @@ Smaller follow-ups (no decision needed, just not done here):
 
 # FP-020 — Win routes: every deck needs a way to win, and the tool must know which
 
-**Status (2026-09-26): PROPOSED — scoping note + research in
+**Status (2026-12-20): PHASE 1 SHIPPED, Phase 2 partly, Phase 3 held
+at flag-only.** Shipped: `win_routes.py` (nine routes, per-route bars,
+`present` / `thin` / `none` / `unknown`), `combo_detection.combo_outcome`
+(kill / resource / value), the committed `data/combos_top1500.json`,
+`commander win-routes`, the deck-health "Win route" tile (reported, not
+a grade component), the finisher target satisfied by a `present` route,
+route pieces + outlets in `Intent.key_wincons`, stated-vs-detected in
+`commander adopt`, and the `improve` flag ("no closer detected;
+candidates: …" — nothing is added). Gate readings on the 58-deck corpus
+with real oracle text (in-sample — the bars were tuned on it): **G1**
+24 full + 4 partial of 29 stated decks, 1 miss (Zimone's X-spells, not
+one of the nine), 0 contradictions — passes (needs ≥ 25 and 0);
+**G3** finisher deficits 47 → 7 of 58 — passes (needs < 10). Verdicts:
+51 present, 6 thin, 1 none. **G2 is not read** — it needs the owner's
+own decks: `commander win-routes "<deck folder>" --fail-on-none`
+(add `--fetch` on a cold card cache); one false `none` on a finished
+deck keeps Phase 3 parked. Not done: the judge's plan-coherence gloss,
+`win_routes` on knowledge-log rows, route pieces in adopt's protected
+set (R3-D1 made primer protection opt-in; this follows it), bundling
+the combos file into the desktop EXE.
+
+*Earlier status (2026-09-26): PROPOSED — scoping note + research in
 mtga-advisor (`docs/ollama-analysis/WIN_ROUTES_SCOPE.md`,
-`WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5). No
-code yet.** **Owner decisions 2026-12-20:** D1 a loop without a
+`WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5).*
+**Owner decisions 2026-12-20:** D1 a loop without a
 recognised outlet reports `thin`; D2 per-route bars for `present`;
 D3 `improve` flags a missing route and never auto-adds, until G2 passes
 on the owner's decks; D4 commit the trimmed combos file with

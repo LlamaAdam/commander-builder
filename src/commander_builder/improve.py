@@ -765,6 +765,27 @@ def _safe_print(text: str = "", *, file=None, flush: bool = False) -> None:
         print(safe, file=stream, flush=flush)
 
 
+def _print_win_route_flag(deck_path: Path, bracket: Optional[int]) -> None:
+    """Print ``win_routes.improve_flag`` for the deck, if it has one.
+
+    FLAG ONLY. The loop below never adds a win condition because of this
+    line: choosing one is the largest identity change a deck can take,
+    and the owner's call (FP20-D3) is that the tool names candidates and
+    stops there until gate G2 has passed on their own decks. Reads the
+    local card cache only (no fetch before the sims start); a deck whose
+    text is not cached reads ``unknown`` and prints nothing. Never
+    raises — a report line must not cost an improve run.
+    """
+    try:
+        from .win_routes import detect_win_routes, improve_flag
+        text = deck_path.read_text(encoding="utf-8", errors="replace")
+        line = improve_flag(detect_win_routes(text), max_bracket=bracket)
+    except Exception:  # noqa: BLE001
+        return
+    if line:
+        _safe_print(f"[improve] {line}", flush=True)
+
+
 def _print_intent(intent: Intent) -> None:
     """Human-readable one-liner for the learned intent."""
     parts = [f"archetype={intent.archetype}"]
@@ -1827,6 +1848,11 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
             print(f"[improve] intent learning failed ({err}); proceeding "
                   + ("with --preferences only." if args.intent else "without intent."),
                   flush=True)
+
+    # Win-route flag (FP-020; owner decision FP20-D3, 2026-12-20): say
+    # so when the deck has no closer or only thin ones — and add nothing.
+    if not args.json:
+        _print_win_route_flag(deck_path, args.bracket)
 
     # LOUD up-front warning before any Forge/LLM time is spent, in the
     # RIGHT units: --sim-games is TOTAL pod games, the verdict gate
