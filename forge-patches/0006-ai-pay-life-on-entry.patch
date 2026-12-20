@@ -89,3 +89,21 @@ index 06e1f3c4..085bb15c 100644
                      p -= 10;
                  }
                  if (source.hasSVar("AIPriorityModifier")) {
+diff --git a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+index 2c1ed65f..2ca284dc 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+@@ -124,7 +124,12 @@ public class TokenAi extends SpellAbilityAi {
+         }
+         if ((ph.isPlayerTurn(ai) || ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS))
+                 && !sa.hasParam("ActivationPhases") && !sa.hasParam("PlayerTurn") && !isSorcerySpeed(sa, ai)
+-                && !haste && !pwMinus) {
++                && !haste && !pwMinus
++                // commander-builder (-Dcb.ai, 2026-12-20): the stock rule keeps a token ability for an opponent's
++                // combat, when the AI has usually tapped out. A permanent the AI paid life for is used in its own
++                // second main phase instead; without this it was cast and then activated in one cast out of five.
++                && !(CbAi.fix("paylife", ai) && ph.isPlayerTurn(ai) && ph.is(PhaseType.MAIN2)
++                        && sa.isActivatedAbility() && CbAi.paysLifeOnEntry(source))) {
+             return false;
+         }
+         return (!ph.getPhase().isAfter(PhaseType.COMBAT_BEGIN) && ph.isPlayerTurn(ai)) || !oneShot;

@@ -11,13 +11,15 @@
 # branch by a change to this file (bump `run:` below to repeat);
 # dispatchable once it is on the default branch.
 #
-# run: 6 -- only the four combined arms (see ONLY below). The off and
-# single-fix rows of the published table are run 5 (50590393583); run 6
-# repeats the combined arms after a fourth candidate fix ("token abilities
-# in the second main phase") was dropped for moving no number in this deck.
+# run: 7 -- the `paylife` arms and the four combined arms (see ONLY
+# below). The off, `engines` and `commander` rows of the published table
+# are run 5 (50590393583): those arms do not touch what changed since.
 # History: run 1 measured five candidates; runs 2-4 were cancelled or
 # superseded (patch changes, and a win count that included games Forge
-# stopped at its time limit).
+# stopped at its time limit); run 5 measured "token abilities in the
+# second main phase", which was dropped; run 6 showed `paylife` casting
+# Phyrexian Processor and then hardly using it, so `paylife` now also
+# covers the use of a permanent the AI paid life for.
 name: sim-ai
 
 on:
@@ -36,7 +38,7 @@ concurrency:
 env:
   # Comma list of arm ids to run; empty runs every arm. Narrowing a re-run
   # keeps CI use down when only some arms are affected by a change.
-  ONLY: "batch1-all,batch1-all-user,current-all,current-all-user"
+  ONLY: "batch1-paylife,current-paylife,batch1-all,batch1-all-user,current-all,current-all-user"
 
 jobs:
   # One build fills the jar cache so the arms below all restore it; the
@@ -71,6 +73,7 @@ jobs:
               {"id": "batch1-all", "deck": B1, "ai": "1"},
               {"id": "batch1-all-user", "deck": B1, "ai": "1", "only": "[USER]"},
               {"id": "current-off", "deck": CUR, "ai": "0"},
+              {"id": "current-paylife", "deck": CUR, "ai": "paylife"},
               {"id": "current-all", "deck": CUR, "ai": "1"},
               {"id": "current-all-user", "deck": CUR, "ai": "1", "only": "[USER]"},
           ]

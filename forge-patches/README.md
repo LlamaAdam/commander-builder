@@ -28,7 +28,7 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0003-ai-decision-log-and-fix-switch.patch` | new `forge-ai/.../forge/ai/CbAi.java`, one line in `AiController`, four in `SimulateMatch` | With `-Dcb.flow=1`: one `AiDecision: {json}` line for every verdict the AI gives on a considered play. Also holds the switch (`-Dcb.ai`) the later patches ask. Changes no decision. |
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
-| `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, and such cards are no longer skipped as unplayable. |
+| `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey`, `TokenAi.checkPhaseRestrictions` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, such cards are no longer skipped as unplayable, and their token ability is used in the AI's own second main phase. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
@@ -115,7 +115,11 @@ For a card whose "as this enters" replacement has the cost `PayLife<X>`
 life, never going below 10 life, and the card is exempt from the
 `AI:RemoveDeck:All` filter while the fix is on. The card script is not
 changed, so with the fix off the stock behaviour (never cast) is intact.
-The permanent's own ability (a token ability) keeps the stock timing.
+The permanent's token ability may then be used in the AI's own second
+main phase. Stock keeps a token ability for an opponent's combat, when
+the AI has usually tapped out: with the amount fixed but the timing left
+alone, Phyrexian Processor was cast 23 times in 192 games and activated
+5 times (CI run `50594370415`), which is life paid for nothing.
 This one is specific to a card pattern by nature: two cards in the whole
 card pool use it (a third, Nameless Race, caps the amount and is left to
 the stock AI).
@@ -337,7 +341,7 @@ Change `UPSTREAM_TAG`, push, and read the `forge-build` lane. `0001` and
 the new file of `0003` cannot conflict. `0002`-`0006` touch small hunks of
 `SimulateMatch.simulateSingleMatch`, `AiController` (the candidate loop and
 the `AI:RemoveDeck` filter), `ComputerUtilAbility.SortKey`,
-`ComputerUtil.castPermanentInMain1` and
+`ComputerUtil.castPermanentInMain1`, `TokenAi.checkPhaseRestrictions` and
 `AiCostDecision.visit(CostPayLife)`. If one stops applying, re-make its
 insertion by hand on the new tag and regenerate that diff with `git diff`;
 then re-run `sim-ai.yml`, because an upstream AI change can make a fix
