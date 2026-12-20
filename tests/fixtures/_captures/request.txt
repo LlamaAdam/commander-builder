@@ -1,0 +1,1 @@
+oracle-names: tests/fixtures/_captures/names_miku_decks.txt
