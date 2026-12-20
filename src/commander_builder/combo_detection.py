@@ -33,6 +33,13 @@ CardLookup = Callable[[str], Optional[dict]]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMBO_DATA_PATH = REPO_ROOT / "data" / "combos.json"
+# The COMMITTED top-1,500 capture (owner decision FP20-D4, 2026-12-20).
+# ``data/`` is gitignored, so before this file a fresh clone, CI and the
+# sandbox saw only the 20-entry ``_FALLBACK`` — no combo routes at all for
+# a new user. The file is Commander Spellbook's data, redistributed with
+# attribution (see its ``_provenance`` block and the README); a locally
+# refreshed ``data/combos.json`` still takes precedence over it.
+SHIPPED_COMBO_PATH = REPO_ROOT / "data" / "combos_top1500.json"
 SPELLBOOK_API = "https://backend.commanderspellbook.com/variants/"
 USER_AGENT = "commander-builder/0.2 (+https://github.com/LlamaAdam/commander-builder)"
 
@@ -71,10 +78,25 @@ _FALLBACK: list[dict] = [
 _COMBOS_CACHE: tuple[tuple[str, int, int], list[dict]] | None = None
 
 
+def combo_source() -> str:
+    """Which tier :func:`load_combos` reads right now: ``"refreshed"``
+    (the owner's ``data/combos.json``), ``"shipped"`` (the committed
+    top-1,500) or ``"fallback"`` (the 20 hand-curated entries). For
+    callers that must say how thorough a "none found" was."""
+    for label, path in (("refreshed", COMBO_DATA_PATH),
+                        ("shipped", SHIPPED_COMBO_PATH)):
+        try:
+            if path.exists():
+                return label
+        except OSError:
+            continue
+    return "fallback"
+
+
 def load_combos(force_fallback: bool = False) -> list[dict]:
     """Load the combo list: the refreshed ``data/combos.json`` if present,
-    else the hand-curated fallback. Each combo is ``{cards, produces,
-    [popularity], [identity]}``.
+    else the committed ``data/combos_top1500.json``, else the hand-curated
+    fallback. Each combo is ``{cards, produces, [popularity], [identity]}``.
 
     COPY CONTRACT: every return hands back a fresh LIST (append/sort/del
     on it is safe), but the combo dicts INSIDE are the cached objects
@@ -84,19 +106,21 @@ def load_combos(force_fallback: bool = False) -> list[dict]:
     NOT MUTATE a returned combo dict; copy it first. Pinned by
     ``test_load_combos_inner_dicts_are_shared_do_not_mutate``."""
     global _COMBOS_CACHE
-    if not force_fallback and COMBO_DATA_PATH.exists():
+    for path in (() if force_fallback else (COMBO_DATA_PATH, SHIPPED_COMBO_PATH)):
         try:
-            stat = COMBO_DATA_PATH.stat()
-            key = (str(COMBO_DATA_PATH), stat.st_mtime_ns, stat.st_size)
+            if not path.exists():
+                continue
+            stat = path.stat()
+            key = (str(path), stat.st_mtime_ns, stat.st_size)
             if _COMBOS_CACHE is not None and _COMBOS_CACHE[0] == key:
                 return list(_COMBOS_CACHE[1])
-            data = json.loads(COMBO_DATA_PATH.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
             combos = data.get("combos") if isinstance(data, dict) else data
             if combos:
                 _COMBOS_CACHE = (key, combos)
                 return list(combos)
         except (OSError, ValueError):
-            pass
+            continue
     # Same zero-copy contract as above: fresh list, shared inner dicts
     # (here the module-level _FALLBACK entries).
     return list(_FALLBACK)
@@ -287,6 +311,112 @@ def is_game_ending(combo: dict) -> bool:
     loop (the bracket-gating category). Case-insensitive substring match."""
     produces = str(combo.get("produces", "")).lower()
     return any(tok in produces for tok in _GAME_ENDING_TOKENS)
+
+
+# --------------------------------------------------------------------------- #
+# Combo OUTCOME (FP-020) — does the loop itself end the game?
+# --------------------------------------------------------------------------- #
+# WHY THIS SITS BESIDE is_game_ending AND DOES NOT REPLACE IT.
+# ``is_game_ending`` treats any "infinite" as game-ending. That is the right
+# reading for BRACKET pressure — a deck with infinite mana is a B4 deck
+# whether or not it holds a sink — and it stays untouched. It is the wrong
+# reading for "can this deck WIN": the Commander Spellbook top-1,500 carries
+# 641 "Infinite creature ETB" and 128 "Infinite colorless mana" combos that
+# end nothing on their own. ``combo_outcome`` splits a combo three ways:
+#
+#   kill      the loop wins by itself (win the game / an opponent loses the
+#             game / infinite damage, lifeloss, opponent mill, hasty tokens,
+#             combat phases, turns)
+#   resource  the loop makes an unbounded RESOURCE; ``needs`` names what kind
+#             (etb, death, tokens, mana, draw, ...). It becomes a win only if
+#             the deck also runs an OUTLET for that resource — matched in
+#             ``win_routes``, which owns the oracle text.
+#   value     everything else (blink, scry, Food, a lock). A lock is not a
+#             win (owner decision FP20-D5, 2026-12-20).
+#
+# The tables read the ``produces`` FEATURE strings Commander Spellbook
+# ships (290 distinct in the top-1,500 capture of 2026-09-26); they are
+# matched per feature, split on ";", so "Infinite self-mill" never reads as
+# "Infinite mill".
+
+#: Feature substrings that are a kill on their own.
+_KILL_FEATURES: tuple[str, ...] = (
+    "win the game",
+    "loses the game",
+    "infinite damage", "near-infinite damage",
+    "infinite combat damage", "near-infinite combat damage",
+    "infinite lifeloss", "near-infinite lifeloss",
+    "creature tokens with haste",
+    "infinite combat phases", "near-infinite combat phases",
+    "infinite turns",
+    # Decking a single opponent: Spellbook words it as their draw.
+    "card draw for target opponent", "draw triggers for target opponent",
+    # Hand-written wording of the 20-entry ``_FALLBACK`` list (Spellbook
+    # never uses these): Kiki-Jiki / Splinter Twin / Dualcaster copies are
+    # hasty attackers, and Sanguine Bond + Exquisite Blood drains.
+    "infinite creatures", "infinite life drain", "mill out",
+)
+
+#: Features that contain a kill substring but are not one.
+_NOT_KILL_FEATURES: tuple[str, ...] = (
+    "self-mill", "prevent all damage", "draw the game",
+)
+
+#: Resource feature substring -> the outlet KIND that turns it into a win.
+#: Order matters only for readability; every match is collected.
+_RESOURCE_FEATURES: tuple[tuple[str, str], ...] = (
+    ("creature etb", "etb"),
+    ("creature ltb", "ltb"),
+    ("death triggers", "death"),
+    ("creature sacrifice triggers", "death"),
+    ("creature tokens", "tokens"),
+    ("infinite tokens", "tokens"),  # _FALLBACK wording
+    ("storm count", "storm"),
+    ("card draw", "draw"),
+    ("draw triggers", "draw"),
+    ("mana", "mana"),
+    ("treasure tokens", "mana"),
+    ("lifegain", "lifegain"),
+    ("landfall", "landfall"),
+    ("land tokens", "landfall"),
+    ("artifact etb", "artifact_etb"),
+    ("artifact ltb", "artifact_death"),
+    ("artifact sacrifice triggers", "artifact_death"),
+    ("magecraft", "magecraft"),
+    ("+1/+1 counters", "big_creature"),
+    ("infinitely large creature", "big_creature"),
+    ("infinite power", "big_creature"),
+    ("infinitely powerful", "big_creature"),
+)
+
+
+def _is_opponent_mill(feature: str) -> bool:
+    return ("infinite mill" in feature
+            and "self-mill" not in feature)
+
+
+def combo_outcome(combo: dict) -> tuple[str, frozenset]:
+    """``("kill" | "resource" | "value", needs)`` for one combo.
+
+    ``needs`` is the set of outlet kinds a ``resource`` combo could be
+    closed by (empty for ``kill`` and ``value``). Pure string reading of
+    ``produces``; never raises. See the block comment above for why this
+    is separate from :func:`is_game_ending`.
+    """
+    produces = str(combo.get("produces", "") or "").lower()
+    features = [f.strip() for f in produces.split(";") if f.strip()]
+    needs: set[str] = set()
+    for feat in features:
+        if any(bad in feat for bad in _NOT_KILL_FEATURES):
+            continue
+        if any(tok in feat for tok in _KILL_FEATURES) or _is_opponent_mill(feat):
+            return "kill", frozenset()
+        for token, kind in _RESOURCE_FEATURES:
+            if token in feat:
+                needs.add(kind)
+    if needs:
+        return "resource", frozenset(needs)
+    return "value", frozenset()
 
 
 def _cached_scryfall(card_name: str) -> Optional[dict]:

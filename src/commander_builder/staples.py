@@ -1567,7 +1567,8 @@ def commander_role_credits(commander_names) -> dict[str, int]:
     return dict(out)
 
 
-def role_target_report(card_names, commander_names=None) -> dict:
+def role_target_report(card_names, commander_names=None, *,
+                       win_route_verdict: Optional[str] = None) -> dict:
     """Compare a deck's role counts against ROLE_TARGETS.
 
     Returns ``{"roles": {role: {count, target, base_target,
@@ -1591,6 +1592,17 @@ def role_target_report(card_names, commander_names=None) -> dict:
     The ``finisher`` count sums the base ``finisher`` bucket and the
     extended ``win_condition`` bucket; see ROLE_TARGETS' comment for why
     those two labels share one target.
+
+    ``win_route_verdict`` (FP-020) is ``win_routes``' deck verdict. The
+    finisher target asks "can this deck win?", and the pattern count
+    answers it only for drain and infect decks (45 of the 58 most-liked
+    primer decks fail it, every cEDH combo list among them). So a deck
+    whose verdict is ``present`` — some route clears its bar — has NO
+    finisher deficit whatever the pattern count says, and neither does
+    one whose verdict is ``unknown`` (an outage is not evidence of a
+    missing closer). The count is still reported; the row carries
+    ``satisfied_by: "win_route"`` so a reader can see why 0 of 3 is not
+    flagged. ``thin`` / ``none`` / omitted leave the count rule as it was.
     """
     counts = count_deck_roles(card_names)
     credits = commander_role_credits(commander_names)
@@ -1605,6 +1617,10 @@ def role_target_report(card_names, commander_names=None) -> dict:
                        "base_target": base_target,
                        "commander_credit": credit,
                        "deficit": max(0, target - count)}
+        if (role == "finisher" and win_route_verdict in ("present", "unknown")
+                and roles[role]["deficit"] > 0):
+            roles[role]["deficit"] = 0
+            roles[role]["satisfied_by"] = "win_route"
     under = sorted((r for r, v in roles.items() if v["deficit"] > 0),
                    key=lambda r: roles[r]["deficit"], reverse=True)
     return {"roles": roles, "under_built": under}

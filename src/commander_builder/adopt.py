@@ -563,7 +563,28 @@ def adopt_deck(
         "deck": deck_path.name,
         "explanation": explanation,
         "personalize": suggestions,
+        "win_routes": _win_routes_payload(
+            deck_text, primer_text, explanation.get("commanders") or [], lookup),
     }
+
+
+def _win_routes_payload(deck_text: str, primer_text: Optional[str],
+                        commanders: list, lookup) -> Optional[dict]:
+    """FP-020: how the deck wins by its cards, and — when there is a
+    primer — whether that matches what the primer says. Read-only like
+    everything in adopt: a missing route is REPORTED, never "fixed".
+    ``None`` when the scan fails; adopt must not die on a report line.
+    """
+    try:
+        from . import win_routes
+        wr = win_routes.detect_win_routes(deck_text, lookup=lookup)
+        out = wr.to_dict()
+        out["stated_vs_detected"] = (
+            win_routes.compare_stated(wr, primer_text, commanders)
+            if primer_text else None)
+        return out
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def render_adoption(payload: dict) -> str:
@@ -592,6 +613,36 @@ def render_adoption(payload: dict) -> str:
     wincon_line = ", ".join(exp["wincons"])
     add(f"  win-condition cards: {wincon_line or '(none detected)'}")
     add("")
+
+    wr = payload.get("win_routes")
+    if wr:
+        from .win_routes import ROUTE_LABELS
+        add("-- How it wins (from the cards) --")
+        add(f"  {wr['verdict']}: {wr['summary']}")
+        for r in wr["routes"]:
+            mark = "present" if r["status"] == "present" else "thin"
+            pieces = ", ".join(r["pieces"][:6])
+            add(f"  [{mark}] {r['label']}: {pieces}"
+                + (f" +{len(r['pieces']) - 6} more" if len(r["pieces"]) > 6 else ""))
+            if r["outlets"]:
+                add(f"      outlets: {', '.join(r['outlets'][:6])}")
+            if r["note"]:
+                add(f"      {r['note']}")
+        for note in wr.get("notes") or []:
+            add(f"  NOTE: {note}")
+        cmp_ = wr.get("stated_vs_detected")
+        if cmp_ and wr["verdict"] != "unknown":
+            def _names(kinds):
+                return ", ".join(ROUTE_LABELS.get(k, k) for k in kinds)
+            if cmp_["missing"]:
+                add(f"  primer says {_names(cmp_['missing'])}; "
+                    f"not found in the list")
+            if cmp_["agreed"]:
+                add(f"  primer and cards agree on: {_names(cmp_['agreed'])}")
+            if cmp_["contradicted"]:
+                add(f"  primer rules out {_names(cmp_['contradicted'])}, "
+                    f"but the cards show it")
+        add("")
 
     add("-- What the primer says --")
     if not pr["present"]:

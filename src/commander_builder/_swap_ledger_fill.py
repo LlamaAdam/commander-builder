@@ -181,7 +181,7 @@ def deck_cells(names: list[str], bracket: int, combos: Optional[list],
             " + ".join(c.get("cards") or []) for c in found)
     else:
         combo_cell = "None found"
-        if combos is None and not combo_detection.COMBO_DATA_PATH.exists():
+        if combos is None and combo_detection.combo_source() == "fallback":
             combo_cell += BUILTIN_COMBO_NOTE
     return {"bracket_gc_ok": gc_cell, "combo_check": combo_cell}
 

@@ -83,6 +83,20 @@ graded on generic signals.
   card lookup. New fixtures: real oracle text for the three Miku lists
   (123 cards) and 26 cards for the other commanders.
 
+### 2026-12-20 — `commander recs`: deck-conditional recommendations (FP-021 phase 1)
+
+- **`commander recs <deck.dck>`** (`build_assist.py`): for every nonland
+  card in the deck, reads its EDHREC card page and reports, per candidate,
+  `fit` (mean share of those cards' decks that also run it), `x base` (fit
+  over what general popularity alone would give), and the commander page's
+  inclusion and lift. Adds and cuts. `--sort specific` ranks by `x base`.
+- **Fetch budget:** one page per card through `edhrec_client`
+  (`fetch_card_page`: 0.5 s apart, 24 h cache under `.cache/edhrec/cards/`),
+  at most 40 cold fetches a run, with the counts printed.
+- **`--g1`** measures the FP-021 gate; **`--pages <bundle>`** runs offline
+  on captured pages. Result and caveats: `docs/future-plans.md`, FP-021.
+  `fit` does not feed the advisor.
+- The capture lane now waits 0.5 s between `url:` fetches.
 
 ### 2026-12-20 — Owner decisions: 300 s game clock, opt-in primer-link protection
 

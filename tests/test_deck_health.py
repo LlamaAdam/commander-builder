@@ -653,6 +653,7 @@ def test_compute_deck_health_returns_all_five_signals(monkeypatch):
     assert set(result.keys()) == {
         "mdfc", "spell_density", "mana_sinks",
         "wincon_protection", "self_mill", "role_targets", "consistency",
+        "win_routes",  # FP-020, schema-additive
     }
     # Each signal has its expected shape.
     assert "count" in result["mdfc"]
@@ -820,7 +821,12 @@ def test_compute_deck_health_consistency_is_strictly_additive(monkeypatch):
     )
     health = deck_health.compute_deck_health(_CONSISTENCY_DECK)
     assert isinstance(health.get("consistency"), dict)
-    legacy = {k: v for k, v in health.items() if k != "consistency"}
+    # FP-020's win_routes key is additive under the same contract: it
+    # is reported, it is not a grade component, and with a route-less
+    # deck (this one) it leaves role_targets exactly as before.
+    assert health["win_routes"]["verdict"] == "none"
+    legacy = {k: v for k, v in health.items()
+              if k not in ("consistency", "win_routes")}
     # Every pre-wiring field equals the individually-computed signal --
     # the aggregator added a key, it did not touch the others.
     assert legacy == {
