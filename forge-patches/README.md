@@ -27,7 +27,7 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0002-sim-attach-flow-logger.patch` | `forge-gui-desktop/.../forge/view/SimulateMatch.java` (8 added lines) | Attaches the logger to each simulated game when `-Dcb.flow=1` is set and prints its lines after the game log, before `Game Result:`. |
 | `0003-ai-decision-log-and-fix-switch.patch` | new `forge-ai/.../forge/ai/CbAi.java`, one line in `AiController`, four in `SimulateMatch` | With `-Dcb.flow=1`: one `AiDecision: {json}` line for every verdict the AI gives on a considered play. Also holds the switch (`-Dcb.ai`) the later patches ask. Changes no decision. |
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
-| `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana. |
+| `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
 | `0006-ai-token-abilities-in-main2.patch` | `TokenAi.checkPhaseRestrictions` | Fix `main2token`: token-making activated abilities may be used in the AI's own second main phase. |
 | `0007-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, and such cards are no longer skipped as unplayable. |
 
@@ -100,7 +100,14 @@ first-main-phase abilities spend the mana).
 
 ### `commander` (0005)
 
-A commander cast from the command zone gets +3 in the play order.
+A commander cast from the command zone gets +3 in the play order and may
+be cast in the first main phase. The second half matters as much as the
+first: with the order bonus alone the commander was still held for the
+second main phase, and in 83 of 93 such turns of a 24-game local run the
+mana had been spent by then on first-main-phase plays (a ramp spell,
+removal, a land's activated ability). The order bonus alone moved the
+average first cast from turn 5.76 to 5.18 (run 1); both halves are what
+the table below measures.
 
 ### `main2token` (0006)
 

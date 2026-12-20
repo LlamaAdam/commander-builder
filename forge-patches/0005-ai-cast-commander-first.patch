@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index 272cc2bc..ffadac90 100644
+index 272cc2bc..3406248a 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
 @@ -13,6 +13,7 @@ import forge.game.replacement.ReplacementEffect;
@@ -10,14 +10,15 @@ index 272cc2bc..ffadac90 100644
  
  /**
   * commander-builder patch (2026-12-20): a decision log and the switch for the AI fixes of this series.
-@@ -135,6 +136,16 @@ public final class CbAi {
+@@ -135,6 +136,17 @@ public final class CbAi {
          return false;
      }
  
 +    /**
 +     * Fix "commander" (2026-12-20): the spell is the AI's commander, cast from the command zone.
 +     * WHY: a commander deck is built around it; the stock order casts a four-mana commander only on a turn with no
-+     * dearer spell in hand, which measured a full turn late on average and never in some games.
++     * dearer spell in hand and nothing played in the first main phase, which measured a full turn late on average
++     * and never in a quarter of the games.
 +     */
 +    public static boolean isCommanderCast(final SpellAbility sa) {
 +        final Card host = sa == null ? null : sa.getHostCard();
@@ -27,6 +28,22 @@ index 272cc2bc..ffadac90 100644
      /** Hands over and forgets everything recorded so far (called by the sim after each game). */
      public static List<String> drain() {
          synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+index 3f48eb06..5faafc9e 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+@@ -1220,6 +1220,11 @@ public class ComputerUtil {
+         if (CbAi.fix("engines", ai) && CbAi.isValueEngine(card)) {
+             return true;
+         }
++        // commander-builder (-Dcb.ai, 2026-12-20): held for the second main phase, the commander loses its mana to
++        // whatever is played in the first one (ramp, removal, an activated ability), whatever its place in the order
++        if (CbAi.fix("commander", ai) && CbAi.isCommanderCast(sa)) {
++            return true;
++        }
+ 
+         if (card.hasSVar("PlayMain1")) {
+             if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
 index 9d567d74..06e1f3c4 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java

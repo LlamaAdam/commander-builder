@@ -36,10 +36,10 @@ index 5e0b3e73..56b8dd71 100644
          if (!player.canPayLife(c, isEffect(), ability)) {
              return null;
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index ffadac90..0f8128c0 100644
+index 3406248a..f3f6d529 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
-@@ -146,6 +146,35 @@ public final class CbAi {
+@@ -147,6 +147,35 @@ public final class CbAi {
          return host != null && sa.isSpell() && host.isCommander() && host.isInZone(ZoneType.Command);
      }
  
