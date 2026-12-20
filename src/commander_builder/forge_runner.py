@@ -377,26 +377,32 @@ def _run_streaming(
     return "".join(stdout_lines), "".join(stderr_buf), returncode, timed_out, error
 
 
+_RES_WARNED: set[str] = set()
+
+
 def _link_patched_res(patched_dir: Path, profile_dir: Path) -> None:
     """Give a profile dir the ``res/`` that belongs to the override jar.
 
     2026-12-20. WHY: Forge reads card scripts from ``<cwd>/res``. A
-    concurrent profile dir (vendor/forge2..N) run with the patched jar
-    would otherwise read its own stock ``res/`` -- or none at all, which
-    is a start-up exit. A profile without ``res`` gets a link (a copy
-    where links are not permitted). One that already has a DIFFERENT
-    ``res`` is refused: mixing a patched jar with another tree's scripts
-    would report numbers under the wrong label."""
+    concurrent profile dir (vendor/forge2..N) run with the override jar
+    and no ``res`` of its own is a start-up exit, so it gets a link to the
+    jar's (a copy where links are not permitted). A profile that already
+    has its own ``res`` keeps it: the patch series changes Java only, so
+    the scripts of the same Forge version are the same files. That stops
+    being true the day a patch edits a card script, hence one warning per
+    profile naming both directories."""
     src = patched_dir / "res"
     if not src.is_dir():
         return
     dst = profile_dir / "res"
     if dst.exists():
-        if dst.resolve() != src.resolve():
-            raise RuntimeError(
-                f"{profile_dir} has its own res/ but {FORGE_JAR_ENV} selects the jar in "
-                f"{patched_dir}. Remove that res/ (it is then linked to the jar's) or "
-                f"unset {FORGE_JAR_ENV}."
+        if dst.resolve() != src.resolve() and str(dst) not in _RES_WARNED:
+            _RES_WARNED.add(str(dst))
+            print(
+                f"[forge_runner] {profile_dir} runs the jar from {patched_dir} with its own "
+                f"res/ ({dst}), not the jar's ({src}). Fine while both are the same Forge "
+                "version and no patch edits card scripts.",
+                file=sys.stderr,
             )
         return
     profile_dir.mkdir(parents=True, exist_ok=True)

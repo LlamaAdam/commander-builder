@@ -187,12 +187,16 @@ def test_profile_dir_gets_the_patched_res(tmp_path, monkeypatch):
     forge_runner.ForgeRunner.for_profile(profile)  # second call: already linked, no error
 
 
-def test_profile_dir_with_another_res_is_refused(tmp_path, monkeypatch):
+def test_profile_dir_with_its_own_res_keeps_it_and_says_so_once(tmp_path, monkeypatch, capsys):
     _patched(tmp_path, monkeypatch)
+    monkeypatch.setattr(forge_runner, "_RES_WARNED", set())
     profile = tmp_path / "forge2"
     (profile / "res").mkdir(parents=True)
-    with pytest.raises(RuntimeError, match="its own res/"):
-        forge_runner.ForgeRunner.for_profile(profile)
+    forge_runner.ForgeRunner.for_profile(profile)
+    forge_runner.ForgeRunner.for_profile(profile)
+    assert (profile / "res").is_dir() and not (profile / "res").is_symlink()
+    err = capsys.readouterr().err
+    assert err.count("with its own") == 1 and "no patch edits card scripts" in err
 
 
 def test_profile_dir_is_untouched_without_the_override(tmp_path, monkeypatch):

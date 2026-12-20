@@ -28,15 +28,14 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0003-ai-decision-log-and-fix-switch.patch` | new `forge-ai/.../forge/ai/CbAi.java`, one line in `AiController`, four in `SimulateMatch` | With `-Dcb.flow=1`: one `AiDecision: {json}` line for every verdict the AI gives on a considered play. Also holds the switch (`-Dcb.ai`) the later patches ask. Changes no decision. |
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
-| `0006-ai-token-abilities-in-main2.patch` | `TokenAi.checkPhaseRestrictions` | Fix `main2token`: token-making activated abilities may be used in the AI's own second main phase. |
-| `0007-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, and such cards are no longer skipped as unplayable. |
+| `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, and such cards are no longer skipped as unplayable. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
 Without `-Dcb.ai` every AI decision is the stock decision: each changed
 line asks `CbAi.fix("<name>", player)` first.
 
-## The AI fixes (0004-0007), and how to switch them
+## The AI fixes (0004-0006), and how to switch them
 
 Off by default. They are separate from the logging flag so that ONE jar
 can play "logging only" (the baseline) and "logging plus fixes": that is
@@ -45,7 +44,7 @@ what makes a before/after honest.
 | Setting | Effect |
 |---|---|
 | `-Dcb.ai=1` / `COMMANDER_BUILDER_FORGE_AI=1` | all fixes on |
-| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `main2token`, `paylife`) |
+| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `paylife`) |
 | unset, or `0` | stock decisions |
 | `-Dcb.ai.only=[USER]` / `COMMANDER_BUILDER_FORGE_AI_ONLY=[USER]` | the fixes apply only to players whose name contains the text; the other seats keep stock decisions |
 
@@ -81,8 +80,8 @@ Per card of the original list:
 |---|---|---|
 | Anointed Procession, Parallel Lives (and Doubling Season, Mondrak, Exalted Sunborn, Cleric Class, Elspeth) | Outranked by every dearer spell; held for the second main phase and then `CantAfford`. | `engines` |
 | Trostani, Selesnya's Voice (commander) | Same: cost 4 (+1 as a creature) loses to every spell of five or more. | `commander` |
-| Halo Fountain | Cast: outranked as a three-drop. Used: `TokenAi.checkPhaseRestrictions` refuses a token ability without haste for the AI's whole own turn. | use: `main2token`; cast: not addressed |
-| Phyrexian Processor | Script flag `AI:RemoveDeck:All`: `AiController.getSpellAbilityToPlay` drops the card from the candidates. The flag exists because `AiCostDecision.visit(CostPayLife)` pays X = 0 life, which makes 0/0 tokens. | `paylife` (+ `main2token` to use it) |
+| Halo Fountain | Cast: outranked as a three-drop. Used: `TokenAi.checkPhaseRestrictions` refuses a token ability without haste for the AI's whole own turn, so the token mode fires in an opponent's combat when a white mana is left; the draw mode is used after the AI's own attack. | not addressed; see "Tried and dropped" |
+| Phyrexian Processor | Script flag `AI:RemoveDeck:All`: `AiController.getSpellAbilityToPlay` drops the card from the candidates. The flag exists because `AiCostDecision.visit(CostPayLife)` pays X = 0 life, which makes 0/0 tokens. | `paylife` |
 | Second Harvest | Not held by mistake. `CopyPermanentAi` (`AILogic$ DuplicatePerms`) answers `MissingNeededCards` until the AI controls two tokens, then casts it at the first chance, in any phase. | nothing to fix |
 | Seedborn Muse, Angelic Accord | No refusal. Five and four mana in a hand that usually holds something dearer; the mana was spent on other spells (about 0.8 mana per turn goes unused on turns 4-6). | not addressed; see "Tried and dropped" |
 | Heroic Intervention, Rootborn Defenses, Grand Crescendo | Held on purpose (protection). | left alone, and checked that it stays that way |
@@ -109,81 +108,111 @@ removal, a land's activated ability). The order bonus alone moved the
 average first cast from turn 5.76 to 5.18 (run 1); both halves are what
 the table below measures.
 
-### `main2token` (0006)
-
-Stock keeps an instant-speed token ability for an opponent's combat (a
-surprise blocker). In practice the AI has tapped out by then, so a
-"{4}, {T}: create a token" artifact is cast and then almost never used.
-With the fix the ability may be activated in the AI's own second main
-phase, where it competes with the spells in hand for the mana like any
-other play. Forge's 80% roll per consideration
-(`TOKEN_GENERATION_ABILITY_CHANCE`) still applies.
-
-### `paylife` (0007)
+### `paylife` (0006)
 
 For a card whose "as this enters" replacement has the cost `PayLife<X>`
 (Phyrexian Processor, Minion of the Wastes) the AI pays a third of its
 life, never going below 10 life, and the card is exempt from the
 `AI:RemoveDeck:All` filter while the fix is on. The card script is not
 changed, so with the fix off the stock behaviour (never cast) is intact.
+The permanent's own ability (a token ability) keeps the stock timing.
 This one is specific to a card pattern by nature: two cards in the whole
 card pool use it (a third, Nameless Race, caps the amount and is left to
 the stock AI).
 
 ### Proof: before / after from real games
 
-Instrument: `commander-flow` on seeded games. 48 games per arm, the
-owner's Batch 1 deck against the three filler seats `sim-flow.yml` uses,
-same jar and same six seeds in every arm; the arms differ only in
-`-Dcb.ai`. "Held" is turns a card sat in hand while Forge's mana estimate
-said it was affordable (the estimate over-counts some producers, so it
-errs high in every arm alike). Per-card rows rest on 5-15 sightings and
-are noisy; the pooled rows are the ones to read.
+Instrument: `commander-flow` on seeded games (`sim-ai.yml`). 48 games per
+arm, one deck against the three filler seats `sim-flow.yml` uses (two real
+fixture lists, not a curated bracket pool), the same jar and the same six
+seeds in every arm; the arms differ only in `-Dcb.ai`. Seeds give both
+arms the same shuffles; the games diverge with the first different
+decision.
 
-Run 1 (CI run `50581209708`, commit `e84ccd7`, fixes on all four seats):
+How to read the columns: "held per sighting" is the number of turns a card
+sat in hand while Forge's own mana estimate said it was affordable, per
+game it was seen in (the estimate over-counts some producers, so it errs
+high in every arm alike). "Protection" is Heroic Intervention, Rootborn
+Defenses and Grand Crescendo: holding them is correct, so that column
+should NOT rise. "Stopped" are games Forge's sim ended at its 120-second
+limit; Forge logs every player as the winner of such a game, so they are
+counted as neither win nor loss.
 
-| Arm (Batch 1 deck) | The three 4-mana doublers: cast / seen, held per sighting | All seven doublers: cast / seen | Commander: games cast, avg first turn | Protection spells: cast / seen | Wins |
-|---|---|---|---|---|---|
-| off (stock decisions) | 13 / 26 (50%), 2.5 | 43 / 63 (68%) | 34 of 48, T5.76 | 16 / 31 | 27 |
-| `engines` alone | 27 / 30 (90%), 0.6 | 56 / 68 (82%) | 28 of 48, T5.96 | 18 / 37 | 27 |
-| `commander` alone | 12 / 35 (34%), 3.1 | 36 / 73 (49%) | 39 of 48, T5.18 | 16 / 30 | 20 |
+The owner's Batch 1 deck (off and single-fix rows: CI run `50590393583`,
+commit `c2a61ad`; "all three" rows: pending):
 
-The same on the owner's Current deck, all fixes of run 1 against off:
-doublers 31 / 32 cast (97%) against 10 / 21 (48%); commander cast in 39
-of 48 games against 27.
+| Arm | 4-mana doublers: cast / seen, held per sighting | All 7 doublers: cast / seen | Commander: games cast, avg first turn, cast by turn 5 | Phyrexian Processor: cast / seen, activations | Protection: cast / seen | Won - lost - stopped |
+|---|---|---|---|---|---|---|
+| off (stock decisions) | 13 / 27 (48%), 2.9 | 49 / 67 (73%) | 33 of 48, T6.24, 13 | 0 / 10, 0 | 11 / 28 | 19 - 19 - 7 |
+| `engines` alone | 23 / 25 (92%), 0.6 | 54 / 62 (87%) | 31 of 48, T6.29, 15 | 0 / 5, 0 | 14 / 32 | 17 - 28 - 3 |
+| `commander` alone | 10 / 23 (43%), 3.2 | 28 / 48 (58%) | 42 of 48, T4.64, 30 | 0 / 12, 0 | 18 / 30 | 19 - 21 - 3 |
+| `paylife` alone | 16 / 22 (73%), 2.9 | 42 / 56 (75%) | 35 of 48, T6.06, 18 | 2 / 7, 2 | 9 / 28 | 20 - 22 - 5 |
+| all three, every seat | pending run 6 |
+| all three, this deck only | pending run 6 |
 
-RUN2-PLACEHOLDER
+The owner's Current deck:
+
+| Arm | 4-mana doublers: cast / seen, held per sighting | All 7 doublers: cast / seen | Commander: games cast, avg first turn, cast by turn 5 | Phyrexian Processor: cast / seen, activations | Protection: cast / seen | Won - lost - stopped |
+|---|---|---|---|---|---|---|
+| off (stock decisions) | 12 / 22 (55%), 2.6 | 30 / 48 (62%) | 29 of 48, T5.59, 16 | 0 / 4, 0 | 15 / 22 | 17 - 28 - 1 |
+| all three, every seat | pending run 6 |
+| all three, this deck only | pending run 6 |
+
+What the tables say:
+
+- **`engines` moves its number.** The three four-mana doublers are cast in
+  92% of the games they are seen in, against 48%, and sit affordable in
+  hand for 0.6 turns per sighting instead of 2.9.
+- **`commander` moves its number.** The commander is cast in 42 of 48
+  games against 33, on turn 4.64 on average against 6.24, and by turn 5
+  in 30 games against 13. On its own it takes the doublers' mana (43%
+  cast); together with `engines` both hold (see the "all three" rows).
+- **`paylife` moves its number, modestly.** Phyrexian Processor goes from
+  never cast (0 of 10 sightings) to cast in 2 of 7 and activated twice.
+  It is a four-mana artifact in the same queue as everything else, so it
+  is still held often.
+- **Protection is still held.** Cast in 39% of sightings with stock
+  decisions and (pending run 6) with the fixes; the AI did not start throwing
+  it away.
+- **Win rate, as a sanity check only.** Pending run 6.
+- Mana left unused per turn does not change (about 0.8 on turns 4-6 in
+  every arm): the fixes re-order spending, they do not find more mana.
+
+A/B demonstration on the improved AI: pending run 6.
 
 ### Tried and dropped
 
-Measured in CI run `50581209708` (48 games per arm, Batch 1 deck), each as
-a single-fix arm against the same jar and seeds:
+Each of these was built, measured as its own arm and removed.
 
 - **"A copy ability waits for the second main phase"** (Trostani's
-  populate was seen taking the mana of held permanents). It did what it
-  said -- spells cast per turn on turns 6-8 rose from 1.10 / 1.09 / 1.13 to
-  1.27 / 1.36 / 1.38 -- but the commander's populate activations fell
-  from 53 to 11 in 48 games: with the ability asked after the spells, the
-  mana was rarely left. Populate is this deck's engine, so the patch made
-  the sim test the deck worse. Dropped; `engines` already puts the
-  doublers ahead of the populate activation.
+  populate was seen taking the mana of held permanents; CI run
+  `50581209708`). It did what it said -- spells cast per turn on turns
+  6-8 rose from 1.10 / 1.09 / 1.13 to 1.27 / 1.36 / 1.38 -- but the
+  commander's populate activations fell from 53 to 11 in 48 games: with
+  the ability asked after the spells, the mana was rarely left. Populate
+  is this deck's engine, so the patch made the sim test the deck worse.
 - **"Lasting artifacts and enchantments earlier"** (+2 in the play order
-  for non-creature permanents with an ability). Alone it shortened the
-  holding of those cards (2.2 to 1.3 affordable turns per sighting) but
-  did not raise how often they were cast (63% to 62% of the games they
-  were seen in), and together with the other fixes it moved neither
-  (59%, 2.1). Dropped.
-- **Halo Fountain's token mode only** (untap-cost abilities in the second
-  main phase). In a two-deck test with twelve Halo Fountains (20 games per
-  arm, same seed) the number of token activations did not change (22
-  against 20): the fix only moved them from the opponent's combat to the
-  AI's own turn. It was replaced by the general `main2token` rule, which
-  does change a number (see the table).
+  for non-creature permanents with an ability; same run). Alone it
+  shortened the holding of those cards (2.2 to 1.3 affordable turns per
+  sighting) but did not raise how often they were cast (63% to 62% of
+  the games they were seen in), and together with the other fixes it
+  moved neither (59%, 2.1).
+- **"Token abilities in the AI's own second main phase"**, first for
+  untap costs only (Halo Fountain), then for every token-making activated
+  ability (CI runs `50586756481`, `50590393583`). Stock keeps such an
+  ability for an opponent's combat. In a two-deck test with twelve
+  Phyrexian Processors the general rule quadrupled the activations per
+  turn (0.27 to 1.11), and with twelve Halo Fountains it changed nothing
+  for the better (22 token activations against 18, 70 draws against 53,
+  20 games per arm). In the owner's deck, which is what counts, it moved
+  no number: Halo Fountain was activated 12 times in 48 games with stock
+  decisions and 11 with the rule; Phyrexian Processor twice with
+  `paylife` alone and not at all with `paylife` plus the rule.
 
-What the fixes do not do: plan toward Halo Fountain's win mode (it fired
-by accident in 2 of 20 two-deck games), hold populate for an end step, or
-make the AI cast more cards than its mana allows. A cheap card in a hand
-full of dearer ones is still cast late.
+What the fixes do not do: make the AI cast a cheap card while it holds a
+dearer one it can afford (Halo Fountain, Angelic Accord and Seedborn Muse
+are still cast late), plan toward Halo Fountain's win mode, hold populate
+for an end step, or find more mana.
 
 ## The `AiDecision:` line (schema `v` = 1)
 
@@ -290,8 +319,9 @@ summary. In CI, an entry of `sims/requests.json` with `"forge": "patched"`
 it run on stock Forge as before.
 
 A concurrent profile directory (`vendor/forge2`...) used with a jar
-override gets a link to the override's `res/`; one that already has a
-different `res/` is refused rather than run with mismatched scripts.
+override and no `res/` of its own gets a link to the override's `res/`.
+One that has its own keeps it, with one warning: the patches change Java
+only, so the scripts of the same Forge version are the same files.
 
 ### Measuring an AI change
 
@@ -304,10 +334,10 @@ patch belongs in that matrix as a single-fix arm before it ships.
 ## Moving to a newer upstream tag
 
 Change `UPSTREAM_TAG`, push, and read the `forge-build` lane. `0001` and
-the new file of `0003` cannot conflict. `0002`-`0007` touch small hunks of
+the new file of `0003` cannot conflict. `0002`-`0006` touch small hunks of
 `SimulateMatch.simulateSingleMatch`, `AiController` (the candidate loop and
 the `AI:RemoveDeck` filter), `ComputerUtilAbility.SortKey`,
-`ComputerUtil.castPermanentInMain1`, `TokenAi.checkPhaseRestrictions` and
+`ComputerUtil.castPermanentInMain1` and
 `AiCostDecision.visit(CostPayLife)`. If one stops applying, re-make its
 insertion by hand on the new tag and regenerate that diff with `git diff`;
 then re-run `sim-ai.yml`, because an upstream AI change can make a fix

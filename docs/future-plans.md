@@ -2101,3 +2101,58 @@ the first two.
   document order, which on the 2026-12-19 Trostani payload is a panel
   figure (109), not the commander's 13,353. Not used by the ledger;
   noticed while pinning the captures.
+
+## Forge AI fixes (2026-12-20) — what is still open
+
+Recorded when `forge-patches/0003`-`0006` landed. Numbers and method are
+in `forge-patches/README.md`.
+
+- **Cheap cards in a full hand are still cast late.** Forge's AI orders
+  plays by mana cost, highest first. The fixes lift doublers and the
+  commander out of that order; Halo Fountain (3), Angelic Accord (4) and
+  Seedborn Muse (5) are still cast only on a turn with nothing dearer to
+  do. A bonus for "lasting artifacts and enchantments" was measured and
+  did not raise their cast rate. What would: choosing the SET of plays
+  that uses the turn's mana best instead of one play at a time. That is a
+  change to `AiController.chooseSpellAbilitiesToPlayFromList`, not a
+  one-hunk patch.
+- **First-main-phase plays starve held permanents.** Permanents wait for
+  the second main phase; ramp, removal and activated abilities do not, and
+  take the mana first. The fixes exempt doublers and the commander. A
+  general rule ("do not make a first-main-phase play that leaves the best
+  held permanent unaffordable") was not attempted.
+- **Populate timing is stock.** Holding it for the second main phase cut
+  the activations by four fifths and was dropped. Holding it for an
+  opponent's end step, or choosing a token with an enters trigger over
+  the largest body, needs lookahead the heuristic AI does not have.
+- **Halo Fountain's win mode** is still reached only by accident, and its
+  token mode keeps the stock timing (an opponent's combat). Letting token
+  abilities fire in the AI's own second main phase was measured twice and
+  moved no number in the owner's deck.
+- **A quarter of the compare games are stopped by Forge's own clock.**
+  Forge's sim ends a game after 120 seconds ("Stopping slow match as
+  draw"). In the patched compare of 2026-12-20 that was 19 of 75 games;
+  in the single-deck arms 1 to 7 of 48. `commander-compare` credits such
+  a game by its existing policy; `commander-flow` now counts it as
+  neither win nor loss. Forge takes `-c <seconds>` to raise the limit and
+  `forge_runner` does not pass it. Raising it would cost runner time and
+  remove most of these.
+- **Fixes on every seat or on the tested deck only?** `sim-compare` runs
+  them on every seat (the opponents' commanders come down earlier too).
+  `ai_only` in `sims/requests.json` limits them to `[USER]` decks. Which
+  is the fairer test of a swap is the owner's call.
+- **The knowledge-log pilot stamp reads `COMMANDER_BUILDER_FORGE_JAR`.**
+  A compare on the patched build laid out as `vendor/forge` is stamped
+  `patched+ai` only when that variable is also set (to the jar inside
+  `vendor/forge`), and only for `COMMANDER_BUILDER_FORGE_AI=1`, not for a
+  list of fix names. `forge-patches/README.md` says to set it; the stamp
+  could read the jar itself instead.
+- **Stderr AI markers are not attributed to a deck.** They are counted
+  per sim. Attribution by card name (the marker names the card; the log
+  says who cast it) is possible and not built.
+- **Seeds pair the start, not the game.** `-s` gives both arms the same
+  shuffles; the games diverge with the first different decision. Per-card
+  rows of 48 games rest on 5-15 sightings; the pooled rows are the ones
+  that carry a conclusion.
+- **Re-measure on a new upstream tag.** An upstream AI change can make a
+  fix unnecessary or wrong; `sim-ai.yml` is the check.

@@ -2,7 +2,7 @@
 
 > **Update 2026-12-20.** The sections below are the stock AI as found on
 > 2026-12-19 and still describe it. Since then the patched build carries
-> switchable AI fixes (`forge-patches/0004`-`0007`, off by default), each
+> switchable AI fixes (`forge-patches/0004`-`0006`, off by default), each
 > measured in real games; see "2026-12-20: what was fixed, what was not"
 > at the end and `forge-patches/README.md` for the numbers. The sentence
 > "no AI patch ships with this change" was true on the 19th only.
@@ -146,19 +146,20 @@ the deck's cards. It orders plays by mana cost, highest first, approves
 them one at a time, and holds permanents for the second main phase, so a
 four-mana doubler or commander was answered `CantAfford` after something
 dearer took the mana. The fixes that shipped follow from that; three of
-the four planned items did not survive measurement or were superseded.
+the four planned items did not survive measurement or were never the
+problem.
 
 | 2026-12-19 plan item | Outcome |
 |---|---|
-| 1. Token ability with an untap cost in the AI's own second main phase | Built and measured. Alone it only moved the activation from the opponent's combat to the AI's turn (22 token activations against 20 in 20 two-deck games). Replaced by the general rule `main2token`: any token-making activated ability may be used in the AI's own second main phase. |
+| 1. Token ability with an untap cost in the AI's own second main phase | Built, measured and dropped, twice. For untap costs only, it moved the activation from the opponent's combat to the AI's turn without adding any (22 token activations against 20 in 20 two-deck games). As a general rule for every token-making ability it moved no number in the owner's deck either (Halo Fountain activated 12 times in 48 games with stock decisions, 11 with the rule). |
 | 2. `chooseUntapType`: prefer mana creatures | Not built. No game data pointed at it. |
 | 3. Populate: prefer tokens with triggers | Not built. Populate choices were adequate (see above); the problem found was elsewhere. |
 | 4. Planning toward Halo Fountain's win mode; holding populate for an end step | Still not attempted, for the reason given then. The win mode fired by accident in 2 of 20 two-deck games. |
 
 What shipped instead (all behind `-Dcb.ai`, see `forge-patches/README.md`):
-`engines` (doublers first), `commander` (commander first), `main2token`,
-`paylife` (Phyrexian Processor and its like get a life amount and are no
-longer skipped).
+`engines` (doublers first), `commander` (commander first) and `paylife`
+(Phyrexian Processor and its like get a life amount and are no longer
+skipped).
 
 Two further things were tried and dropped, both worth knowing for anyone
 who picks this up:
@@ -172,9 +173,10 @@ who picks this up:
 - **Ranking lasting artifacts and enchantments above bodies of the same
   cost** did not raise their cast rate.
 
-Halo Fountain after the fixes: it is still cast late when the hand holds
-dearer spells (a three-drop under "highest cost first"); once on the
-battlefield its token mode is used on the AI's own turn. Discount sim
-results for the card accordingly; the per-card table of `commander-flow`
-shows per run whether it was drawn, cast and used, and the new
-verdict section shows why not.
+Halo Fountain after the fixes: unchanged. It is still cast late when the
+hand holds dearer spells (a three-drop under "highest cost first"), its
+token mode still fires in an opponent's combat when a white mana is left,
+and its draw mode after the AI's own attack. Discount sim results for the
+card as before; the per-card table of `commander-flow` shows per run
+whether it was drawn, cast and used, and the new verdict section shows
+why not.
