@@ -109,10 +109,31 @@ Smaller follow-ups (no decision needed, just not done here):
 
 # FP-020 — Win routes: every deck needs a way to win, and the tool must know which
 
-**Status (2026-09-26): PROPOSED — scoping note + research in
+**Status (2026-12-20): PHASE 1 SHIPPED, Phase 2 partly, Phase 3 held
+at flag-only.** Shipped: `win_routes.py` (nine routes, per-route bars,
+`present` / `thin` / `none` / `unknown`), `combo_detection.combo_outcome`
+(kill / resource / value), the committed `data/combos_top1500.json`,
+`commander win-routes`, the deck-health "Win route" tile (reported, not
+a grade component), the finisher target satisfied by a `present` route,
+route pieces + outlets in `Intent.key_wincons`, stated-vs-detected in
+`commander adopt`, and the `improve` flag ("no closer detected;
+candidates: …" — nothing is added). Gate readings on the 58-deck corpus
+with real oracle text (in-sample — the bars were tuned on it): **G1**
+24 full + 4 partial of 29 stated decks, 1 miss (Zimone's X-spells, not
+one of the nine), 0 contradictions — passes (needs ≥ 25 and 0);
+**G3** finisher deficits 47 → 7 of 58 — passes (needs < 10). Verdicts:
+51 present, 6 thin, 1 none. **G2 is not read** — it needs the owner's
+own decks: `commander win-routes "<deck folder>" --fail-on-none`
+(add `--fetch` on a cold card cache); one false `none` on a finished
+deck keeps Phase 3 parked. Not done: the judge's plan-coherence gloss,
+`win_routes` on knowledge-log rows, route pieces in adopt's protected
+set (R3-D1 made primer protection opt-in; this follows it), bundling
+the combos file into the desktop EXE.
+
+*Earlier status (2026-09-26): PROPOSED — scoping note + research in
 mtga-advisor (`docs/ollama-analysis/WIN_ROUTES_SCOPE.md`,
-`WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5). No
-code yet.** **Owner decisions 2026-12-20:** D1 a loop without a
+`WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5).*
+**Owner decisions 2026-12-20:** D1 a loop without a
 recognised outlet reports `thin`; D2 per-route bars for `present`;
 D3 `improve` flags a missing route and never auto-adds, until G2 passes
 on the owner's decks; D4 commit the trimmed combos file with
@@ -131,6 +152,80 @@ capture lane gained `oracle-names:` and `combos:` request forms for
 this (2026-09-26); the captures were consumed into the mtga-advisor
 research record and deleted here per the lane discipline.
 
+
+# FP-021 — Build assist: recommendations conditioned on the cards already picked
+
+**Status (2026-12-20): Phase 1 shipped (`commander recs`, CLI, read-only).
+The Build panel (Phase 2) and advisor integration (Phase 3) are not built.**
+Scoping note: mtga-advisor `docs/ollama-analysis/BUILD_ASSIST_SCOPE.md`.
+
+Owner decisions, all answered 2026-12-20:
+
+| | Decision | What the code does |
+|---|---|---|
+| D1 | EDHREC's public per-card pages, not `POST /api/recs` | `edhrec_client.fetch_card_page` reads `json.edhrec.com/pages/cards/<slug>.json` |
+| D2 | CLI first | `commander recs <deck.dck>` (`build_assist.py`); no web surface |
+| D3 | One fetch per picked card, 0.5 s apart, 24 h cache, 40 per session, count shown | `MAX_FETCHES_PER_SESSION = 40` counts cold fetches only; cached pages are free, so a second run continues. The counts are the second line of every report |
+| D4 | `fit` stays out of the heuristic advisor until G1 passes | Nothing in the advisor imports `build_assist` (pinned by a test) |
+
+**What it computes.** `fit(X)` = mean over the deck's nonland cards `s` of
+`P(X | s)` = `num_decks / potential_decks` on `s`'s card page. Shown with
+the commander page's inclusion % and lift. Adds are cards on the commander
+page the deck does not run; cuts are deck cards scored against every other
+pick.
+
+**Three things the real pages showed (220 pages captured 2026-12-20):**
+
+1. *Card pages recommend off-colour cards.* `potential_decks` counts only
+   decks where the co-card is legal, so Krenko's page lists Swords to
+   Plowshares at 58%. With every co-card as a candidate, a green-white deck
+   was offered Counterspell (41% fit). Candidates are therefore the
+   commander page's cards; `--any-card` adds others only when a cached
+   oracle card shows they fit the colour identity.
+2. *Card pages carry `lift`* (the scope note, from the October capture,
+   said they do not). It is the conditional share over the card's general
+   share.
+3. *Ranked by `fit` alone, the top of the list is generic staples* —
+   Arcane Signet, Rampant Growth, Swiftfoot Boots. A mean of conditional
+   shares is led by cards most decks run anyway. So each row also shows
+   `x base`: fit divided by the fit general popularity alone would give
+   (from the card pages' lift). `--sort specific` ranks by it among cards
+   with fit ≥ 5%; for the Miku list that puts Essence Warden and Soul's
+   Attendant (x12.0, x11.5) where `fit` puts Arcane Signet (x1.0).
+
+**G1, measured** (`commander recs --g1 <decks> --pages <bundle>`; top 10
+adds vs top 10 by commander inclusion, same candidate pool):
+
+| Deck | Commander | Shared with the inclusion list, by `fit` | by `x base` |
+|---|---|---|---|
+| Muxus Goblins E2E | Muxus, Goblin Grandee | 7 of 10 | 3 of 10 |
+| Ezuri Elves E2E | Ezuri, Renegade Leader | 2 of 10 | 2 of 10 |
+| Miku Current | Trostani, Selesnya's Voice | 2 of 10 | 1 of 10 |
+| Miku Batch1 | Trostani, Selesnya's Voice | 2 of 10 | 2 of 10 |
+| [REF] Trostani Big Token Target | Trostani, Selesnya's Voice | 2 of 10 | 3 of 10 |
+
+The lists differ in 5 of 5 decks (the gate needs half), so **G1 passes as
+written — on five decks, three of them one commander and two of those
+near-identical lists.** The gate was specified on the 58-deck primer
+corpus, whose deck lists are in no repo; this is not that measurement.
+And for four of the five decks the `fit` list differs because it swaps
+commander-specific cards for staples, which is not the "says something the
+commander page does not" the gate was written to detect. `fit` has not
+been wired into the advisor. If Phase 3 is wanted, `x base` is the
+statistic to try, and it needs its own check against pilots (G2).
+
+**Open:**
+- G1 on a real corpus of ≥ 20 decks across commanders. On the owner's PC:
+  `commander recs --g1 <deck files>` (live; 40 cold fetches per run, repeat
+  until the report shows none skipped).
+- G2 (agrees with the pilots' stated win route) — not started; needs the
+  FP-020 primer research.
+- Phase 2: Build panel; needs `deck_builder` to take an include list.
+- The live path (`fetch_card_page` against EDHREC) has run only through
+  the capture lane's plain GET, never from this client.
+- `tests/fixtures/edhrec_card_pages_fp021_2026-12-20.json.xz` is 1.6 MB
+  (221 trimmed pages). Regenerate with `scripts/trim_edhrec_pages.py`
+  from a capture-lane run.
 
 # FP-018 — Adopt a deck: primer-guided understanding + gentle personalization
 
@@ -161,7 +256,7 @@ with the overhaul path structurally off the table.
 |---|---|
 | Primer arrives with the deck | `archidekt_client` captures `description` (Quill Delta JSON — parser needed, shape pinned by `tests/fixtures/hazel_primer.md`) |
 | "Small, not crazy" | `change_budget` polish tier; the rebuild tier is ALREADY opt-in (decision C4) |
-| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decides whether the auto-protect stays |
+| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decided 2026-12-20: links protect only with `--trust-primer-links`; the report lists the cards the flag would protect |
 | "What the pilot likes" | `intent` themes soft-bias the advisor's candidate pool; `deck_builder_personalize` (FP-014.3) already does like-for-like preference passes under the 99/CI/singleton invariants |
 | "Is this change true to the deck" | `deck_judge` (observe-only) judges against intent — needs the free-text field its boundary tests were built to force a decision on |
 
@@ -2110,6 +2205,91 @@ the first two.
   document order, which on the 2026-12-19 Trostani payload is a panel
   figure (109), not the commander's 13,353. Not used by the ledger;
   noticed while pinning the captures.
+
+## Blind-spots survey, gaps 1 and 2 (2026-12-20) — what is still open
+
+The owner approved the survey's top two gaps on 2026-12-20. Recorded
+when each landed.
+
+### Gap 1 — `commander_reading` (commander-interaction reading)
+
+- **It is a vocabulary, not a rules engine.** Twelve trigger events
+  (creature / typed permanent / token / land entering, life gain, spell
+  cast, a spell that targets only the commander, attack, a creature
+  dying, sacrifice, draw, +1/+1 counters) and four needs (a creature
+  token for populate, an untap or haste for a tap ability, sacrifice
+  fodder, counters for proliferate). Commanders that work some other
+  way (mana doubling, "odd mana value", cost reduction, graveyard
+  recursion, combat-damage triggers) are reported as not read. Extend
+  the tables in the module; each new pattern needs a real card in a
+  fixture.
+- **Opt-in until it has been used on more decks.** Verified on the
+  owner's three Trostani lists and seven other commanders (26 captured
+  cards). Before `COMMANDER_BUILDER_COMMANDER_READING` becomes the
+  default, run it over the deck library on his PC and read the
+  "NOT read" lines.
+- **Not yet wired:** the swap ledger's `oracle_vs_commander` column
+  (`ledger_text` returns the cell; `_swap_ledger_fill` does not call
+  it), `user_guards` (the `engine_pieces` guard is still advisor-only;
+  `shielded_names` is what it would check), the web dashboard, and the
+  `improve_search` arms.
+- **One trap pattern only**: a one-target spell that hits "each other
+  creature", for a commander that copies spells aimed at itself (the
+  rule file's Chandra's Ignition example). Other traps (a nontoken
+  trigger in a token deck, a symmetric sacrifice with a go-wide
+  commander) are not detected.
+- **Partners are read one at a time** and their relations merged; text
+  that only works with both is not read.
+
+### Gap 2 — `goldfish` (first-six-turns model)
+
+Against the Forge flow run of 2026-12-19 (24 games per list; model:
+2,000 games, seed 0; pinned in `tests/test_goldfish.py`):
+
+| | Current: model / Forge | Batch 1: model / Forge | Target: model / Forge |
+|---|---|---|---|
+| Lands on battlefield, turn 3 | 3.24 / 3.21 | 3.25 / 3.33 | 3.45 / 3.88 |
+| Lands on battlefield, turn 5 | 4.73 / 4.67 | 4.73 / 4.79 | 5.19 / 6.00 |
+| Lands on battlefield, turn 8 | 6.21 / 6.50 | 6.21 / 6.10 | 6.92 / 8.21 |
+| Land drop missed, turn 5 (% of games) | 37 / 33 | 38 / 46 | 42 / 33 |
+| Commander first cast (avg turn) | 4.09 / 5.95 | 4.09 / 6.22 | 3.97 / 5.00 |
+| Cards in hand, turn 9 | 2.4 / 2.0 | 2.4 / 3.8 | 2.1 / 2.5 |
+| Mana unused, turn 9 | 4.8 / 5.9 | 4.9 / 1.5 | 4.4 / 4.5 |
+
+- **Lands through turn 6 match for the owner's two lists** (within 0.16
+  of a land on every turn). **The target list is under-predicted** by
+  0.6 to 0.9 of a land on turns 4-6 and 1.3 by turn 8: the model has it
+  0.46 ahead of Current at turn 5, Forge measured 1.33. With
+  `--ramp-before-commander` the target reaches 5.35 at turn 5, still
+  short. Not explained: Forge's target games also made later land drops
+  more often than 35 lands in 99 allow without extra cards (68% on turn
+  8 against the model's 32%), which points at card draw; 24 games is
+  also a small sample (one game is 4 points).
+- **Commander timing disagrees on purpose.** The lists can cast a
+  four-mana commander on turn 4; Forge's stock pilot cast it on turn 5
+  to 6 (the Forge AI work of the same day traced that to play order).
+  The model does not reproduce "the target casts it a turn earlier".
+- **Turn 9 is outside the model.** It gives Current and Batch 1 the
+  same hand and unused mana (the two lists have the same 35 lands and
+  11 ramp cards); Forge had Batch 1 holding 3.8 cards with 1.5 mana
+  unused. Whatever caused that is not lands or ramp.
+- **Not modelled, and listed per run:** repeatable and scaling card
+  draw (so cards in hand is a floor and late land drops run low),
+  one-shot mana (Treasure), alternative costs (warp, foretell, miracle,
+  convoke), conditional tapped lands (treated as untapped), Gaea's
+  Cradle (one mana), commander tax, opponents. Draw engines are the
+  next thing to add: they are the likeliest cause of the target-list
+  gap.
+- **Not yet wired:** `deck_health` (no new signal, so no grade moves),
+  the dashboard tile, the builder's "does the deck function" check
+  (survey gap 5), `improve`'s before/after per round, and the
+  `no_land_for_spell` exception (it could use `p_ramp_by_turn_3` and
+  the land-drop rates).
+- **Flag thresholds are first guesses** (`FLAG_*` constants): a missed
+  land drop on turns 1-4 in 25% of games, no spell by turn 3 in 25%,
+  commander not out by its mana value + 1 in half the games. A 35-land
+  deck sits at 24-28% on the turn-4 drop, so that flag fires on a
+  coin flip; calibrate on the deck library.
 
 ## Forge AI fixes (2026-12-20) — what is still open
 

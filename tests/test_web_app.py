@@ -4475,6 +4475,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
     assert set(health.keys()) == {
         "mdfc", "spell_density", "mana_sinks",
         "wincon_protection", "self_mill", "role_targets", "consistency",
+        "win_routes",  # FP-020, schema-additive
     }
     # Named-card signals picked up correctly.
     assert health["mdfc"]["count"] == 1
@@ -4537,11 +4538,14 @@ def test_audit_endpoint_deck_health_empty_shape_on_scryfall_failure(
     assert set(health.keys()) == {
         "mdfc", "spell_density", "mana_sinks",
         "wincon_protection", "self_mill", "role_targets", "consistency",
+        "win_routes",  # FP-020, schema-additive
     }
     # Scryfall-dependent signals honor the outage contract: None, not
     # a fabricated zero. The UI renders these as "unavailable" tiles.
     assert health["mana_sinks"] is None
     assert health["spell_density"] is None
+    # FP-020: an unreadable deck is "unavailable", never "no way to win".
+    assert health["win_routes"] is None
     # Consistency is MORE outage-tolerant than the type-based signals:
     # basic lands never need Scryfall (staples.is_basic_land
     # short-circuits), so this 35-Forest deck stays below the

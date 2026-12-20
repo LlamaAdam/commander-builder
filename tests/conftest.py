@@ -165,6 +165,28 @@ def _reset_process_memos():
 
 
 @pytest.fixture(autouse=True)
+def _isolate_combo_data(tmp_path, monkeypatch):
+    """Pin ``combo_detection.load_combos`` to the 20-entry fallback.
+
+    The suite's bracket / archetype / swap-ledger tests were written
+    against the fallback list, which was what every checkout without a
+    gitignored ``data/combos.json`` saw. Since 2026-12-20 (FP20-D4) the
+    repo COMMITS ``data/combos_top1500.json``, and 1,500 real combos
+    change those tests' inputs (a hand-built Krenko list really does
+    hold Spellbook combos). Combo data is an input like the knowledge
+    log is: tests that want the shipped file name it explicitly
+    (``tests/test_win_routes.py``, ``test_shipped_combos_*``); every
+    other test gets the same small, stable list on every machine —
+    including the owner's, where a refreshed ``data/combos.json`` used
+    to leak in.
+    """
+    from commander_builder import combo_detection as _cd
+    monkeypatch.setattr(_cd, "COMBO_DATA_PATH", tmp_path / "_no_combos.json")
+    monkeypatch.setattr(_cd, "SHIPPED_COMBO_PATH",
+                        tmp_path / "_no_shipped_combos.json")
+
+
+@pytest.fixture(autouse=True)
 def _isolate_knowledge_log_default_path(tmp_path, monkeypatch):
     """Point ``knowledge_log.DEFAULT_DB_PATH`` at a per-test temp file.
 

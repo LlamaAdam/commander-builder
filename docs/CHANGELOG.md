@@ -6,6 +6,112 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — `commander-goldfish`: the deck's opening turns, offline
+
+Blind-spots survey gap 2 (owner-approved 2026-12-20). "The deck doesn't
+flow" was visible only in Forge flow reports; `consistency` models lands
+alone and feeds nothing.
+
+- **New core module `goldfish`, CLI `commander-goldfish <deck.dck>`.**
+  It plays the list by itself over 2,000 seeded shuffles (about 0.2 s)
+  and reports per turn: lands on the battlefield, land drops made, mana
+  available / spent / unused, cards in hand, commander cast; plus the
+  odds of a ramp piece by turn 2 and 3, a spell by turn 3, and the
+  commander on curve with a follow-up. `--compare other.dck` prints a
+  before/after table; `--turns` (default 6, max 10), `--trials`,
+  `--seed`, `--ramp-before-commander`, `--json`, `--oracle-json FILE`.
+- **Ramp is read from oracle text:** land ramp (tapped or untapped,
+  Cultivate's second land to hand, Terramorph's rebound), mana rocks,
+  mana creatures, land auras, land-mana doublers. Removal, wipes and
+  protection instants and sorceries are held, never cast. Every run
+  lists what it recognised, what it held and which cards have effects
+  it does not model.
+- **Checked against the Forge flow run of 2026-12-19** (24 games per
+  list). Lands on the battlefield, model / Forge, at turn 5: Current
+  4.73 / 4.67, Batch 1 4.73 / 4.79, Target 5.19 / 6.00. The owner's two
+  lists match within 0.16 of a land on every turn 1-6; the target list
+  is under-predicted by 0.6 to 0.9 of a land on turns 4-6. Commander
+  first cast: model 4.09 / 4.09 / 3.97, Forge 5.95 / 6.22 / 5.00 — the
+  lists can cast it on turn 4, Forge's stock pilot did not. Cards in
+  hand and unused mana at turn 9 match for Current and Target and not
+  for Batch 1. The full table and the open gaps are in
+  `docs/future-plans.md`; the tests pin both the agreements and the gaps.
+- **A goldfish, not a game.** No opponents; repeatable card draw,
+  one-shot mana, alternative costs and conditional tapped lands are not
+  modelled.
+- **No existing output changes.** With `COMMANDER_BUILDER_GOLDFISH=1`
+  the Claude advisor request gains a `goldfish` key and the deck-judge
+  prompt gains a per-deck block; unset, both are byte-identical to
+  before. No health grade or score reads it.
+
+
+### 2026-12-20 — `commander-reading`: what the commander does, and how the 99 meets it
+
+Blind-spots survey gap 1 (owner-approved 2026-12-20). The tool read a
+commander's oracle text only for a creature type, so every card was
+graded on generic signals.
+
+- **New core module `commander_reading`, CLI `commander-reading
+  <deck.dck>`.** It reads the commander's text into triggers, products,
+  needs and named types, then reads each card against that and reports
+  relations (`enabler`, `multiplier`, `fuel`, `payoff`, `copy`, `type`,
+  `trap`) with the clause of the card each came from, and a tier per
+  card: `trap`, `engine`, `feeder`, `synergy`, `body`, `none`. `--card
+  NAME` reads a candidate that is not in the deck; `--json`;
+  `--oracle-json FILE` reads card text from a capture file.
+- **On the owner's Batch 1 Trostani list:** 10 engine pieces (the five
+  token doublers and Ojer Taq, Elspeth, Cleric Class, Seedborn Muse,
+  Halo Fountain), 15 feeders, 19 other synergy cards, 8 bodies, 32 with
+  no interaction read. Of the four batch-1 cuts it tiers Boon Reflection
+  `engine` (it doubles the life Trostani gains), Lathiel and Black
+  Panther `synergy`, Omnipresence `none`.
+- **The rule file's own examples read correctly:** Roaming Throne with
+  Zada and Helm of the Host with Yennett are `engine`; Chandra's Ignition
+  with Zada is `trap`; Expedite with Zada is an enabler; Kiki-Jiki is not
+  a copy effect for a legendary commander.
+- **It says what it cannot read.** A fixed pattern vocabulary. Commander
+  lines with no pattern are listed as not read; a commander it cannot
+  read at all tiers every card `unknown`, never `none`.
+- **No existing output changes.** With
+  `COMMANDER_BUILDER_COMMANDER_READING=1` the Claude advisor request
+  gains a `commander_interaction` key, the deck-judge prompt gains a
+  block reading each changed card against the commander, and the
+  heuristic advisor stops offering engine pieces and feeders as
+  "off-theme" cuts (unset, it offers Anointed Procession as a cut from
+  the owner's deck). Unset, all three are byte-identical to before.
+- New `oracle_file` module: loads capture-lane oracle JSON as an offline
+  card lookup. New fixtures: real oracle text for the three Miku lists
+  (123 cards) and 26 cards for the other commanders.
+
+### 2026-12-20 — `commander recs`: deck-conditional recommendations (FP-021 phase 1)
+
+- **`commander recs <deck.dck>`** (`build_assist.py`): for every nonland
+  card in the deck, reads its EDHREC card page and reports, per candidate,
+  `fit` (mean share of those cards' decks that also run it), `x base` (fit
+  over what general popularity alone would give), and the commander page's
+  inclusion and lift. Adds and cuts. `--sort specific` ranks by `x base`.
+- **Fetch budget:** one page per card through `edhrec_client`
+  (`fetch_card_page`: 0.5 s apart, 24 h cache under `.cache/edhrec/cards/`),
+  at most 40 cold fetches a run, with the counts printed.
+- **`--g1`** measures the FP-021 gate; **`--pages <bundle>`** runs offline
+  on captured pages. Result and caveats: `docs/future-plans.md`, FP-021.
+  `fit` does not feed the advisor.
+- The capture lane now waits 0.5 s between `url:` fetches.
+
+### 2026-12-20 — Owner decisions: 300 s game clock, opt-in primer-link protection
+
+- **Forge's game clock is 300 s, not 120 s.** Forge calls a sim game a
+  draw at its clock and then logs every player as the winner; at 120 s
+  that was 10 to 19 of about 75 compare games on the patched build.
+  `forge_runner` passes `-c 300` (`COMMANDER_BUILDER_FORGE_CLOCK`
+  overrides) and the per-game process budgets are 360 s, above the clock.
+  Sims take longer; results before and after this change differ in how
+  many games finish.
+- **`commander adopt` no longer locks primer-linked cards by default
+  (R3-D1).** A card-link is a reference. `--trust-primer-links` restores
+  the lock; without it the report lists the cards the flag would protect.
+  `Protect=` lines work as before.
+
 ### 2026-12-20 — Forge AI fixes, proven by flow data
 
 The flow reports of 2026-12-19 showed Forge's AI sitting on the Trostani

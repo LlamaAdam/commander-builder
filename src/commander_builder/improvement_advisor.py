@@ -826,6 +826,9 @@ def _advise_steps(
                 model=claude_model,
                 bracket_peers_summary=peer_summary,
                 api_key=api_key,
+                # Only read by opt-in extra signals (goldfish); see
+                # _advisor_claude._optional_signals.
+                deck_text=deck_text,
             )
             if peer_summary:
                 bracket_peer_ref_count = int(

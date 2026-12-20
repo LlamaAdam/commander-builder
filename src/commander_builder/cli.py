@@ -118,10 +118,15 @@ COMMANDS: tuple[Command, ...] = (
     Command("flow", "commander-flow", "flow_report:main", "analyze",
             "Where a deck stalls: missed land drops, dead turns, held cards, "
             "from Forge sim logs."),
+    Command("recs", "commander-recs", "build_assist:main", "analyze",
+            "Deck-conditional recommendations: what is played alongside the "
+            "cards this deck already runs (EDHREC card pages)."),
     Command("top", "commander-top", "edhrec_client:top_main", "analyze",
             "List EDHREC's most-played cards for a window / card type."),
     Command("combos", "commander-combos", "combo_detection:main", "analyze",
             "Detect infinite combos in a deck, or refresh the combo DB."),
+    Command("win-routes", "commander-win-routes", "win_routes:main", "analyze",
+            "How a deck ends the game: each win route as present / thin / none."),
     Command("meta-test", "commander-meta-test", "meta_test:main", "analyze",
             "Pit your deck against canonical reference builds at a bracket."),
     Command("corpus-themes", "commander-corpus-themes", "corpus_themes:main", "analyze",
@@ -143,6 +148,12 @@ COMMANDS: tuple[Command, ...] = (
     Command("ledger", "commander-ledger", "swap_ledger:main", "analyze",
             "Swap ledger: one row per swap, the reasons next to the sim "
             "result (import a hand-filled CSV, export CSV / XLSX)."),
+    Command("reading", "commander-reading", "commander_reading:main", "analyze",
+            "What the commander's oracle text does and how each card in the 99 "
+            "meets it: engine pieces, feeders, traps (offline)."),
+    Command("goldfish", "commander-goldfish", "goldfish:main", "analyze",
+            "Goldfish a deck's opening turns offline: lands, ramp, commander "
+            "timing, mana unused, cards in hand (no Forge)."),
     # -- web --------------------------------------------------------------
     Command("builder-desktop", "commander-builder-desktop", "desktop:main", "web",
             "Run Commander Builder as a native desktop window."),

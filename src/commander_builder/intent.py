@@ -129,8 +129,16 @@ def learn_intent(
     tribal_fn: Optional[Callable[[str, str], Optional[str]]] = None,
     pilot_preferences: Optional[str] = None,
     read_primer: bool = True,
+    routes_fn: Optional[Callable[..., object]] = None,
 ) -> Intent:
     """Compose existing classifiers to learn a deck's intent.
+
+    WIN ROUTES (FP-020, 2026-12-20). ``key_wincons`` also carries the
+    pieces and OUTLETS of the deck's kill combos and its alternate-win
+    cards (``win_routes.protect_pieces``): ``improve`` protects
+    ``key_wincons``, and the pattern scan below never sees a combo piece
+    or an Impact Tremors. ``routes_fn(commanders, cards, lookup=...)``
+    is the injectable detector; any failure adds nothing.
 
     FREE TEXT (2026-09-03, R3 F-01). ``stated`` is filled from the deck's
     own ``<stem>.primer.md`` sidecar (``primer.read_primer_sidecar``) —
@@ -261,6 +269,17 @@ def learn_intent(
             role = "other"
         if role in ("win_condition", "finisher"):
             key_wincons.append(card_name)
+
+    # 5b. Win-route pieces (FP-020): combo pieces + outlets, alt-win cards.
+    try:
+        from . import win_routes as _wr
+        detect = routes_fn or _wr.win_routes_for_cards
+        routes = detect(commander_names, main_cards, lookup=lookup_fn)
+        for card_name in _wr.protect_pieces(routes, commander_names):
+            if card_name not in key_wincons:
+                key_wincons.append(card_name)
+    except Exception:  # noqa: BLE001 — protection is additive, never fatal
+        pass
 
     # ------------------------------------------------------------------
     # 6. Color identity -- Scryfall lookup of the primary commander.
