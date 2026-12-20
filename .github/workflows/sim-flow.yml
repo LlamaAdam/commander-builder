@@ -21,7 +21,7 @@ permissions:
 jobs:
   flow:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +79,7 @@ jobs:
           # Three batches so one Forge start-up exit cannot lose the lot.
           logs = []
           for batch in range(3):
-              res = runner.run(deck_filenames=decks, num_games=games // 3, timeout_sec=games // 3 * 240)
+              res = runner.run(deck_filenames=decks, num_games=games // 3, timeout_sec=games // 3 * 360)
               flows = sum(1 for l in res.stdout.splitlines() if l.startswith("Flow: "))
               print(f"batch {batch + 1}: returncode={res.returncode} timed_out={res.timed_out} "
                     f"flow_lines={flows} sec={res.duration_sec:.0f}", flush=True)

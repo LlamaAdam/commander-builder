@@ -74,7 +74,7 @@ def main() -> int:
     batches = max(1, -(-args.games // args.batch))
     for i in range(batches):
         n = min(args.batch, args.games - i * args.batch)
-        res = runner.run(deck_filenames=decks, num_games=n, timeout_sec=n * 150,
+        res = runner.run(deck_filenames=decks, num_games=n, timeout_sec=n * 360,
                          keep_partial_output=True, seed=args.seed_base + i)
         lines = res.stdout.splitlines()
         print(f"batch {i + 1}: seed={args.seed_base + i} returncode={res.returncode} "

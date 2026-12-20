@@ -112,7 +112,12 @@ Smaller follow-ups (no decision needed, just not done here):
 **Status (2026-09-26): PROPOSED — scoping note + research in
 mtga-advisor (`docs/ollama-analysis/WIN_ROUTES_SCOPE.md`,
 `WINCON_RESEARCH.md`); five owner decisions open (FP20-D1…D5). No
-code yet.** Owner premise: "every deck needs a win on either an
+code yet.** **Owner decisions 2026-12-20:** D1 a loop without a
+recognised outlet reports `thin`; D2 per-route bars for `present`;
+D3 `improve` flags a missing route and never auto-adds, until G2 passes
+on the owner's decks; D4 commit the trimmed combos file with
+attribution; D5 a stax lock is not a route. Build approved.
+Owner premise: "every deck needs a win on either an
 infinite combo or some other way." The research (58 most-liked primer
 decks, real oracle text + Spellbook top-1500 via the capture lane)
 found a win route in 53/58 and pilot agreement in 28/29 — while the
@@ -134,8 +139,12 @@ research record and deleted here per the lane discipline.
 `PRIMER_CORPUS.md`). Round-3 review (2026-09-03) found the shipped
 018.2 had no production writer, DFC card-links never matched the
 front-face `.dck` names, and the Moxfield lane wrote no sidecar — all
-corrected in PR #86 (F-01…F-18). Open owner decision R3-D1: whether
-PR #85's removal of primer card-link auto-Protect stands.**
+corrected in PR #86 (F-01…F-18). Owner decisions 2026-12-20: R3-D1
+primer card-links protect only on request (`--trust-primer-links`), and
+the report says which cards would have been protected; R3-D2 the primer
+knowledge base in PR #85 may not ship until its harvest sources are
+committed or it is regenerated through the capture lane; R3-D3 PR #85's
+"Change commander" contract survives and #84 drops its version.**
 
 Owner, 2026-08-27: "the primer could let someone use a deck and
 understand it and do small modifications on that deck list to what they
@@ -2140,9 +2149,9 @@ in `forge-patches/README.md`.
   draw"). In the patched compares of 2026-12-20 that was 10 to 19 of
   about 75 games; in the single-deck arms 1 to 7 of 48. `commander-compare` credits such
   a game by its existing policy; `commander-flow` now counts it as
-  neither win nor loss. Forge takes `-c <seconds>` to raise the limit and
-  `forge_runner` does not pass it. Raising it would cost runner time and
-  remove most of these.
+  neither win nor loss. **Decided 2026-12-20: raise it to 300 s.**
+  `forge_runner` now passes `-c 300` (`COMMANDER_BUILDER_FORGE_CLOCK`
+  overrides) and the process budgets per game sit above it (360 s).
 - **Fixes on every seat or on the tested deck only?** `sim-compare` runs
   them on every seat (the opponents' commanders come down earlier too).
   `ai_only` in `sims/requests.json` limits them to `[USER]` decks. Which
