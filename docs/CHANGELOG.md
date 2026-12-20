@@ -6,6 +6,20 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — Owner decisions: 300 s game clock, opt-in primer-link protection
+
+- **Forge's game clock is 300 s, not 120 s.** Forge calls a sim game a
+  draw at its clock and then logs every player as the winner; at 120 s
+  that was 10 to 19 of about 75 compare games on the patched build.
+  `forge_runner` passes `-c 300` (`COMMANDER_BUILDER_FORGE_CLOCK`
+  overrides) and the per-game process budgets are 360 s, above the clock.
+  Sims take longer; results before and after this change differ in how
+  many games finish.
+- **`commander adopt` no longer locks primer-linked cards by default
+  (R3-D1).** A card-link is a reference. `--trust-primer-links` restores
+  the lock; without it the report lists the cards the flag would protect.
+  `Protect=` lines work as before.
+
 ### 2026-12-20 — Forge AI fixes, proven by flow data
 
 The flow reports of 2026-12-19 showed Forge's AI sitting on the Trostani

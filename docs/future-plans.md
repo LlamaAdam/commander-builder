@@ -161,7 +161,7 @@ with the overhaul path structurally off the table.
 |---|---|
 | Primer arrives with the deck | `archidekt_client` captures `description` (Quill Delta JSON — parser needed, shape pinned by `tests/fixtures/hazel_primer.md`) |
 | "Small, not crazy" | `change_budget` polish tier; the rebuild tier is ALREADY opt-in (decision C4) |
-| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decides whether the auto-protect stays |
+| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decided 2026-12-20: links protect only with `--trust-primer-links`; the report lists the cards the flag would protect |
 | "What the pilot likes" | `intent` themes soft-bias the advisor's candidate pool; `deck_builder_personalize` (FP-014.3) already does like-for-like preference passes under the 99/CI/singleton invariants |
 | "Is this change true to the deck" | `deck_judge` (observe-only) judges against intent — needs the free-text field its boundary tests were built to force a decision on |
 
