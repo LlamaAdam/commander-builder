@@ -84,7 +84,12 @@ FLOW_JVM_FLAG = "-Dcb.flow=1"
 #       comma list of fix names ("engines,commander") turns on only
 #       those, to measure one fix alone. Unset/"0" = stock decisions.
 #       Stock Forge ignores the property.
+#   COMMANDER_BUILDER_FORGE_AI_ONLY - optional text; the fixes then apply
+#       only to players whose name contains it (-Dcb.ai.only=...), e.g.
+#       "[USER]" pilots the deck under test with the fixes and leaves its
+#       opponents on stock decisions. Unset = every seat.
 FORGE_AI_ENV = "COMMANDER_BUILDER_FORGE_AI"
+FORGE_AI_ONLY_ENV = "COMMANDER_BUILDER_FORGE_AI_ONLY"
 _AI_FIX_NAMES_RE = re.compile(r"^[a-z][a-z0-9]*(,[a-z][a-z0-9]*)*$")
 _TRUTHY = ("1", "true", "yes", "on")
 
@@ -111,6 +116,15 @@ def ai_fixes_flag() -> Optional[str]:
             f"{FORGE_AI_ENV}={raw!r}: expected 1/0 or a comma list of fix names."
         )
     return f"-Dcb.ai={names}"
+
+
+def ai_fixes_jvm_flags() -> list[str]:
+    """Every JVM flag the AI-fix environment asks for (empty = stock)."""
+    flag = ai_fixes_flag()
+    if flag is None:
+        return []
+    only = os.environ.get(FORGE_AI_ONLY_ENV, "").strip()
+    return [flag, f"-Dcb.ai.only={only}"] if only else [flag]
 
 
 # Forge 2.0.16 prints its "AI used a base-class default" warning to STDERR
@@ -529,12 +543,12 @@ class ForgeRunner:
         if num_games < 1:
             raise ValueError("num_games must be >= 1.")
 
-        ai_flag = ai_fixes_flag()
+        ai_flags = ai_fixes_jvm_flags()
         cmd = [
             str(self.java_path),
             # JVM properties must precede -jar; empty unless opted in.
             *([FLOW_JVM_FLAG] if flow_logging_enabled() else []),
-            *([ai_flag] if ai_flag else []),
+            *ai_flags,
             "-jar",
             str(self.forge_jar),
             "sim",

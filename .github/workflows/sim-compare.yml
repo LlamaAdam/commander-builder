@@ -57,12 +57,42 @@ jobs:
       - name: Install package
         run: pip install -e .
       - name: Compute cache week
+        if: matrix.forge != 'patched'
         id: week
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
+        if: matrix.forge != 'patched'
         with:
           path: vendor/forge
           key: forge-jar-${{ steps.week.outputs.week }}
+      # Opt-in per request (2026-12-20): "forge": "patched" in
+      # sims/requests.json runs the pair on the patched build with flow
+      # logging, and "ai" selects the AI fixes ("1" = all, "0"/absent =
+      # stock decisions). WHY laid out as vendor/forge: commander-compare
+      # keeps the pair, the filler pool and its report under
+      # vendor/forge/userdata, and Forge reads res/ from its working
+      # directory, so the patched jar and its res/ have to sit there. The
+      # build itself stays in the action's own cached directory; only a
+      # copy of the jar and a link to res/ go into vendor/forge, so the jar
+      # cache never picks up decks or reports. Stock stays the default.
+      - id: patched
+        if: matrix.forge == 'patched'
+        uses: ./.github/actions/patched-forge
+      - name: Lay the patched build out as vendor/forge
+        if: matrix.forge == 'patched'
+        env:
+          JAR: ${{ steps.patched.outputs.jar }}
+          DIR: ${{ steps.patched.outputs.dir }}
+        run: |
+          mkdir -p vendor/forge
+          cp "$JAR" vendor/forge/
+          ln -s "$PWD/$DIR/res" vendor/forge/res
+          {
+            echo "COMMANDER_BUILDER_FORGE_FLOW=1"
+            echo "COMMANDER_BUILDER_FORGE_AI=${{ matrix.ai || '0' }}"
+            echo "COMMANDER_BUILDER_REPLAY_DIR=$RUNNER_TEMP/replays"
+          } >> "$GITHUB_ENV"
+          ls -la vendor/forge
       - name: Ensure latest Forge + profile
         run: |
           python - <<'PY'
@@ -100,14 +130,16 @@ jobs:
           COMMANDER_BUILDER_KNOWLEDGE_LOG: ${{ runner.temp }}/knowledge_log.sqlite
         run: |
           set -o pipefail
-          commander-compare --old "$OLD" --new "$NEW" --bracket "$BRACKET" --games "$GAMES" 2>&1 | tee compare.log
+          echo "forge=${{ matrix.forge || 'stock' }} flow=${COMMANDER_BUILDER_FORGE_FLOW:-0} ai=${COMMANDER_BUILDER_FORGE_AI:-0}"
+          commander-compare --old "$OLD" --new "$NEW" --bracket "$BRACKET" --games "$GAMES" --flow-cards 70 2>&1 | tee compare.log
       - name: Report
         if: always()
         run: |
           {
             echo "## ${{ matrix.id }}"
             echo '```'
-            grep -vE '^\s*$' compare.log | tail -n 60
+            # The A/B summary; the flow reports (patched runs) are in the job log.
+            sed -n '/^=== Comparison/,/^== FLOW REPORT BEGIN/p' compare.log | grep -vE '^\s*$|^== FLOW REPORT' | tail -n 60
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "== report json =="; find vendor/forge/userdata/decks/commander/_compare -name '*.json' -exec cat {} \; 2>/dev/null | head -c 20000

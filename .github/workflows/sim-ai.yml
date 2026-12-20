@@ -1,8 +1,8 @@
 # Before/after proof of the Forge AI fixes (2026-12-20).
 #
 # WHY: forge-patches/0004+ change what Forge's AI does (cast doublers and
-# the commander first, hold a copy ability for the second main phase, use
-# an untap-cost token ability after attacking, ...). Each is kept only if
+# the commander first, use token abilities in its own second main phase,
+# pay life for "pay any amount of life" permanents). Each is kept only if
 # real games show it move its own number. Every arm here runs the SAME
 # patched jar, deck, filler seats and RNG seeds; the arms differ only in
 # COMMANDER_BUILDER_FORGE_AI (off = logging only = stock decisions; one fix
@@ -11,7 +11,8 @@
 # branch by a change to this file (bump `run:` below to repeat);
 # dispatchable once it is on the default branch.
 #
-# run: 1
+# run: 2 (run 1 measured five candidate fixes: two were dropped, one was
+# generalised, one was added; see forge-patches/README.md)
 name: sim-ai
 
 on:
@@ -48,18 +49,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {id: batch1-off, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "0", samples: "40"}
+          - {id: batch1-off, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "0", samples: "0"}
           - {id: batch1-engines, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "engines", samples: "0"}
           - {id: batch1-commander, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "commander", samples: "0"}
-          - {id: batch1-populate, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "populate", samples: "0"}
-          - {id: batch1-untaptoken, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "untaptoken", samples: "0"}
-          - {id: batch1-investments, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "investments", samples: "0"}
-          - {id: batch1-core, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "engines,commander,populate,untaptoken", samples: "0"}
-          - {id: batch1-all, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "1", samples: "40"}
+          - {id: batch1-main2token, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "main2token", samples: "0"}
+          - {id: batch1-paylife, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "paylife,main2token", samples: "0"}
+          - {id: batch1-all, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "1", samples: "0"}
+          # Fixes for the deck under test only; its three opponents keep the
+          # stock decisions. This is the arm to read the win rate from: with
+          # the fixes on every seat the opponents' commanders come down
+          # earlier too.
+          - {id: batch1-all-user, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "1", only: "[USER]", samples: "0"}
           - {id: current-off, deck: "sims/miku/[USER] Miku Current [B3].dck", ai: "0", samples: "0"}
           - {id: current-all, deck: "sims/miku/[USER] Miku Current [B3].dck", ai: "1", samples: "0"}
-          - {id: target-off, deck: "sims/miku/[REF] Trostani Big Token Target [B3].dck", ai: "0", samples: "0"}
-          - {id: target-all, deck: "sims/miku/[REF] Trostani Big Token Target [B3].dck", ai: "1", samples: "0"}
+          - {id: current-all-user, deck: "sims/miku/[USER] Miku Current [B3].dck", ai: "1", only: "[USER]", samples: "0"}
     name: ${{ matrix.id }}
     steps:
       - uses: actions/checkout@v5
@@ -78,6 +81,7 @@ jobs:
           COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
           COMMANDER_BUILDER_FORGE_FLOW: "1"
           COMMANDER_BUILDER_FORGE_AI: ${{ matrix.ai }}
+          COMMANDER_BUILDER_FORGE_AI_ONLY: ${{ matrix.only }}
           DECK: ${{ matrix.deck }}
         run: |
           python .github/actions/patched-forge/flow_arm.py --deck "$DECK" --games 48 --batch 8 \

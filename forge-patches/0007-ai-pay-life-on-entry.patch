@@ -1,0 +1,89 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
+index 84656482..5e1971d5 100644
+--- a/forge-ai/src/main/java/forge/ai/AiController.java
++++ b/forge-ai/src/main/java/forge/ai/AiController.java
+@@ -2027,7 +2027,9 @@ public class AiController {
+                 return true;
+             }
+             final Card h = spellAbility.getHostCard();
+-            return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc) || ComboAssembly.deadOnArrival(player, spellAbility)
++            // commander-builder (-Dcb.ai, 2026-12-20): a pay-life-on-entry card is playable once the AI picks an amount
++            final boolean lifted = CbAi.fix("paylife", player) && CbAi.paysLifeOnEntry(h);
++            return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc && !lifted) || ComboAssembly.deadOnArrival(player, spellAbility)
+                     || (flatMc && LoopRunner.held(player, spellAbility))
+                     || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
+                     || (flatMc && FlatMonteCarloPicker.needlessTrick(player, spellAbility))
+diff --git a/forge-ai/src/main/java/forge/ai/AiCostDecision.java b/forge-ai/src/main/java/forge/ai/AiCostDecision.java
+index 5e0b3e73..56b8dd71 100644
+--- a/forge-ai/src/main/java/forge/ai/AiCostDecision.java
++++ b/forge-ai/src/main/java/forge/ai/AiCostDecision.java
+@@ -385,6 +385,15 @@ public class AiCostDecision extends CostDecisionMakerBase {
+ 
+     @Override
+     public PaymentDecision visit(CostPayLife cost) {
++        // commander-builder (-Dcb.ai, 2026-12-20): "pay any amount of life" as the card enters; stock pays 0
++        if (CbAi.fix("paylife", player) && "X".equals(cost.getAmount()) && ability.getRootAbility().getXManaCostPaid() == null
++                && CbAi.paysLifeOnEntry(ability.getHostCard())) {
++            final int amount = CbAi.lifeToPayOnEntry(player);
++            if (amount > 0 && player.canPayLife(amount, isEffect(), ability)) {
++                ability.getRootAbility().setXManaCostPaid(amount);
++                return PaymentDecision.number(amount);
++            }
++        }
+         int c = cost.getAbilityAmount(ability);
+         if (!player.canPayLife(c, isEffect(), ability)) {
+             return null;
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index ffadac90..0f8128c0 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -146,6 +146,35 @@ public final class CbAi {
+         return host != null && sa.isSpell() && host.isCommander() && host.isInZone(ZoneType.Command);
+     }
+ 
++    /**
++     * Fix "paylife" (2026-12-20): "As this enters, pay any amount of life" (Phyrexian Processor, Minion of the
++     * Wastes): the amount is an X that no mana pays for.
++     * WHY: the stock AI has no rule for that X, pays 0 and gets a 0/0 for it, so upstream marks these cards
++     * AI:RemoveDeck:All and the AI never casts them. With an amount chosen (see {@link #lifeToPayOnEntry}) the card
++     * works, so the removal mark is lifted for exactly these cards while the fix is on.
++     */
++    public static boolean paysLifeOnEntry(final Card card) {
++        if (card == null) {
++            return false;
++        }
++        for (final ReplacementEffect re : card.getReplacementEffects()) {
++            if (re.getMode() == ReplacementType.Moved && re.hasParam("ReplaceWith")) {
++                final String ability = card.getSVar(re.getParam("ReplaceWith"));
++                // a capped amount (Nameless Race: XMax) needs its own rule and stays with the stock AI
++                if (ability.contains("PayLife<X>") && !ability.contains("XMax")) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /** A third of the life total, and never below ten life left: enough for a real token, not a gamble. */
++    public static int lifeToPayOnEntry(final Player ai) {
++        final int life = ai.getLife();
++        return Math.max(0, Math.min(life / 3, life - 10));
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 06e1f3c4..085bb15c 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -336,7 +336,8 @@ public class ComputerUtilAbility {
+                 if (source.isCreature()) {
+                     p += 1;
+                 }
+-                if (ComputerUtilCard.isCardRemAIDeck(sa.getOriginalHost() != null ? sa.getOriginalHost() : source)) {
++                if (ComputerUtilCard.isCardRemAIDeck(sa.getOriginalHost() != null ? sa.getOriginalHost() : source)
++                        && !(CbAi.fix("paylife", ai) && CbAi.paysLifeOnEntry(source))) {
+                     p -= 10;
+                 }
+                 if (source.hasSVar("AIPriorityModifier")) {

@@ -12,10 +12,10 @@ index 0fd6cee9..84656482 100644
                          // never approved by the heuristics: only a play for the rollouts to weigh, and only with discovery
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
 new file mode 100644
-index 00000000..61fd5b6e
+index 00000000..0d9fcd14
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,122 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
@@ -40,7 +40,8 @@ index 00000000..61fd5b6e
 + * each game. It only reads; no decision changes.</li>
 + * <li>{@code -Dcb.ai=1} turns every AI fix of the series on; {@code -Dcb.ai=name,name} turns on only the
 + * named ones, so each fix can be measured alone against the same jar. The names are the arguments of
-+ * {@link #fix(String)} at each changed place.</li>
++ * {@link #fix(String, Player)} at each changed place. {@code -Dcb.ai.only=<text>} limits them to players
++ * whose name contains the text.</li>
 + * </ul>
 + * WHY a log: "the AI held this card for 27 turns" does not say whether it refused the card, could not pay
 + * for it, or approved something else first. The verdicts do.
@@ -55,6 +56,7 @@ index 00000000..61fd5b6e
 +    private static final String FIX_VALUE = System.getProperty(FIX_PROPERTY, "").trim().toLowerCase();
 +    private static final boolean ALL_FIXES = isOn(FIX_VALUE) && !FIX_VALUE.matches(".*[a-z].*");
 +    private static final Set<String> FIXES = new HashSet<>(Arrays.asList(FIX_VALUE.split("[,; ]+")));
++    private static final String ONLY = System.getProperty("cb.ai.only", "");
 +
 +    private static final List<String> lines = new ArrayList<>();
 +    private static final Set<String> seen = new HashSet<>();
@@ -69,6 +71,14 @@ index 00000000..61fd5b6e
 +    /** Whether the named AI fix is switched on for this JVM. */
 +    public static boolean fix(final String name) {
 +        return ALL_FIXES || FIXES.contains(name);
++    }
++
++    /**
++     * Whether the named AI fix applies to this player. With {@code -Dcb.ai.only=<text>} the fixes are limited to
++     * players whose name contains the text (the deck under test), so its opponents keep the stock decisions.
++     */
++    public static boolean fix(final String name, final Player ai) {
++        return fix(name) && (ONLY.isEmpty() || (ai != null && ai.getName().contains(ONLY)));
 +    }
 +
 +    public static boolean logging() {

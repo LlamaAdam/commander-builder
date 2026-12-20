@@ -112,6 +112,19 @@ def pick_player(texts: Iterable[str], deck: Optional[str] = None) -> Optional[st
     return hits[0] if len(hits) == 1 else None
 
 
+def unify_seat(texts: Iterable[str], deck_name: str) -> list[str]:
+    """Rewrite ``Ai(N)-<deck_name>`` to ``Ai(0)-<deck_name>`` in every log.
+
+    2026-12-20. WHY: commander-compare alternates seat order between pods,
+    so one deck is ``Ai(1)-X`` in some games and ``Ai(2)-X`` in others. The
+    report follows one player name; without this a compare run would be
+    "two decks" and get no report. Seat 0 never occurs in Forge output, so
+    the rewritten name cannot collide with another player.
+    """
+    pattern = re.compile(r"Ai\(\d+\)-" + re.escape(deck_name))
+    return [pattern.sub(f"Ai(0)-{deck_name}", text) for text in texts]
+
+
 def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Counter]:
     """Per-game turn records for ``player`` plus AI-marker counts per card."""
     games: list[GameRec] = []

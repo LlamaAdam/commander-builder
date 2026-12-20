@@ -1407,7 +1407,9 @@ def _flow_reports(old_deck: str, new_deck: str, log_dir: Path, deck_dir: Path = 
                 if forge_res is not None and forge_res.is_dir():
                     hints = flow_report.read_ai_hints(
                         decklist["commanders"] + decklist["main"], forge_res)
-            report = flow_report.build_report(texts, deck=stem, decklist=decklist, ai_hints=hints)
+            # Seats alternate between pods; follow the deck, not the seat.
+            report = flow_report.build_report(flow_report.unify_seat(texts, stem), deck=stem,
+                                              decklist=decklist, ai_hints=hints)
             if report.get("error"):
                 out.append(f"no flow report: {report['error']}")
             else:

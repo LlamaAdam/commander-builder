@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index a284f413..f686637d 100644
+index 272cc2bc..ffadac90 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
 @@ -13,6 +13,7 @@ import forge.game.replacement.ReplacementEffect;
@@ -10,7 +10,7 @@ index a284f413..f686637d 100644
  
  /**
   * commander-builder patch (2026-12-20): a decision log and the switch for the AI fixes of this series.
-@@ -125,6 +126,16 @@ public final class CbAi {
+@@ -135,6 +136,16 @@ public final class CbAi {
          return false;
      }
  
@@ -28,14 +28,14 @@ index a284f413..f686637d 100644
      public static List<String> drain() {
          synchronized (lines) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
-index 1d13171a..02b1c255 100644
+index 9d567d74..06e1f3c4 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
 @@ -347,6 +347,9 @@ public class ComputerUtilAbility {
-                 if (sa.isSpell() && CbAi.fix("engines") && CbAi.isValueEngine(source)) {
+                 if (sa.isSpell() && CbAi.fix("engines", ai) && CbAi.isValueEngine(source)) {
                      p += 3; // a doubler goes before what it doubles
                  }
-+                if (CbAi.fix("commander") && CbAi.isCommanderCast(sa)) {
++                if (CbAi.fix("commander", ai) && CbAi.isCommanderCast(sa)) {
 +                    p += 3; // the commander goes before other spells of up to three more mana
 +                }
                  // try to use it before it's gone

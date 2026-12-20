@@ -1,5 +1,5 @@
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index 61fd5b6e..a284f413 100644
+index 0d9fcd14..272cc2bc 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
 @@ -9,6 +9,8 @@ import java.util.Set;
@@ -11,7 +11,7 @@ index 61fd5b6e..a284f413 100644
  import forge.game.player.Player;
  import forge.game.spellability.SpellAbility;
  
-@@ -96,6 +98,33 @@ public final class CbAi {
+@@ -106,6 +108,33 @@ public final class CbAi {
          }
      }
  
@@ -46,7 +46,7 @@ index 61fd5b6e..a284f413 100644
      public static List<String> drain() {
          synchronized (lines) {
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
-index b7c7666e..de6eb907 100644
+index b7c7666e..3f48eb06 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 @@ -1215,6 +1215,12 @@ public class ComputerUtil {
@@ -55,7 +55,7 @@ index b7c7666e..de6eb907 100644
  
 +        // commander-builder (-Dcb.ai, 2026-12-20): a doubler goes down before this turn's tokens and counters are
 +        // made, and before first-main-phase abilities spend the mana it was waiting for
-+        if (CbAi.fix("engines") && CbAi.isValueEngine(card)) {
++        if (CbAi.fix("engines", ai) && CbAi.isValueEngine(card)) {
 +            return true;
 +        }
 +
@@ -63,7 +63,7 @@ index b7c7666e..de6eb907 100644
              if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
                  return true;
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
-index fc6dcb6b..1d13171a 100644
+index fc6dcb6b..9d567d74 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
 +++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
 @@ -342,6 +342,11 @@ public class ComputerUtilAbility {
@@ -72,7 +72,7 @@ index fc6dcb6b..1d13171a 100644
                  }
 +                // commander-builder (-Dcb.ai, 2026-12-20): the order is "highest cost first", so a cheaper card
 +                // that should come down early loses its mana to every bigger spell in hand, turn after turn.
-+                if (sa.isSpell() && CbAi.fix("engines") && CbAi.isValueEngine(source)) {
++                if (sa.isSpell() && CbAi.fix("engines", ai) && CbAi.isValueEngine(source)) {
 +                    p += 3; // a doubler goes before what it doubles
 +                }
                  // try to use it before it's gone

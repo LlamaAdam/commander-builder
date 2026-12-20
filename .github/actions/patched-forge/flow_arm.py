@@ -25,7 +25,7 @@ from pathlib import Path
 from commander_builder import flow_report
 from commander_builder.bootstrap import ensure_forge_profile
 from commander_builder.dck_meta import rewrite_name
-from commander_builder.forge_runner import FORGE_AI_ENV, ForgeRunner
+from commander_builder.forge_runner import FORGE_AI_ENV, FORGE_AI_ONLY_ENV, ForgeRunner
 
 # Filler seats: two real fixture lists (Muxus goblins twice, Ezuri elves
 # once) -- not a curated bracket pool; say so with the result.
@@ -39,7 +39,8 @@ def main() -> int:
     ap.add_argument("--deck", required=True, type=Path)
     ap.add_argument("--games", type=int, default=24)
     ap.add_argument("--batch", type=int, default=8,
-                    help="games per Forge start, so one start-up exit cannot lose the lot")
+                    help="games per Forge start, so one start-up exit or one game that never "
+                         "ends (the batch is cut off after 150 s per game) cannot lose the lot")
     ap.add_argument("--seed-base", type=int, default=20261220,
                     help="batch i runs with seed base+i; the same base gives every arm the same shuffles")
     ap.add_argument("--label", default="")
@@ -59,13 +60,21 @@ def main() -> int:
         decks.append(f"{stem}.dck")
 
     ai = os.environ.get(FORGE_AI_ENV, "") or "off"
+    only = os.environ.get(FORGE_AI_ONLY_ENV, "")
+    if only and ai not in ("off", "0"):
+        ai += f" only={only}"
+    # The flow report's "uses" column counts a card's activations on the
+    # deck's OWN turns. An instant-speed ability used on another player's
+    # turn is not in it, so every activation in the log is counted here too.
+    me_stack = f"Add To Stack: Ai(1)-{args.deck.stem} activated "
+    activated: dict[str, int] = {}
     print(f"arm label={args.label!r} deck={args.deck.stem!r} ai={ai} games={args.games} "
           f"batch={args.batch} seed_base={args.seed_base}", flush=True)
     logs = []
     batches = max(1, -(-args.games // args.batch))
     for i in range(batches):
         n = min(args.batch, args.games - i * args.batch)
-        res = runner.run(deck_filenames=decks, num_games=n, timeout_sec=n * 300,
+        res = runner.run(deck_filenames=decks, num_games=n, timeout_sec=n * 150,
                          keep_partial_output=True, seed=args.seed_base + i)
         lines = res.stdout.splitlines()
         print(f"batch {i + 1}: seed={args.seed_base + i} returncode={res.returncode} "
@@ -74,6 +83,10 @@ def main() -> int:
               f"decision_lines={sum(1 for l in lines if l.startswith('AiDecision: '))} "
               f"sec={res.duration_sec:.0f}", flush=True)
         logs.append(res.stdout)
+        for l in lines:
+            if l.startswith(me_stack):
+                card = l[len(me_stack):].split(" targeting ")[0].strip()
+                activated[card] = activated.get(card, 0) + 1
         if i == 0 and args.samples:
             me = f'"player":"Ai(1)-{args.deck.stem}"'
             print("== RAW SAMPLE BEGIN")
@@ -107,12 +120,15 @@ def main() -> int:
         "avg_own_turns": report["results"]["avg_own_turns"],
         "commander_games_cast": report["commander"]["games_cast"],
         "commander_avg_first_cast": report["commander"]["avg_first_cast_turn"],
+        # The average hides the games where it was never cast; the list does not.
+        "commander_first_cast_turns": sorted(report["commander"]["first_cast_turns"]),
         "dead_turns": report["dead_turns"]["count"], "own_turns": report["own_turns"],
         "mana_unused": {t: by_turn[t]["avg_mana_unused"] for t in ("4", "5", "6", "7", "8") if t in by_turn},
         "spells": {t: by_turn[t]["avg_spells_cast"] for t in ("4", "5", "6", "7", "8") if t in by_turn},
         "cards": {c["name"]: [c["games_seen"], c["games_cast"], c["turns_held_castable"],
                               c["turns_held"], c["activations"], c["avg_cast_turn"]]
                   for c in report["cards"] if not c["land"]},
+        "activated_any_turn": dict(sorted(activated.items())),
         "ai_markers": sum(report["ai_markers"].values()),
     }
     print("ARM-SUMMARY " + json.dumps(summary, sort_keys=True))

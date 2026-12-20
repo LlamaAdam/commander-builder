@@ -1,0 +1,19 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+index 2c1ed65f..b68d4d29 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/TokenAi.java
+@@ -124,7 +124,13 @@ public class TokenAi extends SpellAbilityAi {
+         }
+         if ((ph.isPlayerTurn(ai) || ph.getPhase().isBefore(PhaseType.COMBAT_DECLARE_ATTACKERS))
+                 && !sa.hasParam("ActivationPhases") && !sa.hasParam("PlayerTurn") && !isSorcerySpeed(sa, ai)
+-                && !haste && !pwMinus) {
++                && !haste && !pwMinus
++                // commander-builder (-Dcb.ai, 2026-12-20): the stock rule keeps an instant-speed token ability for
++                // an opponent's combat, but the AI has spent its mana by then, so a "4, T: create a token" artifact
++                // is cast and then almost never used. In the AI's own second main phase the ability may be
++                // activated like any other play (it still competes with the spells in hand for the mana).
++                && !(CbAi.fix("main2token", ai) && ph.isPlayerTurn(ai) && ph.is(PhaseType.MAIN2)
++                        && sa.isActivatedAbility())) {
+             return false;
+         }
+         return (!ph.getPhase().isAfter(PhaseType.COMBAT_BEGIN) && ph.isPlayerTurn(ai)) || !oneShot;

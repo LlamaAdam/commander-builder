@@ -1,0 +1,479 @@
+# PROVENANCE: real Forge output, not synthesized. GitHub Actions run 50581209630
+# (workflow forge-build, job 156074567930, commit e84ccd7, 2026-12-20): one
+# 4-player Commander game on the patched build (upstream tag forge-2.0.16 +
+# forge-patches/0001-0008), run with -Dcb.flow=1 and the AI fixes OFF. Copied
+# verbatim from the job log between '== BEGIN/END trimmed log, flag on'.
+# Trimmed by the lane itself (boot lines and every Phase:/Mana:/Resolve
+# Stack:/Damage: line dropped) and, here, the AiDecision lines of the three
+# filler seats (446 of 588) are dropped; nothing else is altered. The trailing
+# 'Warning:' lines are the game's stderr AI markers.
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(1)-[USER] Miku Current [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has mulliganed down to 7 cards.
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has mulliganed down to 6 cards.
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has mulliganed down to 6 cards.
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has mulliganed down to 5 cards.
+Mulligan: Ai(4)-Filler Muxus 2 [B3] has kept a hand of 6 cards
+Mulligan: Ai(1)-[USER] Miku Current [B3] has kept a hand of 7 cards
+Mulligan: Ai(2)-Filler Muxus 1 [B3] has kept a hand of 5 cards
+Mulligan: Ai(3)-Filler Ezuri 1 [B3] has kept a hand of 7 cards
+Turn: Turn 1 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (315)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Mogg Fanatic
+Turn: Turn 2 (Ai(1)-[USER] Miku Current [B3])
+Land: Ai(1)-[USER] Miku Current [B3] played Plains (90)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Soul Warden
+Turn: Turn 3 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (188)
+Turn: Turn 4 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (262)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Sol Ring
+Zone Change: Mogg Fanatic (384) was put into Graveyard from Battlefield.
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] activated Mogg Fanatic targeting [Soul Warden (58)]
+Zone Change: Soul Warden (58) was put into Graveyard from Battlefield.
+Turn: Turn 5 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (391)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Goblin Instigator
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Goblin Instigator
+Turn: Turn 6 (Ai(1)-[USER] Miku Current [B3])
+Land: Ai(1)-[USER] Miku Current [B3] played Command Tower (11)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Nature's Lore
+Life: Life: Ai(1)-[USER] Miku Current [B3] 40 > 38
+Replacement Effect: As Temple Garden enters, you may pay 2 life. If you don't, it enters tapped.
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Avacyn's Pilgrim
+Turn: Turn 7 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Mountain (190)
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Warren Instigator
+Turn: Turn 8 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Command Tower (266)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Lys Alana Huntmaster
+Turn: Turn 9 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Sol Ring
+Turn: Turn 10 (Ai(1)-[USER] Miku Current [B3])
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Break Down targeting [Sol Ring (398)]
+Zone Change: Sol Ring (398) was put into Graveyard from Battlefield.
+Zone Change: Junk Token (410) was put into Graveyard from Battlefield.
+Add To Stack: Ai(1)-[USER] Miku Current [B3] activated Junk Token
+Land: Ai(1)-[USER] Miku Current [B3] played Plains (88)
+Turn: Turn 11 (Ai(2)-Filler Muxus 1 [B3])
+Land: Ai(2)-Filler Muxus 1 [B3] played Rogue's Passage (103)
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Reckless Bushwhacker
+Turn: Turn 12 (Ai(3)-Filler Ezuri 1 [B3])
+Land: Ai(3)-Filler Ezuri 1 [B3] played Forest (210)
+Combat: Ai(3)-Filler Ezuri 1 [B3] assigned Lys Alana Huntmaster (254) to attack Ai(2)-Filler Muxus 1 [B3].
+Combat: Ai(2)-Filler Muxus 1 [B3] didn't block Lys Alana Huntmaster (254).
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 40 > 37
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Ezuri, Renegade Leader
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Lys Alana Huntmaster
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Allosaurus Shepherd
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Lys Alana Huntmaster
+Turn: Turn 13 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Impact Tremors
+Turn: Turn 14 (Ai(1)-[USER] Miku Current [B3])
+Land: Ai(1)-[USER] Miku Current [B3] played Plains (68)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Mondrak, Glory Dominus
+Turn: Turn 15 (Ai(2)-Filler Muxus 1 [B3])
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Goblin Rabblemaster
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Rabblemaster
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Reckless Bushwhacker (140), Warren Instigator (145) and Goblin Token (422) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] assigned Elf Warrior Token (415) to block Reckless Bushwhacker (140).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Warren Instigator (145).
+Ai(3)-Filler Ezuri 1 [B3] assigned Ezuri, Renegade Leader (302) to block Goblin Token (422).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 40 > 39
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 39 > 38
+Zone Change: Reckless Bushwhacker (140) was put into Graveyard from Battlefield.
+Zone Change: Goblin Token (422) was put into Graveyard from Battlefield.
+Zone Change: Elf Warrior Token (415) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Chainwhirler
+Life: Life: Ai(1)-[USER] Miku Current [B3] 38 > 37
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 38 > 37
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 40 > 39
+Zone Change: Ezuri, Renegade Leader (302) was put into Graveyard from Battlefield.
+Zone Change: Elf Warrior Token (419) was put into Graveyard from Battlefield.
+Zone Change: Allosaurus Shepherd (225) was put into Graveyard from Battlefield.
+Zone Change: Goblin Instigator (307) was put into Graveyard from Battlefield.
+Zone Change: Goblin Token (408) was put into Graveyard from Battlefield.
+Zone Change: Avacyn's Pilgrim (6) was put into Graveyard from Battlefield.
+Turn: Turn 16 (Ai(3)-Filler Ezuri 1 [B3])
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Elvish Guidance targeting [Command Tower (266)]
+Replacement Effect: Myriad Landscape enters tapped.
+Land: Ai(3)-Filler Ezuri 1 [B3] played Myriad Landscape (290)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Farhaven Elf
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Lys Alana Huntmaster
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Farhaven Elf
+Turn: Turn 17 (Ai(4)-Filler Muxus 2 [B3])
+Turn: Turn 18 (Ai(1)-[USER] Miku Current [B3])
+Replacement Effect: Sunpetal Grove enters tapped unless you control a Forest or a Plains.
+Land: Ai(1)-[USER] Miku Current [B3] played Sunpetal Grove (81)
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Trostani, Selesnya's Voice
+Turn: Turn 19 (Ai(2)-Filler Muxus 1 [B3])
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Goblin Bushwhacker
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Bushwhacker
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Rabblemaster
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Dark-Dwellers (176), Goblin Chainwhirler (146), Goblin Bushwhacker (129), Warren Instigator (145), Goblin Token (430) and Goblin Rabblemaster (139) to attack Ai(3)-Filler Ezuri 1 [B3].
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Goblin Rabblemaster
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Dark-Dwellers (176).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Chainwhirler (146).
+Ai(3)-Filler Ezuri 1 [B3] assigned Lys Alana Huntmaster (254) to block Goblin Bushwhacker (129).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Warren Instigator (145).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Token (430).
+Ai(3)-Filler Ezuri 1 [B3] assigned Elf Warrior Token (426) and Farhaven Elf (264) to block Goblin Rabblemaster (139).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 37 > 31
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 31 > 23
+Zone Change: Goblin Rabblemaster (139) was put into Graveyard from Battlefield.
+Zone Change: Goblin Bushwhacker (129) was put into Graveyard from Battlefield.
+Zone Change: Elf Warrior Token (426) was put into Graveyard from Battlefield.
+Zone Change: Farhaven Elf (264) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Turn: Turn 20 (Ai(3)-Filler Ezuri 1 [B3])
+Zone Change: Myriad Landscape (290) was put into Graveyard from Battlefield.
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] activated Myriad Landscape
+Combat: Ai(3)-Filler Ezuri 1 [B3] assigned Lys Alana Huntmaster (254) to attack Ai(2)-Filler Muxus 1 [B3].
+Combat: Ai(2)-Filler Muxus 1 [B3] didn't block Lys Alana Huntmaster (254).
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 37 > 34
+Land: Ai(3)-Filler Ezuri 1 [B3] played Yavimaya, Cradle of Growth (292)
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Ezuri, Renegade Leader
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Lys Alana Huntmaster
+Turn: Turn 21 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (386)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Squee, the Immortal
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 37 > 36
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 34 > 33
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 23 > 22
+Turn: Turn 22 (Ai(1)-[USER] Miku Current [B3])
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Swords to Plowshares targeting [Goblin Dark-Dwellers (176)]
+Zone Change: Goblin Dark-Dwellers (176) was put into Exile from Battlefield.
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 33 > 37
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Mondrak, Glory Dominus (76) and Trostani, Selesnya's Voice (100) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Mondrak, Glory Dominus (76).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Trostani, Selesnya's Voice (100).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 22 > 16
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Aura Shards
+Turn: Turn 23 (Ai(2)-Filler Muxus 1 [B3])
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Chaos Warp targeting [Mondrak, Glory Dominus (76)]
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Chainwhirler (146) and Warren Instigator (145) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Chainwhirler (146).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Warren Instigator (145).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 16 > 12
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 12 > 11
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Turn: Turn 24 (Ai(3)-Filler Ezuri 1 [B3])
+Combat: Ai(3)-Filler Ezuri 1 [B3] assigned Lys Alana Huntmaster (254), Ezuri, Renegade Leader (302) and Elf Warrior Token (434) to attack Ai(1)-[USER] Miku Current [B3].
+Combat: Ai(1)-[USER] Miku Current [B3] didn't block Lys Alana Huntmaster (254).
+Ai(1)-[USER] Miku Current [B3] didn't block Ezuri, Renegade Leader (302).
+Ai(1)-[USER] Miku Current [B3] didn't block Elf Warrior Token (434).
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] activated Ezuri, Renegade Leader
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] activated Ezuri, Renegade Leader
+Life: Life: Ai(1)-[USER] Miku Current [B3] 36 > 12
+Turn: Turn 25 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (389)
+Combat: Ai(4)-Filler Muxus 2 [B3] assigned Squee, the Immortal (355) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Squee, the Immortal (355).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 11 > 9
+Turn: Turn 26 (Ai(1)-[USER] Miku Current [B3])
+Add To Stack: Ai(1)-[USER] Miku Current [B3] cast Prosperous Innkeeper
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Trostani, Selesnya's Voice
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Aura Shards targeting [Elvish Guidance (217)]
+Add To Stack: Ai(1)-[USER] Miku Current [B3] triggered Prosperous Innkeeper
+Zone Change: Elvish Guidance (217) was put into Graveyard from Battlefield.
+Life: Life: Ai(1)-[USER] Miku Current [B3] 12 > 13
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Trostani, Selesnya's Voice (100) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Trostani, Selesnya's Voice (100).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 9 > 7
+Turn: Turn 27 (Ai(2)-Filler Muxus 1 [B3])
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Chainwhirler (146), Warren Instigator (145) and Goblin Token (430) to attack Ai(3)-Filler Ezuri 1 [B3].
+Combat: Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Chainwhirler (146).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Warren Instigator (145).
+Ai(3)-Filler Ezuri 1 [B3] didn't block Goblin Token (430).
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 7 > 3
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 3 > 1
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] cast Shared Animosity
+Turn: Turn 28 (Ai(3)-Filler Ezuri 1 [B3])
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Skullclamp
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] activated Skullclamp targeting [Lys Alana Huntmaster (254)]
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] cast Fyndhorn Elves
+Add To Stack: Ai(3)-Filler Ezuri 1 [B3] triggered Lys Alana Huntmaster
+Turn: Turn 29 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Reckless Bushwhacker
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(1)-[USER] Miku Current [B3] 13 > 12
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 37 > 36
+Life: Life: Ai(3)-Filler Ezuri 1 [B3] 1 > 0
+Turn: Turn 30 (Ai(1)-[USER] Miku Current [B3])
+Replacement Effect: Razorverge Thicket enters tapped unless you control two or fewer other lands.
+Land: Ai(1)-[USER] Miku Current [B3] played Razorverge Thicket (39)
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Trostani, Selesnya's Voice (100) to attack Ai(2)-Filler Muxus 1 [B3].
+Combat: Ai(2)-Filler Muxus 1 [B3] didn't block Trostani, Selesnya's Voice (100).
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 36 > 34
+Turn: Turn 31 (Ai(2)-Filler Muxus 1 [B3])
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Chainwhirler (146), Pashalik Mons (191), Warren Instigator (145) and Goblin Token (430) to attack Ai(1)-[USER] Miku Current [B3].
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Combat: Ai(1)-[USER] Miku Current [B3] assigned Prosperous Innkeeper (70) to block Goblin Chainwhirler (146).
+Ai(1)-[USER] Miku Current [B3] didn't block Pashalik Mons (191).
+Ai(1)-[USER] Miku Current [B3] didn't block Warren Instigator (145).
+Ai(1)-[USER] Miku Current [B3] didn't block Goblin Token (430).
+Life: Life: Ai(1)-[USER] Miku Current [B3] 12 > 8
+Zone Change: Prosperous Innkeeper (70) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(1)-[USER] Miku Current [B3] 8 > -5
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Turn: Turn 32 (Ai(4)-Filler Muxus 2 [B3])
+Land: Ai(4)-Filler Muxus 2 [B3] played Mountain (367)
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Kiki-Jiki, Mirror Breaker
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 34 > 33
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] activated Kiki-Jiki, Mirror Breaker targeting [Reckless Bushwhacker (342)]
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 33 > 32
+Combat: Ai(4)-Filler Muxus 2 [B3] assigned Reckless Bushwhacker (518) to attack Ai(2)-Filler Muxus 1 [B3].
+Combat: Ai(2)-Filler Muxus 1 [B3] didn't block Reckless Bushwhacker (518).
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 32 > 30
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Kiki-Jiki, Mirror Breaker
+Zone Change: Mogg Fanatic (182) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] activated Mogg Fanatic targeting [Squee, the Immortal (355)]
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Pashalik Mons targeting [Reckless Bushwhacker (342)]
+Zone Change: Reckless Bushwhacker (342) was put into Graveyard from Battlefield.
+Zone Change: Squee, the Immortal (355) was put into Graveyard from Battlefield.
+Zone Change: Reckless Bushwhacker (518) was put into Graveyard from Battlefield.
+Turn: Turn 33 (Ai(2)-Filler Muxus 1 [B3])
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Chainwhirler (146), Pashalik Mons (191), Warren Instigator (145) and Goblin Token (430) to attack Ai(4)-Filler Muxus 2 [B3].
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Combat: Ai(4)-Filler Muxus 2 [B3] didn't block Goblin Chainwhirler (146).
+Ai(4)-Filler Muxus 2 [B3] didn't block Pashalik Mons (191).
+Ai(4)-Filler Muxus 2 [B3] didn't block Warren Instigator (145).
+Ai(4)-Filler Muxus 2 [B3] didn't block Goblin Token (430).
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 39 > 29
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 29 > 16
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Turn: Turn 34 (Ai(4)-Filler Muxus 2 [B3])
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] cast Squee, the Immortal
+Add To Stack: Ai(4)-Filler Muxus 2 [B3] triggered Impact Tremors
+Life: Life: Ai(2)-Filler Muxus 1 [B3] 30 > 29
+Turn: Turn 35 (Ai(2)-Filler Muxus 1 [B3])
+Combat: Ai(2)-Filler Muxus 1 [B3] assigned Goblin Chainwhirler (146), Pashalik Mons (191), Goblin Cratermaker (177) and Warren Instigator (145) to attack Ai(4)-Filler Muxus 2 [B3].
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Shared Animosity
+Combat: Ai(4)-Filler Muxus 2 [B3] didn't block Goblin Chainwhirler (146).
+Ai(4)-Filler Muxus 2 [B3] assigned Squee, the Immortal (355) to block Pashalik Mons (191).
+Ai(4)-Filler Muxus 2 [B3] assigned Kiki-Jiki, Mirror Breaker (327) to block Goblin Cratermaker (177).
+Ai(4)-Filler Muxus 2 [B3] didn't block Warren Instigator (145).
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 16 > 6
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 6 > 2
+Zone Change: Pashalik Mons (191) was put into Graveyard from Battlefield.
+Zone Change: Goblin Cratermaker (177) was put into Graveyard from Battlefield.
+Zone Change: Kiki-Jiki, Mirror Breaker (327) was put into Graveyard from Battlefield.
+Zone Change: Squee, the Immortal (355) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Warren Instigator
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Pashalik Mons targeting [Ai(4)-Filler Muxus 2 [B3]]
+Add To Stack: Ai(2)-Filler Muxus 1 [B3] triggered Pashalik Mons targeting [Ai(4)-Filler Muxus 2 [B3]]
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 2 > 1
+Life: Life: Ai(4)-Filler Muxus 2 [B3] 1 > 0
+Player Control: Ai(1)-[USER] Miku Current [B3] has restored control over themself
+Player Control: Ai(2)-Filler Muxus 1 [B3] has restored control over themself
+Player Control: Ai(3)-Filler Ezuri 1 [B3] has restored control over themself
+Player Control: Ai(4)-Filler Muxus 2 [B3] has restored control over themself
+Game Outcome: Match Duration 0m : 16s
+Game Outcome: Turn 18
+Game Outcome: Ai(1)-[USER] Miku Current [B3] has lost because life total reached 0
+Game Outcome: Ai(2)-Filler Muxus 1 [B3] has won because all opponents have lost
+Game Outcome: Ai(3)-Filler Ezuri 1 [B3] has lost because life total reached 0
+Game Outcome: Ai(4)-Filler Muxus 2 [B3] has lost because life total reached 0
+Match Result: Ai(1)-[USER] Miku Current [B3]: 0 Ai(2)-Filler Muxus 1 [B3]: 1 Ai(3)-Filler Ezuri 1 [B3]: 0 Ai(4)-Filler Muxus 2 [B3]: 0 
+Flow: {"v":1,"game":1,"turn":1,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[{"name":"Mogg Fanatic","id":384,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":1,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":388,"from":"Library"},{"name":"Thought Vessel","id":337,"from":"Library"},{"name":"Gamble","id":308,"from":"Library"},{"name":"Fanatical Firebrand","id":401,"from":"Library"},{"name":"Goblin Rabblemaster","id":341,"from":"Library"},{"name":"Mountain","id":312,"from":"Library"},{"name":"Idol of Oblivion","id":382,"from":"Library"},{"name":"Mind Stone","id":328,"from":"Library"},{"name":"Abrade","id":343,"from":"Library"},{"name":"Goblin Trashmaster","id":304,"from":"Library"},{"name":"Mountain","id":368,"from":"Library"},{"name":"Rogue's Passage","id":305,"from":"Library"},{"name":"Goblin Wardriver","id":385,"from":"Library"},{"name":"Goblin Welder","id":399,"from":"Library"},{"name":"Mountain","id":315,"from":"Library"},{"name":"Cathartic Reunion","id":402,"from":"Library"},{"name":"Mountain","id":391,"from":"Library"},{"name":"Kiki-Jiki, Mirror Breaker","id":327,"from":"Library"},{"name":"Squee, the Immortal","id":355,"from":"Library"},{"name":"Mogg Fanatic","id":384,"from":"Library"},{"name":"Goblin Welder","id":399,"from":"Library"},{"name":"Faithless Looting","id":320,"from":"Library"}],"hand":5,"hand_cards":[{"name":"Mountain","id":391,"mv":0,"land":true},{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Squee, the Immortal","id":355,"mv":3,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false}],"lands_in_hand":1,"drawn":1,"lands":1,"untapped_lands":0,"mana_available":1,"mana_unused":0,"permanents":2,"creatures":1,"library":92,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":5}
+Flow: {"v":1,"game":1,"turn":2,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Plains","lands_played":1,"casts":[{"name":"Soul Warden","id":58,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":1,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Finale of Devastation","id":36,"from":"Library"},{"name":"Bramble Sovereign","id":41,"from":"Library"},{"name":"Aetherflux Reservoir","id":62,"from":"Library"},{"name":"Blossoming Bogbeast","id":5,"from":"Library"},{"name":"Brushland","id":94,"from":"Library"},{"name":"Heroic Intervention","id":38,"from":"Library"},{"name":"Resplendent Angel","id":1,"from":"Library"},{"name":"Aura Shards","id":20,"from":"Library"},{"name":"Break Down","id":65,"from":"Library"},{"name":"Nature's Lore","id":33,"from":"Library"},{"name":"Soul Warden","id":58,"from":"Library"},{"name":"Avacyn's Pilgrim","id":6,"from":"Library"},{"name":"Plains","id":90,"from":"Library"},{"name":"Plains","id":88,"from":"Library"},{"name":"Command Tower","id":11,"from":"Library"}],"hand":6,"hand_cards":[{"name":"Aura Shards","id":20,"mv":3,"land":false},{"name":"Break Down","id":65,"mv":3,"land":false},{"name":"Nature's Lore","id":33,"mv":2,"land":false},{"name":"Avacyn's Pilgrim","id":6,"mv":1,"land":false},{"name":"Plains","id":88,"mv":0,"land":true},{"name":"Command Tower","id":11,"mv":0,"land":true}],"lands_in_hand":2,"drawn":1,"lands":1,"untapped_lands":0,"mana_available":1,"mana_unused":0,"permanents":2,"creatures":1,"library":91,"life":40,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":0,"zone":"Command"}],"hand_end":6}
+Flow: {"v":1,"game":1,"turn":3,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":190,"from":"Library"},{"name":"Skirk Prospector","id":173,"from":"Library"},{"name":"Arcane Signet","id":131,"from":"Library"},{"name":"Goblin Recruiter","id":154,"from":"Library"},{"name":"Lightning Bolt","id":142,"from":"Library"},{"name":"Goblin War Drums","id":136,"from":"Library"},{"name":"Shared Animosity","id":155,"from":"Library"},{"name":"Goblin Trashmaster","id":102,"from":"Library"},{"name":"Vanquisher's Banner","id":130,"from":"Library"},{"name":"Krenko, Mob Boss","id":121,"from":"Library"},{"name":"Goblin Grenade","id":195,"from":"Library"},{"name":"Lightning Greaves","id":120,"from":"Library"},{"name":"Arcane Signet","id":131,"from":"Library"},{"name":"Buried Ruin","id":104,"from":"Library"},{"name":"Mogg Fanatic","id":182,"from":"Library"},{"name":"Mountain","id":109,"from":"Library"},{"name":"Goblin King","id":149,"from":"Library"},{"name":"Krenko, Tin Street Kingpin","id":150,"from":"Library"},{"name":"Goblin Engineer","id":133,"from":"Library"},{"name":"Munitions Expert","id":144,"from":"Library"},{"name":"Sling-Gang Lieutenant","id":132,"from":"Library"},{"name":"Mountain","id":188,"from":"Library"},{"name":"Reckless Bushwhacker","id":140,"from":"Library"},{"name":"Reforge the Soul","id":172,"from":"Library"},{"name":"Warren Instigator","id":145,"from":"Library"},{"name":"Caged Sun","id":122,"from":"Library"},{"name":"Goblin Dark-Dwellers","id":176,"from":"Library"},{"name":"Shared Animosity","id":155,"from":"Library"},{"name":"Goblin Chainwhirler","id":146,"from":"Library"}],"hand":5,"hand_cards":[{"name":"Reckless Bushwhacker","id":140,"mv":3,"land":false},{"name":"Warren Instigator","id":145,"mv":2,"land":false},{"name":"Goblin Dark-Dwellers","id":176,"mv":5,"land":false},{"name":"Shared Animosity","id":155,"mv":3,"land":false},{"name":"Goblin Chainwhirler","id":146,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":1,"untapped_lands":1,"mana_available":1,"mana_unused":1,"permanents":1,"creatures":0,"library":93,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":5}
+Flow: {"v":1,"game":1,"turn":4,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":"Forest","lands_played":1,"casts":[{"name":"Sol Ring","id":296,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":1,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Sylvan Library","id":291,"from":"Library"},{"name":"Heritage Druid","id":236,"from":"Library"},{"name":"Forest","id":262,"from":"Library"},{"name":"Command Tower","id":266,"from":"Library"},{"name":"Sol Ring","id":296,"from":"Library"},{"name":"Forest","id":210,"from":"Library"},{"name":"Farhaven Elf","id":264,"from":"Library"},{"name":"Lys Alana Huntmaster","id":254,"from":"Library"}],"hand":6,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false},{"name":"Command Tower","id":266,"mv":0,"land":true},{"name":"Forest","id":210,"mv":0,"land":true},{"name":"Farhaven Elf","id":264,"mv":3,"land":false},{"name":"Lys Alana Huntmaster","id":254,"mv":4,"land":false}],"lands_in_hand":2,"drawn":1,"lands":1,"untapped_lands":0,"mana_available":3,"mana_unused":2,"permanents":2,"creatures":0,"library":91,"life":40,"commanders":[{"name":"Ezuri, Renegade Leader","casts":0,"zone":"Command"}],"hand_end":6}
+Flow: {"v":1,"game":1,"turn":5,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[{"name":"Goblin Instigator","id":307,"mv":2,"paid":2,"commander":false}],"abilities":[],"mana_spent":2,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Goblin Instigator","id":307,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Squee, the Immortal","id":355,"mv":3,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":2,"untapped_lands":0,"mana_available":2,"mana_unused":0,"permanents":4,"creatures":2,"library":91,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":6,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Command Tower","lands_played":1,"casts":[{"name":"Nature's Lore","id":33,"mv":2,"paid":2,"commander":false},{"name":"Avacyn's Pilgrim","id":6,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mondrak, Glory Dominus","id":76,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Aura Shards","id":20,"mv":3,"land":false},{"name":"Break Down","id":65,"mv":3,"land":false},{"name":"Plains","id":88,"mv":0,"land":true},{"name":"Mondrak, Glory Dominus","id":76,"mv":4,"land":false}],"lands_in_hand":1,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":4,"mana_unused":0,"permanents":4,"creatures":1,"library":89,"life":38,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":7,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[{"name":"Warren Instigator","id":145,"mv":2,"paid":2,"commander":false}],"abilities":[],"mana_spent":2,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":190,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Reckless Bushwhacker","id":140,"mv":3,"land":false},{"name":"Goblin Dark-Dwellers","id":176,"mv":5,"land":false},{"name":"Shared Animosity","id":155,"mv":3,"land":false},{"name":"Goblin Chainwhirler","id":146,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":2,"untapped_lands":0,"mana_available":2,"mana_unused":0,"permanents":3,"creatures":1,"library":92,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":8,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":"Command Tower","lands_played":1,"casts":[{"name":"Lys Alana Huntmaster","id":254,"mv":4,"paid":4,"commander":false}],"abilities":[],"mana_spent":4,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Allosaurus Shepherd","id":225,"from":"Library"}],"hand":5,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false},{"name":"Forest","id":210,"mv":0,"land":true},{"name":"Farhaven Elf","id":264,"mv":3,"land":false},{"name":"Allosaurus Shepherd","id":225,"mv":1,"land":false}],"lands_in_hand":1,"drawn":1,"lands":2,"untapped_lands":0,"mana_available":4,"mana_unused":0,"permanents":4,"creatures":1,"library":90,"life":40,"commanders":[{"name":"Ezuri, Renegade Leader","casts":0,"zone":"Command"}],"hand_end":5}
+Flow: {"v":1,"game":1,"turn":9,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Sol Ring","id":398,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":1,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Sol Ring","id":398,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Squee, the Immortal","id":355,"mv":3,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":2,"untapped_lands":1,"mana_available":4,"mana_unused":3,"permanents":5,"creatures":2,"library":90,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":10,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Plains","lands_played":1,"casts":[{"name":"Break Down","id":65,"mv":3,"paid":3,"commander":false}],"abilities":[{"name":"Junk Token","paid":0}],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Phyrexian Processor","id":64,"from":"Library"}],"hand":3,"hand_cards":[{"name":"Aura Shards","id":20,"mv":3,"land":false},{"name":"Mondrak, Glory Dominus","id":76,"mv":4,"land":false},{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":4,"untapped_lands":2,"mana_available":5,"mana_unused":2,"permanents":5,"creatures":1,"library":87,"life":38,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":0,"zone":"Command"}],"hand_end":3}
+Flow: {"v":1,"game":1,"turn":11,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":"Rogue's Passage","lands_played":1,"casts":[{"name":"Reckless Bushwhacker","id":140,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Rogue's Passage","id":103,"from":"Library"}],"hand":3,"hand_cards":[{"name":"Goblin Dark-Dwellers","id":176,"mv":5,"land":false},{"name":"Shared Animosity","id":155,"mv":3,"land":false},{"name":"Goblin Chainwhirler","id":146,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":3,"mana_unused":0,"permanents":5,"creatures":2,"library":91,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":3}
+Flow: {"v":1,"game":1,"turn":12,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":"Forest","lands_played":1,"casts":[{"name":"Ezuri, Renegade Leader","id":302,"mv":3,"paid":3,"commander":true},{"name":"Allosaurus Shepherd","id":225,"mv":1,"paid":1,"commander":false}],"abilities":[],"mana_spent":4,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Myriad Landscape","id":290,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false},{"name":"Farhaven Elf","id":264,"mv":3,"land":false},{"name":"Myriad Landscape","id":290,"mv":0,"land":true}],"lands_in_hand":1,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":5,"mana_unused":0,"permanents":9,"creatures":5,"library":89,"life":40,"commanders":[{"name":"Ezuri, Renegade Leader","casts":1,"zone":"Battlefield"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":13,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Impact Tremors","id":349,"mv":2,"paid":2,"commander":false}],"abilities":[],"mana_spent":2,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Impact Tremors","id":349,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Squee, the Immortal","id":355,"mv":3,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":2,"untapped_lands":0,"mana_available":2,"mana_unused":0,"permanents":5,"creatures":2,"library":89,"life":40,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":14,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Plains","lands_played":1,"casts":[{"name":"Mondrak, Glory Dominus","id":76,"mv":4,"paid":4,"commander":false}],"abilities":[],"mana_spent":4,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Plains","id":68,"from":"Library"}],"hand":2,"hand_cards":[{"name":"Aura Shards","id":20,"mv":3,"land":false},{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":5,"untapped_lands":1,"mana_available":6,"mana_unused":2,"permanents":7,"creatures":2,"library":86,"life":38,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":0,"zone":"Command"}],"hand_end":2}
+Flow: {"v":1,"game":1,"turn":15,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Goblin Rabblemaster","id":139,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Goblin Rabblemaster","id":139,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Shared Animosity","id":155,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":3,"mana_unused":0,"permanents":7,"creatures":4,"library":90,"life":37,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":16,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":"Myriad Landscape","lands_played":1,"casts":[{"name":"Elvish Guidance","id":217,"mv":3,"paid":3,"commander":false},{"name":"Farhaven Elf","id":264,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":6,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Elvish Guidance","id":217,"from":"Library"}],"hand":2,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":5,"untapped_lands":0,"mana_available":7,"mana_unused":0,"permanents":10,"creatures":3,"library":87,"life":37,"commanders":[{"name":"Ezuri, Renegade Leader","casts":1,"zone":"Command"}],"hand_end":2}
+Flow: {"v":1,"game":1,"turn":17,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Siege-Gang Commander","id":321,"from":"Library"}],"hand":5,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Squee, the Immortal","id":355,"mv":3,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false}],"lands_in_hand":0,"drawn":1,"lands":2,"untapped_lands":2,"mana_available":2,"mana_unused":2,"permanents":3,"creatures":0,"library":88,"life":39,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":5}
+Flow: {"v":1,"game":1,"turn":18,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Sunpetal Grove","lands_played":1,"casts":[{"name":"Trostani, Selesnya's Voice","id":100,"mv":4,"paid":4,"commander":true}],"abilities":[],"mana_spent":4,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Sunpetal Grove","id":81,"from":"Library"}],"hand":2,"hand_cards":[{"name":"Aura Shards","id":20,"mv":3,"land":false},{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":6,"untapped_lands":2,"mana_available":6,"mana_unused":2,"permanents":8,"creatures":2,"library":85,"life":37,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":1,"zone":"Battlefield"}],"hand_end":2}
+Flow: {"v":1,"game":1,"turn":19,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Goblin Bushwhacker","id":129,"mv":1,"paid":2,"commander":false}],"abilities":[],"mana_spent":2,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Goblin Bushwhacker","id":129,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Shared Animosity","id":155,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":1,"mana_available":3,"mana_unused":1,"permanents":7,"creatures":4,"library":89,"life":37,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":20,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":"Yavimaya, Cradle of Growth","lands_played":1,"casts":[{"name":"Ezuri, Renegade Leader","id":302,"mv":3,"paid":5,"commander":true}],"abilities":[{"name":"Myriad Landscape","paid":2}],"mana_spent":7,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Yavimaya, Cradle of Growth","id":292,"from":"Library"}],"hand":2,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":7,"untapped_lands":0,"mana_available":9,"mana_unused":0,"permanents":12,"creatures":3,"library":84,"life":23,"commanders":[{"name":"Ezuri, Renegade Leader","casts":2,"zone":"Battlefield"}],"hand_end":2}
+Flow: {"v":1,"game":1,"turn":21,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[{"name":"Squee, the Immortal","id":355,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":386,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":3,"mana_unused":0,"permanents":5,"creatures":1,"library":87,"life":39,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":22,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Swords to Plowshares","id":10,"mv":1,"paid":1,"commander":false},{"name":"Aura Shards","id":20,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":4,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Swords to Plowshares","id":10,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":6,"untapped_lands":2,"mana_available":6,"mana_unused":2,"permanents":9,"creatures":2,"library":84,"life":36,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":1,"zone":"Battlefield"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":23,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Chaos Warp","id":117,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Chaos Warp","id":117,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Shared Animosity","id":155,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":3,"mana_unused":0,"permanents":6,"creatures":3,"library":88,"life":37,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":24,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[],"abilities":[{"name":"Ezuri, Renegade Leader","paid":5},{"name":"Ezuri, Renegade Leader","paid":5}],"mana_spent":10,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Fyndhorn Elves","id":246,"from":"Library"}],"hand":3,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false},{"name":"Fyndhorn Elves","id":246,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":7,"untapped_lands":0,"mana_available":9,"mana_unused":0,"permanents":12,"creatures":3,"library":83,"life":11,"commanders":[{"name":"Ezuri, Renegade Leader","casts":2,"zone":"Battlefield"}],"hand_end":3}
+Flow: {"v":1,"game":1,"turn":25,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":389,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false}],"lands_in_hand":0,"drawn":1,"lands":4,"untapped_lands":4,"mana_available":4,"mana_unused":4,"permanents":6,"creatures":1,"library":86,"life":39,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":26,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Prosperous Innkeeper","id":70,"mv":2,"paid":2,"commander":false}],"abilities":[],"mana_spent":2,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Prosperous Innkeeper","id":70,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":7,"untapped_lands":5,"mana_available":8,"mana_unused":6,"permanents":11,"creatures":2,"library":83,"life":13,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":1,"zone":"Battlefield"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":27,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Shared Animosity","id":155,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Pashalik Mons","id":191,"from":"Library"}],"hand":0,"hand_cards":[],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":0,"mana_available":3,"mana_unused":0,"permanents":8,"creatures":4,"library":87,"life":37,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":0}
+Flow: {"v":1,"game":1,"turn":28,"player":"Ai(3)-Filler Ezuri 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Skullclamp","id":219,"mv":1,"paid":1,"commander":false},{"name":"Fyndhorn Elves","id":246,"mv":1,"paid":1,"commander":false}],"abilities":[{"name":"Skullclamp","paid":1}],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Skullclamp","id":219,"from":"Library"}],"hand":2,"hand_cards":[{"name":"Sylvan Library","id":291,"mv":2,"land":false},{"name":"Heritage Druid","id":236,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":7,"untapped_lands":6,"mana_available":10,"mana_unused":6,"permanents":14,"creatures":5,"library":82,"life":1,"commanders":[{"name":"Ezuri, Renegade Leader","casts":2,"zone":"Battlefield"}],"hand_end":2}
+Flow: {"v":1,"game":1,"turn":29,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Reckless Bushwhacker","id":342,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Reckless Bushwhacker","id":342,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"land":false},{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false}],"lands_in_hand":0,"drawn":1,"lands":4,"untapped_lands":1,"mana_available":4,"mana_unused":1,"permanents":7,"creatures":2,"library":85,"life":39,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":30,"player":"Ai(1)-[USER] Miku Current [B3]","end":"turn_end","land_played":"Razorverge Thicket","lands_played":1,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Razorverge Thicket","id":39,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Phyrexian Processor","id":64,"mv":4,"land":false}],"lands_in_hand":0,"drawn":1,"lands":8,"untapped_lands":7,"mana_available":9,"mana_unused":8,"permanents":12,"creatures":2,"library":82,"life":12,"commanders":[{"name":"Trostani, Selesnya's Voice","casts":1,"zone":"Battlefield"}],"hand_end":1}
+Flow: {"v":1,"game":1,"turn":31,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mogg Fanatic","id":182,"from":"Library"}],"hand":0,"hand_cards":[],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":3,"mana_available":3,"mana_unused":3,"permanents":9,"creatures":5,"library":86,"life":34,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":0}
+Flow: {"v":1,"game":1,"turn":32,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":"Mountain","lands_played":1,"casts":[{"name":"Kiki-Jiki, Mirror Breaker","id":327,"mv":5,"paid":5,"commander":false}],"abilities":[{"name":"Kiki-Jiki, Mirror Breaker","paid":0}],"mana_spent":5,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Mountain","id":367,"from":"Library"}],"hand":3,"hand_cards":[{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false}],"lands_in_hand":0,"drawn":1,"lands":5,"untapped_lands":0,"mana_available":5,"mana_unused":0,"permanents":7,"creatures":1,"library":84,"life":39,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":3}
+Flow: {"v":1,"game":1,"turn":33,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Goblin Cratermaker","id":177,"from":"Library"}],"hand":0,"hand_cards":[],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":3,"mana_available":3,"mana_unused":3,"permanents":9,"creatures":5,"library":85,"life":30,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":0}
+Flow: {"v":1,"game":1,"turn":34,"player":"Ai(4)-Filler Muxus 2 [B3]","end":"turn_end","land_played":null,"lands_played":0,"casts":[{"name":"Squee, the Immortal","id":355,"mv":3,"paid":3,"commander":false}],"abilities":[],"mana_spent":3,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Hobgoblin Bandit Lord","id":345,"from":"Library"}],"hand":4,"hand_cards":[{"name":"Goblin Welder","id":399,"mv":1,"land":false},{"name":"Faithless Looting","id":320,"mv":1,"land":false},{"name":"Siege-Gang Commander","id":321,"mv":5,"land":false},{"name":"Hobgoblin Bandit Lord","id":345,"mv":3,"land":false}],"lands_in_hand":0,"drawn":1,"lands":5,"untapped_lands":2,"mana_available":5,"mana_unused":2,"permanents":8,"creatures":2,"library":83,"life":16,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":4}
+Flow: {"v":1,"game":1,"turn":35,"player":"Ai(2)-Filler Muxus 1 [B3]","end":"game_over","land_played":null,"lands_played":0,"casts":[],"abilities":[],"mana_spent":0,"off_turn_casts":[],"off_turn_mana":0,"to_hand":[{"name":"Sol Ring","id":196,"from":"Library"}],"hand":1,"hand_cards":[{"name":"Sol Ring","id":196,"mv":1,"land":false}],"lands_in_hand":0,"drawn":1,"lands":3,"untapped_lands":3,"mana_available":3,"mana_unused":3,"permanents":7,"creatures":3,"library":84,"life":29,"commanders":[{"name":"Muxus, Goblin Grandee","casts":0,"zone":"Command"}],"hand_end":1}
+AiDecision: {"v":1,"turn":1,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Nature's Lore","id":33,"kind":"spell","api":"ChangeZone","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Avacyn's Pilgrim","id":6,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Soul Warden","id":58,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Nature's Lore","id":33,"kind":"spell","api":"ChangeZone","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Avacyn's Pilgrim","id":6,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":2,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Soul Warden","id":58,"kind":"spell","api":"PermanentCreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":2,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":3,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":4,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":5,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":5,"phase":"DRAW","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Nature's Lore","id":33,"kind":"spell","api":"ChangeZone","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Avacyn's Pilgrim","id":6,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Avacyn's Pilgrim","id":6,"kind":"spell","api":"PermanentCreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":6,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":6,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":7,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":7,"phase":"DRAW","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":8,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":8,"phase":"DRAW","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":9,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":9,"phase":"DRAW","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":10,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":10,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Break Down","id":65,"kind":"spell","api":"Destroy","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":10,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Junk Token","id":410,"kind":"ability","api":"Dig","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Junk Token","id":410,"kind":"ability","api":"Dig","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Bloombrute","id":3,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Bloombrute","id":3,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":10,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"spell","api":"PermanentCreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":14,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":14,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":15,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":16,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":17,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":18,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"spell","api":"PermanentCreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantAfford"}
+AiDecision: {"v":1,"turn":18,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":18,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":19,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":19,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":20,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":20,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":21,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":21,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":22,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":22,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Swords to Plowshares","id":10,"kind":"spell","api":"ChangeZone","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DECLARE_BLOCKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DECLARE_BLOCKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DAMAGE","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_DAMAGE","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Aura Shards","id":20,"kind":"spell","api":"PermanentNoncreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":22,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":22,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":23,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Mondrak, Glory Dominus","id":76,"kind":"ability","api":"PutCounter","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":23,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":24,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":25,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":26,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":26,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":26,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Prosperous Innkeeper","id":70,"kind":"spell","api":"PermanentCreature","verdict":"WillPlay"}
+AiDecision: {"v":1,"turn":26,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":26,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"COMBAT_DECLARE_BLOCKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"COMBAT_DAMAGE","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":26,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":27,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":28,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":29,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"UPKEEP","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":30,"phase":"DRAW","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":30,"phase":"MAIN1","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":30,"phase":"COMBAT_BEGIN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlayAi"}
+AiDecision: {"v":1,"turn":30,"phase":"COMBAT_DECLARE_ATTACKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"COMBAT_DECLARE_BLOCKERS","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"COMBAT_DAMAGE","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"COMBAT_END","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"MAIN2","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":30,"phase":"END_OF_TURN","own_turn":true,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+AiDecision: {"v":1,"turn":31,"phase":"UPKEEP","own_turn":false,"player":"Ai(1)-[USER] Miku Current [B3]","card":"Trostani, Selesnya's Voice","id":100,"kind":"ability","api":"CopyPermanent","verdict":"CantPlaySa"}
+== AI markers from Forge stderr (not tied to a turn or deck) ==
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Ezuri, Renegade Leader for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Game Result: Game 1 ended in 18616 ms. Ai(2)-Filler Muxus 1 [B3] has won!
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Ezuri, Renegade Leader for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
