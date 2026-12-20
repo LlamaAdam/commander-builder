@@ -1,5 +1,12 @@
 # What Forge's AI does with Populate and Halo Fountain (2026-12-19)
 
+> **Update 2026-12-20.** The sections below are the stock AI as found on
+> 2026-12-19 and still describe it. Since then the patched build carries
+> switchable AI fixes (`forge-patches/0004`-`0007`, off by default), each
+> measured in real games; see "2026-12-20: what was fixed, what was not"
+> at the end and `forge-patches/README.md` for the numbers. The sentence
+> "no AI patch ships with this change" was true on the 19th only.
+
 Scope: upstream Forge `forge-2.0.16`, read from source and checked against
 real games run with the patched build (see `forge-patches/`). The question
 was whether sim results for a Trostani, Selesnya's Voice deck can be
@@ -106,7 +113,7 @@ list at this tag: Phyrexian Processor is `All`; Farseek, Omnipresence,
 Second Harvest and Yavimaya, Cradle of Growth are `Random`.
 `commander-flow --deck-file ... --forge-res ...` lists them.
 
-## Scoped plan, not implemented
+## Scoped plan of 2026-12-19 (superseded, kept for the record)
 
 Each item is a contained change to one AI class, to be carried as a further
 patch in `forge-patches/` and judged by `-a` profile-versus-profile runs
@@ -129,3 +136,45 @@ patch in `forge-patches/` and judged by `-a` profile-versus-profile runs
 Until any of these is built and measured, treat the per-card table as the
 way to discount: a card the AI never cast, or cast and never activated,
 contributed nothing to that sim's win rate.
+
+## 2026-12-20: what was fixed, what was not
+
+The scoped plan of 2026-12-19 (four items) was written before the AI's
+reasons could be seen. Patch `0003` logs the AI's verdict on every play it
+considers, and the verdicts changed the picture: the AI was not refusing
+the deck's cards. It orders plays by mana cost, highest first, approves
+them one at a time, and holds permanents for the second main phase, so a
+four-mana doubler or commander was answered `CantAfford` after something
+dearer took the mana. The fixes that shipped follow from that; three of
+the four planned items did not survive measurement or were superseded.
+
+| 2026-12-19 plan item | Outcome |
+|---|---|
+| 1. Token ability with an untap cost in the AI's own second main phase | Built and measured. Alone it only moved the activation from the opponent's combat to the AI's turn (22 token activations against 20 in 20 two-deck games). Replaced by the general rule `main2token`: any token-making activated ability may be used in the AI's own second main phase. |
+| 2. `chooseUntapType`: prefer mana creatures | Not built. No game data pointed at it. |
+| 3. Populate: prefer tokens with triggers | Not built. Populate choices were adequate (see above); the problem found was elsewhere. |
+| 4. Planning toward Halo Fountain's win mode; holding populate for an end step | Still not attempted, for the reason given then. The win mode fired by accident in 2 of 20 two-deck games. |
+
+What shipped instead (all behind `-Dcb.ai`, see `forge-patches/README.md`):
+`engines` (doublers first), `commander` (commander first), `main2token`,
+`paylife` (Phyrexian Processor and its like get a life amount and are no
+longer skipped).
+
+Two further things were tried and dropped, both worth knowing for anyone
+who picks this up:
+
+- **Holding populate for the second main phase** raised the spells cast
+  per turn but cut Trostani's populate activations from 53 to 11 in 48
+  games. The stock AI activates populate early in its turn and often; with
+  the hold, the mana was spent before the ability was asked. Populate
+  results from sims therefore still come from the stock timing: frequent,
+  greedy, on the largest token.
+- **Ranking lasting artifacts and enchantments above bodies of the same
+  cost** did not raise their cast rate.
+
+Halo Fountain after the fixes: it is still cast late when the hand holds
+dearer spells (a three-drop under "highest cost first"); once on the
+battlefield its token mode is used on the AI's own turn. Discount sim
+results for the card accordingly; the per-card table of `commander-flow`
+shows per run whether it was drawn, cast and used, and the new
+verdict section shows why not.

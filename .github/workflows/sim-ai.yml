@@ -11,7 +11,7 @@
 # branch by a change to this file (bump `run:` below to repeat);
 # dispatchable once it is on the default branch.
 #
-# run: 2 (run 1 measured five candidate fixes: two were dropped, one was
+# run: 3 (run 2 was cancelled for a one-line guard in 0007; run 1 measured five candidate fixes: two were dropped, one was
 # generalised, one was added; see forge-patches/README.md)
 name: sim-ai
 

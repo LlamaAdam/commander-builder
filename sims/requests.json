@@ -1,6 +1,6 @@
 {
-  "_note": "Each entry is one commander-compare run in CI (.github/workflows/sim-compare.yml). Decks live under sims/<dir>/. Bump 'run' to re-run without changing a deck. Optional per entry: \"forge\": \"patched\" runs it on the patched Forge (forge-patches/) with flow logging and prints a commander-flow report for both versions; \"ai\": \"1\" (or a list of fix names) turns the AI fixes on; \"ai_only\": \"[USER]\" limits them to players whose name contains the text. Without \"forge\" an entry runs on stock Forge. Run 3 (2026-12-20): the same pair twice, on stock and on the patched build with the AI fixes on every seat, so the two results can be read side by side.",
-  "run": 3,
+  "_note": "Each entry is one commander-compare run in CI (.github/workflows/sim-compare.yml). Decks live under sims/<dir>/. Bump 'run' to re-run without changing a deck. Optional per entry: \"forge\": \"patched\" runs it on the patched Forge (forge-patches/) with flow logging and prints a commander-flow report for both versions; \"ai\": \"1\" (or a list of fix names) turns the AI fixes on; \"ai_only\": \"[USER]\" limits them to players whose name contains the text. Without \"forge\" an entry runs on stock Forge. Run 4 (2026-12-20; run 3 was cancelled for a patch change): the same pair twice, on stock and on the patched build with the AI fixes on every seat, so the two results can be read side by side.",
+  "run": 4,
   "compares": [
     {
       "id": "miku-current-vs-batch1",

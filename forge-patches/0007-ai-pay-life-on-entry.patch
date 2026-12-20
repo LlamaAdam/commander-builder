@@ -1,14 +1,16 @@
 diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
-index 84656482..5e1971d5 100644
+index 84656482..02dae740 100644
 --- a/forge-ai/src/main/java/forge/ai/AiController.java
 +++ b/forge-ai/src/main/java/forge/ai/AiController.java
-@@ -2027,7 +2027,9 @@ public class AiController {
+@@ -2027,7 +2027,11 @@ public class AiController {
                  return true;
              }
              final Card h = spellAbility.getHostCard();
 -            return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc) || ComboAssembly.deadOnArrival(player, spellAbility)
-+            // commander-builder (-Dcb.ai, 2026-12-20): a pay-life-on-entry card is playable once the AI picks an amount
-+            final boolean lifted = CbAi.fix("paylife", player) && CbAi.paysLifeOnEntry(h);
++            // commander-builder (-Dcb.ai, 2026-12-20): a pay-life-on-entry card is playable once the AI picks an
++            // amount; with too little life to pay anything it stays in hand, as in stock
++            final boolean lifted = CbAi.fix("paylife", player) && CbAi.paysLifeOnEntry(h)
++                    && (h.isInPlay() || CbAi.lifeToPayOnEntry(player) > 0);
 +            return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc && !lifted) || ComboAssembly.deadOnArrival(player, spellAbility)
                      || (flatMc && LoopRunner.held(player, spellAbility))
                      || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
