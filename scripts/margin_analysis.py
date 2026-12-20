@@ -137,6 +137,22 @@ def load_rows(inbox: str, pattern: str = "*throughput*.jsonl") -> list[dict]:
     return rows
 
 
+def row_stamp_summary(rows: list[dict]) -> dict:
+    """Counts of soak rows by bracket-rules stamp and sim pilot, with the
+    sentences that say when the pooled figures mix them (2026-12-20).
+    A row's bracket is its deck's ``[B<n>]`` tag; rows written before
+    the stamps existed carry neither key and count as unstamped."""
+    from commander_builder.knowledge_stamps import summarize
+
+    def _shaped(r: dict) -> dict:
+        mb = re.search(r"\[B(\d)\]", r.get("deck_b") or r.get("test_deck") or "")
+        return {"bracket": int(mb.group(1)) if mb else None,
+                "bracket_rules_as_of": r.get("bracket_rules_as_of"),
+                "sim_pilot": r.get("sim_pilot")}
+
+    return summarize(_shaped(r) for r in rows)
+
+
 def aggregate_pairs(rows: list[dict], min_games: int = 0) -> dict[str, Pair]:
     """Group rows by original deck name, summing wins/games.
 
@@ -1007,6 +1023,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.features in ("tournament", "all"):
             report["tournament_analysis"] = analyze_tournament(samples)
 
+    # 2026-12-20 (BR-D1). The figures pool every soak row; the key is
+    # added ONLY when the rows mix bracket-rules versions or sim pilots,
+    # so an unmixed report stays byte-identical to what it was.
+    stamps = row_stamp_summary(rows)
+    if stamps["notes"]:
+        report["row_stamps"] = stamps
+
     if args.json:
         print(json.dumps(report, indent=2))
         return 0
@@ -1020,6 +1043,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"  decks: {report['n_decks']}   games: {report['total_games']}")
     print(f"  mean curator margin: {report['mean_margin']:+.4f}  "
           f"(>0 = curation helps; {margin_desc})")
+    for note in stamps["notes"]:
+        print(f"  NOTE: {note}")
     v = report["verdicts"]
     print(f"  per-deck verdicts: kept={v['kept']}  "
           f"reverted={v['reverted']}  neutral={v['neutral']}")

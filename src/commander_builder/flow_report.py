@@ -44,6 +44,8 @@ _MULLIGAN = re.compile(
     r"^Mulligan:\s+(Ai\(\d+\)-.+?) has (?:kept a hand of|mulliganed down to) (\d+) cards")
 _OUTCOME = re.compile(r"^Game Outcome:\s+(Ai\(\d+\)-.+?) has (won|lost) because (.+?)\s*$")
 _GAME_RESULT = re.compile(r"^Game Result: Game \d+ ended")
+# Printed by Forge's sim when a game exceeds its time limit (120 s).
+_CUT_OFF = "Stopping slow match as draw"
 # The real 2.0.16 wording is "default (ie. inherited from base class)
 # implementation of confirmAction is used by <card> for <AI class>", and it
 # goes to STDERR. Tolerant on purpose so older wordings still count.
@@ -74,6 +76,11 @@ class GameRec:
     won: Optional[bool] = None
     reason: Optional[str] = None
     complete: bool = False
+    # Forge stopped the game at its own time limit (2026-12-20). WHY it is
+    # kept apart: Forge then logs EVERY player as "has won because all
+    # opponents have lost", so counting those lines credited a win to each
+    # deck at the table.
+    cut_off: bool = False
 
     def ordered(self) -> list[TurnRec]:
         out = [self.turns[k] for k in sorted(self.turns)]
@@ -112,6 +119,19 @@ def pick_player(texts: Iterable[str], deck: Optional[str] = None) -> Optional[st
     return hits[0] if len(hits) == 1 else None
 
 
+def unify_seat(texts: Iterable[str], deck_name: str) -> list[str]:
+    """Rewrite ``Ai(N)-<deck_name>`` to ``Ai(0)-<deck_name>`` in every log.
+
+    2026-12-20. WHY: commander-compare alternates seat order between pods,
+    so one deck is ``Ai(1)-X`` in some games and ``Ai(2)-X`` in others. The
+    report follows one player name; without this a compare run would be
+    "two decks" and get no report. Seat 0 never occurs in Forge output, so
+    the rewritten name cannot collide with another player.
+    """
+    pattern = re.compile(r"Ai\(\d+\)-" + re.escape(deck_name))
+    return [pattern.sub(f"Ai(0)-{deck_name}", text) for text in texts]
+
+
 def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Counter]:
     """Per-game turn records for ``player`` plus AI-marker counts per card."""
     games: list[GameRec] = []
@@ -129,6 +149,10 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
                 games.append(game)
                 index += 1
                 game, active, current, touched = GameRec(game=(src, index)), None, None, False
+                continue
+            if line.startswith(_CUT_OFF):
+                game.cut_off = True
+                touched = True
                 continue
             marker = _AI_MARKER.search(line)
             if marker and "is used by" in line:
@@ -182,6 +206,37 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
         if touched and game.turns:
             games.append(game)  # trailing partial game (timeout / kill)
     return games, markers
+
+
+DECISION_PREFIX = "AiDecision: "
+
+
+def parse_decisions(texts: Iterable[str], player: str) -> dict[str, Counter]:
+    """What the AI answered each time it considered casting one of ``player``'s cards.
+
+    2026-12-20. WHY: "held 27 turns while affordable" does not say whether
+    the AI refused the card, could not pay, or never got to it. The patched
+    build logs the verdict of every considered play (``AiDecision:`` lines,
+    one per turn/phase/card/verdict). Only spells on the player's own turn
+    are counted, keyed ``<phase>:<verdict>`` for the two main phases and
+    ``other:<verdict>`` elsewhere. A card with no line on a turn was not
+    reached: a play earlier in the AI's order was approved first.
+    """
+    out: dict[str, Counter] = defaultdict(Counter)
+    for text in texts:
+        for line in text.splitlines():
+            if not line.startswith(DECISION_PREFIX):
+                continue
+            try:
+                d = json.loads(line[len(DECISION_PREFIX):])
+            except ValueError:
+                continue
+            if (not isinstance(d, dict) or d.get("player") != player
+                    or d.get("kind") != "spell" or not d.get("own_turn")):
+                continue
+            phase = d.get("phase") if d.get("phase") in ("MAIN1", "MAIN2") else "other"
+            out[str(d.get("card"))][f"{phase}:{d.get('verdict')}"] += 1
+    return dict(out)
 
 
 def _merge_flow(rec: TurnRec, mv_lookup: Optional[Callable[[str], Optional[float]]]) -> None:
@@ -407,8 +462,9 @@ def build_report(
         "deck": player, "games": len(games),
         "complete_games": sum(1 for g in games if g.complete),
         "has_flow": has_flow, "own_turns": total_turns,
-        "results": {"wins": sum(1 for g in games if g.won),
-                    "losses": sum(1 for g in games if g.won is False),
+        "results": {"wins": sum(1 for g in games if g.won and not g.cut_off),
+                    "losses": sum(1 for g in games if g.won is False and not g.cut_off),
+                    "cut_off": sum(1 for g in games if g.cut_off),
                     "loss_reasons": dict(losses),
                     "avg_own_turns": _avg([len(g.turns) for g in games])},
         "mulligans": {"games_with_mulligan": sum(1 for g in games if g.mulligans),
@@ -425,6 +481,7 @@ def build_report(
         "never_cast": never_cast if decklist else None,
         "drawn_never_cast": drawn_never_cast if decklist else None,
         "ai_markers": dict(markers),
+        "ai_decisions": {k: dict(v) for k, v in sorted(parse_decisions(texts, player).items())},
         "ai_flagged": {n: h for n, h in sorted((ai_hints or {}).items())},
     }
     report["summary"] = summarize(report)
@@ -505,6 +562,9 @@ def render_text(r: dict, max_cards: int = 40) -> str:
     ]
     if res["loss_reasons"]:
         lines.append("lost because: " + "; ".join(f"{k} x{v}" for k, v in res["loss_reasons"].items()))
+    if res.get("cut_off"):
+        lines.append(f"stopped by Forge's time limit: {res['cut_off']} game(s) — counted as neither "
+                     "win nor loss (Forge logs every player as the winner of such a game)")
     m = r["mulligans"]
     lines.append(f"mulligans: {m['games_with_mulligan']} game(s); kept hand sizes {m['kept_sizes']}")
     lines += ["", "Where it stalls"]
@@ -542,6 +602,15 @@ def render_text(r: dict, max_cards: int = 40) -> str:
             f"{c['activations']:>4} {ai:<3} {c['name']}{' (land)' if c['land'] else ''}")
     if len(r["cards"]) > max_cards:
         lines.append(f"  ... {len(r['cards']) - max_cards} more (use --json for all)")
+    decisions = r.get("ai_decisions") or {}
+    held = [c for c in r["cards"] if c["turns_held_castable"] > 0 and c["name"] in decisions]
+    if held:
+        lines += ["", "What the AI answered when it considered the held cards "
+                      "(own turns; <phase>:<verdict> x times; no line = not reached that turn)"]
+        for c in held[:max_cards]:
+            verdicts = ", ".join(f"{k} x{v}" for k, v in
+                                 sorted(decisions[c["name"]].items(), key=lambda kv: (-kv[1], kv[0])))
+            lines.append(f"  {c['name']}: {verdicts}")
     if r["never_cast"] is not None:
         if r["drawn_never_cast"] is not None:
             lines += ["", f"Drawn at least once but never cast or played ({len(r['drawn_never_cast'])}):",

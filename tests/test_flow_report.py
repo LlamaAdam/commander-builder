@@ -77,7 +77,7 @@ def test_flow_report_headline(flow):
     assert flow["deck"] == DECK
     assert flow["games"] == 1 and flow["complete_games"] == 1
     assert flow["has_flow"] is True and flow["own_turns"] == 6
-    assert flow["results"] == {"wins": 0, "losses": 1,
+    assert flow["results"] == {"wins": 0, "losses": 1, "cut_off": 0,
                                "loss_reasons": {"life total reached 0": 1},
                                "avg_own_turns": 6.0}
     assert flow["mulligans"] == {"games_with_mulligan": 0, "kept_sizes": [7]}

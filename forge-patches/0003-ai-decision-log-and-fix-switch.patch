@@ -1,0 +1,155 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
+index 0fd6cee9..84656482 100644
+--- a/forge-ai/src/main/java/forge/ai/AiController.java
++++ b/forge-ai/src/main/java/forge/ai/AiController.java
+@@ -2890,6 +2890,7 @@ public class AiController {
+                     }
+                     // PhaseHandler ph = game.getPhaseHandler();
+                     // System.out.printf("Ai thinks '%s' of %s -> %s @ %s %s >>> \n", opinion, sa.getHostCard(), sa, Lang.getInstance().getPossesive(ph.getPlayerTurn().getName()), ph.getPhase());
++                    CbAi.note(player, sa, opinion); // commander-builder: decision log, only with -Dcb.flow=1
+ 
+                     if (isFlatMcOnlyPlay(sa)) {
+                         // never approved by the heuristics: only a play for the rollouts to weigh, and only with discovery
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+new file mode 100644
+index 00000000..0d9fcd14
+--- /dev/null
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -0,0 +1,122 @@
++package forge.ai;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++
++import forge.game.Game;
++import forge.game.card.Card;
++import forge.game.phase.PhaseHandler;
++import forge.game.player.Player;
++import forge.game.spellability.SpellAbility;
++
++/**
++ * commander-builder patch (2026-12-20): a decision log and the switch for the AI fixes of this series.
++ *
++ * Two independent system properties, both off by default (stock behaviour):
++ * <ul>
++ * <li>{@code -Dcb.flow=1} records what the heuristic AI answered each time it considered a spell or an
++ * ability: one {@code AiDecision: {json}} line per turn, phase, play and verdict, printed by the sim after
++ * each game. It only reads; no decision changes.</li>
++ * <li>{@code -Dcb.ai=1} turns every AI fix of the series on; {@code -Dcb.ai=name,name} turns on only the
++ * named ones, so each fix can be measured alone against the same jar. The names are the arguments of
++ * {@link #fix(String, Player)} at each changed place. {@code -Dcb.ai.only=<text>} limits them to players
++ * whose name contains the text.</li>
++ * </ul>
++ * WHY a log: "the AI held this card for 27 turns" does not say whether it refused the card, could not pay
++ * for it, or approved something else first. The verdicts do.
++ */
++public final class CbAi {
++    public static final String LOG_PROPERTY = "cb.flow";
++    public static final String FIX_PROPERTY = "cb.ai";
++    /** Upper bound per game, so a looping game cannot grow the log without limit. */
++    private static final int MAX_LINES = 20000;
++
++    private static final boolean LOG = isOn(System.getProperty(LOG_PROPERTY));
++    private static final String FIX_VALUE = System.getProperty(FIX_PROPERTY, "").trim().toLowerCase();
++    private static final boolean ALL_FIXES = isOn(FIX_VALUE) && !FIX_VALUE.matches(".*[a-z].*");
++    private static final Set<String> FIXES = new HashSet<>(Arrays.asList(FIX_VALUE.split("[,; ]+")));
++    private static final String ONLY = System.getProperty("cb.ai.only", "");
++
++    private static final List<String> lines = new ArrayList<>();
++    private static final Set<String> seen = new HashSet<>();
++
++    private CbAi() {
++    }
++
++    private static boolean isOn(final String v) {
++        return v != null && !v.isEmpty() && !"0".equals(v) && !"false".equalsIgnoreCase(v);
++    }
++
++    /** Whether the named AI fix is switched on for this JVM. */
++    public static boolean fix(final String name) {
++        return ALL_FIXES || FIXES.contains(name);
++    }
++
++    /**
++     * Whether the named AI fix applies to this player. With {@code -Dcb.ai.only=<text>} the fixes are limited to
++     * players whose name contains the text (the deck under test), so its opponents keep the stock decisions.
++     */
++    public static boolean fix(final String name, final Player ai) {
++        return fix(name) && (ONLY.isEmpty() || (ai != null && ai.getName().contains(ONLY)));
++    }
++
++    public static boolean logging() {
++        return LOG;
++    }
++
++    /** Records the AI's verdict on one considered play. */
++    public static void note(final Player ai, final SpellAbility sa, final AiPlayDecision opinion) {
++        if (!LOG || ai == null || sa == null) {
++            return;
++        }
++        try {
++            final Game game = ai.getGame();
++            final Card host = sa.getHostCard();
++            if (game == null || host == null || sa.isManaAbility()) {
++                return;
++            }
++            final String verdict = opinion == null ? "null" : opinion.name();
++            final PhaseHandler ph = game.getPhaseHandler();
++            final String phase = ph.getPhase() == null ? "" : ph.getPhase().name();
++            final boolean own = ph.isPlayerTurn(ai);
++            final String api = sa.getApi() == null ? "" : sa.getApi().name();
++            final String kind = sa.isSpell() ? "spell" : "ability";
++            // On other players' turns one line per turn is enough: the phase only multiplies the "no"s.
++            final String key = game.getId() + "|" + ph.getTurn() + "|" + (own ? phase : "off") + "|" + ai.getId()
++                    + "|" + host.getId() + "|" + kind + "|" + api + "|" + verdict;
++            synchronized (lines) {
++                if (lines.size() >= MAX_LINES || !seen.add(key)) {
++                    return;
++                }
++                lines.add("AiDecision: {\"v\":1,\"turn\":" + ph.getTurn()
++                        + ",\"phase\":\"" + phase + "\""
++                        + ",\"own_turn\":" + own
++                        + ",\"player\":\"" + esc(ai.getName()) + "\""
++                        + ",\"card\":\"" + esc(host.getName()) + "\""
++                        + ",\"id\":" + host.getId()
++                        + ",\"kind\":\"" + kind + "\""
++                        + ",\"api\":\"" + api + "\""
++                        + ",\"verdict\":\"" + esc(verdict) + "\"}");
++            }
++        } catch (final RuntimeException e) {
++            // a log line is never worth a game
++        }
++    }
++
++    /** Hands over and forgets everything recorded so far (called by the sim after each game). */
++    public static List<String> drain() {
++        synchronized (lines) {
++            final List<String> out = new ArrayList<>(lines);
++            lines.clear();
++            seen.clear();
++            return out;
++        }
++    }
++
++    private static String esc(final String s) {
++        return s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"");
++    }
++}
+diff --git a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
+index 86d620ac..7552cfb3 100644
+--- a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
++++ b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
+@@ -280,6 +280,10 @@ public class SimulateMatch {
+             for (String line : flow.drain()) {
+                 System.out.println(line);
+             }
++            // commander-builder: the AI's verdicts of this game (same flag)
++            for (String line : forge.ai.CbAi.drain()) {
++                System.out.println(line);
++            }
+         }
+ 
+         // If both players life totals to 0 in a single turn, the game should end in a draw

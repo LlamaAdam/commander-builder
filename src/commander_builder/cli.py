@@ -136,6 +136,10 @@ COMMANDS: tuple[Command, ...] = (
     Command("adopt", "commander-adopt", "adopt:main", "analyze",
             "Understand an imported deck (primer vs. list) and get small "
             "preference-steered swap suggestions (polish-capped)."),
+    Command("bracket-audit", "commander-bracket-audit", "bracket_audit:main",
+            "analyze",
+            "List decks whose declared [B<n>] tag the 2026-12-14 bracket "
+            "rules contradict (read-only, offline by default)."),
     Command("ledger", "commander-ledger", "swap_ledger:main", "analyze",
             "Swap ledger: one row per swap, the reasons next to the sim "
             "result (import a hand-filled CSV, export CSV / XLSX)."),

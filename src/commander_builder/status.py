@@ -284,6 +284,10 @@ def format_text(report: StatusReport) -> str:
             f"inconclusive={s.get('inconclusive', 0)}  "
             f"pending={s.get('pending', 0)}"
         )
+        # 2026-12-20 (BR-D1): the totals above pool rows written under
+        # different bracket rules and by different sim pilots; say so.
+        from .knowledge_stamps import status_lines
+        lines.extend(f"  {ln}" for ln in status_lines(s.get("stamps") or {}))
         recent = kl.get("recent", [])
         if recent:
             lines.append("  Recent iterations:")

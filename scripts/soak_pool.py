@@ -50,6 +50,7 @@ for _stream in (sys.stdout, sys.stderr):
 from commander_builder.forge_runner import (
     ForgeRunner, VENDOR_FORGE, run_ab_simulation, run_gauntlet_simulation)
 from commander_builder._proposer_sim import _pick_filler_decks
+from commander_builder.knowledge_stamps import soak_row_stamps
 from commander_builder.web._helpers import _bracket_from_filename
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
@@ -480,6 +481,11 @@ class Soak:
                 # "Forge exited with code N" / "Timed out after Ns") instead of
                 # logging a blank — otherwise failed sims are undiagnosable.
                 "error": err or getattr(res, "error", None),
+                # 2026-12-20: bracket rules in force + which Forge build
+                # piloted, so analyses can keep pre-update / stock-AI
+                # rows apart from later ones (rows without these keys
+                # predate the stamps).
+                **soak_row_stamps(),
             })
             with self.args.out.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
@@ -527,6 +533,11 @@ class Soak:
                 "status": getattr(res, "status", "error"),
                 "duration_sec": getattr(res, "duration_sec", None),
                 "error": err or getattr(res, "error", None),
+                # 2026-12-20: bracket rules in force + which Forge build
+                # piloted, so analyses can keep pre-update / stock-AI
+                # rows apart from later ones (rows without these keys
+                # predate the stamps).
+                **soak_row_stamps(),
             })
             with self.args.out.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")

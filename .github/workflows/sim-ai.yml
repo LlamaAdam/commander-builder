@@ -1,0 +1,113 @@
+# Before/after proof of the Forge AI fixes (2026-12-20).
+#
+# WHY: forge-patches/0004+ change what Forge's AI does (cast doublers and
+# the commander first, pay life for "pay any amount of life" permanents).
+# Each is kept only if real games show it move its own number. Every arm
+# here runs the SAME
+# patched jar, deck, filler seats and RNG seeds; the arms differ only in
+# COMMANDER_BUILDER_FORGE_AI (off = logging only = stock decisions; one fix
+# name = that fix alone; 1 = all). Each job prints `commander-flow`'s
+# report and one `ARM-SUMMARY {json}` line. Push-triggered on the working
+# branch by a change to this file (bump `run:` below to repeat);
+# dispatchable once it is on the default branch.
+#
+# run: 7 -- the `paylife` arms and the four combined arms (see ONLY
+# below). The off, `engines` and `commander` rows of the published table
+# are run 5 (50590393583): those arms do not touch what changed since.
+# History: run 1 measured five candidates; runs 2-4 were cancelled or
+# superseded (patch changes, and a win count that included games Forge
+# stopped at its time limit); run 5 measured "token abilities in the
+# second main phase", which was dropped; run 6 showed `paylife` casting
+# Phyrexian Processor and then hardly using it, so `paylife` now also
+# covers the use of a permanent the AI paid life for.
+name: sim-ai
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths: [".github/workflows/sim-ai.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-ai-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Comma list of arm ids to run; empty runs every arm. Narrowing a re-run
+  # keeps CI use down when only some arms are affected by a change.
+  ONLY: "batch1-paylife,current-paylife,batch1-all,batch1-all-user,current-all,current-all-user"
+
+jobs:
+  # One build fills the jar cache so the arms below all restore it; the
+  # same job turns the arm list into the matrix.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: ./.github/actions/patched-forge
+      - id: m
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          B1 = "sims/miku/[USER] Miku Batch1 [B3].dck"
+          CUR = "sims/miku/[USER] Miku Current [B3].dck"
+          # ai: "0" = logging only (stock decisions); a fix name = that fix
+          # alone; "1" = all. only: fixes for players whose name contains it;
+          # the "-user" arms are the ones to read a win rate from, because
+          # with the fixes on every seat the opponents improve as well.
+          arms = [
+              {"id": "batch1-off", "deck": B1, "ai": "0"},
+              {"id": "batch1-engines", "deck": B1, "ai": "engines"},
+              {"id": "batch1-commander", "deck": B1, "ai": "commander"},
+              {"id": "batch1-paylife", "deck": B1, "ai": "paylife"},
+              {"id": "batch1-all", "deck": B1, "ai": "1"},
+              {"id": "batch1-all-user", "deck": B1, "ai": "1", "only": "[USER]"},
+              {"id": "current-off", "deck": CUR, "ai": "0"},
+              {"id": "current-paylife", "deck": CUR, "ai": "paylife"},
+              {"id": "current-all", "deck": CUR, "ai": "1"},
+              {"id": "current-all-user", "deck": CUR, "ai": "1", "only": "[USER]"},
+          ]
+          wanted = [a.strip() for a in os.environ.get("ONLY", "").split(",") if a.strip()]
+          print("matrix=" + json.dumps({"include": [a for a in arms if not wanted or a["id"] in wanted]}))
+          PY
+
+  arm:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.build.outputs.matrix) }}
+    name: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e .
+      - id: forge
+        uses: ./.github/actions/patched-forge
+      - name: 48 seeded games with flow logging, then the report
+        env:
+          COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
+          COMMANDER_BUILDER_FORGE_FLOW: "1"
+          COMMANDER_BUILDER_FORGE_AI: ${{ matrix.ai }}
+          COMMANDER_BUILDER_FORGE_AI_ONLY: ${{ matrix.only }}
+          DECK: ${{ matrix.deck }}
+        run: |
+          python .github/actions/patched-forge/flow_arm.py --deck "$DECK" --games 48 --batch 8 \
+            --label "${{ matrix.id }}"

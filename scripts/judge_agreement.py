@@ -271,6 +271,12 @@ def collect(db_path: Optional[Path] = None) -> dict:
                 # summary tallies rows per version so a prompt change is
                 # never mistaken for a change in the decks.
                 "prompt_version": report.get("prompt_version"),
+                # 2026-12-20 (BR-D1): the row's provenance stamps, so the
+                # table can be read per sim pilot and can say when it
+                # spans the 2026-12-14 bracket update.
+                "bracket": it.bracket,
+                "bracket_rules_as_of": it.bracket_rules_as_of,
+                "sim_pilot": it.sim_pilot,
             })
         elif has_judge:
             judged_only += 1
@@ -307,6 +313,18 @@ def analyze(paired: list) -> dict:
         for v in versions
     }
     stats["pooled_informational"] = len(versions) > 1
+    # Per sim pilot (2026-12-20). WHY: the sim verdict is one of the two
+    # instruments being compared, and a verdict from games piloted by
+    # stock Forge and one from the patched AI are not the same
+    # instrument — the same reason the judge side is split per prompt
+    # version. The pooled figures above are unchanged; ``stamps`` says
+    # whether they mix pilots or bracket-rules versions.
+    from commander_builder.knowledge_stamps import split_by, summarize
+    stats["stamps"] = summarize(paired)
+    stats["per_sim_pilot"] = {
+        pilot: _analyze_rows(rows)
+        for pilot, rows in sorted(split_by(paired, "sim_pilot").items())
+    }
     return stats
 
 
@@ -473,6 +491,21 @@ def _render(collected: dict, stats: dict) -> str:
         "universal-staples + Game Changers lists, a coarse proxy for "
         "EDHREC inclusion% — G3 is an alarm, not a measurement of it.)"
     )
+    # 2026-12-20 (BR-D1): say when the table pools provenance stamps,
+    # and give the per-pilot read when more than one pilot is present.
+    stamp_info = stats.get("stamps") or {}
+    for note in stamp_info.get("notes") or []:
+        lines += ["", f"  NOTE: {note}"]
+    if stamp_info.get("mixes_sim_pilots"):
+        lines += ["", "  Per sim pilot (each Forge build is its own "
+                      "instrument):"]
+        for pilot, ps in stats["per_sim_pilot"].items():
+            lines.append(
+                f"    [{pilot}] n={ps['n']}  agree "
+                f"{ps['agreements']}/{ps['decided']}  "
+                f"G1 order-flip {ps['g1_order_flips']}/{ps['n']}  "
+                f"G2 kept {ps['g2_kept']}/{ps['n']}"
+            )
     if stats.get("pooled_informational"):
         lines += ["", "  Per prompt version (each version is its own "
                       "instrument; the gates are declared per version):"]

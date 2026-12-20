@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -73,11 +74,84 @@ _ANTHROPIC_CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 FORGE_JAR_ENV = "COMMANDER_BUILDER_FORGE_JAR"
 FORGE_FLOW_ENV = "COMMANDER_BUILDER_FORGE_FLOW"
 FLOW_JVM_FLAG = "-Dcb.flow=1"
+# AI fixes of the patch series (2026-12-20).
+# WHY: the flow data showed the stock AI sitting on a token deck's
+# doublers and its commander, so sims understated the deck. The fixes
+# live in the patched jar behind -Dcb.ai, separate from the logging
+# flag, so ONE jar can play "logging only" (the baseline) and "logging
+# plus fixes": that is what makes a before/after honest.
+#   COMMANDER_BUILDER_FORGE_AI - "1" turns every fix on (-Dcb.ai=1); a
+#       comma list of fix names ("engines,commander") turns on only
+#       those, to measure one fix alone. Unset/"0" = stock decisions.
+#       Stock Forge ignores the property.
+#   COMMANDER_BUILDER_FORGE_AI_ONLY - optional text; the fixes then apply
+#       only to players whose name contains it (-Dcb.ai.only=...), e.g.
+#       "[USER]" pilots the deck under test with the fixes and leaves its
+#       opponents on stock decisions. Unset = every seat.
+FORGE_AI_ENV = "COMMANDER_BUILDER_FORGE_AI"
+FORGE_AI_ONLY_ENV = "COMMANDER_BUILDER_FORGE_AI_ONLY"
+_AI_FIX_NAMES_RE = re.compile(r"^[a-z][a-z0-9]*(,[a-z][a-z0-9]*)*$")
+_TRUTHY = ("1", "true", "yes", "on")
 
 
 def flow_logging_enabled() -> bool:
     """True when the caller asked for per-turn Flow lines."""
-    return os.environ.get(FORGE_FLOW_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+    return os.environ.get(FORGE_FLOW_ENV, "").strip().lower() in _TRUTHY
+
+
+def ai_fixes_flag() -> Optional[str]:
+    """The ``-Dcb.ai=...`` JVM flag the environment asks for, or None.
+
+    A value that is neither a switch nor a clean list of fix names raises:
+    a typo must not silently run stock decisions under an "AI fixes on"
+    label."""
+    raw = os.environ.get(FORGE_AI_ENV, "").strip().lower()
+    if raw in ("", "0", "false", "no", "off"):
+        return None
+    if raw in _TRUTHY:
+        return "-Dcb.ai=1"
+    names = raw.replace(" ", "")
+    if not _AI_FIX_NAMES_RE.match(names):
+        raise ValueError(
+            f"{FORGE_AI_ENV}={raw!r}: expected 1/0 or a comma list of fix names."
+        )
+    return f"-Dcb.ai={names}"
+
+
+def ai_fixes_jvm_flags() -> list[str]:
+    """Every JVM flag the AI-fix environment asks for (empty = stock)."""
+    flag = ai_fixes_flag()
+    if flag is None:
+        return []
+    only = os.environ.get(FORGE_AI_ONLY_ENV, "").strip()
+    return [flag, f"-Dcb.ai.only={only}"] if only else [flag]
+
+
+# Forge 2.0.16 prints its "AI used a base-class default" warning to STDERR
+# (2026-12-20). WHY merge: every parser downstream reads stdout only, so
+# the AI-struggle count had been zero since the line moved. The lines are
+# copied into stdout under a header, placed before the sim's last
+# "Game Result:" line so the per-game replay split keeps them. stderr is
+# not interleaved with the game log, so they cannot be tied to a turn or
+# a deck: the header tells log_parser to count them without attributing.
+AI_MARKER_HEADER = "== AI markers from Forge stderr (not tied to a turn or deck) =="
+_STDERR_AI_MARKER_RE = re.compile(r"implementation of \w+ is used by ")
+
+
+def merge_ai_markers(stdout: str, stderr: str) -> str:
+    """Return ``stdout`` with stderr's AI-marker lines copied in.
+
+    Byte-identical to ``stdout`` when stderr carries no marker."""
+    if not stderr or "is used by" not in stderr:
+        return stdout
+    markers = [ln.rstrip() for ln in stderr.splitlines() if _STDERR_AI_MARKER_RE.search(ln)]
+    if not markers:
+        return stdout
+    block = "\n".join([AI_MARKER_HEADER, *markers]) + "\n"
+    cut = stdout.rfind("\nGame Result:")
+    if cut < 0:
+        return stdout + ("" if stdout.endswith("\n") or not stdout else "\n") + block
+    return stdout[:cut + 1] + block + stdout[cut + 1:]
 
 
 def scrubbed_child_env() -> dict[str, str]:
@@ -303,6 +377,41 @@ def _run_streaming(
     return "".join(stdout_lines), "".join(stderr_buf), returncode, timed_out, error
 
 
+_RES_WARNED: set[str] = set()
+
+
+def _link_patched_res(patched_dir: Path, profile_dir: Path) -> None:
+    """Give a profile dir the ``res/`` that belongs to the override jar.
+
+    2026-12-20. WHY: Forge reads card scripts from ``<cwd>/res``. A
+    concurrent profile dir (vendor/forge2..N) run with the override jar
+    and no ``res`` of its own is a start-up exit, so it gets a link to the
+    jar's (a copy where links are not permitted). A profile that already
+    has its own ``res`` keeps it: the patch series changes Java only, so
+    the scripts of the same Forge version are the same files. That stops
+    being true the day a patch edits a card script, hence one warning per
+    profile naming both directories."""
+    src = patched_dir / "res"
+    if not src.is_dir():
+        return
+    dst = profile_dir / "res"
+    if dst.exists():
+        if dst.resolve() != src.resolve() and str(dst) not in _RES_WARNED:
+            _RES_WARNED.add(str(dst))
+            print(
+                f"[forge_runner] {profile_dir} runs the jar from {patched_dir} with its own "
+                f"res/ ({dst}), not the jar's ({src}). Fine while both are the same Forge "
+                "version and no patch edits card scripts.",
+                file=sys.stderr,
+            )
+        return
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        dst.symlink_to(src, target_is_directory=True)
+    except OSError:
+        shutil.copytree(src, dst)
+
+
 @dataclass
 class ForgeRunner:
     java_path: Path
@@ -377,8 +486,11 @@ class ForgeRunner:
         ``userdata/`` so the two Forge instances don't collide on the deck
         dir, cache, or forge.log."""
         base = cls.locate()
+        forge_dir = Path(forge_dir)
+        if os.environ.get(FORGE_JAR_ENV, "").strip():
+            _link_patched_res(base.forge_dir, forge_dir)
         return cls(java_path=base.java_path, forge_jar=base.forge_jar,
-                   forge_dir=Path(forge_dir))
+                   forge_dir=forge_dir)
 
     def run(
         self,
@@ -390,6 +502,7 @@ class ForgeRunner:
         on_line: Optional["Callable[[str], None]"] = None,
         abort_check: Optional["Callable[[str], bool]"] = None,
         keep_partial_output: bool = False,
+        seed: Optional[int] = None,
     ) -> SimResult:
         """Run one Forge sim. Returns a SimResult with full stdout captured.
 
@@ -416,6 +529,11 @@ class ForgeRunner:
         none (no Turn line found)"). Set this whenever the caller inspects
         stdout after a timeout.
 
+        `seed` (2026-12-20) passes Forge's own ``-s <seed>`` RNG seed.
+        WHY: a before/after of an AI change should start both arms from the
+        same shuffles. It fixes the starting randomness only: games diverge
+        as soon as the two arms decide differently. None = Forge's default.
+
         When none of `stream` / `on_line` / `abort_check` /
         `keep_partial_output` is set, falls back to the battle-tested
         `subprocess.run` path."""
@@ -431,10 +549,12 @@ class ForgeRunner:
         if num_games < 1:
             raise ValueError("num_games must be >= 1.")
 
+        ai_flags = ai_fixes_jvm_flags()
         cmd = [
             str(self.java_path),
             # JVM properties must precede -jar; empty unless opted in.
             *([FLOW_JVM_FLAG] if flow_logging_enabled() else []),
+            *ai_flags,
             "-jar",
             str(self.forge_jar),
             "sim",
@@ -444,6 +564,7 @@ class ForgeRunner:
             str(num_games),
             "-d",
             *deck_filenames,
+            *(["-s", str(int(seed))] if seed is not None else []),
         ]
 
         timeout = timeout_sec or max(MIN_TIMEOUT_SEC, num_games * DEFAULT_TIMEOUT_PER_GAME_SEC)
@@ -465,7 +586,7 @@ class ForgeRunner:
             cmd=cmd,
             returncode=returncode,
             duration_sec=duration,
-            stdout=stdout,
+            stdout=merge_ai_markers(stdout, stderr),
             stderr=stderr,
             timed_out=timed_out,
             error=error,

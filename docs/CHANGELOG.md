@@ -6,6 +6,128 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — Forge AI fixes, proven by flow data
+
+The flow reports of 2026-12-19 showed Forge's AI sitting on the Trostani
+deck's doublers and casting its four-mana commander on turn 6, so sims
+understated the deck. This change finds out why, fixes what games could
+prove, and lets the A/B sims run on the result. Everything is opt-in;
+stock Forge and stock decisions stay the default.
+
+- **Diagnosis from the AI's own verdicts.** Patch `0003` logs what the AI
+  answers each time it considers a play (`AiDecision:` lines, with
+  `-Dcb.flow=1`). The AI was not refusing the cards. It orders plays by
+  mana cost, highest first, approves one at a time, and holds permanents
+  for the second main phase; a cheaper doubler or the commander was
+  answered `CantAfford` after something dearer, or a first-main-phase
+  play, took the mana. `commander-flow` now prints these verdicts for the
+  cards it lists as held.
+- **Three AI fixes**, one patch each, each behind `-Dcb.ai` /
+  `COMMANDER_BUILDER_FORGE_AI` (`1` = all, or a list of names):
+  `engines` (token / counter / life / mana doublers are cast first and in
+  the first main phase), `commander` (the commander is cast first and in
+  the first main phase), `paylife` (Phyrexian Processor and its like get a
+  life amount, are no longer skipped as unplayable, and are used in the
+  AI's own second main phase).
+  `COMMANDER_BUILDER_FORGE_AI_ONLY=[USER]` limits them to the deck under
+  test. No hidden information, no extra mana.
+- **Before / after, same jar, decks and seeds** (`sim-ai.yml`, 48 games
+  per arm, CI runs `50590393583` and `50598643645`; full table in
+  `forge-patches/README.md`):
+  on the owner's Batch 1 deck the three four-mana doublers are cast in 92%
+  of the games they are seen in (stock: 48%) and sit affordable in hand
+  0.6 turns per sighting (2.9); the commander is cast in 42 of 48 games
+  (33), on turn 4.64 on average (6.24), by turn 5 in 30 games (13);
+  Phyrexian Processor goes from never cast (0 of 14 sightings) to cast in
+  26 of 53 and activated 23 times. Protection spells are still held (cast
+  in 44% of sightings, stock 52%). Won - lost with all three fixes on the
+  deck's own seat: 25 - 20 (stock 19 - 19) for Batch 1 and 18 - 25
+  (17 - 28) for Current: no regression, no difference 48 games can show.
+- **Tried and dropped**, because the games said so: holding populate for
+  the second main phase (it cut Trostani's populate activations from 53 to
+  11 in 48 games), ranking lasting artifacts and enchantments above
+  bodies (cast rate unchanged), and letting every token ability fire in
+  the AI's own second main phase (nothing gained for Halo Fountain; the
+  part that helped Phyrexian Processor was kept inside `paylife`).
+- **A/B sims on the patched build.** A `sims/requests.json` entry with
+  `"forge": "patched"` and `"ai": "1"` makes `sim-compare.yml` run the
+  pair on the patched jar with flow logging and the fixes; with flow
+  logging on, `commander-compare` keeps the per-game logs and prints a
+  `commander-flow` report for both versions after the A/B summary
+  (`--flow-cards`). Flow reports follow a deck across seats
+  (`flow_report.unify_seat`), which seat alternation needs. A jar override
+  that points outside `vendor/forge` is refused by `commander-compare`
+  with the reason; a concurrent profile directory without `res/` gets the
+  override's linked in.
+- **The owner's pair on the improved AI** (`sim-compare` run
+  `50598643695`, 73 games, fixes on every seat): Current 24 - 32 Batch 1,
+  with commander first cast on turn 4.25 and 4.66. On stock Forge the same
+  day (run `50586756376`, 79 games): 25 - 24. Three earlier compares of
+  the same pair on earlier versions of the fixes gave 27 - 26, 27 - 23 and
+  31 - 18 for Current, so a margin of this size is run-to-run noise for
+  this pair, not a verdict. In the final compare 10 of 73 games were
+  stopped by Forge's 120-second limit.
+- **The AI-struggle counter counts again.** On Forge 2.0.16 the marker
+  reads "default (ie. inherited from base class) implementation of
+  confirmAction is used by X for <class>" and goes to stderr, so the count
+  had been zero. `log_parser` (and `game_analyzer`, which now shares the
+  pattern) match both wordings; `forge_runner` copies the stderr markers
+  into the stdout it returns, under a header, before the last
+  `Game Result:` line, so every existing parser and the saved game logs
+  see them. They are counted but not attributed to a deck: stderr carries
+  no turn order.
+- **A game Forge stops at its time limit is not a win.** Forge's sim ends
+  a game after 120 seconds and then logs every player as the winner.
+  `commander-flow` counted those lines; it now reports such games apart
+  ("stopped by Forge's time limit"), as neither win nor loss.
+- **`ForgeRunner.run(seed=...)`** passes Forge's `-s` seed, for paired
+  before/after runs.
+- New: `forge-patches/0003`-`0006`, `.github/workflows/sim-ai.yml`,
+  `.github/actions/patched-forge/flow_arm.py`,
+  `tests/test_forge_ai_fixes.py` with two real-game fixtures. Details and
+  limits: `forge-patches/README.md`,
+  `docs/forge-ai-populate-halo-fountain.md`.
+
+### 2026-12-20 — bracket update follow-ups (owner decisions BR-D1/D2/D3/D5)
+
+The owner answered four of the five questions the 2026-12-14 bracket
+update left open. Three are built, one is recorded as "do nothing yet".
+
+- **BR-D1 — a rules stamp, not a new measurement era.** Knowledge-log
+  schema v5 adds `bracket_rules_as_of`. Every writer stamps new rows with
+  the rules in force (`bracket_rules.RULES_AS_OF`, "2026-12-14"). Rows
+  already in the log keep NULL — "before the update or unknown" — and are
+  never rewritten; the migration only adds columns and there is no
+  backfill. An imported row keeps the stamps of the log it came from.
+- **A second stamp: which Forge piloted the games.** `sim_pilot` is
+  `stock`, `patched` (`COMMANDER_BUILDER_FORGE_JAR` set) or `patched+ai`
+  (`COMMANDER_BUILDER_FORGE_AI=1` as well); NULL means stock, from before
+  the stamp. Sims run before the AI fixes stay in the log and stay
+  distinguishable from sims run after them. Soak rows carry both stamps.
+- **Aggregates say when they mix.** No existing number changed.
+  `commander-status` prints the counts by rules stamp and by pilot and a
+  note when Bracket 3–5 rows mix rules or pilots differ; the same summary
+  rides along in `stats_summary`, `fp013_gate_progress`,
+  `/api/verdict_breakdown`, `commander-history`,
+  `scripts/judge_agreement.py` (which also gives a per-pilot table) and
+  `scripts/margin_analysis.py`.
+- **BR-D2 — `commander-bracket-audit`** (`commander bracket-audit`): a
+  read-only list of every deck whose `[B<n>]` tag the new rules
+  contradict, with the reason in plain words, the estimated bracket and
+  the estimator's confidence. Offline by default; `--deck-dir`, `--json`.
+  It never writes, renames or retags.
+- **BR-D3 — `scripts/recurate_bracket_pools.py`**: checks the curated
+  pools against the new limits and proposes moves (old Bracket 4 decks
+  over the new Bracket 4 limits go to the Bracket 5 pool). Dry-run by
+  default; `--apply` rewrites pool JSON membership only, with a backup
+  beside each file, and is meant to be run on the owner's PC.
+- **BR-D5 — wait for data.** No heuristic was changed.
+- **BR-D4 is still open**: EDHREC's bracket slugs and Moxfield's
+  `autoBracket` need a capture before any change. Not touched.
+
+New modules: `knowledge_stamps.py`, `bracket_audit.py`. Details in
+`docs/bracket-rules-2026-12-14.md`.
+
 ### 2026-12-19 — user rules + swap ledger (handoff tasks 1–2)
 
 The deck owner's handoff asked for two things the repo did not have: his

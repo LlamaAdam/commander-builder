@@ -67,6 +67,7 @@ from flask import Blueprint, current_app, jsonify, request
 from ..dck_utils import read_deck_text
 from ..deck_dashboard import build_dashboard
 from ..deck_identity import candidate_deck_ids
+from ..knowledge_stamps import stamp_summary
 from ..knowledge_log import (
     MIN_COMPARABLE_VERDICT_ERA,
     audit_card_diff,
@@ -849,6 +850,12 @@ def make_dashboard_blueprint(
             "eras_present": sorted(eras_seen),
             "spans_multiple_eras": len(eras_seen) > 1,
             "breakdown": breakdown,
+            # 2026-12-20 (BR-D1): the counts are unchanged; ``stamps``
+            # says whether they pool rows across the 2026-12-14 bracket
+            # update or across Forge pilots (``notes`` is the sentence).
+            "stamps": stamp_summary(
+                knowledge_db, deck_ids=_ids_for_stem(deck_id),
+            ),
         })
 
     @bp.route("/api/audit_diff")

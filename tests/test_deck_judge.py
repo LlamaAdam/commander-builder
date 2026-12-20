@@ -680,7 +680,11 @@ def test_migration_is_idempotent_and_backfills_nothing(tmp_path):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(iterations)")}
     assert {"judge_verdict", "judge_report"} <= cols
     version = conn.execute("SELECT version FROM schema_version").fetchone()[0]
-    assert version == SCHEMA_VERSION == 4
+    # WHY 5 (pin updated 2026-12-20): schema v5 added the bracket-rules /
+    # sim-pilot provenance stamps on top of the v4 judge columns; what
+    # this test pins — the judge columns exist and the version row tracks
+    # SCHEMA_VERSION — is unchanged.
+    assert version == SCHEMA_VERSION == 5
     row = conn.execute(
         "SELECT judge_verdict, judge_report, verdict FROM iterations WHERE id = ?",
         (row_id,),

@@ -231,6 +231,11 @@ commander-push "[USER] My Deck v2 [B3].dck"
 # Compare your deck to consensus meta-references at a bracket
 commander-meta-test "[USER] My Deck [B3].dck" --bracket 3
 
+# Which decks' [B<n>] tags do the 2026-12-14 bracket rules contradict?
+# Read-only and offline; prints the reason per deck. Never renames a deck.
+commander-bracket-audit
+commander-bracket-audit --deck-dir sims/miku --json
+
 # Import cEDH tournament results from edhtop16 (FP-017): top commanders by
 # conversion rate, or one commander's winning decklists + per-card presence.
 # BRACKET-5 data only — exploratory source, NOT a validated predictor.

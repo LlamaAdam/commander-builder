@@ -93,9 +93,10 @@ _GAME_OUTCOME_LOST = re.compile(
 _LIFE = re.compile(
     r"^Life:\s+Life:\s+Ai\((\d+)\)-(.+?)\s+(\d+)\s*>\s*(-?\d+)\s*$"
 )
-_CONFIRM_ACTION_LINE = re.compile(
-    r"default implementation of confirmAction is used by\s*(.+)", re.IGNORECASE
-)
+# One pattern for the AI-struggle marker, owned by log_parser (2026-12-20).
+# WHY: this module kept its own copy of the old wording, which reads zero on
+# Forge 2.0.16 ("default (ie. inherited from base class) implementation ...").
+from .log_parser import _CONFIRM_ACTION as _CONFIRM_ACTION_LINE  # noqa: E402
 
 
 @dataclass

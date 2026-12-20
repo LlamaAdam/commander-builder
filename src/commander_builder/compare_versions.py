@@ -59,8 +59,10 @@ from typing import Callable, Optional
 
 from . import dck_utils
 from .forge_runner import (
+    FORGE_JAR_ENV,
     ForgeRunner,
     VENDOR_FORGE,
+    flow_logging_enabled,
     # Per-worker Forge-profile provisioning (recommendation #3). These are the
     # SAME helpers run_ab_parallel / run_ab_batch use to discover the host's
     # cwd-isolated profiles (vendor/forge, forge2..N) and bind a ForgeRunner to
@@ -833,6 +835,8 @@ def compare(
     if mode not in {"pod", "1v1"}:
         raise ValueError(f"mode must be 'pod' or '1v1', got {mode!r}")
     injected_runner = runner
+    if runner is None:
+        _refuse_jar_override_outside_vendor()
     runner = runner or ForgeRunner.locate()
 
     resolved_deck_dir = deck_dir or DECK_DIR
@@ -1354,6 +1358,66 @@ def compare(
     return report
 
 
+def _refuse_jar_override_outside_vendor() -> None:
+    """Fail early when the jar override points outside ``vendor/forge``.
+
+    2026-12-20. WHY: the override moves Forge's working directory to the
+    jar's own folder, but the pair, the filler pool and the report all live
+    under ``vendor/forge/userdata``. Forge would then start in a directory
+    with none of the decks and every pod would end as a start-up exit. To
+    compare on the patched build, build it INTO ``vendor/forge`` (the
+    patched-forge action's ``dest``); then no override is needed."""
+    override = os.environ.get(FORGE_JAR_ENV, "").strip()
+    if not override:
+        return
+    if Path(override).expanduser().resolve().parent != VENDOR_FORGE.resolve():
+        raise RuntimeError(
+            f"{FORGE_JAR_ENV} selects a jar outside {VENDOR_FORGE}; commander-compare "
+            "keeps its decks there. Build or copy the patched Forge (jar and res/) into "
+            f"{VENDOR_FORGE} and unset {FORGE_JAR_ENV}."
+        )
+
+
+def _flow_reports(old_deck: str, new_deck: str, log_dir: Path, deck_dir: Path = DECK_DIR,
+                  forge_res: Optional[Path] = None, max_cards: int = 40) -> str:
+    """``commander-flow`` reports for both versions, from the saved game logs.
+
+    2026-12-20. WHY: an A/B result says which version wins; with the patched
+    build it should also say how each version played (commander turn, mana
+    left unused, cards held) so a win-rate change can be read against it.
+    Both decks sit at the same tables, so one set of logs serves both."""
+    from . import flow_report
+
+    texts = []
+    for path in sorted(log_dir.glob("game_*.log"),
+                       key=lambda p: int(re.sub(r"\D", "", p.stem) or 0)):
+        texts.append(path.read_text(encoding="utf-8", errors="replace"))
+    out: list[str] = []
+    for label, deck in (("old", old_deck), ("new", new_deck)):
+        stem = Path(deck).stem
+        out.append(f"== FLOW REPORT BEGIN ({label}: {stem}) ==")
+        if not texts:
+            out.append(f"no saved game logs under {log_dir}")
+        else:
+            decklist = None
+            hints = None
+            deck_path = deck_dir / deck
+            if deck_path.is_file():
+                decklist = flow_report.read_decklist(deck_path)
+                if forge_res is not None and forge_res.is_dir():
+                    hints = flow_report.read_ai_hints(
+                        decklist["commanders"] + decklist["main"], forge_res)
+            # Seats alternate between pods; follow the deck, not the seat.
+            report = flow_report.build_report(flow_report.unify_seat(texts, stem), deck=stem,
+                                              decklist=decklist, ai_hints=hints)
+            if report.get("error"):
+                out.append(f"no flow report: {report['error']}")
+            else:
+                out.append(flow_report.render_text(report, max_cards))
+        out.append(f"== FLOW REPORT END ({label}) ==")
+    return "\n".join(out)
+
+
 def _format_summary(report: ComparisonReport) -> str:
     lines = []
     lines.append(f"=== Comparison: B{report.bracket} | mode={report.mode} ===")
@@ -1409,9 +1473,15 @@ def main(argv: Optional[list[str]] = None) -> int:
              "~/.commander-builder/replays/ for the web Replays viewer "
              "(FP-016; same as COMMANDER_BUILDER_KEEP_GAME_LOGS=1).",
     )
+    p.add_argument("--flow-cards", type=int, default=40,
+                   help="Card rows per flow report (only with COMMANDER_BUILDER_FORGE_FLOW=1 "
+                        "on the patched Forge).")
     args = p.parse_args(argv)
 
-    if args.keep_logs:
+    # Flow logging on the patched build implies keeping the per-game logs:
+    # the flow reports printed below are built from them (2026-12-20).
+    flow = flow_logging_enabled()
+    if args.keep_logs or flow:
         # The recorder reads the env at record time (forge_runner seam), so
         # flipping it here covers every pod this invocation dispatches —
         # including the threaded parallel path.
@@ -1431,6 +1501,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     except UnicodeEncodeError:
         import sys
         sys.stdout.buffer.write(("\n" + summary + "\n").encode("utf-8", errors="replace"))
+    if flow:
+        from . import replay_store
+        text = _flow_reports(args.old, args.new, replay_store._get_process_run().dir,
+                             forge_res=VENDOR_FORGE / "res", max_cards=args.flow_cards)
+        try:
+            print("\n" + text)
+        except UnicodeEncodeError:
+            import sys
+            sys.stdout.buffer.write(("\n" + text + "\n").encode("utf-8", errors="replace"))
     return 0
 
 
