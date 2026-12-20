@@ -151,15 +151,15 @@ problem.
 
 | 2026-12-19 plan item | Outcome |
 |---|---|
-| 1. Token ability with an untap cost in the AI's own second main phase | Built, measured and dropped, twice. For untap costs only, it moved the activation from the opponent's combat to the AI's turn without adding any (22 token activations against 20 in 20 two-deck games). As a general rule for every token-making ability it moved no number in the owner's deck either (Halo Fountain activated 12 times in 48 games with stock decisions, 11 with the rule). |
+| 1. Token ability with an untap cost in the AI's own second main phase | Built, measured and dropped, twice. For untap costs only, it moved the activation from the opponent's combat to the AI's turn without adding any (22 token activations against 20 in 20 two-deck games). As a general rule for every token-making ability it did nothing for Halo Fountain in the owner's deck either (12 activations in 48 games with stock decisions, 11 with the rule). It did matter for Phyrexian Processor, so that part lives on inside `paylife`. |
 | 2. `chooseUntapType`: prefer mana creatures | Not built. No game data pointed at it. |
 | 3. Populate: prefer tokens with triggers | Not built. Populate choices were adequate (see above); the problem found was elsewhere. |
 | 4. Planning toward Halo Fountain's win mode; holding populate for an end step | Still not attempted, for the reason given then. The win mode fired by accident in 2 of 20 two-deck games. |
 
 What shipped instead (all behind `-Dcb.ai`, see `forge-patches/README.md`):
 `engines` (doublers first), `commander` (commander first) and `paylife`
-(Phyrexian Processor and its like get a life amount and are no longer
-skipped).
+(Phyrexian Processor and its like get a life amount, are no longer
+skipped, and are used in the AI's own second main phase).
 
 Two further things were tried and dropped, both worth knowing for anyone
 who picks this up:

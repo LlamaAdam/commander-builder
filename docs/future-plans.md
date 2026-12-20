@@ -2128,11 +2128,17 @@ in `forge-patches/README.md`.
 - **Halo Fountain's win mode** is still reached only by accident, and its
   token mode keeps the stock timing (an opponent's combat). Letting token
   abilities fire in the AI's own second main phase was measured twice and
-  moved no number in the owner's deck.
-- **A quarter of the compare games are stopped by Forge's own clock.**
+  gained nothing for the card in the owner's deck.
+- **An A/B margin of 8 to 13 is noise for the Miku pair.** Five compares
+  of Current against Batch 1 on 2026-12-20 (one stock, four on versions
+  of the fixes) gave, Current first, 25 - 24, 27 - 26, 27 - 23, 31 - 18
+  and 24 - 32.
+  More games per compare, or a decision rule that asks for more than one
+  run, is needed before a margin of that size is read as a verdict.
+- **Up to a quarter of the compare games are stopped by Forge's own clock.**
   Forge's sim ends a game after 120 seconds ("Stopping slow match as
-  draw"). In the patched compare of 2026-12-20 that was 19 of 75 games;
-  in the single-deck arms 1 to 7 of 48. `commander-compare` credits such
+  draw"). In the patched compares of 2026-12-20 that was 10 to 19 of
+  about 75 games; in the single-deck arms 1 to 7 of 48. `commander-compare` credits such
   a game by its existing policy; `commander-flow` now counts it as
   neither win nor loss. Forge takes `-c <seconds>` to raise the limit and
   `forge_runner` does not pass it. Raising it would cost runner time and

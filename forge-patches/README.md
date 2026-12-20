@@ -83,7 +83,7 @@ Per card of the original list:
 | Halo Fountain | Cast: outranked as a three-drop. Used: `TokenAi.checkPhaseRestrictions` refuses a token ability without haste for the AI's whole own turn, so the token mode fires in an opponent's combat when a white mana is left; the draw mode is used after the AI's own attack. | not addressed; see "Tried and dropped" |
 | Phyrexian Processor | Script flag `AI:RemoveDeck:All`: `AiController.getSpellAbilityToPlay` drops the card from the candidates. The flag exists because `AiCostDecision.visit(CostPayLife)` pays X = 0 life, which makes 0/0 tokens. | `paylife` |
 | Second Harvest | Not held by mistake. `CopyPermanentAi` (`AILogic$ DuplicatePerms`) answers `MissingNeededCards` until the AI controls two tokens, then casts it at the first chance, in any phase. | nothing to fix |
-| Seedborn Muse, Angelic Accord | No refusal. Five and four mana in a hand that usually holds something dearer; the mana was spent on other spells (about 0.8 mana per turn goes unused on turns 4-6). | not addressed; see "Tried and dropped" |
+| Seedborn Muse, Angelic Accord | No refusal. Five and four mana in a hand that usually holds something dearer; the mana was spent on other spells (under one mana per turn goes unused on turns 4-6). | not addressed; see "Tried and dropped" |
 | Heroic Intervention, Rootborn Defenses, Grand Crescendo | Held on purpose (protection). | left alone, and checked that it stays that way |
 
 ### `engines` (0004)
@@ -142,47 +142,72 @@ should NOT rise. "Stopped" are games Forge's sim ended at its 120-second
 limit; Forge logs every player as the winner of such a game, so they are
 counted as neither win nor loss.
 
-The owner's Batch 1 deck (off and single-fix rows: CI run `50590393583`,
-commit `c2a61ad`; "all three" rows: pending):
+Sources: the off, `engines` and `commander` rows are CI run `50590393583`
+(commit `c2a61ad`); the `paylife` and "all three" rows are CI run
+`50598643645` (commit `e3fe382`, the series as shipped). The three earlier
+rows were not repeated because nothing they exercise changed in between.
+
+The owner's Batch 1 deck:
 
 | Arm | 4-mana doublers: cast / seen, held per sighting | All 7 doublers: cast / seen | Commander: games cast, avg first turn, cast by turn 5 | Phyrexian Processor: cast / seen, activations | Protection: cast / seen | Won - lost - stopped |
 |---|---|---|---|---|---|---|
-| off (stock decisions) | 13 / 27 (48%), 2.9 | 49 / 67 (73%) | 33 of 48, T6.24, 13 | 0 / 10, 0 | 11 / 28 | 19 - 19 - 7 |
-| `engines` alone | 23 / 25 (92%), 0.6 | 54 / 62 (87%) | 31 of 48, T6.29, 15 | 0 / 5, 0 | 14 / 32 | 17 - 28 - 3 |
-| `commander` alone | 10 / 23 (43%), 3.2 | 28 / 48 (58%) | 42 of 48, T4.64, 30 | 0 / 12, 0 | 18 / 30 | 19 - 21 - 3 |
-| `paylife` alone | 16 / 22 (73%), 2.9 | 42 / 56 (75%) | 35 of 48, T6.06, 18 | 2 / 7, 2 | 9 / 28 | 20 - 22 - 5 |
-| all three, every seat | pending run 6 |
-| all three, this deck only | pending run 6 |
+| off (stock decisions) | 13 / 27 (48%), 2.9 | 49 / 67 (73%) | 33 of 48, T6.24, 13 | 0 / 10, 0 | 11 / 28 (39%) | 19 - 19 - 7 |
+| `engines` alone | 23 / 25 (92%), 0.6 | 54 / 62 (87%) | 31 of 48, T6.29, 15 | 0 / 5, 0 | 14 / 32 (44%) | 17 - 28 - 3 |
+| `commander` alone | 10 / 23 (43%), 3.2 | 28 / 48 (58%) | 42 of 48, T4.64, 30 | 0 / 12, 0 | 18 / 30 (60%) | 19 - 21 - 3 |
+| `paylife` alone | 9 / 21 (43%), 2.3 | 50 / 66 (76%) | 34 of 48, T6.32, 14 | 3 / 8, 0 | 17 / 28 (61%) | 23 - 19 - 5 |
+| all three, every seat | 22 / 23 (96%), 0.7 | 53 / 56 (95%) | 44 of 48, T4.5, 35 | 4 / 7, 6 | 14 / 31 (45%) | 21 - 21 - 4 |
+| all three, this deck only | 22 / 27 (81%), 0.9 | 60 / 69 (87%) | 42 of 48, T4.6, 33 | 5 / 8, 3 | 18 / 35 (51%) | 25 - 20 - 2 |
 
 The owner's Current deck:
 
 | Arm | 4-mana doublers: cast / seen, held per sighting | All 7 doublers: cast / seen | Commander: games cast, avg first turn, cast by turn 5 | Phyrexian Processor: cast / seen, activations | Protection: cast / seen | Won - lost - stopped |
 |---|---|---|---|---|---|---|
-| off (stock decisions) | 12 / 22 (55%), 2.6 | 30 / 48 (62%) | 29 of 48, T5.59, 16 | 0 / 4, 0 | 15 / 22 | 17 - 28 - 1 |
-| all three, every seat | pending run 6 |
-| all three, this deck only | pending run 6 |
+| off (stock decisions) | 12 / 22 (55%), 2.6 | 30 / 48 (62%) | 29 of 48, T5.59, 16 | 0 / 4, 0 | 15 / 22 (68%) | 17 - 28 - 1 |
+| `paylife` alone | 16 / 25 (64%), 2.7 | 39 / 55 (71%) | 31 of 48, T6.32, 16 | 3 / 9, 2 | 16 / 32 (50%) | 15 - 26 - 5 |
+| all three, every seat | 28 / 33 (85%), 0.5 | 54 / 62 (87%) | 42 of 48, T5.33, 26 | 3 / 9, 2 | 14 / 36 (39%) | 17 - 22 - 4 |
+| all three, this deck only | 16 / 19 (84%), 1.1 | 33 / 39 (85%) | 44 of 48, T4.73, 35 | 8 / 12, 10 | 10 / 26 (38%) | 18 - 25 - 4 |
 
 What the tables say:
 
 - **`engines` moves its number.** The three four-mana doublers are cast in
   92% of the games they are seen in, against 48%, and sit affordable in
-  hand for 0.6 turns per sighting instead of 2.9.
-- **`commander` moves its number.** The commander is cast in 42 of 48
-  games against 33, on turn 4.64 on average against 6.24, and by turn 5
-  in 30 games against 13. On its own it takes the doublers' mana (43%
-  cast); together with `engines` both hold (see the "all three" rows).
-- **`paylife` moves its number, modestly.** Phyrexian Processor goes from
-  never cast (0 of 10 sightings) to cast in 2 of 7 and activated twice.
-  It is a four-mana artifact in the same queue as everything else, so it
-  is still held often.
-- **Protection is still held.** Cast in 39% of sightings with stock
-  decisions and (pending run 6) with the fixes; the AI did not start throwing
-  it away.
-- **Win rate, as a sanity check only.** Pending run 6.
-- Mana left unused per turn does not change (about 0.8 on turns 4-6 in
-  every arm): the fixes re-order spending, they do not find more mana.
+  hand for 0.6 turns per sighting instead of 2.9. With all three fixes:
+  96% and 81% (Batch 1), 85% and 84% (Current, against 55%).
+- **`commander` moves its number.** Alone: cast in 42 of 48 games against
+  33, on turn 4.64 on average against 6.24, by turn 5 in 30 games against
+  13. With all three fixes: 44 and 42 of 48 games, turn 4.5 and 4.6, by
+  turn 5 in 35 and 33 games. On its own it takes the doublers' mana (43%
+  cast); together with `engines` both hold.
+- **`paylife` moves its number, from nothing to something.** With stock
+  decisions Phyrexian Processor was never cast (0 of 14 sightings in the
+  two off arms). In the six arms with the fix on it was cast in 26 of 53
+  sightings and activated 23 times. It is a four-mana artifact in the
+  same queue as everything else, so it is still held half the time.
+- **Protection is still held.** Cast in 26 of 50 sightings (52%) in the
+  two off arms and in 56 of 128 (44%) in the four "all three" arms; the
+  AI did not start throwing it away.
+- **Win rate, as a sanity check only.** Batch 1: 19 won - 19 lost with
+  stock decisions, 21 - 21 with the fixes on every seat, 25 - 20 with the
+  fixes on this deck only. Current: 17 - 28, then 17 - 22 and 18 - 25.
+  Nothing regressed; the differences are inside what 48 games can show
+  (near-identical arms in consecutive runs differed by up to 5 wins).
+- Mana left unused per turn does not change (between 0.4 and 1.1 on turns
+  4-6 in every arm): the fixes re-order spending, they do not find more
+  mana.
 
-A/B demonstration on the improved AI: pending run 6.
+A/B demonstration on the improved AI (`sim-compare`, the owner's pair,
+two pods of 40 games, fixes on every seat; CI run `50598643695`, commit
+`e3fe382`): **Current 24 - 32 Batch 1** over 73 games. The two flow
+reports beside it: Current -- 24 won, 37 lost, 10 stopped by the time
+limit, commander first cast on turn 4.25 in 63 of 73 games; Batch 1 -- 26
+won, 36 lost, 10 stopped, commander on turn 4.66 in 67 of 73 games.
+`commander-compare` credits a stopped game by its existing policy, which
+is why its totals are higher than the flow reports' won counts. The same
+pair on stock Forge the same day (run `50586756376`): Current 25 - 24
+Batch 1 over 79 games. Read neither as a verdict: three earlier compares
+of this pair on earlier versions of the fixes gave 27 - 26, 27 - 23 and
+31 - 18 for Current. A margin of that size, in either direction, is what
+this pair produces from one run to the next.
 
 ### Tried and dropped
 
@@ -204,14 +229,15 @@ Each of these was built, measured as its own arm and removed.
 - **"Token abilities in the AI's own second main phase"**, first for
   untap costs only (Halo Fountain), then for every token-making activated
   ability (CI runs `50586756481`, `50590393583`). Stock keeps such an
-  ability for an opponent's combat. In a two-deck test with twelve
-  Phyrexian Processors the general rule quadrupled the activations per
-  turn (0.27 to 1.11), and with twelve Halo Fountains it changed nothing
-  for the better (22 token activations against 18, 70 draws against 53,
-  20 games per arm). In the owner's deck, which is what counts, it moved
-  no number: Halo Fountain was activated 12 times in 48 games with stock
-  decisions and 11 with the rule; Phyrexian Processor twice with
-  `paylife` alone and not at all with `paylife` plus the rule.
+  ability for an opponent's combat. For Halo Fountain the rule bought
+  nothing: 11 and 12 activations in 48 games with stock decisions (two
+  runs), 11 with the rule, and over the four combined arms 18 with the rule against
+  36 and 35 without it (the mana went elsewhere); a two-deck test with
+  twelve Halo Fountains agreed (22 token activations against 18, 70
+  draws against 53, 20 games per arm). For Phyrexian Processor it
+  mattered: one activation per cast with the rule against one in five
+  without. So the general rule was dropped and the part that earned its
+  place lives in `paylife`, limited to permanents the AI paid life for.
 
 What the fixes do not do: make the AI cast a cheap card while it holds a
 dearer one it can afford (Halo Fountain, Angelic Accord and Seedborn Muse
