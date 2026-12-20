@@ -785,6 +785,7 @@ Emberwilde Captain
 Emerald Medallion
 Emergence Zone
 Emeria's Call
+Emeria's Call // Emeria, Shattered Skyclave
 Emeria, the Sky Ruin
 Emet-Selch of the Third Seat
 Empowered Autogenerator
@@ -1862,6 +1863,7 @@ Ohran Frostfang
 Ojer Axonil, Deepest Might
 Ojer Kaslem, Deepest Growth
 Ojer Taq, Deepest Foundation
+Ojer Taq, Deepest Foundation // Temple of Civilization
 Ojutai, Soul of Winter
 Okiba-Gang Shinobi
 Okina, Temple to the Grandfathers
@@ -3086,6 +3088,7 @@ Wirewood Lodge
 Wirewood Symbiote
 Wishclaw Talisman
 Witch Enchanter
+Witch Enchanter // Witch-Blessed Meadow
 Witch of the Moors
 Witch-king of Angmar
 With Great Power . . .
