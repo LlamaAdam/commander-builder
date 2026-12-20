@@ -50,6 +50,8 @@
 │    game_changers.py         (WotC Game Changers fetch + cache)  │
 │    user_rules.py / user_guards.py (owner's rules + swap guards) │
 │    swap_ledger.py           (one row per swap: why + sim)       │
+│    commander_reading.py     (commander text vs each card)       │
+│    goldfish.py              (opening turns, offline)            │
 │    archetype.py             (deck classifier)                   │
 │    staples.py               (universal staples + role classifier)│
 │    forge_py_correlation.py  (optional forge_py↔Forge harness)   │

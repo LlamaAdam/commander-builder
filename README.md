@@ -243,6 +243,16 @@ commander-meta-test "[USER] My Deck [B3].dck" --bracket 3
 commander-bracket-audit
 commander-bracket-audit --deck-dir sims/miku --json
 
+# What does the commander's oracle text do, and which cards in the 99 are
+# engine pieces, feeders or traps for it? Offline; lists what it could not read.
+commander-reading "[USER] My Deck [B3].dck"
+commander-reading "[USER] My Deck [B3].dck" --card "Boon Reflection"   # a card not in the deck
+
+# Goldfish the opening turns offline (no Forge, under a second): lands, ramp,
+# commander timing, mana unused, cards in hand. --compare shows before/after a swap.
+commander-goldfish "[USER] My Deck [B3].dck"
+commander-goldfish "[USER] My Deck [B3].dck" --compare "[USER] My Deck v2 [B3].dck" --turns 8
+
 # Import cEDH tournament results from edhtop16 (FP-017): top commanders by
 # conversion rate, or one commander's winning decklists + per-card presence.
 # BRACKET-5 data only — exploratory source, NOT a validated predictor.
