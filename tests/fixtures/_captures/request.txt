@@ -1,1 +1,1 @@
-oracle-names: tests/fixtures/_captures/names_interaction_cases.txt
+oracle-names: tests/fixtures/_captures/win_routes_names.txt
