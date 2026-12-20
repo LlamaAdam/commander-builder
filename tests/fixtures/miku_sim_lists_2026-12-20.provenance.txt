@@ -1,0 +1,13 @@
+miku_sim_current_2026-12-20.dck, miku_sim_batch1_2026-12-20.dck and
+miku_sim_target_2026-12-20.dck are byte-for-byte copies of the three
+lists under sims/miku/ at commit c1e9e81 (2026-12-20):
+
+  sims/miku/[USER] Miku Current [B3].dck
+  sims/miku/[USER] Miku Batch1 [B3].dck
+  sims/miku/[REF] Trostani Big Token Target [B3].dck
+
+They are the lists the Forge flow run of 2026-12-19 played (24 games
+each), so tests read these copies rather than sims/, which the owner may edit.
+
+Oracle text for every card in them: oracle_miku_lists_2026-12-20.json
+(Scryfall bulk oracle_cards, captured through the CI capture lane).

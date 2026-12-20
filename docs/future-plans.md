@@ -182,7 +182,7 @@ with the overhaul path structurally off the table.
 |---|---|
 | Primer arrives with the deck | `archidekt_client` captures `description` (Quill Delta JSON — parser needed, shape pinned by `tests/fixtures/hazel_primer.md`) |
 | "Small, not crazy" | `change_budget` polish tier; the rebuild tier is ALREADY opt-in (decision C4) |
-| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decides whether the auto-protect stays |
+| "Don't touch the identity" | `Protect=` + primer card-link auto-protection as shipped at master (the earlier "`intent.key_wincons` auto-protection" wording described a mechanism adopt never had — round-3 PR-06); R3-D1 decided 2026-12-20: links protect only with `--trust-primer-links`; the report lists the cards the flag would protect |
 | "What the pilot likes" | `intent` themes soft-bias the advisor's candidate pool; `deck_builder_personalize` (FP-014.3) already does like-for-like preference passes under the 99/CI/singleton invariants |
 | "Is this change true to the deck" | `deck_judge` (observe-only) judges against intent — needs the free-text field its boundary tests were built to force a decision on |
 
@@ -2131,6 +2131,41 @@ the first two.
   document order, which on the 2026-12-19 Trostani payload is a panel
   figure (109), not the commander's 13,353. Not used by the ledger;
   noticed while pinning the captures.
+
+## Blind-spots survey, gaps 1 and 2 (2026-12-20) — what is still open
+
+The owner approved the survey's top two gaps on 2026-12-20. Recorded
+when each landed.
+
+### Gap 1 — `commander_reading` (commander-interaction reading)
+
+- **It is a vocabulary, not a rules engine.** Twelve trigger events
+  (creature / typed permanent / token / land entering, life gain, spell
+  cast, a spell that targets only the commander, attack, a creature
+  dying, sacrifice, draw, +1/+1 counters) and four needs (a creature
+  token for populate, an untap or haste for a tap ability, sacrifice
+  fodder, counters for proliferate). Commanders that work some other
+  way (mana doubling, "odd mana value", cost reduction, graveyard
+  recursion, combat-damage triggers) are reported as not read. Extend
+  the tables in the module; each new pattern needs a real card in a
+  fixture.
+- **Opt-in until it has been used on more decks.** Verified on the
+  owner's three Trostani lists and seven other commanders (26 captured
+  cards). Before `COMMANDER_BUILDER_COMMANDER_READING` becomes the
+  default, run it over the deck library on his PC and read the
+  "NOT read" lines.
+- **Not yet wired:** the swap ledger's `oracle_vs_commander` column
+  (`ledger_text` returns the cell; `_swap_ledger_fill` does not call
+  it), `user_guards` (the `engine_pieces` guard is still advisor-only;
+  `shielded_names` is what it would check), the web dashboard, and the
+  `improve_search` arms.
+- **One trap pattern only**: a one-target spell that hits "each other
+  creature", for a commander that copies spells aimed at itself (the
+  rule file's Chandra's Ignition example). Other traps (a nontoken
+  trigger in a token deck, a symmetric sacrifice with a go-wide
+  commander) are not detected.
+- **Partners are read one at a time** and their relations merged; text
+  that only works with both is not read.
 
 ## Forge AI fixes (2026-12-20) — what is still open
 

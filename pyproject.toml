@@ -111,6 +111,10 @@ commander-ledger      = "commander_builder.swap_ledger:main"
 # `commander-bracket-audit` (2026-12-20, owner decision BR-D2): read-only
 # list of decks whose [B<n>] tag the 2026-12-14 bracket rules contradict.
 commander-bracket-audit = "commander_builder.bracket_audit:main"
+# `commander-reading` (2026-12-20, blind-spots survey gap 1): what the
+# commander's oracle text does and how each card in the 99 meets it
+# (engine pieces, feeders, traps). Read-only, offline.
+commander-reading     = "commander_builder.commander_reading:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

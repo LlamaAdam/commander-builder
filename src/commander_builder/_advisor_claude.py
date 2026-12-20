@@ -94,6 +94,29 @@ def advisor_system_prompt() -> str:
     )
 
 
+def _optional_signals(commander_name: str, deck_cards) -> dict:
+    """Extra request keys that exist only when their opt-in is set.
+
+    2026-12-20: ``commander_interaction`` — what the commander's oracle
+    text does and which cards are engine pieces, feeders or traps for it
+    (``commander_reading``), gated on ``COMMANDER_BUILDER_COMMANDER_READING``.
+    With the variable unset this returns ``{}`` and the request is the
+    one it always was. Cache-only and fail-quiet: extra evidence must
+    never fail an audit.
+    """
+    out: dict = {}
+    try:
+        from . import commander_reading as cr
+        if cr.is_enabled():
+            payload = cr.advisor_payload(cr.read_names(
+                commander_name, deck_cards, lookup=cr.cache_only_lookup))
+            if payload:
+                out["commander_interaction"] = payload
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def _claude_swap_recommendations(
     deck_filename: str,
     bracket: int,
@@ -170,6 +193,7 @@ def _claude_swap_recommendations(
     # no references could be fetched.
     if bracket_peers_summary:
         user_payload["bracket_peer_references"] = bracket_peers_summary
+    user_payload.update(_optional_signals(edhrec_page.commander_name, deck_cards))
     user_message = json.dumps(user_payload, indent=2)
 
     client = Anthropic(api_key=effective_key)

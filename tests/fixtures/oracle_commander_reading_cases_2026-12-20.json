@@ -1,0 +1,492 @@
+{
+"_provenance": {
+"source": "scryfall bulk oracle_cards",
+"download_uri": "https://data.scryfall.io/oracle-cards/oracle-cards-20261220100207.jsonl.gz",
+"updated_at": "2026-12-20T10:02:07.666+00:00",
+"names_file": "tests/fixtures/_captures/names_interaction_cases.txt",
+"requested": 26,
+"found": 26,
+"captured": "2026-12-20 via the capture lane oracle-names: form (request commit 5d81d3f, a 3,153-name request shared with the win-routes work)",
+"trimmed": "26 of the 3,110 cards found are kept here (the commander-reading test cases); each kept entry is unedited"
+},
+"cards": {
+"Arcane Signet": {
+"name": "Arcane Signet",
+"type_line": "Artifact",
+"oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+"mana_cost": "{2}",
+"cmc": 2.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"B",
+"G",
+"R",
+"U",
+"W"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Atraxa, Praetors' Voice": {
+"name": "Atraxa, Praetors' Voice",
+"type_line": "Legendary Creature — Phyrexian Angel Horror",
+"oracle_text": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+"mana_cost": "{G}{W}{U}{B}",
+"cmc": 4.0,
+"color_identity": [
+"B",
+"G",
+"U",
+"W"
+],
+"keywords": [
+"Deathtouch",
+"Flying",
+"Lifelink",
+"Vigilance",
+"Proliferate"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Blasphemous Act": {
+"name": "Blasphemous Act",
+"type_line": "Sorcery",
+"oracle_text": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature.",
+"mana_cost": "{8}{R}",
+"cmc": 9.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Chandra's Ignition": {
+"name": "Chandra's Ignition",
+"type_line": "Sorcery",
+"oracle_text": "Target creature you control deals damage equal to its power to each other creature and each opponent.",
+"mana_cost": "{3}{R}{R}",
+"cmc": 5.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Edgar Markov": {
+"name": "Edgar Markov",
+"type_line": "Legendary Creature — Vampire Knight",
+"oracle_text": "Eminence — Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.\nFirst strike, haste\nWhenever Edgar attacks, put a +1/+1 counter on each Vampire you control.",
+"mana_cost": "{3}{R}{W}{B}",
+"cmc": 6.0,
+"color_identity": [
+"B",
+"R",
+"W"
+],
+"keywords": [
+"First strike",
+"Haste",
+"Eminence"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Evolving Wilds": {
+"name": "Evolving Wilds",
+"type_line": "Land",
+"oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+"mana_cost": "",
+"cmc": 0.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Expedite": {
+"name": "Expedite",
+"type_line": "Instant",
+"oracle_text": "Target creature gains haste until end of turn.\nDraw a card.",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Exploration": {
+"name": "Exploration",
+"type_line": "Enchantment",
+"oracle_text": "You may play an additional land on each of your turns.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Fists of Flame": {
+"name": "Fists of Flame",
+"type_line": "Instant",
+"oracle_text": "Draw a card. Until end of turn, target creature gains trample and gets +1/+0 for each card you've drawn this turn. (A creature with trample can deal excess combat damage to the player or planeswalker it's attacking.)",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Goblin Chieftain": {
+"name": "Goblin Chieftain",
+"type_line": "Creature — Goblin",
+"oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste.",
+"mana_cost": "{1}{R}{R}",
+"cmc": 3.0,
+"color_identity": [
+"R"
+],
+"keywords": [
+"Haste"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Goblin Warchief": {
+"name": "Goblin Warchief",
+"type_line": "Creature — Goblin Warrior",
+"oracle_text": "Goblin spells you cast cost {1} less to cast.\nGoblins you control have haste.",
+"mana_cost": "{1}{R}{R}",
+"cmc": 3.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Hardened Scales": {
+"name": "Hardened Scales",
+"type_line": "Enchantment",
+"oracle_text": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+"mana_cost": "{G}",
+"cmc": 1.0,
+"color_identity": [
+"G"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Helm of the Host": {
+"name": "Helm of the Host",
+"type_line": "Legendary Artifact — Equipment",
+"oracle_text": "At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary. That token gains haste.\nEquip {5}",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"color_identity": [],
+"keywords": [
+"Equip"
+],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Impact Tremors": {
+"name": "Impact Tremors",
+"type_line": "Enchantment",
+"oracle_text": "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.",
+"mana_cost": "{1}{R}",
+"cmc": 2.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Kiki-Jiki, Mirror Breaker": {
+"name": "Kiki-Jiki, Mirror Breaker",
+"type_line": "Legendary Creature — Goblin Shaman",
+"oracle_text": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+"mana_cost": "{2}{R}{R}{R}",
+"cmc": 5.0,
+"color_identity": [
+"R"
+],
+"keywords": [
+"Haste"
+],
+"layout": "normal",
+"power": "2",
+"toughness": "2",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Korvold, Fae-Cursed King": {
+"name": "Korvold, Fae-Cursed King",
+"type_line": "Legendary Creature — Dragon Noble",
+"oracle_text": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and draw a card.",
+"mana_cost": "{2}{B}{R}{G}",
+"cmc": 5.0,
+"color_identity": [
+"B",
+"G",
+"R"
+],
+"keywords": [
+"Flying"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Krenko, Mob Boss": {
+"name": "Krenko, Mob Boss",
+"type_line": "Legendary Creature — Goblin Warrior",
+"oracle_text": "{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.",
+"mana_cost": "{2}{R}{R}",
+"cmc": 4.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": "3",
+"toughness": "3",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Panharmonicon": {
+"name": "Panharmonicon",
+"type_line": "Artifact",
+"oracle_text": "If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Roaming Throne": {
+"name": "Roaming Throne",
+"type_line": "Artifact Creature — Golem",
+"oracle_text": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time.",
+"mana_cost": "{4}",
+"cmc": 4.0,
+"color_identity": [],
+"keywords": [
+"Ward"
+],
+"layout": "normal",
+"power": "4",
+"toughness": "4",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Skirk Prospector": {
+"name": "Skirk Prospector",
+"type_line": "Creature — Goblin",
+"oracle_text": "Sacrifice a Goblin: Add {R}.",
+"mana_cost": "{R}",
+"cmc": 1.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": [
+"R"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Sol Ring": {
+"name": "Sol Ring",
+"type_line": "Artifact",
+"oracle_text": "{T}: Add {C}{C}.",
+"mana_cost": "{1}",
+"cmc": 1.0,
+"color_identity": [],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": [
+"C"
+],
+"legal_commander": "legal",
+"game_changer": false
+},
+"Swords to Plowshares": {
+"name": "Swords to Plowshares",
+"type_line": "Instant",
+"oracle_text": "Exile target creature. Its controller gains life equal to its power.",
+"mana_cost": "{W}",
+"cmc": 1.0,
+"color_identity": [
+"W"
+],
+"keywords": [],
+"layout": "normal",
+"power": null,
+"toughness": null,
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Tatyova, Benthic Druid": {
+"name": "Tatyova, Benthic Druid",
+"type_line": "Legendary Creature — Merfolk Druid",
+"oracle_text": "Landfall — Whenever a land you control enters, you gain 1 life and draw a card.",
+"mana_cost": "{3}{G}{U}",
+"cmc": 5.0,
+"color_identity": [
+"G",
+"U"
+],
+"keywords": [
+"Landfall"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "3",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Viscera Seer": {
+"name": "Viscera Seer",
+"type_line": "Creature — Vampire Wizard",
+"oracle_text": "Sacrifice a creature: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+"mana_cost": "{B}",
+"cmc": 1.0,
+"color_identity": [
+"B"
+],
+"keywords": [
+"Scry"
+],
+"layout": "normal",
+"power": "1",
+"toughness": "1",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Yennett, Cryptic Sovereign": {
+"name": "Yennett, Cryptic Sovereign",
+"type_line": "Legendary Creature — Sphinx",
+"oracle_text": "Flying, vigilance, menace\nWhenever Yennett attacks, reveal the top card of your library. You may cast it without paying its mana cost if its mana value is odd. If you don't cast it, draw a card.",
+"mana_cost": "{2}{W}{U}{B}",
+"cmc": 5.0,
+"color_identity": [
+"B",
+"U",
+"W"
+],
+"keywords": [
+"Flying",
+"Vigilance",
+"Menace"
+],
+"layout": "normal",
+"power": "3",
+"toughness": "5",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+},
+"Zada, Hedron Grinder": {
+"name": "Zada, Hedron Grinder",
+"type_line": "Legendary Creature — Goblin Ally",
+"oracle_text": "Whenever you cast an instant or sorcery spell that targets only Zada, copy that spell for each other creature you control that the spell could target. Each copy targets a different one of those creatures.",
+"mana_cost": "{3}{R}",
+"cmc": 4.0,
+"color_identity": [
+"R"
+],
+"keywords": [],
+"layout": "normal",
+"power": "3",
+"toughness": "3",
+"produced_mana": null,
+"legal_commander": "legal",
+"game_changer": false
+}
+}
+}

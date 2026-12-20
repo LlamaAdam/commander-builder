@@ -725,6 +725,41 @@ def _intent_block(intent) -> str:
     return "\n".join(parts)
 
 
+def _commander_reading_block(commanders: list[str], only_a: list[str],
+                             only_b: list[str],
+                             lookup: Callable[[str], Optional[dict]]) -> str:
+    """Opt-in block (``COMMANDER_BUILDER_COMMANDER_READING``): each changed
+    card read against the commander's oracle text by ``commander_reading``.
+
+    Returns ``""`` when the opt-in is unset, so the prompt is then
+    byte-identical to the one before this block existed. The block is
+    position-labelled only (A / B), like everything else in the prompt.
+    """
+    try:
+        from . import commander_reading as cr
+        if not cr.is_enabled() or not commanders:
+            return ""
+        readings = [cr.read_commander(lookup(n), n) for n in commanders]
+        if not any(r.understood for r in readings):
+            return ""
+
+        def side(names: list[str]) -> str:
+            cards = [cr._merge([cr.read_card(lookup(n), r, n) for r in readings])
+                     for n in names]
+            return cr.prompt_block(cards, []) if cards else "  (none)"
+
+        return (
+            "\nCOMMANDER INTERACTION — computed from oracle text by a fixed "
+            "pattern vocabulary; evidence, not a verdict. \"no interaction "
+            "read\" is not a weakness by itself.\n"
+            f"{cr.prompt_block([], readings)}\n"
+            f"ONLY IN DECK A\n{side(only_a)}\n"
+            f"ONLY IN DECK B\n{side(only_b)}\n"
+        )
+    except Exception:  # noqa: BLE001 - extra evidence must not sink a judgment
+        return ""
+
+
 def build_judge_prompt(
     *,
     deck_a_text: str,
@@ -765,7 +800,7 @@ ONLY IN DECK B ({len(only_b)} card(s), full oracle text)
 
 SHARED BY BOTH DECKS ({len(shared)} card(s), names + role tags)
 {_role_tagged_names(shared, lookup)}
-
+{_commander_reading_block(commanders, only_a, only_b, lookup)}
 Both decks are otherwise the same list. Judge the difference above
 against the stated intent, score the five dimensions, and return the
 strict JSON object. No outcome claims.
