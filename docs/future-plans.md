@@ -2111,6 +2111,41 @@ the first two.
   figure (109), not the commander's 13,353. Not used by the ledger;
   noticed while pinning the captures.
 
+## Blind-spots survey, gaps 1 and 2 (2026-12-20) — what is still open
+
+The owner approved the survey's top two gaps on 2026-12-20. Recorded
+when each landed.
+
+### Gap 1 — `commander_reading` (commander-interaction reading)
+
+- **It is a vocabulary, not a rules engine.** Twelve trigger events
+  (creature / typed permanent / token / land entering, life gain, spell
+  cast, a spell that targets only the commander, attack, a creature
+  dying, sacrifice, draw, +1/+1 counters) and four needs (a creature
+  token for populate, an untap or haste for a tap ability, sacrifice
+  fodder, counters for proliferate). Commanders that work some other
+  way (mana doubling, "odd mana value", cost reduction, graveyard
+  recursion, combat-damage triggers) are reported as not read. Extend
+  the tables in the module; each new pattern needs a real card in a
+  fixture.
+- **Opt-in until it has been used on more decks.** Verified on the
+  owner's three Trostani lists and seven other commanders (26 captured
+  cards). Before `COMMANDER_BUILDER_COMMANDER_READING` becomes the
+  default, run it over the deck library on his PC and read the
+  "NOT read" lines.
+- **Not yet wired:** the swap ledger's `oracle_vs_commander` column
+  (`ledger_text` returns the cell; `_swap_ledger_fill` does not call
+  it), `user_guards` (the `engine_pieces` guard is still advisor-only;
+  `shielded_names` is what it would check), the web dashboard, and the
+  `improve_search` arms.
+- **One trap pattern only**: a one-target spell that hits "each other
+  creature", for a commander that copies spells aimed at itself (the
+  rule file's Chandra's Ignition example). Other traps (a nontoken
+  trigger in a token deck, a symmetric sacrifice with a go-wide
+  commander) are not detected.
+- **Partners are read one at a time** and their relations merged; text
+  that only works with both is not read.
+
 ## Forge AI fixes (2026-12-20) — what is still open
 
 Recorded when `forge-patches/0003`-`0006` landed. Numbers and method are
