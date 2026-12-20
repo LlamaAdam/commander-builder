@@ -153,6 +153,80 @@ this (2026-09-26); the captures were consumed into the mtga-advisor
 research record and deleted here per the lane discipline.
 
 
+# FP-021 — Build assist: recommendations conditioned on the cards already picked
+
+**Status (2026-12-20): Phase 1 shipped (`commander recs`, CLI, read-only).
+The Build panel (Phase 2) and advisor integration (Phase 3) are not built.**
+Scoping note: mtga-advisor `docs/ollama-analysis/BUILD_ASSIST_SCOPE.md`.
+
+Owner decisions, all answered 2026-12-20:
+
+| | Decision | What the code does |
+|---|---|---|
+| D1 | EDHREC's public per-card pages, not `POST /api/recs` | `edhrec_client.fetch_card_page` reads `json.edhrec.com/pages/cards/<slug>.json` |
+| D2 | CLI first | `commander recs <deck.dck>` (`build_assist.py`); no web surface |
+| D3 | One fetch per picked card, 0.5 s apart, 24 h cache, 40 per session, count shown | `MAX_FETCHES_PER_SESSION = 40` counts cold fetches only; cached pages are free, so a second run continues. The counts are the second line of every report |
+| D4 | `fit` stays out of the heuristic advisor until G1 passes | Nothing in the advisor imports `build_assist` (pinned by a test) |
+
+**What it computes.** `fit(X)` = mean over the deck's nonland cards `s` of
+`P(X | s)` = `num_decks / potential_decks` on `s`'s card page. Shown with
+the commander page's inclusion % and lift. Adds are cards on the commander
+page the deck does not run; cuts are deck cards scored against every other
+pick.
+
+**Three things the real pages showed (220 pages captured 2026-12-20):**
+
+1. *Card pages recommend off-colour cards.* `potential_decks` counts only
+   decks where the co-card is legal, so Krenko's page lists Swords to
+   Plowshares at 58%. With every co-card as a candidate, a green-white deck
+   was offered Counterspell (41% fit). Candidates are therefore the
+   commander page's cards; `--any-card` adds others only when a cached
+   oracle card shows they fit the colour identity.
+2. *Card pages carry `lift`* (the scope note, from the October capture,
+   said they do not). It is the conditional share over the card's general
+   share.
+3. *Ranked by `fit` alone, the top of the list is generic staples* —
+   Arcane Signet, Rampant Growth, Swiftfoot Boots. A mean of conditional
+   shares is led by cards most decks run anyway. So each row also shows
+   `x base`: fit divided by the fit general popularity alone would give
+   (from the card pages' lift). `--sort specific` ranks by it among cards
+   with fit ≥ 5%; for the Miku list that puts Essence Warden and Soul's
+   Attendant (x12.0, x11.5) where `fit` puts Arcane Signet (x1.0).
+
+**G1, measured** (`commander recs --g1 <decks> --pages <bundle>`; top 10
+adds vs top 10 by commander inclusion, same candidate pool):
+
+| Deck | Commander | Shared with the inclusion list, by `fit` | by `x base` |
+|---|---|---|---|
+| Muxus Goblins E2E | Muxus, Goblin Grandee | 7 of 10 | 3 of 10 |
+| Ezuri Elves E2E | Ezuri, Renegade Leader | 2 of 10 | 2 of 10 |
+| Miku Current | Trostani, Selesnya's Voice | 2 of 10 | 1 of 10 |
+| Miku Batch1 | Trostani, Selesnya's Voice | 2 of 10 | 2 of 10 |
+| [REF] Trostani Big Token Target | Trostani, Selesnya's Voice | 2 of 10 | 3 of 10 |
+
+The lists differ in 5 of 5 decks (the gate needs half), so **G1 passes as
+written — on five decks, three of them one commander and two of those
+near-identical lists.** The gate was specified on the 58-deck primer
+corpus, whose deck lists are in no repo; this is not that measurement.
+And for four of the five decks the `fit` list differs because it swaps
+commander-specific cards for staples, which is not the "says something the
+commander page does not" the gate was written to detect. `fit` has not
+been wired into the advisor. If Phase 3 is wanted, `x base` is the
+statistic to try, and it needs its own check against pilots (G2).
+
+**Open:**
+- G1 on a real corpus of ≥ 20 decks across commanders. On the owner's PC:
+  `commander recs --g1 <deck files>` (live; 40 cold fetches per run, repeat
+  until the report shows none skipped).
+- G2 (agrees with the pilots' stated win route) — not started; needs the
+  FP-020 primer research.
+- Phase 2: Build panel; needs `deck_builder` to take an include list.
+- The live path (`fetch_card_page` against EDHREC) has run only through
+  the capture lane's plain GET, never from this client.
+- `tests/fixtures/edhrec_card_pages_fp021_2026-12-20.json.xz` is 1.6 MB
+  (221 trimmed pages). Regenerate with `scripts/trim_edhrec_pages.py`
+  from a capture-lane run.
+
 # FP-018 — Adopt a deck: primer-guided understanding + gentle personalization
 
 **Status (2026-09-09): slices 018.1–018.3 SHIPPED 2026-08-27 (PR #83);

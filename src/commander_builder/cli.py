@@ -118,6 +118,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("flow", "commander-flow", "flow_report:main", "analyze",
             "Where a deck stalls: missed land drops, dead turns, held cards, "
             "from Forge sim logs."),
+    Command("recs", "commander-recs", "build_assist:main", "analyze",
+            "Deck-conditional recommendations: what is played alongside the "
+            "cards this deck already runs (EDHREC card pages)."),
     Command("top", "commander-top", "edhrec_client:top_main", "analyze",
             "List EDHREC's most-played cards for a window / card type."),
     Command("combos", "commander-combos", "combo_detection:main", "analyze",

@@ -99,6 +99,7 @@ read any layer. Everything else honors the invariant.
 |--------|------|-------------|
 | `forge_runner` | Spawn Forge JVM, capture stdout/stderr/returncode, timeout enforcement, streaming + per-line abort_check, jar-version detection | Parsing the output. That's `log_parser`. |
 | `log_parser` | `Match Result`, `Game Result`, unsupported-card flags, active-player attribution | Per-game life curves. That's `game_analyzer`. |
+| `build_assist` (FP-021) | Deck-conditional recommendations. `fit(X)` = mean over the deck's nonland cards of `P(X \| card)` from EDHREC's per-card pages (`edhrec_client.fetch_card_page`), shown with `x base` (fit over what general popularity alone would give), commander-page inclusion and lift. Adds and cuts. At most 40 cold card-page fetches a run, counts printed. `--g1` measures gate G1; `--pages` serves a captured bundle offline. CLI `commander-recs`. | Feeding the advisor: `fit` stays out of `_advisor_heuristic` (FP21-D4). Fetching, caching, politeness — `edhrec_client`. |
 | `flow_report` | Where a deck stalls, per deck: land drops, dead turns, mana left unused, first cast by mana value, commander timing, and a per-card table (seen / cast / held while affordable / activations / AI flags). Reads the stock sim log and, when present, the patched build's `Flow:` lines. CLI `commander-flow`. | Running sims or building Forge. `forge_runner` runs; `forge-patches/` + `.github/actions/patched-forge` build. Win rates — `log_parser`. |
 | `game_analyzer` | Per-game telemetry: end_turn, winner, life curves, eliminations, draws | Match-level totals. That's `log_parser`. |
 | `moxfield_import` | Pull Moxfield deck JSON, convert to Forge `.dck`, bulk harvest by bracket | Knowing what to pull. The user/curator picks. |
@@ -513,6 +514,7 @@ Rules of the arrangement:
 | `knowledge_log.sqlite` (repo root, or `COMMANDER_BUILDER_KNOWLEDGE_DB` override) | `knowledge_log` | Iteration history |
 | `.cache/scryfall/*.json` and `C:\dev\mtg_cards\oracle_snapshots\*.json` | `scryfall_client` | Card metadata cache (shared with `forge_py`) |
 | `.cache/edhrec/*.json` | `edhrec_client` | EDHREC page cache (24 h TTL) |
+| `.cache/edhrec/cards/*.json` | `edhrec_client.fetch_card_page` | EDHREC per-card page cache (24 h TTL), read by `build_assist` |
 | `_forge_py_correlation.csv` (repo root) | `forge_py_correlation` | Paired-verdict log (opt-in) |
 
 ---

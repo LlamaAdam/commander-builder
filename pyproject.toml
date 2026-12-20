@@ -75,6 +75,9 @@ commander-top        = "commander_builder.edhrec_client:top_main"
 # `commander-flow` (2026-12-19): where a deck stalls, read from Forge sim
 # logs (stock log, plus Flow lines when the patched build produced them).
 commander-flow       = "commander_builder.flow_report:main"
+# `commander-recs` (FP-021, 2026-12-20): deck-conditional recommendations
+# from EDHREC's per-card pages.
+commander-recs       = "commander_builder.build_assist:main"
 commander-combos     = "commander_builder.combo_detection:main"
 # `commander-win-routes` (FP-020, 2026-12-20): how a deck ends the game.
 commander-win-routes = "commander_builder.win_routes:main"

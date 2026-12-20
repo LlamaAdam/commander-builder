@@ -1227,6 +1227,171 @@ def _page_from_dict(d: dict) -> CommanderPage:
     )
 
 
+# --------------------------------------------------------------------------- #
+# Card pages (FP-021 build assist, 2026-12-20)
+# --------------------------------------------------------------------------- #
+# WHY: a commander page says how often a card shows up with the COMMANDER.
+# A card page (``json.edhrec.com/pages/cards/<slug>.json``) says how often
+# every other card shows up in decks holding THAT card -- the pairwise
+# counts EDHREC's "Recs" feature is built on. ``build_assist`` averages
+# them over the cards already picked. Owner decision FP21-D1: these public
+# pages are the data source, not the undocumented ``POST /api/recs``.
+#
+# Shape pinned on 220 pages captured 2026-12-20 through the CI lane
+# (tests/fixtures/edhrec_card_pages_fp021_2026-12-20.json.xz):
+# ``container.json_dict.cardlists`` is ~15 lists of ``{header, tag,
+# cardviews}``; each cardview has ``num_decks`` (decks holding both cards)
+# and ``potential_decks`` (decks holding the page's card where the other
+# card is legal), plus ``lift``. The lists tagged ``topcommanders`` /
+# ``newcommanders`` hold COMMANDERS (their cardview ``url`` starts with
+# ``/commanders/``), where the two counts mean something else, so they are
+# kept out of the co-card lists. ``container.json_dict.card`` describes the
+# page's own card (``type_line``, ``num_decks``).
+
+#: cardlist tags on a card page whose rows are commanders, not co-cards.
+_CARD_PAGE_COMMANDER_TAGS = frozenset({"topcommanders", "newcommanders"})
+
+
+@dataclass
+class CardPage:
+    """Parsed ``/pages/cards/<slug>`` document: the co-played cards of one card."""
+    card_name: str
+    slug: str
+    fetched_at: str
+    #: EDHREC's own list header ("Creatures", "High Lift Cards", "Lands" ...)
+    #: -> rows. ``CardEntry.inclusion_pct`` here is conditional on the
+    #: page's card: num_decks / potential_decks, as a percentage.
+    lists: dict[str, list[CardEntry]] = field(default_factory=dict)
+    type_line: str = ""
+    deck_count: Optional[int] = None
+    raw_size_bytes: int = 0
+
+    def co_cards(self) -> dict[str, CardEntry]:
+        """Lowercased name -> row, one row per co-card. A card can sit in
+        two lists (its type list and "High Lift Cards") with identical
+        counts; the first is kept."""
+        out: dict[str, CardEntry] = {}
+        for rows in self.lists.values():
+            for row in rows:
+                out.setdefault(row.name.lower(), row)
+        return out
+
+    def land_names(self) -> set[str]:
+        """Lowercased names from the lists EDHREC itself heads as lands."""
+        return {row.name.lower() for header, rows in self.lists.items()
+                if "land" in header.lower() for row in rows}
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def card_slug(card_name: str) -> str:
+    """EDHREC slug for a CARD page. Same rule as ``commander_slug`` (front
+    face only, apostrophes/commas/periods dropped, hyphenated) plus accent
+    folding: EDHREC slugs are ASCII (``Lim-Dul's Vault`` for the accented
+    name), which the commander rule would turn into a hole."""
+    import unicodedata
+    front = card_name.split("//")[0].strip()
+    folded = unicodedata.normalize("NFKD", front).encode("ascii", "ignore").decode("ascii")
+    return commander_slug(folded)
+
+
+def card_page_from_payload(card_name: str, slug: str, payload: dict,
+                           raw_size_bytes: int = 0) -> CardPage:
+    """Build a CardPage from a json.edhrec.com card document. Tolerant like
+    the commander parser: a missing piece is an empty field, not a raise."""
+    page = CardPage(card_name=card_name, slug=slug,
+                    fetched_at=datetime.now(timezone.utc).isoformat(),
+                    raw_size_bytes=raw_size_bytes)
+    container = payload.get("container") if isinstance(payload, dict) else None
+    json_dict = container.get("json_dict") if isinstance(container, dict) else None
+    if not isinstance(json_dict, dict):
+        return page
+    card = json_dict.get("card")
+    if isinstance(card, dict):
+        page.type_line = str(card.get("type_line") or card.get("type") or "")
+        if isinstance(card.get("num_decks"), int):
+            page.deck_count = card["num_decks"]
+        if card.get("name"):
+            page.card_name = str(card["name"])
+    for section in json_dict.get("cardlists") or []:
+        if not isinstance(section, dict) or not isinstance(section.get("cardviews"), list):
+            continue
+        if str(section.get("tag", "")).lower() in _CARD_PAGE_COMMANDER_TAGS:
+            continue
+        rows = [_entry_from_cardview(cv) for cv in section["cardviews"]
+                if isinstance(cv, dict)
+                and not str(cv.get("url") or "").startswith("/commanders/")]
+        if rows:
+            page.lists.setdefault(str(section.get("header", "")), []).extend(rows)
+    return page
+
+
+def _card_page_from_dict(d: dict) -> CardPage:
+    return CardPage(
+        card_name=d.get("card_name", ""), slug=d.get("slug", ""),
+        fetched_at=d.get("fetched_at", ""),
+        lists={k: [CardEntry(**r) for r in v or []]
+               for k, v in (d.get("lists") or {}).items()},
+        type_line=d.get("type_line", ""), deck_count=d.get("deck_count"),
+        raw_size_bytes=int(d.get("raw_size_bytes", 0)),
+    )
+
+
+def _card_cache_path(slug: str) -> Path:
+    # Own sub-directory: a card and a commander can share a slug (Krenko
+    # has both pages) and the two documents are different shapes.
+    return CACHE_DIR / "cards" / f"{slug}.json"
+
+
+def card_page_is_cached(card_name: str, ttl_hours: int = CACHE_TTL_HOURS) -> bool:
+    """True when ``fetch_card_page(card_name)`` would not touch the network.
+    ``build_assist`` uses it to spend its per-session fetch cap (FP21-D3)
+    only on cold pages."""
+    return _is_cache_fresh(_card_cache_path(card_slug(card_name)), ttl_hours)
+
+
+def fetch_card_page(card_name: str, cache: bool = True,
+                    ttl_hours: int = CACHE_TTL_HOURS) -> Optional[CardPage]:
+    """Fetch + parse one card's EDHREC page (24 h disk cache, the shared
+    ``REQUEST_SLEEP_SEC`` pause and retry ladder of every other fetch here).
+
+    JSON endpoint only: the HTML fallback the commander fetch has was never
+    captured for card pages, so it is not guessed at. Returns ``None`` when
+    the page is missing (404 / mis-slugged), the network fails, or the
+    document carries no co-cards -- and never caches that.
+    """
+    slug = card_slug(card_name)
+    cache_path = _card_cache_path(slug)
+    if cache and _is_cache_fresh(cache_path, ttl_hours):
+        try:
+            return _card_page_from_dict(json.loads(cache_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass  # corrupt cache entry: fall through to a fresh fetch
+    got = _try_fetch_page_payload(f"cards/{urllib.parse.quote(slug)}")
+    if got is None:
+        return None
+    payload, raw_size = got
+    page = card_page_from_payload(card_name, slug, payload, raw_size_bytes=raw_size)
+    if not page.lists:
+        _warn_empty_parse("card page", slug)
+        return None
+    if cache:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(page.to_dict(), indent=2), encoding="utf-8")
+    return page
+
+
+def conditional_inclusion(page: CardPage, other: str) -> float:
+    """P(other | page's card) as a percentage: of the decks running the
+    page's card where ``other`` is legal, the share that also run
+    ``other``. 0.0 when ``other`` is not in any of the page's lists (the
+    lists are EDHREC's top rows per type, so "absent" means "below the
+    page's cut-off", which is small but not literally zero)."""
+    row = page.co_cards().get(other.lower())
+    return row.inclusion_pct if row else 0.0
+
+
 @dataclass
 class AverageDeck:
     """EDHREC's auto-generated 'average deck' for a commander+bracket+budget.
