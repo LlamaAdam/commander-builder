@@ -259,13 +259,18 @@ jobs:
           fi
           if grep -q '^url: *https://' tests/fixtures/_captures/request.txt; then
             python3 - <<'PYURL'
-          import hashlib, json, urllib.error, urllib.request
+          import hashlib, json, time, urllib.error, urllib.request
           # 2026-10-02: every url: line is captured, not just the first
           # (the EDHREC build-assist probe needs three pages in one run).
           urls = [line.split(":", 1)[1].strip()
                   for line in open("tests/fixtures/_captures/request.txt")
                   if line.startswith("url:")]
-          for url in urls:
+          for i, url in enumerate(urls):
+              # 2026-12-20 (FP-021): a request may now carry a few hundred
+              # card pages for one host; keep the client's own politeness
+              # (edhrec_client.REQUEST_SLEEP_SEC) between fetches.
+              if i:
+                  time.sleep(0.5)
               uas = [
                   "commander-builder/0.2",
                   "commander-builder/0.1 (+https://github.com/LlamaAdam/commander-builder)",
