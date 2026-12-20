@@ -13,9 +13,38 @@
 
 # Commander Brackets update of 2026-12-14 — deferred
 
-**Status (2026-12-19): rules, list, scraper, audit and UI SHIPPED (see
-CHANGELOG 2026-12-19 and `docs/bracket-rules-2026-12-14.md`). The items
-below were NOT decided — each needs the owner.**
+**Status (2026-12-20): rules, list, scraper, audit and UI SHIPPED
+2026-12-19; the owner DECIDED BR-D1, BR-D2, BR-D3 and BR-D5 on 2026-12-20
+and the first three are built (CHANGELOG 2026-12-20,
+`docs/bracket-rules-2026-12-14.md`). BR-D4 is still open: it waits on a
+capture.**
+
+Decisions (asked and answered 2026-12-20):
+
+| Item | Decision (option chosen) | State |
+|------|--------------------------|-------|
+| BR-D1 | **Rules stamp** — a separate `bracket_rules_as_of` column on new rows, not a fifth measurement era. Existing rows stay NULL ("before the update or unknown") and are never rewritten; there is no backfill. | Built: `knowledge_stamps.py`, schema v5. Aggregates say when they mix stamped and unstamped rows. |
+| BR-D2 | **List them** — a read-only report; the repo never renames or retags a deck. | Built: `commander-bracket-audit`. |
+| BR-D3 | **Re-curate** the pools against the new limits (not grandfather). | Built: `scripts/recurate_bracket_pools.py`, dry-run by default; `--apply` is run by the owner on the PC that holds the pools. |
+| BR-D4 | Not decided. EDHREC's bracket slugs and Moxfield's `autoBracket` need a capture through the CI lane before anything changes; the owner runs that capture separately. Nothing was changed. | Open |
+| BR-D5 | **Wait for data** — no heuristic changes. `DEFAULT_WEIGHTS`, the `card_score` budgets and tilt, the `interaction` targets and the `lift_analysis` bands stay as they are until sims run under the new rules show what a Bracket 4 budget should be. | Recorded; nothing built, on purpose |
+
+Also on 2026-12-20, same schema change: a `sim_pilot` stamp (`stock` /
+`patched` / `patched+ai`) on new rows, so sims run before the Forge AI
+fixes stay usable but are never silently pooled with sims run after them.
+
+Left open by these decisions:
+
+- The FP-017 edhtop16 gate ("bracket 5 = cEDH tournament humans") was part
+  of the BR-D3 question and is untouched: the data still describes
+  Bracket 5 decks, but no longer all of Bracket 5.
+- The re-curation moves pool MEMBERSHIP. A deck that joins another pool
+  has no measured score there; re-running `commander-curate --bracket <n>`
+  is what ranks it. The script says when a pool is left under three decks.
+- Rows written between 2026-12-14 and the stamp landing carry no stamp and
+  read as "before the update or unknown". That is the cost of not guessing.
+
+The questions as they were asked (kept for the record):
 
 WotC's update of 2026-12-14 changed what the numbers 3, 4 and 5 mean
 without anyone's deck changing. The code now applies the new rules going

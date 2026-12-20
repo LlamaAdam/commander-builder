@@ -88,6 +88,74 @@ written with. What changed is the reading of the number:
   it no longer describes *all* of Bracket 5.
 
 Rows and pools written before 2026-12-14 therefore mix two meanings of
-"4" and "5". Whether to split them is an owner decision — see
-`docs/future-plans.md`, "Commander Brackets update of 2026-12-14 —
-deferred".
+"4" and "5". The owner decided on 2026-12-20 how to keep them apart; the
+three tools below are the result (decisions BR-D1, BR-D2, BR-D3 in
+`docs/future-plans.md`).
+
+## Telling old rows from new: the rules stamp (added 2026-12-20)
+
+Every knowledge-log row written from now on carries
+`bracket_rules_as_of = "2026-12-14"` (the constant is
+`bracket_rules.RULES_AS_OF`). Rows that were already in the log keep NULL,
+which reads **"before the update, or unknown"**. They are never rewritten
+and there is no backfill: the log cannot tell which meaning of "Bracket 4"
+an old row's writer had in mind. This is a stamp, not a measurement era —
+wins and verdicts are computed the same way on both sides.
+
+A second stamp, `sim_pilot`, records which Forge build piloted the games:
+`stock` (the default jar), `patched` (`COMMANDER_BUILDER_FORGE_JAR` set)
+or `patched+ai` (`COMMANDER_BUILDER_FORGE_AI=1` as well). NULL means stock,
+from before pilots were recorded.
+
+No existing figure changed. Each pooled surface now also says when it
+mixes stamps:
+
+- `commander-status` prints one line per stamp (`bracket rules: 2026-12-14
+  12, unstamped 340`, `sim pilot: patched+ai 4, stock 8, unstamped 340`)
+  and a `NOTE:` when Bracket 3–5 rows mix rules or more than one pilot is
+  present. Brackets 1 and 2 never count as mixed; their meaning did not
+  change.
+- `stats_summary()["stamps"]`, `fp013_gate_progress()["stamps"]` and
+  `/api/verdict_breakdown` (`stamps`) carry the counts, the per-bracket
+  split and the notes.
+- `commander-history` adds a note under the verdict tally.
+- `scripts/judge_agreement.py` adds the note and a per-pilot table;
+  `scripts/margin_analysis.py` adds the note (soak rows are stamped too,
+  and the fold into the log carries a row's own stamps).
+
+## Which decks does the update contradict: `commander-bracket-audit`
+
+```
+commander-bracket-audit                      # the Forge deck directory
+commander-bracket-audit --deck-dir sims/miku # any folder of .dck files
+commander bracket-audit --json
+```
+
+Read-only. It lists every deck whose `[B<n>]` tag a countable rule
+contradicts, with the reason in plain words — "Gaea's Cradle is Permanent
+Fast Mana — not allowed in Bracket 3", "two-card combo Exquisite Blood +
+Sanguine Bond floors at 4", "8 Game Changers exceeds Bracket 4's six",
+"2 extra-turn cards (…) — Bracket 3 expects at most one" — plus the
+estimated bracket and the estimator's confidence (or "insufficient
+signal"). A deck whose weighted estimate merely differs from its tag is
+counted, not listed: that is an opinion, not a broken rule. It never
+writes, renames or retags a file. Offline by default (local caches only);
+it says what it could not check. `--online` allows lookups.
+
+## Re-curating the pools: `scripts/recurate_bracket_pools.py`
+
+```
+python scripts/recurate_bracket_pools.py            # dry-run
+python scripts/recurate_bracket_pools.py --apply    # on the PC with the pools
+```
+
+Checks every deck in `_pools/B<n>.json` against its pool's bracket and
+proposes a move to the pool of its rule floor (an old Bracket 4 deck over
+the new limits goes to the Bracket 5 pool), with the reason per deck.
+`[REF]` / `[CONTROL]` / `[PREMADE]` decks are reported only. `--apply`
+changes pool membership and nothing else: each changed JSON is first
+copied beside itself (`B4.json.bak-<timestamp>`), then replaced
+atomically; deck files are never renamed; `scores` stay as measured. A
+target pool that does not exist is not created — the deck only leaves its
+old pool and the report says to run `commander-curate` for that bracket,
+as it does when a pool is left with fewer than three decks.
