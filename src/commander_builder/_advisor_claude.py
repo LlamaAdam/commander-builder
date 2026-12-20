@@ -94,13 +94,23 @@ def advisor_system_prompt() -> str:
     )
 
 
-def _optional_signals(commander_name: str, deck_cards) -> dict:
+#: Games per goldfish when it is computed for a prompt (a second of
+#: work is too much inside a request; 1,000 games take about 0.15 s).
+_GOLDFISH_PROMPT_TRIALS = 1000
+
+
+def _optional_signals(commander_name: str, deck_cards,
+                      deck_text: Optional[str] = None) -> dict:
     """Extra request keys that exist only when their opt-in is set.
 
     2026-12-20: ``commander_interaction`` — what the commander's oracle
     text does and which cards are engine pieces, feeders or traps for it
     (``commander_reading``), gated on ``COMMANDER_BUILDER_COMMANDER_READING``.
-    With the variable unset this returns ``{}`` and the request is the
+    ``goldfish`` — the list's opening turns played offline (``goldfish``),
+    gated on ``COMMANDER_BUILDER_GOLDFISH``; needs the deck text (basic
+    land counts), so it is skipped when the caller has only names.
+
+    With the variables unset this returns ``{}`` and the request is the
     one it always was. Cache-only and fail-quiet: extra evidence must
     never fail an audit.
     """
@@ -112,6 +122,16 @@ def _optional_signals(commander_name: str, deck_cards) -> dict:
                 commander_name, deck_cards, lookup=cr.cache_only_lookup))
             if payload:
                 out["commander_interaction"] = payload
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import goldfish as gf
+        if gf.is_enabled() and deck_text:
+            from .commander_reading import cache_only_lookup
+            payload = gf.advisor_payload(gf.goldfish(
+                deck_text, trials=_GOLDFISH_PROMPT_TRIALS, lookup=cache_only_lookup))
+            if payload:
+                out["goldfish"] = payload
     except Exception:  # noqa: BLE001
         pass
     return out
@@ -126,6 +146,7 @@ def _claude_swap_recommendations(
     model: str = DEFAULT_CLAUDE_MODEL,
     bracket_peers_summary: Optional[dict] = None,
     api_key: Optional[str] = None,
+    deck_text: Optional[str] = None,
 ) -> tuple[list[SwapRecommendation], str]:
     """LLM-aided variant. Falls back via NotImplementedError when no
     API key or SDK — caller catches and degrades to heuristic.
@@ -193,7 +214,8 @@ def _claude_swap_recommendations(
     # no references could be fetched.
     if bracket_peers_summary:
         user_payload["bracket_peer_references"] = bracket_peers_summary
-    user_payload.update(_optional_signals(edhrec_page.commander_name, deck_cards))
+    user_payload.update(_optional_signals(
+        edhrec_page.commander_name, deck_cards, deck_text))
     user_message = json.dumps(user_payload, indent=2)
 
     client = Anthropic(api_key=effective_key)

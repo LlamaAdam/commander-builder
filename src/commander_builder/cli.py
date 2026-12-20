@@ -146,6 +146,9 @@ COMMANDS: tuple[Command, ...] = (
     Command("reading", "commander-reading", "commander_reading:main", "analyze",
             "What the commander's oracle text does and how each card in the 99 "
             "meets it: engine pieces, feeders, traps (offline)."),
+    Command("goldfish", "commander-goldfish", "goldfish:main", "analyze",
+            "Goldfish a deck's opening turns offline: lands, ramp, commander "
+            "timing, mana unused, cards in hand (no Forge)."),
     # -- web --------------------------------------------------------------
     Command("builder-desktop", "commander-builder-desktop", "desktop:main", "web",
             "Run Commander Builder as a native desktop window."),

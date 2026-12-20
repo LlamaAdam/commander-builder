@@ -113,6 +113,10 @@ commander-bracket-audit = "commander_builder.bracket_audit:main"
 # commander's oracle text does and how each card in the 99 meets it
 # (engine pieces, feeders, traps). Read-only, offline.
 commander-reading     = "commander_builder.commander_reading:main"
+# `commander-goldfish` (2026-12-20, blind-spots survey gap 2): the deck's
+# opening turns played offline (lands, ramp, commander timing, mana left
+# unused, cards in hand). No Forge; about a second.
+commander-goldfish    = "commander_builder.goldfish:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

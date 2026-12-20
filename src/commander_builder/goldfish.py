@@ -1,0 +1,1064 @@
+"""Goldfish the deck's opening turns: lands, ramp, commander, hand, mana.
+
+WHY (2026-12-20, blind-spots survey gap 2). The owner's complaint about
+auto-built decks is that they "don't flow". The repo could see that in
+one place only: ``commander-flow``, which reads Forge game logs — forty
+minutes of simulation, a patched Forge build, and a pilot (Forge's AI)
+whose own habits are mixed into every number. ``consistency`` answers a
+narrower question offline (lands only; "ramp is NOT modelled") and feeds
+nothing.
+
+This module plays the list by itself — no opponents, no blockers, no
+interaction — for the first turns of a few thousand shuffled games and
+reports, per turn: lands on the battlefield, land drops missed, mana
+available / spent / left unused, cards in hand, and when ramp and the
+commander come down. It runs in about a second, before and after any
+swap, with no Forge.
+
+WHAT A GOLDFISH IS, AND IS NOT. It is the list's own speed with a pilot
+that plays a land every turn it can and spends its mana. It is NOT a
+prediction of a real game: nobody attacks it, nothing it plays is
+removed, and it never holds a card for a better moment except the ones
+named below. Read it as "what the list can do undisturbed". When a
+Forge flow report disagrees, the difference is the pilot or the table,
+and that is itself information (the 2026-12-19 Forge runs cast the
+owner's four-mana commander on turn 6; this model says the lists can
+cast it on turn 3 or 4 — the Forge AI fixes of 2026-12-20 found the
+same thing from the other side).
+
+THE MODEL (every simplification, in one place)
+
+* Deal: 7 cards, the mulligan policy of ``consistency`` (keep 2-5
+  lands; one free mulligan; London bottoming), reused not re-derived.
+* Every turn, including the first, draws a card (multiplayer Commander:
+  nobody skips the first draw).
+* One land per turn when the hand has one. A spell-front modal
+  double-faced card with a land on the back is played as a land (after
+  any real land), never cast. A land that says it enters
+  tapped, with no condition, gives no mana that turn. Conditional
+  tapped lands ("unless you control two or more other lands") are
+  treated as untapped: an optimistic simplification. Each land taps for
+  one mana of the colours ``deck_builder_manabase.land_color_sources``
+  gives it (Gaea's Cradle counts as one).
+* Ramp, read from oracle text:
+    - land ramp ("search your library for ... land ... onto the
+      battlefield"): the lands come out of the library, tapped or not
+      as printed; Cultivate-style spells also put one in hand; a
+      rebound spell (Terramorph) fetches again the next turn.
+    - mana rocks (noncreature artifact with a mana ability): mana the
+      turn they are cast; Sol Ring counts two.
+    - mana creatures: mana from the following turn.
+    - land auras (Wild Growth, Utopia Sprawl) and "whenever you tap a
+      land for mana, add one" permanents: extra mana from the following
+      turn.
+  One-shot mana (Treasures, rituals) is not modelled.
+* Spending. If the commander is castable and has not been cast, it is
+  cast first (``commander_first=False`` / ``--ramp-before-commander``
+  casts castable ramp ahead of it instead: a turn later for the
+  commander, more lands). Otherwise ramp first while fewer than
+  ``RAMP_FIRST_UNTIL_LANDS`` lands are in play (the most expensive
+  castable ramp piece, so the mana is used), then the most expensive
+  castable spell, repeated until nothing more is castable. Coloured
+  costs are paid from sources that make the colour; a hybrid symbol
+  takes either colour.
+* Held cards. Instants and sorceries the role classifier calls removal,
+  a wipe or protection are never cast (a goldfish has nothing to answer
+  and nothing to protect from). They stay in hand and are counted.
+* Card draw. A one-shot "draw N cards" (or "draw a card") on a spell or
+  on a permanent's own enters trigger is drawn. Repeatable draw
+  (Elemental Bond, Skullclamp) and "draw a card for each" are not
+  modelled, so cards in hand is a FLOOR for a deck with draw engines.
+* Costs are the printed mana cost. Alternative and reduced costs
+  (warp, foretell, miracle, convoke, "without paying its mana cost")
+  are not used. An ``{X}`` spell is cast with X = 1 and then takes all
+  the mana left.
+* Hand size is cut to seven at end of turn.
+* Only the first cast of the commander is modelled (no commander tax).
+
+DESIGN CONTRACT (the same as ``consistency``): offline through an
+injected ``lookup``; deterministic for a given seed; pure stdlib; and
+``None`` rather than a number when the deck is empty or a majority of
+its cards cannot be looked up. Unresolved cards stay in the library as
+uncastable non-lands, so they can only make the numbers worse.
+
+NO GRADE CHANGES. Nothing here feeds an existing score or signal. With
+``COMMANDER_BUILDER_GOLDFISH`` set, the Claude advisor's request gains
+a ``goldfish`` key and the deck judge's prompt gains a per-deck block;
+unset, both are byte-identical to before.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import dck_utils
+from .consistency import (
+    FREE_MULLIGANS,
+    MAX_MULLIGANS,
+    OPENING_HAND_SIZE,
+    _bottom_hand,
+    _card_identity,
+    _front_mana_cost,
+    _front_type_line,
+    _keepable,
+    _make_lookup_cache,
+)
+from .deck_builder_manabase import land_color_sources
+from .staples import is_basic_land
+
+__all__ = [
+    "DEFAULT_TRIALS",
+    "DEFAULT_TURNS",
+    "ENV_VAR",
+    "MAX_TURNS",
+    "advisor_payload",
+    "compare",
+    "flags",
+    "format_comparison",
+    "format_report",
+    "goldfish",
+    "is_enabled",
+    "main",
+    "prompt_block",
+]
+
+#: Opt-in for the advisor / deck-judge prompts.
+ENV_VAR = "COMMANDER_BUILDER_GOLDFISH"
+
+#: Turns reported by default: the survey's "first six turns".
+DEFAULT_TURNS = 6
+#: Longest horizon offered. Past this, an undisturbed goldfish says
+#: nothing a real game would recognise.
+MAX_TURNS = 10
+#: 2,000 games put the standard error of a 50% rate near 1.1 points and
+#: of an average land count near 0.03, and run in about a second.
+DEFAULT_TRIALS = 2000
+#: Ramp is cast before other spells while fewer lands than this are in
+#: play; from then on the most expensive castable spell goes first.
+RAMP_FIRST_UNTIL_LANDS = 5
+#: Maximum hand size at end of turn.
+MAX_HAND = 7
+#: Roles (``staples.classify_role_extended``) whose instants and
+#: sorceries a goldfish never casts.
+HELD_ROLES = frozenset({"removal", "wipe", "protection"})
+
+# Thresholds for the plain-language flags. Named here, not buried.
+FLAG_MISSED_DROP_PCT = 25.0      # a land drop missed this often is a flag
+FLAG_MISSED_DROP_BY_TURN = 4
+FLAG_NO_EARLY_PLAY_PCT = 25.0    # no spell at all on turns 1-3
+FLAG_COMMANDER_LATE_PCT = 50.0   # commander not cast by its mana value + 1
+FLAG_EMPTY_HAND = 2.0            # average castable cards in hand at or below this ...
+FLAG_UNUSED_MANA = 2.0           # ... with this much mana left unused
+
+Lookup = Callable[[str], Optional[dict]]
+
+_WUBRG = "WUBRG"
+_BASIC_TYPES = ("plains", "island", "swamp", "mountain", "forest")
+
+
+def is_enabled() -> bool:
+    """True when ``COMMANDER_BUILDER_GOLDFISH`` opts this run in."""
+    return os.environ.get(ENV_VAR, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ---------------------------------------------------------------------------
+# Card model
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _GCard:
+    name: str
+    is_land: bool = False
+    resolved: bool = True
+    # -- as a land --------------------------------------------------------
+    sources: frozenset = frozenset()     # colours it taps for
+    enters_tapped: bool = False
+    basic: bool = False
+    land_types: frozenset = frozenset()  # "forest", "plains", ...
+    mdfc: bool = False                   # spell-front MDFC, played here as a land
+    # -- as a spell -------------------------------------------------------
+    mv: float = 0.0                      # also read by the mulligan policy
+    pips: tuple = ()                     # each a frozenset of colours that pay it
+    generic: int = 0
+    has_x: bool = False
+    held: bool = False
+    is_commander: bool = False
+    #: "" | "land" | "rock" | "dork" | "aura" | "doubler"
+    ramp: str = ""
+    mana: tuple = ()                     # colour sets of the mana a rock / dork / aura adds
+    rock_tapped: bool = False
+    fetch_count: int = 0                 # lands a land-ramp spell puts onto the battlefield
+    fetch_to_hand: int = 0
+    fetch_tapped: bool = False
+    fetch_basic_only: bool = True
+    fetch_types: frozenset = frozenset()
+    needs_land_type: str = ""            # "forest" for Utopia Sprawl
+    rebound: bool = False                # resolves again, free, next turn
+    draws: int = 0
+
+
+_SYMBOL = re.compile(r"\{([^}]+)\}")
+_REMINDER = re.compile(r"\([^)]*\)")
+_NUMBER = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+
+
+def _parse_cost(mana_cost: str) -> tuple[tuple, int, bool]:
+    """``(coloured pips, generic, has_x)`` for a printed mana cost.
+
+    Unlike ``deck_builder_manabase._parse_cost`` (a fixing signal, where
+    a hybrid symbol counts for both colours) this is a PAYMENT model: a
+    hybrid ``{G/W}`` is one pip that either colour pays; ``{2/W}`` and a
+    Phyrexian ``{W/P}`` are paid as that colour.
+    """
+    pips: list[frozenset] = []
+    generic = 0
+    has_x = False
+    for token in _SYMBOL.findall((mana_cost or "").upper()):
+        if token.isdigit():
+            generic += int(token)
+        elif token == "X":
+            has_x = True
+        else:
+            colours = frozenset(ch for ch in token if ch in _WUBRG)
+            if colours:
+                pips.append(colours)
+            else:
+                generic += 1          # {C}, {S}: one mana, no colour demand
+    return tuple(pips), generic, has_x
+
+
+def _oracle(card: dict) -> str:
+    """Front-face oracle text, lowercased, reminder text removed."""
+    text = card.get("oracle_text")
+    if text is None:
+        faces = card.get("card_faces") or []
+        text = (faces[0] or {}).get("oracle_text", "") if faces else ""
+    text = re.split(r"\n//\n", text or "", maxsplit=1)[0]
+    return _REMINDER.sub("", text).lower()
+
+
+_ADD = re.compile(r"\{t\}[^:\n]*: add (?P<what>[^.\n]*)")
+_SEARCH_LAND = re.compile(
+    r"search your library for (?P<what>[^.\n]*?) cards?(?P<mid>[^.\n]*?)"
+    r"put (?P<which>[^.\n]*?) onto the battlefield(?P<tapped> tapped)?")
+_DRAW = re.compile(r"\bdraw (?P<n>a|an|one|two|three|four|five) cards?\b(?! for each)")
+_ETB_SELF = re.compile(r"^when (?:~|this \w+) enters")
+_LAND_AURA = re.compile(r"enchant (?P<what>land|forest)\b[\s\S]*?adds? an additional")
+_LAND_DOUBLER = re.compile(r"whenever you tap a land for mana, add one mana")
+_SPREE_LAND = re.compile(r"\+ (?P<cost>(?:\{[^}]+\})+) — search your library")
+
+
+def _mana_from(what: str, identity: frozenset) -> tuple:
+    """Colour sets for the mana one activation of "Add <what>" makes."""
+    symbols = _SYMBOL.findall(what.upper())
+    if symbols and not re.search(r"\bfor each\b|\bx\b", what):
+        first = what.split(" or ")[0].split(",")[0]
+        count = len(_SYMBOL.findall(first)) or 1
+        colours = frozenset(ch for s in symbols for ch in s if ch in _WUBRG)
+        return tuple([colours] * count)
+    if "any color" in what or "any one color" in what or "any type" in what:
+        return (identity,)
+    colours = frozenset(ch for s in symbols for ch in s if ch in _WUBRG)
+    return (colours,)
+
+
+def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCard:
+    type_line = _front_type_line(card)
+    text = _oracle(card)
+    raw = re.split(r"\n//\n", card.get("oracle_text") or "", maxsplit=1)[0]
+    pips, generic, has_x = _parse_cost(_front_mana_cost(card))
+    fields: dict = dict(name=name, pips=pips, generic=generic, has_x=has_x,
+                        mv=float(len(pips) + generic))
+    nonpermanent = "instant" in type_line or "sorcery" in type_line
+    if nonpermanent and role_of(raw or text, type_line) in HELD_ROLES:
+        fields["held"] = True
+    # -- ramp -------------------------------------------------------------
+    m = _SEARCH_LAND.search(text)
+    land_words = ("land",) + _BASIC_TYPES
+    if m and any(w in m.group("what") for w in land_words) \
+            and "opponent" not in text[:m.start()] and "its controller" not in text[:m.start()]:
+        what = m.group("what")
+        count = 2 if re.search(r"\bup to two\b|\btwo\b", what) else 1
+        to_hand = 0
+        if re.search(r"\bone\b", m.group("which")) and "the other into your hand" in text:
+            count, to_hand = 1, 1
+        if "and a" in what and "card and a" in text[m.start():m.end()]:
+            count = 2
+        types = frozenset(t for t in _BASIC_TYPES if t in what)
+        fields.update(ramp="land", fetch_count=count, fetch_to_hand=to_hand,
+                      rebound=bool(re.search(r"(?:^|\n)rebound\b", text)),
+                      fetch_tapped=bool(m.group("tapped")),
+                      fetch_basic_only="basic" in what, fetch_types=types)
+        spree = _SPREE_LAND.search(text)
+        if spree:
+            extra_pips, extra_generic, _ = _parse_cost(spree.group("cost"))
+            fields["pips"] = pips + extra_pips
+            fields["generic"] = generic + extra_generic
+            fields["mv"] = float(len(fields["pips"]) + fields["generic"])
+    else:
+        add = _ADD.search(text)
+        if add and '"' in text[text.rfind("\n", 0, add.start()) + 1:add.start()]:
+            add = None                # a mana ability of a TOKEN the card makes
+        aura = _LAND_AURA.search(text)
+        if aura:
+            what = text[aura.end():].split(".")[0]
+            symbols = frozenset(ch for s in _SYMBOL.findall(what.upper()) for ch in s if ch in _WUBRG)
+            fields.update(ramp="aura", mana=(symbols or identity,),
+                          needs_land_type="forest" if aura.group("what") == "forest" else "")
+        elif _LAND_DOUBLER.search(text):
+            fields.update(ramp="doubler")
+        elif add and "creature" in type_line:
+            fields.update(ramp="dork", mana=_mana_from(add.group("what"), identity))
+        elif add and "artifact" in type_line and "sacrifice" not in text[add.start():add.end()]:
+            fields.update(ramp="rock", mana=_mana_from(add.group("what"), identity),
+                          rock_tapped=bool(re.search(r"(?:~|this artifact) enters tapped", text)))
+    # -- one-shot draw ----------------------------------------------------
+    draws = 0
+    for line in text.split("\n"):
+        dm = _DRAW.search(line)
+        if not dm:
+            continue
+        if nonpermanent and ":" not in line.split("draw")[0] \
+                and not line.startswith(("whenever", "at the beginning")):
+            draws += _NUMBER.get(dm.group("n"), 1)
+        elif not nonpermanent and _ETB_SELF.match(line) and ", if " not in line.split("draw")[0]:
+            draws += _NUMBER.get(dm.group("n"), 1)
+    fields["draws"] = draws
+    return _GCard(**fields)
+
+
+def _is_mdfc_land(name: str, card: Optional[dict]) -> bool:
+    """A spell on the front, a land on the back, playable as either:
+    ``deck_health``'s curated list, or a modal double-faced card whose
+    back face is a land (a transforming card is not: Ojer Taq)."""
+    from .deck_health import _MDFC_LANDS
+    if name.split(" // ", 1)[0].strip().lower() in _MDFC_LANDS:
+        return True
+    if not card or card.get("layout") != "modal_dfc":
+        return False
+    type_line = card.get("type_line") or ""
+    if " // " not in type_line:
+        faces = card.get("card_faces") or []
+        type_line = " // ".join((f or {}).get("type_line", "") for f in faces)
+    back = type_line.split(" // ", 1)[1] if " // " in type_line else ""
+    return "land" in back.lower()
+
+
+def _classify_land(name: str, card: Optional[dict], identity: frozenset,
+                   lookup: Lookup, mdfc: bool = False) -> _GCard:
+    sources = frozenset(land_color_sources(name, set(identity), lookup))
+    text = _oracle(card) if card else ""
+    type_line = _front_type_line(card) if card else "basic land"
+    basic = is_basic_land(name)
+    types = frozenset(t for t in _BASIC_TYPES if t in type_line or (basic and t in name.lower()))
+    fetch = _SEARCH_LAND.search(text)
+    # Unconditional only: "This land enters tapped." as its own sentence.
+    # "If you don't, this land enters tapped" is a condition (untapped here).
+    tapped = bool(re.search(r"(?:^|\n)(?:~|this land) enters tapped\.", text)) or \
+        bool(fetch and fetch.group("tapped"))
+    if fetch and not sources:
+        sources = identity            # a fetch land becomes the land it finds
+    return _GCard(name=name, is_land=True, sources=sources, enters_tapped=tapped,
+                  basic=basic, land_types=types, mdfc=mdfc)
+
+
+def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
+           identity: frozenset) -> Optional[dict]:
+    from .staples import classify_role_extended
+    cards: list[_GCard] = []
+    lines = failed = 0
+    not_modelled: dict[str, str] = {}
+    for qty, name in dck_utils.iter_main_cards(deck_text):
+        lines += 1
+        if qty <= 0:
+            continue
+        basic = is_basic_land(name)
+        card = None if basic else lookup(name)
+        if not basic and card is None:
+            failed += 1
+            cards.extend([_GCard(name=name, resolved=False, held=True)] * qty)
+            continue
+        front = "land" if basic else _front_type_line(card or {})
+        mdfc = "land" not in front and _is_mdfc_land(name, card)
+        if "land" in front or mdfc:
+            entry = _classify_land(name, card, identity, lookup, mdfc)
+        else:
+            entry = _classify_spell(name, card or {}, identity, classify_role_extended)
+            text = _oracle(card or {})
+            if re.search(r"\b(?:warp|foretell|miracle|convoke|evoke|without paying its mana cost)\b", text):
+                not_modelled[name] = "alternative or reduced cost"
+            elif re.search(r"\btreasure tokens?\b|\badd three mana\b", text) and not entry.ramp:
+                not_modelled[name] = "one-shot mana"
+            elif re.search(r"\bdraw\b", text) and not entry.draws:
+                not_modelled[name] = "repeatable or scaling card draw"
+        cards.extend([entry] * qty)
+    if not lines or failed * 2 > lines:
+        return None
+    commander = None
+    if commander_name:
+        card = lookup(commander_name)
+        if card:
+            pips, generic, has_x = _parse_cost(_front_mana_cost(card))
+            commander = _GCard(name=commander_name, pips=pips, generic=generic,
+                               has_x=has_x, mv=float(len(pips) + generic),
+                               is_commander=True)
+    return {"cards": cards, "lines": lines, "failed": failed,
+            "commander": commander, "not_modelled": not_modelled}
+
+
+# ---------------------------------------------------------------------------
+# Paying for things
+# ---------------------------------------------------------------------------
+
+def _pay(card: _GCard, pool: list) -> Optional[list]:
+    """Pay ``card`` from ``pool`` (a list of colour sets, one per mana).
+
+    Returns the pool that is left, or ``None`` when the card cannot be
+    paid. Coloured pips first, most constrained pip first, each from the
+    least flexible source that makes its colour; generic from the least
+    flexible sources left. An ``{X}`` card needs one extra mana (X = 1)
+    and then takes everything.
+    """
+    need = len(card.pips) + card.generic + (1 if card.has_x else 0)
+    if need > len(pool):
+        return None
+    left = sorted(pool, key=len)
+    for pip in sorted(card.pips, key=len):
+        for i, source in enumerate(left):
+            if source & pip:
+                del left[i]
+                break
+        else:
+            return None
+    spend = card.generic + (1 if card.has_x else 0)
+    left = left[spend:]
+    return [] if card.has_x else left
+
+
+# ---------------------------------------------------------------------------
+# One game
+# ---------------------------------------------------------------------------
+
+def _take_land(library: list, start: int, spell: _GCard) -> Optional[_GCard]:
+    """Remove and return the first land in ``library[start:]`` that a
+    land-ramp spell may fetch (a basic, or a land with a named type)."""
+    for i in range(start, len(library)):
+        c = library[i]
+        if not c.is_land:
+            continue
+        if spell.fetch_types:           # "a Forest card", "a Plains, Island, ... card"
+            ok = bool(c.land_types & spell.fetch_types) and (c.basic or not spell.fetch_basic_only)
+        else:                           # "a basic land card"
+            ok = c.basic
+        if ok:
+            return library.pop(i)
+    return None
+
+
+def _play_game(library: list, hand: list, commander: Optional[_GCard],
+               turns: int, commander_first: bool = True) -> dict:
+    """Goldfish one kept hand for ``turns`` turns. ``library`` is the
+    rest of the deck in draw order (mutated: ramp takes lands out)."""
+    hand = list(hand)
+    lands: list[_GCard] = []          # on the battlefield
+    extra: list[frozenset] = []       # rocks, creatures, auras: one colour set per mana
+    pending: list[frozenset] = []     # extra mana that starts next turn
+    doublers = pending_doublers = 0
+    tapped_now = 0                    # lands that arrived tapped this turn
+    drawn = 0
+    commander_cast: Optional[int] = None
+    first_spell: Optional[int] = None
+    first_ramp: Optional[int] = None
+    rows = []
+    any_colour = frozenset(_WUBRG)
+    rebounds: list[_GCard] = []       # land ramp that resolves again next turn
+
+    def fetch(spell: _GCard, pool: Optional[list]) -> None:
+        for _ in range(spell.fetch_count):
+            got = _take_land(library, drawn, spell)
+            if got is None:
+                break
+            lands.append(got)
+            if pool is not None and not spell.fetch_tapped:
+                pool.append(got.sources)
+                pool.extend([any_colour] * doublers)
+        for _ in range(spell.fetch_to_hand):
+            got = _take_land(library, drawn, spell)
+            if got is not None:
+                hand.append(got)
+
+    def draw(n: int = 1) -> None:
+        nonlocal drawn
+        for _ in range(n):
+            if drawn < len(library):
+                hand.append(library[drawn])
+                drawn += 1
+
+    for turn in range(1, turns + 1):
+        extra += pending
+        pending = []
+        doublers += pending_doublers
+        pending_doublers = 0
+        tapped_now = 0
+        early_lands: list[_GCard] = []
+        for spell in rebounds:          # upkeep, before the draw
+            before = len(lands)
+            fetch(spell, None)
+            early_lands += [] if spell.fetch_tapped else lands[before:]
+            tapped_now += len(lands) - before if spell.fetch_tapped else 0
+        rebounds = []
+        rebound_tapped = tapped_now
+        draw()
+        # -- land drop ----------------------------------------------------
+        in_play_colours = set().union(*(l.sources for l in lands)) if lands else set()
+        land_idx = None
+        best = None
+        for i, c in enumerate(hand):
+            if not c.is_land:
+                continue
+            # A real land before a spell-front MDFC, then new colours,
+            # then an untapped land, then hand order.
+            key = (0 if c.mdfc else 1, len(c.sources - in_play_colours),
+                   0 if c.enters_tapped else 1, -i)
+            if best is None or key > best:
+                best, land_idx = key, i
+        land_played = land_idx is not None
+        if land_played:
+            land = hand.pop(land_idx)
+            lands.append(land)
+            if land.enters_tapped:
+                tapped_now += 1
+        # -- mana ---------------------------------------------------------
+        # Lands that arrived tapped this turn give no mana: a tapped land
+        # drop is the last in the list, tapped rebound lands sit before it.
+        dead = set()
+        if tapped_now > rebound_tapped:
+            dead.add(len(lands) - 1)
+        if rebound_tapped:
+            first = len(lands) - (1 if land_played else 0) - len(early_lands) - rebound_tapped
+            dead.update(range(first, first + rebound_tapped))
+        pool: list = [l.sources for i, l in enumerate(lands) if i not in dead]
+        pool += [any_colour] * (doublers * len(pool))
+        pool += extra
+        spells = 0
+        spent = 0
+        # -- spend --------------------------------------------------------
+        while True:
+            choice = None
+            if commander is not None and commander_cast is None and (
+                    commander_first or not any(
+                        c.ramp and not c.is_land and _pay(c, pool) is not None for c in hand)):
+                rest = _pay(commander, pool)
+                if rest is not None:
+                    choice, after = commander, rest
+            if choice is None:
+                options = []
+                for i, c in enumerate(hand):
+                    if c.is_land or c.held or not c.resolved:
+                        continue
+                    if c.ramp == "aura" and not any(
+                            (not c.needs_land_type) or c.needs_land_type in l.land_types
+                            for l in lands):
+                        continue
+                    rest = _pay(c, pool)
+                    if rest is None:
+                        continue
+                    ramp_first = bool(c.ramp) and len(lands) < RAMP_FIRST_UNTIL_LANDS
+                    # Ramp first, then the most expensive castable card
+                    # (so the turn's mana is used); land ramp before other
+                    # ramp of the same cost; hand order breaks ties.
+                    key = (1 if ramp_first else 0, c.mv, 1 if c.ramp == "land" else 0, -i)
+                    options.append((key, i, c, rest))
+                if not options:
+                    break
+                _key, idx, choice, after = max(options, key=lambda o: o[0])
+                hand.pop(idx)
+            spent += len(pool) - len(after)
+            pool = after
+            spells += 1
+            if first_spell is None:
+                first_spell = turn
+            if choice.is_commander:
+                commander_cast = turn
+                continue
+            if choice.ramp and first_ramp is None:
+                first_ramp = turn
+            if choice.ramp == "land":
+                fetch(choice, pool)
+                if choice.rebound:
+                    rebounds.append(choice)
+            elif choice.ramp == "rock":
+                if choice.rock_tapped:
+                    pending += list(choice.mana)
+                else:
+                    extra += list(choice.mana)
+                    pool += list(choice.mana)
+            elif choice.ramp in ("dork", "aura"):
+                pending += list(choice.mana)
+            elif choice.ramp == "doubler":
+                pending_doublers += 1
+            if choice.draws:
+                draw(choice.draws)
+        unused = len(pool)
+        while len(hand) > MAX_HAND:
+            # Discard the most expensive spell (a land only if nothing else).
+            spell_idx = [i for i, c in enumerate(hand) if not c.is_land]
+            drop = max(spell_idx, key=lambda i: hand[i].mv) if spell_idx else 0
+            hand.pop(drop)
+        rows.append({
+            "lands": len(lands), "land_played": land_played,
+            "spent": spent, "unused": unused, "hand": len(hand),
+            "hand_lands": sum(1 for c in hand if c.is_land),
+            "hand_held": sum(1 for c in hand if c.held and not c.is_land),
+            "spells": spells,
+        })
+    return {"rows": rows, "commander_cast": commander_cast,
+            "first_spell": first_spell, "first_ramp": first_ramp}
+
+
+# ---------------------------------------------------------------------------
+# Public entry
+# ---------------------------------------------------------------------------
+
+def _deal(cards: list, rng: random.Random) -> tuple[list, list, int]:
+    """Shuffle and mulligan (``consistency``'s policy) -> ``(kept hand,
+    library in draw order, mulligans taken)``."""
+    depth_paid = 0
+    taken = 0
+    while True:
+        order = list(cards)
+        rng.shuffle(order)
+        opener = order[:OPENING_HAND_SIZE]
+        lands = sum(1 for c in opener if c.is_land)
+        hand_size = OPENING_HAND_SIZE - depth_paid
+        last = taken >= FREE_MULLIGANS + MAX_MULLIGANS
+        if last or _keepable(lands, depth_paid, hand_size):
+            kept = _bottom_hand(opener, depth_paid)
+            bottomed = list(opener)
+            for c in kept:              # multiset difference (basics repeat)
+                bottomed.remove(c)
+            return kept, order[OPENING_HAND_SIZE:] + bottomed, taken
+        taken += 1
+        if taken > FREE_MULLIGANS:
+            depth_paid += 1
+
+
+def _avg(values: list) -> float:
+    return round(sum(values) / len(values), 3) if values else 0.0
+
+
+def _pct(count: int, total: int) -> float:
+    return round(100.0 * count / total, 1) if total else 0.0
+
+
+def goldfish(
+    deck_text: str,
+    *,
+    commander: Optional[str] = None,
+    turns: int = DEFAULT_TURNS,
+    trials: int = DEFAULT_TRIALS,
+    seed: int = 0,
+    lookup: Optional[Lookup] = None,
+    commander_first: bool = True,
+) -> Optional[dict]:
+    """Goldfish ``deck_text`` for ``turns`` turns over ``trials`` seeded
+    games. Returns ``None`` on the outage contract (empty deck, or most
+    cards unresolved), else a JSON-ready dict::
+
+        {
+          "trials", "seed", "turns", "commander", "commander_mana_value",
+          "deck_size", "land_count", "ramp_count", "held_count",
+          "lookup_failures", "mulligan_rate", "avg_opening_hand_size",
+          "by_turn": [ {"turn", "lands", "land_drop_pct", "mana_available",
+                        "mana_spent", "mana_unused", "hand", "hand_lands",
+                        "hand_held", "spells", "commander_cast_pct"} ... ],
+          "p_spell_by_turn_3", "p_ramp_by_turn_2", "p_ramp_by_turn_3",
+          "commander": {"p_cast_by_curve", "p_cast_by_curve_plus_1",
+                        "p_curve_with_followup", "avg_first_cast_turn",
+                        "p_cast_within_horizon"}  (None without a commander),
+          "ramp_cards", "held_cards", "not_modelled", "flags",
+        }
+
+    ``commander_first=False`` casts a castable ramp piece before the
+    commander (the other common line; see the module docstring).
+
+    Rates are percentages (0-100). ``avg_first_cast_turn`` averages only
+    the games that cast the commander within the horizon, as
+    ``commander-flow`` does.
+    """
+    turns = max(1, min(int(turns), MAX_TURNS))
+    trials = max(1, int(trials))
+    cached = _make_lookup_cache(lookup)
+    names = dck_utils.section_card_names(deck_text, "Commander")
+    commander_name = commander or (names[0] if names else None)
+    commander_card = cached(commander_name) if commander_name else None
+    identity = frozenset(_card_identity(commander_card))
+    for extra_name in names[1:] if not commander else []:
+        identity |= frozenset(_card_identity(cached(extra_name)))
+    deck = _build(deck_text, cached, commander_name, identity)
+    if deck is None:
+        return None
+    cards = deck["cards"]
+    cmd = deck["commander"]
+    rng = random.Random(seed)
+    per_turn = [dict(lands=[], land=0, available=[], spent=[], unused=[], hand=[],
+                     hand_lands=[], hand_held=[], spells=[], cmd=0)
+                for _ in range(turns)]
+    mulligans = 0
+    opening_sizes = []
+    spell_by_3 = ramp_by_2 = ramp_by_3 = 0
+    cmd_turns: list[int] = []
+    by_curve = by_curve_1 = followup = 0
+    curve = int(cmd.mv) if cmd is not None else None
+    horizon_plays = max(turns, (curve or 0) + 1) if cmd is not None else turns
+    horizon_plays = min(horizon_plays, MAX_TURNS)
+    for _ in range(trials):
+        hand, library, taken = _deal(cards, rng)
+        mulligans += 1 if taken else 0
+        opening_sizes.append(len(hand))
+        game = _play_game(library, hand, cmd, horizon_plays, commander_first)
+        for t in range(turns):
+            row = game["rows"][t]
+            agg = per_turn[t]
+            agg["lands"].append(row["lands"])
+            agg["land"] += 1 if row["land_played"] else 0
+            agg["unused"].append(row["unused"])
+            agg["spent"].append(row["spent"])
+            agg["available"].append(row["spent"] + row["unused"])
+            agg["hand"].append(row["hand"])
+            agg["hand_lands"].append(row["hand_lands"])
+            agg["hand_held"].append(row["hand_held"])
+            agg["spells"].append(row["spells"])
+            cast = game["commander_cast"]
+            agg["cmd"] += 1 if cast is not None and cast <= t + 1 else 0
+        if game["first_spell"] is not None and game["first_spell"] <= 3:
+            spell_by_3 += 1
+        if game["first_ramp"] is not None:
+            ramp_by_2 += 1 if game["first_ramp"] <= 2 else 0
+            ramp_by_3 += 1 if game["first_ramp"] <= 3 else 0
+        cast = game["commander_cast"]
+        if cast is not None and curve is not None:
+            if cast <= turns:
+                cmd_turns.append(cast)
+            if cast <= curve:
+                by_curve += 1
+                nxt = game["rows"][cast] if cast < len(game["rows"]) else None
+                if nxt is not None and nxt["spells"] > 0:
+                    followup += 1
+            if cast <= curve + 1:
+                by_curve_1 += 1
+    by_turn = []
+    for t, agg in enumerate(per_turn, start=1):
+        by_turn.append({
+            "turn": t,
+            "lands": _avg(agg["lands"]),
+            "land_drop_pct": _pct(agg["land"], trials),
+            "mana_available": _avg(agg["available"]),
+            "mana_spent": _avg(agg["spent"]),
+            "mana_unused": _avg(agg["unused"]),
+            "hand": _avg(agg["hand"]),
+            "hand_lands": _avg(agg["hand_lands"]),
+            "hand_held": _avg(agg["hand_held"]),
+            "spells": _avg(agg["spells"]),
+            "commander_cast_pct": _pct(agg["cmd"], trials) if cmd is not None else None,
+        })
+    unique: dict[str, _GCard] = {}
+    for c in cards:
+        unique.setdefault(c.name, c)
+    result = {
+        "trials": trials,
+        "seed": seed,
+        "turns": turns,
+        "policy": "commander first" if commander_first else "ramp before commander",
+        "commander": commander_name,
+        "commander_mana_value": cmd.mv if cmd is not None else None,
+        "deck_size": len(cards),
+        "land_count": sum(1 for c in cards if c.is_land),
+        "ramp_count": sum(1 for c in cards if c.ramp),
+        "held_count": sum(1 for c in cards if c.held and c.resolved),
+        "lookup_failures": deck["failed"],
+        "mulligan_rate": _pct(mulligans, trials),
+        "avg_opening_hand_size": _avg(opening_sizes),
+        "by_turn": by_turn,
+        "p_spell_by_turn_3": _pct(spell_by_3, trials),
+        "p_ramp_by_turn_2": _pct(ramp_by_2, trials),
+        "p_ramp_by_turn_3": _pct(ramp_by_3, trials),
+        "commander_timing": None if cmd is None or curve is None else {
+            "curve_turn": curve,
+            "p_cast_by_curve": _pct(by_curve, trials),
+            "p_cast_by_curve_plus_1": _pct(by_curve_1, trials),
+            "p_curve_with_followup": _pct(followup, trials),
+            "avg_first_cast_turn": round(sum(cmd_turns) / len(cmd_turns), 2) if cmd_turns else None,
+            "p_cast_within_horizon": _pct(len(cmd_turns), trials),
+        },
+        "ramp_cards": {kind: sorted(n for n, c in unique.items() if c.ramp == kind)
+                       for kind in ("land", "rock", "dork", "aura", "doubler")
+                       if any(c.ramp == kind for c in unique.values())},
+        "held_cards": sorted(n for n, c in unique.items() if c.held and c.resolved),
+        "not_modelled": dict(sorted(deck["not_modelled"].items())),
+    }
+    result["flags"] = flags(result)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Reading the numbers
+# ---------------------------------------------------------------------------
+
+def flags(result: Optional[dict]) -> list[str]:
+    """Plain sentences for what the numbers say is wrong, or ``[]``.
+    Thresholds are the ``FLAG_*`` constants at the top of the module."""
+    if not result:
+        return []
+    out: list[str] = []
+    rows = result["by_turn"]
+    for row in rows:
+        missed = round(100.0 - row["land_drop_pct"], 1)
+        if row["turn"] <= FLAG_MISSED_DROP_BY_TURN and missed >= FLAG_MISSED_DROP_PCT:
+            out.append(f"Land drop missed on turn {row['turn']} in {missed}% of games "
+                       f"({result['land_count']} lands in {result['deck_size']} cards).")
+    if len(rows) >= 3 and 100.0 - result["p_spell_by_turn_3"] >= FLAG_NO_EARLY_PLAY_PCT:
+        out.append(f"No spell cast in the first three turns in "
+                   f"{round(100.0 - result['p_spell_by_turn_3'], 1)}% of games.")
+    timing = result.get("commander_timing")
+    if timing and timing["curve_turn"] + 1 <= len(rows):
+        late = round(100.0 - timing["p_cast_by_curve_plus_1"], 1)
+        if late >= FLAG_COMMANDER_LATE_PCT:
+            out.append(f"{result['commander']} (mana value {timing['curve_turn']}) is not "
+                       f"cast by turn {timing['curve_turn'] + 1} in {late}% of games.")
+    for row in rows:
+        castable = row["hand"] - row["hand_lands"] - row["hand_held"]
+        if castable <= FLAG_EMPTY_HAND and row["mana_unused"] >= FLAG_UNUSED_MANA:
+            out.append(
+                f"Runs out of things to cast by turn {row['turn']}: {castable:.1f} "
+                f"castable cards in hand on average with {row['mana_unused']:.1f} mana unused "
+                f"(repeatable card draw is not modelled, so this is the floor).")
+            break
+    return out
+
+
+def format_report(result: Optional[dict], *, title: str = "") -> str:
+    if result is None:
+        return ("commander-goldfish: nothing to measure (empty deck, or most of its "
+                "cards have no oracle text available).")
+    r = result
+    out = [f"Goldfish — {title or r['commander'] or 'deck'}",
+           f"{r['trials']} games, seed {r['seed']}, first {r['turns']} turns, no opponents, "
+           f"policy: {r['policy']}. "
+           f"What the list can do undisturbed; not a prediction of a real game.",
+           f"{r['deck_size']} cards: {r['land_count']} lands, {r['ramp_count']} ramp, "
+           f"{r['held_count']} held (removal / protection, never cast here). "
+           f"Mulligans: {r['mulligan_rate']}% of games; kept hand {r['avg_opening_hand_size']:.2f} cards."]
+    if r["lookup_failures"]:
+        out.append(f"WARNING: {r['lookup_failures']} card(s) had no oracle text and were "
+                   f"played as uncastable non-lands; every number below is pessimistic.")
+    out += ["", "By turn",
+            "  turn  lands  land%  mana  spent  unused  spells  hand (lands/held)  commander%"]
+    for row in r["by_turn"]:
+        cmd = "-" if row["commander_cast_pct"] is None else f"{row['commander_cast_pct']:.1f}"
+        out.append(
+            f"  {row['turn']:>4}  {row['lands']:>5.2f}  {row['land_drop_pct']:>5.1f}  "
+            f"{row['mana_available']:>4.2f}  {row['mana_spent']:>5.2f}  {row['mana_unused']:>6.2f}  "
+            f"{row['spells']:>6.2f}  {row['hand']:>4.2f} ({row['hand_lands']:.2f}/{row['hand_held']:.2f})"
+            f"  {cmd:>10}")
+    out += ["", "Early game",
+            f"  a spell cast by turn 3: {r['p_spell_by_turn_3']}% of games",
+            f"  a ramp piece cast by turn 2: {r['p_ramp_by_turn_2']}%   by turn 3: {r['p_ramp_by_turn_3']}%"]
+    timing = r.get("commander_timing")
+    if timing:
+        first = timing["avg_first_cast_turn"]
+        out += ["", f"Commander — {r['commander']} (mana value {timing['curve_turn']})",
+                f"  cast by turn {timing['curve_turn']}: {timing['p_cast_by_curve']}%   "
+                f"by turn {timing['curve_turn'] + 1}: {timing['p_cast_by_curve_plus_1']}%",
+                f"  cast by turn {timing['curve_turn']} AND a spell the turn after: "
+                f"{timing['p_curve_with_followup']}%",
+                f"  first cast on turn {first if first is not None else '-'} on average "
+                f"({timing['p_cast_within_horizon']}% of games cast it within {r['turns']} turns)"]
+    elif r["commander"]:
+        out += ["", f"Commander — {r['commander']}: no oracle text available; timing not measured."]
+    out += ["", "Flags"]
+    out += [f"  - {f}" for f in r["flags"]] or ["  (none at these thresholds)"]
+    if r["ramp_cards"]:
+        out += ["", "Ramp the model recognised"]
+        labels = {"land": "land ramp", "rock": "mana rocks", "dork": "mana creatures",
+                  "aura": "land auras", "doubler": "land-mana doublers"}
+        for kind, names in r["ramp_cards"].items():
+            out.append(f"  {labels[kind]} ({len(names)}): {', '.join(names)}")
+    if r["held_cards"]:
+        out += ["", f"Held, never cast ({len(r['held_cards'])}): {', '.join(r['held_cards'])}"]
+    if r["not_modelled"]:
+        out += ["", "Not modelled (the numbers ignore these effects)"]
+        by_reason: dict[str, list[str]] = {}
+        for name, reason in r["not_modelled"].items():
+            by_reason.setdefault(reason, []).append(name)
+        for reason, names in by_reason.items():
+            out.append(f"  {reason}: {', '.join(names)}")
+    return "\n".join(out)
+
+
+def compare(before: Optional[dict], after: Optional[dict]) -> Optional[dict]:
+    """Per-turn differences ``after - before`` for the headline columns
+    (``None`` when either side could not be measured)."""
+    if before is None or after is None:
+        return None
+    turns = min(len(before["by_turn"]), len(after["by_turn"]))
+    cols = ("lands", "land_drop_pct", "mana_spent", "mana_unused", "hand", "commander_cast_pct")
+    rows = []
+    for i in range(turns):
+        b, a = before["by_turn"][i], after["by_turn"][i]
+        row = {"turn": b["turn"]}
+        for col in cols:
+            if b[col] is None or a[col] is None:
+                row[col] = None
+            else:
+                row[col] = {"before": b[col], "after": a[col], "delta": round(a[col] - b[col], 3)}
+        rows.append(row)
+    return {
+        "by_turn": rows,
+        "p_ramp_by_turn_3": {"before": before["p_ramp_by_turn_3"], "after": after["p_ramp_by_turn_3"]},
+        "p_spell_by_turn_3": {"before": before["p_spell_by_turn_3"], "after": after["p_spell_by_turn_3"]},
+        "commander_avg_first_cast": {
+            "before": (before.get("commander_timing") or {}).get("avg_first_cast_turn"),
+            "after": (after.get("commander_timing") or {}).get("avg_first_cast_turn")},
+        "note": ("Same seed and trial count on both sides, but the two lists shuffle "
+                 "differently: with 2,000 games, differences under about 0.05 lands or "
+                 "2 percentage points are noise."),
+    }
+
+
+def format_comparison(diff: Optional[dict], *, before: str = "before", after: str = "after") -> str:
+    if diff is None:
+        return "commander-goldfish: one of the two decks could not be measured."
+    out = [f"Goldfish comparison — {before}  ->  {after}", "",
+           "  turn  lands            land%            unused mana      hand             commander%"]
+
+    def cell(c) -> str:
+        if c is None:
+            return "-".ljust(15)
+        return f"{c['before']:.2f}->{c['after']:.2f}".ljust(15)
+
+    for row in diff["by_turn"]:
+        out.append(f"  {row['turn']:>4}  {cell(row['lands'])}  {cell(row['land_drop_pct'])}  "
+                   f"{cell(row['mana_unused'])}  {cell(row['hand'])}  {cell(row['commander_cast_pct'])}")
+    r3, s3, c = diff["p_ramp_by_turn_3"], diff["p_spell_by_turn_3"], diff["commander_avg_first_cast"]
+    out += ["",
+            f"  ramp by turn 3: {r3['before']}% -> {r3['after']}%   "
+            f"a spell by turn 3: {s3['before']}% -> {s3['after']}%",
+            f"  commander first cast (avg turn): {c['before']} -> {c['after']}",
+            "", "  " + diff["note"]]
+    return "\n".join(out)
+
+
+def advisor_payload(result: Optional[dict]) -> Optional[dict]:
+    """Compact form for an LLM prompt (``None`` when nothing was measured)."""
+    if result is None:
+        return None
+    return {
+        "note": ("Offline goldfish of the list: no opponents, a pilot that spends its "
+                 "mana. What the list can do undisturbed, not a game prediction. "
+                 "Repeatable card draw, one-shot mana and alternative costs are not modelled."),
+        "trials": result["trials"],
+        "lands_in_deck": result["land_count"],
+        "ramp_in_deck": result["ramp_count"],
+        "by_turn": [{k: row[k] for k in ("turn", "lands", "land_drop_pct", "mana_unused",
+                                          "hand", "commander_cast_pct")}
+                    for row in result["by_turn"]],
+        "p_spell_by_turn_3": result["p_spell_by_turn_3"],
+        "p_ramp_by_turn_3": result["p_ramp_by_turn_3"],
+        "commander_timing": result["commander_timing"],
+        "flags": result["flags"],
+    }
+
+
+def prompt_block(result: Optional[dict]) -> str:
+    """A short plain-text block for the deck judge (one deck)."""
+    if result is None:
+        return "  (not measured: oracle text unavailable)"
+    rows = result["by_turn"]
+    lines = ["  turn: lands on battlefield / land drop made % / mana unused / cards in hand"]
+    for row in rows:
+        lines.append(f"  {row['turn']}: {row['lands']:.2f} / {row['land_drop_pct']:.0f}% / "
+                     f"{row['mana_unused']:.2f} / {row['hand']:.2f}")
+    timing = result.get("commander_timing")
+    if timing:
+        lines.append(f"  commander cast by turn {timing['curve_turn']}: {timing['p_cast_by_curve']}%; "
+                     f"by turn {timing['curve_turn'] + 1}: {timing['p_cast_by_curve_plus_1']}%")
+    lines.append(f"  ramp by turn 3: {result['p_ramp_by_turn_3']}%; "
+                 f"a spell by turn 3: {result['p_spell_by_turn_3']}%")
+    for flag in result["flags"]:
+        lines.append(f"  flag: {flag}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def main(argv: Optional[list[str]] = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="commander-goldfish",
+        description="Goldfish a deck's opening turns offline: lands, ramp, commander "
+                    "timing, mana left unused and cards in hand, per turn. No Forge; "
+                    "about a second. What the list can do undisturbed, not a game prediction.")
+    ap.add_argument("deck", type=Path, help="a Forge .dck file")
+    ap.add_argument("--compare", type=Path, metavar="DECK",
+                    help="a second .dck (e.g. the list after a swap): print both side by side")
+    ap.add_argument("--turns", type=int, default=DEFAULT_TURNS,
+                    help=f"turns to report (default {DEFAULT_TURNS}, max {MAX_TURNS})")
+    ap.add_argument("--trials", type=int, default=DEFAULT_TRIALS,
+                    help=f"games to play (default {DEFAULT_TRIALS})")
+    ap.add_argument("--seed", type=int, default=0, help="random seed (default 0)")
+    ap.add_argument("--ramp-before-commander", action="store_true",
+                    help="cast castable ramp before the commander (default: the "
+                         "commander is cast as soon as it can be)")
+    ap.add_argument("--oracle-json", action="append", type=Path, default=[], metavar="FILE",
+                    help="an oracle capture file to read card text from (repeatable); "
+                         "used before the local snapshots")
+    ap.add_argument("--cache-only", action="store_true",
+                    help="never use the network; cards not snapshotted play as unknown cards")
+    ap.add_argument("--json", action="store_true", help="print the result as JSON")
+    args = ap.parse_args(argv)
+    if not 1 <= args.turns <= MAX_TURNS:
+        print(f"commander-goldfish: --turns must be 1..{MAX_TURNS}", file=sys.stderr)
+        return 2
+    if args.trials < 1:
+        print("commander-goldfish: --trials must be at least 1", file=sys.stderr)
+        return 2
+    try:
+        from .commander_reading import build_lookup
+        lookup = build_lookup(args.oracle_json, cache_only=args.cache_only)
+        texts = [dck_utils.read_deck_text(args.deck)]
+        if args.compare:
+            texts.append(dck_utils.read_deck_text(args.compare))
+    except (OSError, ValueError) as exc:
+        print(f"commander-goldfish: {exc}", file=sys.stderr)
+        return 2
+    results = [goldfish(t, turns=args.turns, trials=args.trials, seed=args.seed, lookup=lookup,
+                        commander_first=not args.ramp_before_commander)
+               for t in texts]
+    if results[0] is None or (args.compare and results[1] is None):
+        print(format_report(None), file=sys.stderr)
+        return 1
+    if args.json:
+        doc = results[0] if not args.compare else {
+            "before": results[0], "after": results[1], "diff": compare(*results)}
+        print(json.dumps(doc, indent=2, ensure_ascii=False))
+        return 0
+    print(format_report(results[0], title=args.deck.stem))
+    if args.compare:
+        print()
+        print(format_report(results[1], title=args.compare.stem))
+        print()
+        print(format_comparison(compare(*results), before=args.deck.stem, after=args.compare.stem))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

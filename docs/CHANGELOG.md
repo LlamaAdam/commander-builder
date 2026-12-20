@@ -6,6 +6,45 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — `commander-goldfish`: the deck's opening turns, offline
+
+Blind-spots survey gap 2 (owner-approved 2026-12-20). "The deck doesn't
+flow" was visible only in Forge flow reports; `consistency` models lands
+alone and feeds nothing.
+
+- **New core module `goldfish`, CLI `commander-goldfish <deck.dck>`.**
+  It plays the list by itself over 2,000 seeded shuffles (about 0.2 s)
+  and reports per turn: lands on the battlefield, land drops made, mana
+  available / spent / unused, cards in hand, commander cast; plus the
+  odds of a ramp piece by turn 2 and 3, a spell by turn 3, and the
+  commander on curve with a follow-up. `--compare other.dck` prints a
+  before/after table; `--turns` (default 6, max 10), `--trials`,
+  `--seed`, `--ramp-before-commander`, `--json`, `--oracle-json FILE`.
+- **Ramp is read from oracle text:** land ramp (tapped or untapped,
+  Cultivate's second land to hand, Terramorph's rebound), mana rocks,
+  mana creatures, land auras, land-mana doublers. Removal, wipes and
+  protection instants and sorceries are held, never cast. Every run
+  lists what it recognised, what it held and which cards have effects
+  it does not model.
+- **Checked against the Forge flow run of 2026-12-19** (24 games per
+  list). Lands on the battlefield, model / Forge, at turn 5: Current
+  4.73 / 4.67, Batch 1 4.73 / 4.79, Target 5.19 / 6.00. The owner's two
+  lists match within 0.16 of a land on every turn 1-6; the target list
+  is under-predicted by 0.6 to 0.9 of a land on turns 4-6. Commander
+  first cast: model 4.09 / 4.09 / 3.97, Forge 5.95 / 6.22 / 5.00 — the
+  lists can cast it on turn 4, Forge's stock pilot did not. Cards in
+  hand and unused mana at turn 9 match for Current and Target and not
+  for Batch 1. The full table and the open gaps are in
+  `docs/future-plans.md`; the tests pin both the agreements and the gaps.
+- **A goldfish, not a game.** No opponents; repeatable card draw,
+  one-shot mana, alternative costs and conditional tapped lands are not
+  modelled.
+- **No existing output changes.** With `COMMANDER_BUILDER_GOLDFISH=1`
+  the Claude advisor request gains a `goldfish` key and the deck-judge
+  prompt gains a per-deck block; unset, both are byte-identical to
+  before. No health grade or score reads it.
+
+
 ### 2026-12-20 — `commander-reading`: what the commander does, and how the 99 meets it
 
 Blind-spots survey gap 1 (owner-approved 2026-12-20). The tool read a

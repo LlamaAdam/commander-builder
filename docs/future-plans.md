@@ -2146,6 +2146,56 @@ when each landed.
 - **Partners are read one at a time** and their relations merged; text
   that only works with both is not read.
 
+### Gap 2 — `goldfish` (first-six-turns model)
+
+Against the Forge flow run of 2026-12-19 (24 games per list; model:
+2,000 games, seed 0; pinned in `tests/test_goldfish.py`):
+
+| | Current: model / Forge | Batch 1: model / Forge | Target: model / Forge |
+|---|---|---|---|
+| Lands on battlefield, turn 3 | 3.24 / 3.21 | 3.25 / 3.33 | 3.45 / 3.88 |
+| Lands on battlefield, turn 5 | 4.73 / 4.67 | 4.73 / 4.79 | 5.19 / 6.00 |
+| Lands on battlefield, turn 8 | 6.21 / 6.50 | 6.21 / 6.10 | 6.92 / 8.21 |
+| Land drop missed, turn 5 (% of games) | 37 / 33 | 38 / 46 | 42 / 33 |
+| Commander first cast (avg turn) | 4.09 / 5.95 | 4.09 / 6.22 | 3.97 / 5.00 |
+| Cards in hand, turn 9 | 2.4 / 2.0 | 2.4 / 3.8 | 2.1 / 2.5 |
+| Mana unused, turn 9 | 4.8 / 5.9 | 4.9 / 1.5 | 4.4 / 4.5 |
+
+- **Lands through turn 6 match for the owner's two lists** (within 0.16
+  of a land on every turn). **The target list is under-predicted** by
+  0.6 to 0.9 of a land on turns 4-6 and 1.3 by turn 8: the model has it
+  0.46 ahead of Current at turn 5, Forge measured 1.33. With
+  `--ramp-before-commander` the target reaches 5.35 at turn 5, still
+  short. Not explained: Forge's target games also made later land drops
+  more often than 35 lands in 99 allow without extra cards (68% on turn
+  8 against the model's 32%), which points at card draw; 24 games is
+  also a small sample (one game is 4 points).
+- **Commander timing disagrees on purpose.** The lists can cast a
+  four-mana commander on turn 4; Forge's stock pilot cast it on turn 5
+  to 6 (the Forge AI work of the same day traced that to play order).
+  The model does not reproduce "the target casts it a turn earlier".
+- **Turn 9 is outside the model.** It gives Current and Batch 1 the
+  same hand and unused mana (the two lists have the same 35 lands and
+  11 ramp cards); Forge had Batch 1 holding 3.8 cards with 1.5 mana
+  unused. Whatever caused that is not lands or ramp.
+- **Not modelled, and listed per run:** repeatable and scaling card
+  draw (so cards in hand is a floor and late land drops run low),
+  one-shot mana (Treasure), alternative costs (warp, foretell, miracle,
+  convoke), conditional tapped lands (treated as untapped), Gaea's
+  Cradle (one mana), commander tax, opponents. Draw engines are the
+  next thing to add: they are the likeliest cause of the target-list
+  gap.
+- **Not yet wired:** `deck_health` (no new signal, so no grade moves),
+  the dashboard tile, the builder's "does the deck function" check
+  (survey gap 5), `improve`'s before/after per round, and the
+  `no_land_for_spell` exception (it could use `p_ramp_by_turn_3` and
+  the land-drop rates).
+- **Flag thresholds are first guesses** (`FLAG_*` constants): a missed
+  land drop on turns 1-4 in 25% of games, no spell by turn 3 in 25%,
+  commander not out by its mana value + 1 in half the games. A 35-land
+  deck sits at 24-28% on the turn-4 drop, so that flag fires on a
+  coin flip; calibrate on the deck library.
+
 ## Forge AI fixes (2026-12-20) — what is still open
 
 Recorded when `forge-patches/0003`-`0006` landed. Numbers and method are
