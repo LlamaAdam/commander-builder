@@ -116,7 +116,7 @@ index f3f6d529..85979efc 100644
 +
 +    /** The planner works in the AI's own main phases with an empty stack: the only time a turn is planned. */
 +    public static boolean plansTurn(final Player ai) {
-+        if (!CbAi.fix("plan", ai)) {
++        if (!FIXES.contains("plan") || !CbAi.fix("plan", ai)) { // named only: "1" leaves it off
 +            return false;
 +        }
 +        final Game game = ai.getGame();

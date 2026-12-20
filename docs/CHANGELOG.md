@@ -6,6 +6,20 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-20 — Forge AI: turn planner measured, kept experimental
+
+- **`plan` (patch 0007) is in the jar but off unless named.** It lets the
+  AI choose a set of plays for the turn's mana instead of the first play
+  it approves of. In `sim-ai.yml` run 8 it got Angelic Accord cast (13 of
+  14 sightings alone, against 2 of 7 stock) but, alone, delayed Trostani
+  by two turns and cut its activations on Batch 1 from 76 to 41; added to
+  the three adopted fixes it moved the target cards little (23 of 54
+  sightings cast against 24 of 45). `COMMANDER_BUILDER_FORGE_AI=1` does
+  not include it. Full tables in `forge-patches/README.md`.
+- **`sim-flow.yml` can run with the AI fixes on** (`AI`, default `1`, and
+  `AI_ONLY`; manual inputs `ai` / `ai_only`), and prints the setting above
+  each report.
+
 ### 2026-12-20 — `commander-goldfish`: the deck's opening turns, offline
 
 Blind-spots survey gap 2 (owner-approved 2026-12-20). "The deck doesn't

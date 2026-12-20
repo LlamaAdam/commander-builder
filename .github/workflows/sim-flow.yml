@@ -7,16 +7,38 @@
 # missed land drops, unspent mana, clogged turns, cards held while
 # affordable, cards never cast. Push-triggered on the working branch
 # (dispatchable only once on the default branch).
+#
+# AI fixes (2026-12-20): the report describes the deck AS PILOTED, so it
+# can be asked for with the patched build's AI fixes on. `AI` below (or
+# the `ai` input of a manual run) is passed as COMMANDER_BUILDER_FORGE_AI:
+# empty or "0" = stock decisions, "1" = every fix, or a comma list of fix
+# names; `AI_ONLY` / `ai_only` limits the fixes to players whose name
+# contains the text. The setting is printed above each report, because a
+# report with the fixes on and one without are not comparable line by
+# line. A before/after of an AI change is sim-ai.yml's job (seeded arms),
+# not this lane's.
 name: sim-flow
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      ai:
+        description: 'AI fixes: empty/0 = stock, 1 = all, or a comma list of fix names'
+        default: ""
+      ai_only:
+        description: 'Limit the fixes to players whose name contains this text (e.g. [USER])'
+        default: ""
   push:
     branches: ["claude/ollama-code-analysis-ak77i1"]
     paths: [".github/workflows/sim-flow.yml"]
 
 permissions:
   contents: read
+
+env:
+  # Used by push-triggered runs; a manual run's inputs win when given.
+  AI: "1"
+  AI_ONLY: ""
 
 jobs:
   flow:
@@ -49,6 +71,8 @@ jobs:
         env:
           COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
           COMMANDER_BUILDER_FORGE_FLOW: "1"
+          COMMANDER_BUILDER_FORGE_AI: ${{ inputs.ai || env.AI }}
+          COMMANDER_BUILDER_FORGE_AI_ONLY: ${{ inputs.ai_only || env.AI_ONLY }}
           DECK: ${{ matrix.deck }}
           GAMES: "24"
         run: |
@@ -57,9 +81,11 @@ jobs:
           from pathlib import Path
           from commander_builder.bootstrap import ensure_forge_profile
           from commander_builder.dck_meta import rewrite_name
-          from commander_builder.forge_runner import ForgeRunner
+          from commander_builder.forge_runner import ForgeRunner, ai_fixes_jvm_flags
           from commander_builder import flow_report
 
+          # Raises on a typo, before a game is played under a wrong label.
+          print("AI fixes:", " ".join(ai_fixes_jvm_flags()) or "off (stock decisions)", flush=True)
           runner = ForgeRunner.locate()
           ensure_forge_profile(runner.forge_dir)
           dest = runner.forge_dir / "userdata" / "decks" / "commander"
@@ -88,7 +114,9 @@ jobs:
           report = flow_report.build_report(
               logs, deck=deck_path.stem.split("] ", 1)[-1].rsplit(" [", 1)[0],
               decklist=decklist,
-              ai_hints=flow_report.read_ai_hints(decklist["main"], runner.forge_dir / "res"))
+              ai_hints=flow_report.read_ai_hints(decklist["commanders"] + decklist["main"],
+                                                 runner.forge_dir / "res"))
+          print("AI fixes:", " ".join(ai_fixes_jvm_flags()) or "off (stock decisions)")
           print("== FLOW REPORT BEGIN")
           print(flow_report.render_text(report, max_cards=110))
           print("== FLOW REPORT END")
