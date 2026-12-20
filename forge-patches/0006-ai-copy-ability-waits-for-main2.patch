@@ -1,0 +1,21 @@
+diff --git a/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java b/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
+index 03ff1860..9db5b765 100644
+--- a/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
++++ b/forge-ai/src/main/java/forge/ai/ability/CopyPermanentAi.java
+@@ -51,6 +51,16 @@ public class CopyPermanentAi extends SpellAbilityAi {
+             }
+         }
+ 
++        // commander-builder (-Dcb.ai, 2026-12-20): a token copied by an activated ability cannot attack this turn, so
++        // nothing is lost by waiting for the second main phase. Activating in the first one spends the mana that
++        // the permanents held for the second main phase need (Trostani's populate against a doubler in hand).
++        if (CbAi.fix("populate") && sa.isActivatedAbility() && ph.isPlayerTurn(aiPlayer)
++                && ph.getPhase().isBefore(PhaseType.MAIN2) && !sa.hasParam("AtEOT")
++                && !sa.hasParam("ActivationPhases") && !sa.getParamOrDefault("AddKeywords", "").contains("Haste")
++                && !sa.getParamOrDefault("PumpKeywords", "").contains("Haste")) {
++            return new AiAbilityDecision(0, AiPlayDecision.WaitForMain2);
++        }
++
+         if (sa.hasParam("AtEOT") && !ph.is(PhaseType.MAIN1)) {
+             return new AiAbilityDecision(0, AiPlayDecision.AnotherTime);
+         }

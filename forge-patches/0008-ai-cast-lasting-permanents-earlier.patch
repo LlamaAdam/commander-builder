@@ -1,0 +1,58 @@
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index 6c90cddb..b03f054b 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -15,6 +15,7 @@ import forge.game.replacement.ReplacementEffect;
+ import forge.game.replacement.ReplacementType;
+ import forge.game.player.Player;
+ import forge.game.spellability.SpellAbility;
++import forge.game.trigger.Trigger;
+ import forge.game.zone.ZoneType;
+ 
+ /**
+@@ -155,6 +156,31 @@ public final class CbAi {
+         return false;
+     }
+ 
++    /**
++     * Fix "investments" (2026-12-20): an artifact or enchantment that stays and keeps working (an activated ability
++     * that is not a mana ability, a trigger on the battlefield, a static ability), as opposed to a body or a
++     * one-shot spell. Auras, Equipment, Vehicles, planeswalkers and creatures are left to the stock order.
++     * WHY: under "highest cost first" a three-mana artifact is cast only on a turn with nothing dearer to do.
++     */
++    public static boolean isInvestment(final Card card) {
++        if (card == null || !card.isPermanent() || card.isLand() || card.isCreature() || card.isAura()
++                || card.isEquipment() || card.isPlaneswalker() || card.getType().hasSubtype("Vehicle")) {
++            return false;
++        }
++        for (final SpellAbility ab : card.getSpellAbilities()) {
++            if (ab.isActivatedAbility() && !ab.isManaAbility()) {
++                return true;
++            }
++        }
++        for (final Trigger t : card.getTriggers()) {
++            if ("Battlefield".equals(t.getParamOrDefault("TriggerZones", "Battlefield"))
++                    && !"ChangesZone".equals(t.getParam("Mode"))) {
++                return true;
++            }
++        }
++        return !card.getStaticAbilities().isEmpty();
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 02b1c255..33f98b9b 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -350,6 +350,9 @@ public class ComputerUtilAbility {
+                 if (CbAi.fix("commander") && CbAi.isCommanderCast(sa)) {
+                     p += 3; // the commander goes before other spells of up to three more mana
+                 }
++                if (sa.isSpell() && CbAi.fix("investments") && !CbAi.isValueEngine(source) && CbAi.isInvestment(source)) {
++                    p += 2; // a lasting artifact or enchantment goes before a body of the same cost
++                }
+                 // try to use it before it's gone
+                 if (source.isInPlay() && source.hasSVar("EndOfTurnLeavePlay")) {
+                     p += 1;

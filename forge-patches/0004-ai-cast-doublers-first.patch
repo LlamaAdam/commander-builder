@@ -1,0 +1,80 @@
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index 61fd5b6e..a284f413 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -9,6 +9,8 @@ import java.util.Set;
+ import forge.game.Game;
+ import forge.game.card.Card;
+ import forge.game.phase.PhaseHandler;
++import forge.game.replacement.ReplacementEffect;
++import forge.game.replacement.ReplacementType;
+ import forge.game.player.Player;
+ import forge.game.spellability.SpellAbility;
+ 
+@@ -96,6 +98,33 @@ public final class CbAi {
+         }
+     }
+ 
++    /**
++     * Fix "engines" (2026-12-20): a permanent that doubles, or otherwise replaces, the tokens, counters, life or
++     * mana its controller gets (Anointed Procession, Parallel Lives, Doubling Season). Read from the card's
++     * replacement effects, not from a list of names.
++     * WHY: its value is everything that happens after it, so it belongs before the spells it multiplies; the stock
++     * order ("highest cost first") leaves a four-mana doubler in hand behind every five-drop.
++     */
++    public static boolean isValueEngine(final Card card) {
++        if (card == null || !card.isPermanent() || card.isLand()) {
++            return false;
++        }
++        for (final ReplacementEffect re : card.getReplacementEffects()) {
++            final ReplacementType mode = re.getMode();
++            if (mode != ReplacementType.CreateToken && mode != ReplacementType.AddCounter
++                    && mode != ReplacementType.GainLife && mode != ReplacementType.ProduceMana) {
++                continue;
++            }
++            final String who = re.getParamOrDefault("ValidToken", "") + "|" + re.getParamOrDefault("ValidCard", "")
++                    + "|" + re.getParamOrDefault("ValidPlayer", "") + "|" + re.getParamOrDefault("ValidObject", "")
++                    + "|" + re.getParamOrDefault("ValidActivator", "");
++            if (who.contains("You") && !who.contains("Card.Self") && !who.contains("Opp")) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+index b7c7666e..de6eb907 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+@@ -1215,6 +1215,12 @@ public class ComputerUtil {
+         final Card card = sa.getHostCard();
+         final CardState cardState = card.isFaceDown() ? card.getState(CardStateName.Original) : card.getCurrentState();
+ 
++        // commander-builder (-Dcb.ai, 2026-12-20): a doubler goes down before this turn's tokens and counters are
++        // made, and before first-main-phase abilities spend the mana it was waiting for
++        if (CbAi.fix("engines") && CbAi.isValueEngine(card)) {
++            return true;
++        }
++
+         if (card.hasSVar("PlayMain1")) {
+             if (card.getSVar("PlayMain1").equals("ALWAYS") || sa.getPayCosts().hasNoManaCost()) {
+                 return true;
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index fc6dcb6b..1d13171a 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -342,6 +342,11 @@ public class ComputerUtilAbility {
+                 if (source.hasSVar("AIPriorityModifier")) {
+                     p += Integer.parseInt(source.getSVar("AIPriorityModifier"));
+                 }
++                // commander-builder (-Dcb.ai, 2026-12-20): the order is "highest cost first", so a cheaper card
++                // that should come down early loses its mana to every bigger spell in hand, turn after turn.
++                if (sa.isSpell() && CbAi.fix("engines") && CbAi.isValueEngine(source)) {
++                    p += 3; // a doubler goes before what it doubles
++                }
+                 // try to use it before it's gone
+                 if (source.isInPlay() && source.hasSVar("EndOfTurnLeavePlay")) {
+                     p += 1;

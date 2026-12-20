@@ -1,0 +1,43 @@
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index a284f413..f686637d 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -13,6 +13,7 @@ import forge.game.replacement.ReplacementEffect;
+ import forge.game.replacement.ReplacementType;
+ import forge.game.player.Player;
+ import forge.game.spellability.SpellAbility;
++import forge.game.zone.ZoneType;
+ 
+ /**
+  * commander-builder patch (2026-12-20): a decision log and the switch for the AI fixes of this series.
+@@ -125,6 +126,16 @@ public final class CbAi {
+         return false;
+     }
+ 
++    /**
++     * Fix "commander" (2026-12-20): the spell is the AI's commander, cast from the command zone.
++     * WHY: a commander deck is built around it; the stock order casts a four-mana commander only on a turn with no
++     * dearer spell in hand, which measured a full turn late on average and never in some games.
++     */
++    public static boolean isCommanderCast(final SpellAbility sa) {
++        final Card host = sa == null ? null : sa.getHostCard();
++        return host != null && sa.isSpell() && host.isCommander() && host.isInZone(ZoneType.Command);
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 1d13171a..02b1c255 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -347,6 +347,9 @@ public class ComputerUtilAbility {
+                 if (sa.isSpell() && CbAi.fix("engines") && CbAi.isValueEngine(source)) {
+                     p += 3; // a doubler goes before what it doubles
+                 }
++                if (CbAi.fix("commander") && CbAi.isCommanderCast(sa)) {
++                    p += 3; // the commander goes before other spells of up to three more mana
++                }
+                 // try to use it before it's gone
+                 if (source.isInPlay() && source.hasSVar("EndOfTurnLeavePlay")) {
+                     p += 1;

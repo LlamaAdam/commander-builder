@@ -39,9 +39,23 @@ _TRAILING_WINS = re.compile(r"^(.*?):\s*(\d+)\s*$", re.DOTALL)
 _GAME_END = re.compile(r"^Game Result:.*ended in\s+(\d+)\s*ms", re.IGNORECASE)
 
 _UNSUPPORTED = re.compile(r"An unsupported card was requested:\s*(.+)", re.IGNORECASE)
+# AI struggle marker. Two real wordings (2026-12-20):
+#   old:    "... default implementation of confirmAction is used by <card>"
+#   2.0.16: "Warning: default (ie. inherited from base class) implementation
+#            of confirmAction is used by <card> for <AI class>. Consider
+#            declaring an overloaded method"   (written to STDERR)
+# WHY both: the old pattern needed "default implementation" adjacent, so on
+# 2.0.16 the count read zero even when the line was present. Group 1 is the
+# card alone in either wording (the " for <class>..." tail is dropped).
 _CONFIRM_ACTION = re.compile(
-    r"default implementation of confirmAction is used by\s*(.+)", re.IGNORECASE
+    r"default (?:\([^)]*\) )?implementation of confirmAction is used by\s*"
+    r"(.+?)(?: for [\w.$]+\.(?: Consider .*)?)?\s*$",
+    re.IGNORECASE,
 )
+# forge_runner copies the stderr markers into stdout under this header.
+# They are not interleaved with the game log, so nothing after the header
+# may be attributed to "the deck that was active".
+_STDERR_MARKER_HEADER = re.compile(r"^== AI markers from Forge stderr")
 # Phase: Ai(N)-DeckName <PhaseType>  → tells us who the active player is.
 # Used to attribute confirmAction events to a specific deck instead of dividing
 # evenly across the pod (the prior stopgap in pool_curator).
@@ -85,7 +99,9 @@ class ParsedSim:
     # confirmAction events attributed to the deck whose Phase line was most
     # recent when the event fired. Keyed by *normalized* deck name (so callers
     # can look up by filename or internal Name=). May be empty if Forge omitted
-    # Phase markers. The total here matches len(confirm_action_cards).
+    # Phase markers. Markers copied in from Forge's stderr (2.0.16) are counted
+    # in confirm_action_cards but NOT here: stderr carries no turn order, so
+    # the sum of this dict can be lower than len(confirm_action_cards).
     confirm_action_by_deck: dict[str, int] = field(default_factory=dict)
 
     @property
@@ -198,6 +214,10 @@ def parse(stdout: str) -> ParsedSim:
         pm = _PHASE.match(line)
         if pm:
             active_normalized = _normalize(pm.group(2).strip())
+            continue
+
+        if _STDERR_MARKER_HEADER.match(line):
+            active_normalized = None
             continue
 
         um = _UNSUPPORTED.search(line)

@@ -184,6 +184,37 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
     return games, markers
 
 
+DECISION_PREFIX = "AiDecision: "
+
+
+def parse_decisions(texts: Iterable[str], player: str) -> dict[str, Counter]:
+    """What the AI answered each time it considered casting one of ``player``'s cards.
+
+    2026-12-20. WHY: "held 27 turns while affordable" does not say whether
+    the AI refused the card, could not pay, or never got to it. The patched
+    build logs the verdict of every considered play (``AiDecision:`` lines,
+    one per turn/phase/card/verdict). Only spells on the player's own turn
+    are counted, keyed ``<phase>:<verdict>`` for the two main phases and
+    ``other:<verdict>`` elsewhere. A card with no line on a turn was not
+    reached: a play earlier in the AI's order was approved first.
+    """
+    out: dict[str, Counter] = defaultdict(Counter)
+    for text in texts:
+        for line in text.splitlines():
+            if not line.startswith(DECISION_PREFIX):
+                continue
+            try:
+                d = json.loads(line[len(DECISION_PREFIX):])
+            except ValueError:
+                continue
+            if (not isinstance(d, dict) or d.get("player") != player
+                    or d.get("kind") != "spell" or not d.get("own_turn")):
+                continue
+            phase = d.get("phase") if d.get("phase") in ("MAIN1", "MAIN2") else "other"
+            out[str(d.get("card"))][f"{phase}:{d.get('verdict')}"] += 1
+    return dict(out)
+
+
 def _merge_flow(rec: TurnRec, mv_lookup: Optional[Callable[[str], Optional[float]]]) -> None:
     """Prefer the Flow payload (it has mana values); else price via lookup."""
     if rec.flow is not None:
@@ -425,6 +456,7 @@ def build_report(
         "never_cast": never_cast if decklist else None,
         "drawn_never_cast": drawn_never_cast if decklist else None,
         "ai_markers": dict(markers),
+        "ai_decisions": {k: dict(v) for k, v in sorted(parse_decisions(texts, player).items())},
         "ai_flagged": {n: h for n, h in sorted((ai_hints or {}).items())},
     }
     report["summary"] = summarize(report)
@@ -542,6 +574,15 @@ def render_text(r: dict, max_cards: int = 40) -> str:
             f"{c['activations']:>4} {ai:<3} {c['name']}{' (land)' if c['land'] else ''}")
     if len(r["cards"]) > max_cards:
         lines.append(f"  ... {len(r['cards']) - max_cards} more (use --json for all)")
+    decisions = r.get("ai_decisions") or {}
+    held = [c for c in r["cards"] if c["turns_held_castable"] > 0 and c["name"] in decisions]
+    if held:
+        lines += ["", "What the AI answered when it considered the held cards "
+                      "(own turns; <phase>:<verdict> x times; no line = not reached that turn)"]
+        for c in held[:max_cards]:
+            verdicts = ", ".join(f"{k} x{v}" for k, v in
+                                 sorted(decisions[c["name"]].items(), key=lambda kv: (-kv[1], kv[0])))
+            lines.append(f"  {c['name']}: {verdicts}")
     if r["never_cast"] is not None:
         if r["drawn_never_cast"] is not None:
             lines += ["", f"Drawn at least once but never cast or played ({len(r['drawn_never_cast'])}):",

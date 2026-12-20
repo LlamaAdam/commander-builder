@@ -1,0 +1,84 @@
+# Before/after proof of the Forge AI fixes (2026-12-20).
+#
+# WHY: forge-patches/0004+ change what Forge's AI does (cast doublers and
+# the commander first, hold a copy ability for the second main phase, use
+# an untap-cost token ability after attacking, ...). Each is kept only if
+# real games show it move its own number. Every arm here runs the SAME
+# patched jar, deck, filler seats and RNG seeds; the arms differ only in
+# COMMANDER_BUILDER_FORGE_AI (off = logging only = stock decisions; one fix
+# name = that fix alone; 1 = all). Each job prints `commander-flow`'s
+# report and one `ARM-SUMMARY {json}` line. Push-triggered on the working
+# branch by a change to this file (bump `run:` below to repeat);
+# dispatchable once it is on the default branch.
+#
+# run: 1
+name: sim-ai
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["claude/ollama-code-analysis-ak77i1"]
+    paths: [".github/workflows/sim-ai.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-ai-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One build fills the jar cache so the arms below all restore it.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: ./.github/actions/patched-forge
+
+  arm:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: batch1-off, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "0", samples: "40"}
+          - {id: batch1-engines, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "engines", samples: "0"}
+          - {id: batch1-commander, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "commander", samples: "0"}
+          - {id: batch1-populate, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "populate", samples: "0"}
+          - {id: batch1-untaptoken, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "untaptoken", samples: "0"}
+          - {id: batch1-investments, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "investments", samples: "0"}
+          - {id: batch1-core, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "engines,commander,populate,untaptoken", samples: "0"}
+          - {id: batch1-all, deck: "sims/miku/[USER] Miku Batch1 [B3].dck", ai: "1", samples: "40"}
+          - {id: current-off, deck: "sims/miku/[USER] Miku Current [B3].dck", ai: "0", samples: "0"}
+          - {id: current-all, deck: "sims/miku/[USER] Miku Current [B3].dck", ai: "1", samples: "0"}
+          - {id: target-off, deck: "sims/miku/[REF] Trostani Big Token Target [B3].dck", ai: "0", samples: "0"}
+          - {id: target-all, deck: "sims/miku/[REF] Trostani Big Token Target [B3].dck", ai: "1", samples: "0"}
+    name: ${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e .
+      - id: forge
+        uses: ./.github/actions/patched-forge
+      - name: 48 seeded games with flow logging, then the report
+        env:
+          COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
+          COMMANDER_BUILDER_FORGE_FLOW: "1"
+          COMMANDER_BUILDER_FORGE_AI: ${{ matrix.ai }}
+          DECK: ${{ matrix.deck }}
+        run: |
+          python .github/actions/patched-forge/flow_arm.py --deck "$DECK" --games 48 --batch 8 \
+            --label "${{ matrix.id }}" --samples "${{ matrix.samples }}"
