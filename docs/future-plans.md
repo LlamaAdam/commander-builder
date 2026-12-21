@@ -138,6 +138,12 @@ recognised outlet reports `thin`; D2 per-route bars for `present`;
 D3 `improve` flags a missing route and never auto-adds, until G2 passes
 on the owner's decks; D4 commit the trimmed combos file with
 attribution; D5 a stax lock is not a route. Build approved.
+**Owner confirmations 2026-12-21:** Commander Spellbook's terms permit
+shipping the trimmed `data/combos_top1500.json` with attribution; the
+three D2 readings made while building stand — a count route is `thin`
+from two-thirds of its bar, one alt-win card is `thin` and two are
+`present`, and a `thin` route counts as the "other route" behind a kill
+combo.
 Owner premise: "every deck needs a win on either an
 infinite combo or some other way." The research (58 most-liked primer
 decks, real oracle text + Spellbook top-1500 via the capture lane)
@@ -158,6 +164,9 @@ research record and deleted here per the lane discipline.
 **Status (2026-12-20): Phase 1 shipped (`commander recs`, CLI, read-only).
 The Build panel (Phase 2) and advisor integration (Phase 3) are not built.**
 Scoping note: mtga-advisor `docs/ollama-analysis/BUILD_ASSIST_SCOPE.md`.
+Owner, 2026-12-21: the 1.64 MB fixture of real EDHREC card pages
+(`tests/fixtures/edhrec_card_pages_fp021_2026-12-20.json.xz`) stays at
+full size, so the `x base` / `--sort specific` tests keep their data.
 
 Owner decisions, all answered 2026-12-20:
 
