@@ -18,10 +18,11 @@ WHAT THE PRIMER IS TRUSTED FOR (harvest evidence, 2026-08-27 — see
 
 * **Exact card names come ONLY from card-link embeds.** Prose primers
   name cards with typos and nicknames, so free text is never mined for
-  names. Auto-protection (below) keys exclusively on the sidecar's
-  card-links block; a prose-only primer gets an explanation WITHOUT
-  auto-protection, and the output says so out loud rather than silently
-  protecting nothing. Prose is still USED — read-only — to confirm
+  names. Link protection (opt-in, ``--trust-primer-links``; owner
+  decision R3-D1) keys exclusively on the sidecar's card-links block;
+  without the flag, or with a prose-only primer, the output says out
+  loud what is and is not protected rather than silently protecting
+  nothing. Prose is still USED — read-only — to confirm
   which deck cards the primer talks about (matching a KNOWN list name
   into the text is lookup, not NLP) and to quote the author's own
   win-line paragraphs verbatim (``primer.quoted_win_lines``).
@@ -465,8 +466,16 @@ def adopt_deck(
     matrix: Optional[dict] = None,
     deck_dir: Optional[Path] = None,
     max_swaps: int = POLISH_MAX_SWAPS,
+    trust_primer_links: bool = False,
 ) -> dict:
     """UNDERSTAND then PERSONALIZE one deck. Returns the full payload.
+
+    ``trust_primer_links`` (owner decision R3-D1, 2026-12-20): a primer's
+    card-link is a REFERENCE, not consent to lock the card — authors link
+    cards casually. Links protect only when the pilot asks; without the
+    flag only ``Protect=`` lines lock, and the payload's
+    ``would_protect`` names the linked cards that the flag would lock,
+    so the choice is visible instead of silent either way.
 
     ``matrix`` (injectable for tests) defaults to the on-disk lift
     corpus for ``deck_dir`` (or the deck's own directory); no corpus
@@ -490,21 +499,25 @@ def adopt_deck(
     if identity_warning:
         explanation["notes"].insert(0, identity_warning)
 
-    # AUTO-PROTECT — card-link embeds only (exact names; the harvest
-    # rule), unioned with any Protect= lines already in the .dck (the
-    # existing metadata idiom, one reader for all of it). When neither
-    # yields anything the output SAYS protection is unavailable rather
-    # than silently protecting nothing.
+    # PROTECT — Protect= lines already in the .dck (the existing
+    # metadata idiom, one reader for all of it), plus, ONLY when the
+    # pilot passes trust_primer_links, the primer's card-link embeds
+    # (exact names; the harvest rule). When nothing is protected the
+    # output SAYS so rather than silently protecting nothing.
     from .web._helpers import read_protected_cards
     protected = list(read_protected_cards(deck_text))
     already = _face_keys(protected)  # both faces (R4 B-14)
+    would_protect: list[str] = []
     for name in explanation["primer"]["linked_present"]:
         if not _face_keys([name]) & already:
-            protected.append(name)
+            (protected if trust_primer_links else would_protect).append(name)
 
     protection_note: Optional[str] = None
     if not protected:
-        if identity_warning:
+        if would_protect:
+            reason = ("primer card-links are references, not locks, "
+                      "unless you pass --trust-primer-links")
+        elif identity_warning:
             reason = "the primer sidecar belongs to another deck"
         elif primer_text is None:
             reason = "this deck has no primer sidecar"
@@ -542,13 +555,36 @@ def adopt_deck(
         max_swaps=max_swaps,
     )
     suggestions["protected"] = protected
+    suggestions["would_protect"] = would_protect
+    suggestions["trust_primer_links"] = bool(trust_primer_links)
     suggestions["protection_note"] = protection_note
 
     return {
         "deck": deck_path.name,
         "explanation": explanation,
         "personalize": suggestions,
+        "win_routes": _win_routes_payload(
+            deck_text, primer_text, explanation.get("commanders") or [], lookup),
     }
+
+
+def _win_routes_payload(deck_text: str, primer_text: Optional[str],
+                        commanders: list, lookup) -> Optional[dict]:
+    """FP-020: how the deck wins by its cards, and — when there is a
+    primer — whether that matches what the primer says. Read-only like
+    everything in adopt: a missing route is REPORTED, never "fixed".
+    ``None`` when the scan fails; adopt must not die on a report line.
+    """
+    try:
+        from . import win_routes
+        wr = win_routes.detect_win_routes(deck_text, lookup=lookup)
+        out = wr.to_dict()
+        out["stated_vs_detected"] = (
+            win_routes.compare_stated(wr, primer_text, commanders)
+            if primer_text else None)
+        return out
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def render_adoption(payload: dict) -> str:
@@ -577,6 +613,36 @@ def render_adoption(payload: dict) -> str:
     wincon_line = ", ".join(exp["wincons"])
     add(f"  win-condition cards: {wincon_line or '(none detected)'}")
     add("")
+
+    wr = payload.get("win_routes")
+    if wr:
+        from .win_routes import ROUTE_LABELS
+        add("-- How it wins (from the cards) --")
+        add(f"  {wr['verdict']}: {wr['summary']}")
+        for r in wr["routes"]:
+            mark = "present" if r["status"] == "present" else "thin"
+            pieces = ", ".join(r["pieces"][:6])
+            add(f"  [{mark}] {r['label']}: {pieces}"
+                + (f" +{len(r['pieces']) - 6} more" if len(r["pieces"]) > 6 else ""))
+            if r["outlets"]:
+                add(f"      outlets: {', '.join(r['outlets'][:6])}")
+            if r["note"]:
+                add(f"      {r['note']}")
+        for note in wr.get("notes") or []:
+            add(f"  NOTE: {note}")
+        cmp_ = wr.get("stated_vs_detected")
+        if cmp_ and wr["verdict"] != "unknown":
+            def _names(kinds):
+                return ", ".join(ROUTE_LABELS.get(k, k) for k in kinds)
+            if cmp_["missing"]:
+                add(f"  primer says {_names(cmp_['missing'])}; "
+                    f"not found in the list")
+            if cmp_["agreed"]:
+                add(f"  primer and cards agree on: {_names(cmp_['agreed'])}")
+            if cmp_["contradicted"]:
+                add(f"  primer rules out {_names(cmp_['contradicted'])}, "
+                    f"but the cards show it")
+        add("")
 
     add("-- What the primer says --")
     if not pr["present"]:
@@ -614,6 +680,10 @@ def render_adoption(payload: dict) -> str:
     elif per.get("protected"):
         add(f"  protected (never suggested as cuts): "
             f"{', '.join(per['protected'])}")
+    if per.get("would_protect"):
+        add(f"  primer-linked but NOT protected (pass "
+            f"--trust-primer-links to lock them): "
+            f"{', '.join(per['would_protect'])}")
     if per.get("unresolved"):
         add(f"  never proposed as cuts (not in the oracle snapshot, so "
             f"unclassifiable): {', '.join(per['unresolved'])}")
@@ -670,6 +740,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Deck corpus directory for the lift matrix "
              "(default: the deck's own directory).")
     parser.add_argument(
+        "--trust-primer-links", action="store_true",
+        help="Also protect every card the primer's card-links name. Off "
+             "by default: a link is a reference, not a lock. The report "
+             "always lists the cards this flag would protect.")
+    parser.add_argument(
         "--json", action="store_true", dest="as_json",
         help="Emit the payload as JSON instead of the report.")
     args = parser.parse_args(argv)
@@ -692,6 +767,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         preferences=preferences,
         deck_dir=Path(args.deck_dir) if args.deck_dir else None,
         max_swaps=args.max_swaps,
+        trust_primer_links=args.trust_primer_links,
     )
     if args.as_json:
         print(json.dumps(payload, indent=2))

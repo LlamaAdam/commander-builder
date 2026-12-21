@@ -85,7 +85,24 @@ def test_command_line_carries_flow_ai_and_seed(tmp_path, monkeypatch):
     cmd = seen["cmd"]
     # JVM properties must come before -jar, the seed after the decks.
     assert cmd[1:4] == ["-Dcb.flow=1", "-Dcb.ai=engines,commander", "-jar"]
-    assert cmd[-2:] == ["-s", "20261220"]
+    assert cmd[-4:] == ["-s", "20261220", "-c", "300"]
+
+
+def test_forge_clock_default_override_and_budget(tmp_path, monkeypatch):
+    """Forge's 120 s default stopped a quarter of the compare games; the
+    runner passes 300 s and keeps its own kill above Forge's clock."""
+    _fake_install(tmp_path, monkeypatch)
+    seen = _run(monkeypatch, forge_runner.ForgeRunner.locate())
+    assert seen["cmd"][-2:] == ["-c", "300"]
+    assert forge_runner.DEFAULT_TIMEOUT_PER_GAME_SEC > forge_runner.FORGE_GAME_CLOCK_SEC
+    from commander_builder import forge_batch
+    assert forge_batch._AB_TIMEOUT_PER_GAME_SEC > forge_runner.FORGE_GAME_CLOCK_SEC
+    monkeypatch.setenv(forge_runner.FORGE_CLOCK_ENV, "600")
+    seen = _run(monkeypatch, forge_runner.ForgeRunner.locate())
+    assert seen["cmd"][-2:] == ["-c", "600"]
+    monkeypatch.setenv(forge_runner.FORGE_CLOCK_ENV, "soon")
+    with pytest.raises(ValueError):
+        forge_runner.forge_game_clock_sec()
 
 
 def test_only_flag_limits_the_fixes_to_named_players(tmp_path, monkeypatch):

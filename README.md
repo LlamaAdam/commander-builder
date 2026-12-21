@@ -166,6 +166,13 @@ commander-import --user https://moxfield.com/decks/<id>
 # Snapshot a version (frozen baseline)
 commander-snapshot "[USER] My Deck [B3].dck" --version v1
 
+# How does a deck end the game? Each win route (combo, alternate win, drain,
+# burn, poison, mill, go-wide, voltron, big creatures) as present / thin /
+# none, with the cards behind it. Read-only; point it at a file or a folder.
+commander win-routes "[USER] My Deck [B3].dck"
+# --fetch looks up cards missing from the local cache; --fail-on-none exits 1
+# if any deck has no closer (the check to run over decks you consider done).
+
 # Heuristic/Claude swap recommendations (no browser session needed)
 commander-advise --user "[USER] My Deck v1 [B3].dck" --bracket 3
 # --show-lift prints the deck's strongest in-deck card pairs + top
@@ -235,6 +242,16 @@ commander-meta-test "[USER] My Deck [B3].dck" --bracket 3
 # Read-only and offline; prints the reason per deck. Never renames a deck.
 commander-bracket-audit
 commander-bracket-audit --deck-dir sims/miku --json
+
+# What does the commander's oracle text do, and which cards in the 99 are
+# engine pieces, feeders or traps for it? Offline; lists what it could not read.
+commander-reading "[USER] My Deck [B3].dck"
+commander-reading "[USER] My Deck [B3].dck" --card "Boon Reflection"   # a card not in the deck
+
+# Goldfish the opening turns offline (no Forge, under a second): lands, ramp,
+# commander timing, mana unused, cards in hand. --compare shows before/after a swap.
+commander-goldfish "[USER] My Deck [B3].dck"
+commander-goldfish "[USER] My Deck [B3].dck" --compare "[USER] My Deck v2 [B3].dck" --turns 8
 
 # Import cEDH tournament results from edhtop16 (FP-017): top commanders by
 # conversion rate, or one commander's winning decklists + per-card presence.
@@ -440,6 +457,17 @@ short version:
    loudly with actionable messages.
 6. **Log everything that could become training data.** Phase 3 ML wants
    structured logs from day one.
+
+## Data credits
+
+`data/combos_top1500.json` is the 1,500 most popular combos from
+[Commander Spellbook](https://commanderspellbook.com) (fetched 2026-09-26
+through its public API, trimmed to card names, what the combo produces,
+popularity and colour identity). The combo data belongs to Commander
+Spellbook and its contributors and is redistributed here with attribution;
+this project is not affiliated with Commander Spellbook. It is what lets a
+fresh checkout find combos at all — `commander combos --refresh` replaces
+it locally with a current pull.
 
 ## License
 

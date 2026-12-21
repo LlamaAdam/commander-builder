@@ -1,0 +1,477 @@
+{
+ "_provenance": {
+  "source": "commander-flow reports of the Forge flow run of 2026-12-19 (CI run sim-flow, head d357374; patched Forge with per-turn Flow lines)",
+  "games_per_deck": 24,
+  "opponents": "three filler seats: Muxus goblins twice, Ezuri elves once",
+  "transcribed": "2026-12-20 by script from flow_report_{current,batch1,target}_2026-12-19.txt: the 'By turn (the deck's own turns)' table and the 'Commander first cast' line; numbers unedited",
+  "columns": "turn; games = games that reached this turn; land_pct = % of those games that played a land this turn; missed = games that did not; lands = average lands on the battlefield after the turn; spells = spells cast; spent / unused = mana; hand = cards in hand at end of turn",
+  "caveat": "24 games per deck; rows for turns 9+ have 13-19 games and later rows fewer"
+ },
+ "decks": {
+  "current": {
+   "deck_fixture": "miku_sim_current_2026-12-20.dck",
+   "wins": 10,
+   "commander_first_cast": {
+    "avg_turn": 5.95,
+    "games_cast": 20,
+    "games": 24
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "games": 24,
+     "land_pct": 100.0,
+     "missed": 0,
+     "lands": 1.0,
+     "spells": 0.5,
+     "dead_pct": 0.0,
+     "spent": 0.5,
+     "unused": 0.33,
+     "hand": 6.5
+    },
+    {
+     "turn": 2,
+     "games": 24,
+     "land_pct": 100.0,
+     "missed": 0,
+     "lands": 2.21,
+     "spells": 0.92,
+     "dead_pct": 0.0,
+     "spent": 1.67,
+     "unused": 0.46,
+     "hand": 5.46
+    },
+    {
+     "turn": 3,
+     "games": 24,
+     "land_pct": 87.5,
+     "missed": 3,
+     "lands": 3.21,
+     "spells": 1.0,
+     "dead_pct": 0.0,
+     "spent": 2.67,
+     "unused": 0.62,
+     "hand": 4.71
+    },
+    {
+     "turn": 4,
+     "games": 24,
+     "land_pct": 66.7,
+     "missed": 8,
+     "lands": 3.96,
+     "spells": 1.08,
+     "dead_pct": 4.2,
+     "spent": 3.96,
+     "unused": 0.42,
+     "hand": 4.08
+    },
+    {
+     "turn": 5,
+     "games": 24,
+     "land_pct": 66.7,
+     "missed": 8,
+     "lands": 4.67,
+     "spells": 1.04,
+     "dead_pct": 0.0,
+     "spent": 3.92,
+     "unused": 1.21,
+     "hand": 3.67
+    },
+    {
+     "turn": 6,
+     "games": 23,
+     "land_pct": 52.2,
+     "missed": 11,
+     "lands": 5.3,
+     "spells": 1.22,
+     "dead_pct": 0.0,
+     "spent": 4.74,
+     "unused": 1.04,
+     "hand": 3.22
+    },
+    {
+     "turn": 7,
+     "games": 20,
+     "land_pct": 60.0,
+     "missed": 8,
+     "lands": 5.9,
+     "spells": 1.1,
+     "dead_pct": 5.0,
+     "spent": 4.8,
+     "unused": 2.25,
+     "hand": 2.95
+    },
+    {
+     "turn": 8,
+     "games": 14,
+     "land_pct": 57.1,
+     "missed": 6,
+     "lands": 6.5,
+     "spells": 1.21,
+     "dead_pct": 0.0,
+     "spent": 6.21,
+     "unused": 2.36,
+     "hand": 2.57
+    },
+    {
+     "turn": 9,
+     "games": 13,
+     "land_pct": 46.2,
+     "missed": 7,
+     "lands": 7.23,
+     "spells": 0.92,
+     "dead_pct": 0.0,
+     "spent": 5.77,
+     "unused": 5.85,
+     "hand": 2.0
+    },
+    {
+     "turn": 10,
+     "games": 9,
+     "land_pct": 33.3,
+     "missed": 6,
+     "lands": 7.67,
+     "spells": 1.22,
+     "dead_pct": 0.0,
+     "spent": 8.11,
+     "unused": 5.33,
+     "hand": 2.0
+    },
+    {
+     "turn": 11,
+     "games": 8,
+     "land_pct": 37.5,
+     "missed": 5,
+     "lands": 7.88,
+     "spells": 0.5,
+     "dead_pct": 0.0,
+     "spent": 5.0,
+     "unused": 8.88,
+     "hand": 2.38
+    },
+    {
+     "turn": 12,
+     "games": 5,
+     "land_pct": 60.0,
+     "missed": 2,
+     "lands": 7.6,
+     "spells": 0.0,
+     "dead_pct": 0.0,
+     "spent": 5.0,
+     "unused": 3.8,
+     "hand": 2.6
+    }
+   ]
+  },
+  "batch1": {
+   "deck_fixture": "miku_sim_batch1_2026-12-20.dck",
+   "wins": 17,
+   "commander_first_cast": {
+    "avg_turn": 6.22,
+    "games_cast": 18,
+    "games": 24
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "games": 24,
+     "land_pct": 100.0,
+     "missed": 0,
+     "lands": 1.0,
+     "spells": 0.5,
+     "dead_pct": 0.0,
+     "spent": 0.5,
+     "unused": 0.29,
+     "hand": 6.42
+    },
+    {
+     "turn": 2,
+     "games": 24,
+     "land_pct": 95.8,
+     "missed": 1,
+     "lands": 2.17,
+     "spells": 0.79,
+     "dead_pct": 0.0,
+     "spent": 1.25,
+     "unused": 0.5,
+     "hand": 5.62
+    },
+    {
+     "turn": 3,
+     "games": 24,
+     "land_pct": 91.7,
+     "missed": 2,
+     "lands": 3.33,
+     "spells": 1.04,
+     "dead_pct": 4.2,
+     "spent": 2.33,
+     "unused": 0.96,
+     "hand": 4.88
+    },
+    {
+     "turn": 4,
+     "games": 24,
+     "land_pct": 83.3,
+     "missed": 4,
+     "lands": 4.21,
+     "spells": 0.88,
+     "dead_pct": 0.0,
+     "spent": 3.42,
+     "unused": 0.88,
+     "hand": 4.38
+    },
+    {
+     "turn": 5,
+     "games": 24,
+     "land_pct": 54.2,
+     "missed": 11,
+     "lands": 4.79,
+     "spells": 1.21,
+     "dead_pct": 0.0,
+     "spent": 4.46,
+     "unused": 0.54,
+     "hand": 3.92
+    },
+    {
+     "turn": 6,
+     "games": 24,
+     "land_pct": 50.0,
+     "missed": 12,
+     "lands": 5.33,
+     "spells": 1.04,
+     "dead_pct": 4.2,
+     "spent": 4.92,
+     "unused": 0.92,
+     "hand": 3.5
+    },
+    {
+     "turn": 7,
+     "games": 23,
+     "land_pct": 43.5,
+     "missed": 13,
+     "lands": 5.78,
+     "spells": 0.96,
+     "dead_pct": 0.0,
+     "spent": 5.43,
+     "unused": 1.04,
+     "hand": 3.48
+    },
+    {
+     "turn": 8,
+     "games": 21,
+     "land_pct": 42.9,
+     "missed": 12,
+     "lands": 6.1,
+     "spells": 1.05,
+     "dead_pct": 0.0,
+     "spent": 6.0,
+     "unused": 1.1,
+     "hand": 3.95
+    },
+    {
+     "turn": 9,
+     "games": 19,
+     "land_pct": 57.9,
+     "missed": 8,
+     "lands": 6.84,
+     "spells": 1.42,
+     "dead_pct": 0.0,
+     "spent": 6.21,
+     "unused": 1.47,
+     "hand": 3.79
+    },
+    {
+     "turn": 10,
+     "games": 16,
+     "land_pct": 50.0,
+     "missed": 8,
+     "lands": 7.12,
+     "spells": 1.06,
+     "dead_pct": 0.0,
+     "spent": 6.25,
+     "unused": 2.62,
+     "hand": 4.31
+    },
+    {
+     "turn": 11,
+     "games": 11,
+     "land_pct": 45.5,
+     "missed": 6,
+     "lands": 7.36,
+     "spells": 0.82,
+     "dead_pct": 0.0,
+     "spent": 6.27,
+     "unused": 5.18,
+     "hand": 3.64
+    },
+    {
+     "turn": 12,
+     "games": 5,
+     "land_pct": 60.0,
+     "missed": 2,
+     "lands": 7.2,
+     "spells": 0.6,
+     "dead_pct": 0.0,
+     "spent": 4.6,
+     "unused": 2.6,
+     "hand": 2.6
+    }
+   ]
+  },
+  "target": {
+   "deck_fixture": "miku_sim_target_2026-12-20.dck",
+   "wins": 15,
+   "commander_first_cast": {
+    "avg_turn": 5.0,
+    "games_cast": 20,
+    "games": 24
+   },
+   "turns": [
+    {
+     "turn": 1,
+     "games": 24,
+     "land_pct": 100.0,
+     "missed": 0,
+     "lands": 1.0,
+     "spells": 0.42,
+     "dead_pct": 0.0,
+     "spent": 0.42,
+     "unused": 0.58,
+     "hand": 6.46
+    },
+    {
+     "turn": 2,
+     "games": 24,
+     "land_pct": 100.0,
+     "missed": 0,
+     "lands": 2.58,
+     "spells": 0.71,
+     "dead_pct": 0.0,
+     "spent": 1.46,
+     "unused": 0.54,
+     "hand": 5.67
+    },
+    {
+     "turn": 3,
+     "games": 24,
+     "land_pct": 91.7,
+     "missed": 2,
+     "lands": 3.88,
+     "spells": 1.0,
+     "dead_pct": 0.0,
+     "spent": 3.0,
+     "unused": 0.79,
+     "hand": 5.12
+    },
+    {
+     "turn": 4,
+     "games": 24,
+     "land_pct": 66.7,
+     "missed": 8,
+     "lands": 4.96,
+     "spells": 1.29,
+     "dead_pct": 0.0,
+     "spent": 4.21,
+     "unused": 0.83,
+     "hand": 4.33
+    },
+    {
+     "turn": 5,
+     "games": 24,
+     "land_pct": 66.7,
+     "missed": 8,
+     "lands": 6.0,
+     "spells": 1.42,
+     "dead_pct": 0.0,
+     "spent": 5.42,
+     "unused": 0.92,
+     "hand": 3.54
+    },
+    {
+     "turn": 6,
+     "games": 23,
+     "land_pct": 56.5,
+     "missed": 10,
+     "lands": 6.78,
+     "spells": 1.48,
+     "dead_pct": 0.0,
+     "spent": 5.7,
+     "unused": 2.35,
+     "hand": 2.91
+    },
+    {
+     "turn": 7,
+     "games": 21,
+     "land_pct": 57.1,
+     "missed": 9,
+     "lands": 7.38,
+     "spells": 0.81,
+     "dead_pct": 0.0,
+     "spent": 4.43,
+     "unused": 3.38,
+     "hand": 2.76
+    },
+    {
+     "turn": 8,
+     "games": 19,
+     "land_pct": 68.4,
+     "missed": 6,
+     "lands": 8.21,
+     "spells": 1.05,
+     "dead_pct": 0.0,
+     "spent": 5.37,
+     "unused": 3.58,
+     "hand": 2.53
+    },
+    {
+     "turn": 9,
+     "games": 17,
+     "land_pct": 47.1,
+     "missed": 9,
+     "lands": 8.59,
+     "spells": 0.88,
+     "dead_pct": 0.0,
+     "spent": 4.65,
+     "unused": 4.53,
+     "hand": 2.47
+    },
+    {
+     "turn": 10,
+     "games": 12,
+     "land_pct": 33.3,
+     "missed": 8,
+     "lands": 8.83,
+     "spells": 0.33,
+     "dead_pct": 8.3,
+     "spent": 3.67,
+     "unused": 5.67,
+     "hand": 2.67
+    },
+    {
+     "turn": 11,
+     "games": 4,
+     "land_pct": 50.0,
+     "missed": 2,
+     "lands": 11.25,
+     "spells": 0.75,
+     "dead_pct": 0.0,
+     "spent": 5.75,
+     "unused": 6.5,
+     "hand": 2.0
+    },
+    {
+     "turn": 12,
+     "games": 3,
+     "land_pct": 33.3,
+     "missed": 2,
+     "lands": 12.67,
+     "spells": 0.0,
+     "dead_pct": 0.0,
+     "spent": 3.0,
+     "unused": 13.33,
+     "hand": 1.67
+    }
+   ]
+  }
+ }
+}

@@ -44,8 +44,36 @@ VENDOR_FORGE = REPO_ROOT / "vendor" / "forge"
 
 # Phase 1B test sims clocked B3-B5 4-player games at 96-120s each. 180s/game
 # gives ~50% headroom and surfaces hung sims faster than the old 240s budget.
-DEFAULT_TIMEOUT_PER_GAME_SEC = 180
+#
+# 2026-12-20 (owner decision): Forge's own sim clock is raised from its
+# default 120 s to 300 s (see FORGE_GAME_CLOCK_SEC below), so the process
+# budget per game must sit above it or the outer kill would fire first.
+FORGE_GAME_CLOCK_SEC = 300
+FORGE_CLOCK_ENV = "COMMANDER_BUILDER_FORGE_CLOCK"
+DEFAULT_TIMEOUT_PER_GAME_SEC = FORGE_GAME_CLOCK_SEC + 60
 MIN_TIMEOUT_SEC = 300
+
+
+def forge_game_clock_sec() -> int:
+    """Seconds Forge may spend on one game before it calls it a draw.
+
+    Forge's ``sim -c <seconds>`` flag; its default of 120 stopped 10 to 19
+    of about 75 four-player compare games on 2026-12-20 ("Stopping slow
+    match as draw", after which Forge logs every player as the winner).
+    ``COMMANDER_BUILDER_FORGE_CLOCK`` overrides the 300 s default; a value
+    that is not a positive whole number raises rather than silently
+    running a different clock.
+    """
+    raw = os.environ.get(FORGE_CLOCK_ENV, "").strip()
+    if not raw:
+        return FORGE_GAME_CLOCK_SEC
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ValueError(f"{FORGE_CLOCK_ENV}={raw!r}: expected seconds, a whole number >= 1.")
+    return value
 
 # Anthropic credential vars that must NEVER reach a child process spawned
 # here. `_secrets.load_credentials()` exports ANTHROPIC_API_KEY into
@@ -550,6 +578,7 @@ class ForgeRunner:
             raise ValueError("num_games must be >= 1.")
 
         ai_flags = ai_fixes_jvm_flags()
+        clock = forge_game_clock_sec()
         cmd = [
             str(self.java_path),
             # JVM properties must precede -jar; empty unless opted in.
@@ -565,9 +594,11 @@ class ForgeRunner:
             "-d",
             *deck_filenames,
             *(["-s", str(int(seed))] if seed is not None else []),
+            "-c",
+            str(clock),
         ]
 
-        timeout = timeout_sec or max(MIN_TIMEOUT_SEC, num_games * DEFAULT_TIMEOUT_PER_GAME_SEC)
+        timeout = timeout_sec or max(MIN_TIMEOUT_SEC, num_games * (clock + 60))
         started = time.monotonic()
 
         if (stream or on_line is not None or abort_check is not None

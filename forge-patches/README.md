@@ -29,6 +29,7 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
 | `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey`, `TokenAi.checkPhaseRestrictions` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, such cards are no longer skipped as unplayable, and their token ability is used in the AI's own second main phase. |
+| `0007-ai-plan-the-turn.patch` | `CbAi`, `AiController.chooseSpellAbilitiesToPlayFromList`, `ComputerUtil.castPermanentInMain1`, `ComputerUtilAbility` | Fix `plan` (EXPERIMENTAL, off unless named; `1` does not include it): in its own main phases the AI picks a set of plays for the mana it has instead of the first play it approves of. Measured in `sim-ai.yml` run 8 and not adopted; see "`plan` (0007)" below. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
@@ -43,8 +44,8 @@ what makes a before/after honest.
 
 | Setting | Effect |
 |---|---|
-| `-Dcb.ai=1` / `COMMANDER_BUILDER_FORGE_AI=1` | all fixes on |
-| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `paylife`) |
+| `-Dcb.ai=1` / `COMMANDER_BUILDER_FORGE_AI=1` | the three adopted fixes on (`engines`, `commander`, `paylife`); the experimental `plan` stays off |
+| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `paylife`, and the experimental `plan`) |
 | unset, or `0` | stock decisions |
 | `-Dcb.ai.only=[USER]` / `COMMANDER_BUILDER_FORGE_AI_ONLY=[USER]` | the fixes apply only to players whose name contains the text; the other seats keep stock decisions |
 
@@ -208,6 +209,63 @@ Batch 1 over 79 games. Read neither as a verdict: three earlier compares
 of this pair on earlier versions of the fixes gave 27 - 26, 27 - 23 and
 31 - 18 for Current. A margin of that size, in either direction, is what
 this pair produces from one run to the next.
+
+### `plan` (0007): experimental, not adopted
+
+The stock AI takes the first play it approves of, in "highest cost
+first" order. `plan` lets it choose a set of plays for the turn's mana in
+its own main phases (same candidates, same verdicts, no extra mana). It
+was built to get Halo Fountain, Seedborn Muse and Angelic Accord cast,
+which the three adopted fixes do not.
+
+Measured in `sim-ai.yml` run 8 (`50681966268`, 2026-12-20, game clock
+300 s): same jar, deck, filler seats and seeds; 48 games per arm.
+Doublers are Anointed Procession, Parallel Lives and Doubling Season;
+"held" is turns held while affordable.
+
+| Batch 1 | stock | three fixes | `plan` alone | three + `plan` |
+|---|---|---|---|---|
+| Won - lost - stopped | 22-18-8 | 25-18-5 | 22-25-1 | 24-18-6 |
+| Commander cast (games of 48), avg first turn | 36, 5.89 | 43, 4.60 | 29, 6.90 | 43, 4.72 |
+| Doublers cast / seen, held | 14/23, 57 | 25/29, 35 | 22/30, 58 | 23/29, 22 |
+| Halo Fountain cast / seen, held | 10/14, 32 | 8/11, 17 | 6/7, 5 | 6/9, 6 |
+| Seedborn Muse cast / seen, held | 6/7, 19 | 5/10, 33 | 3/4, 5 | 7/11, 24 |
+| Angelic Accord cast / seen, held | 2/7, 21 | 3/12, 42 | 13/14, 20 | 2/6, 22 |
+| Unused mana, turns 4-6 | 0.90 | 0.65 | 0.78 | 0.53 |
+| Trostani activations | 76 | 102 | 41 | 101 |
+
+| Current | stock | three fixes | `plan` alone | three + `plan` |
+|---|---|---|---|---|
+| Won - lost - stopped | 13-34-1 | 16-29-3 | 26-22-0 | 20-26-2 |
+| Commander cast (games of 48), avg first turn | 28, 5.68 | 41, 4.85 | 28, 5.96 | 42, 4.60 |
+| Doublers cast / seen, held | 10/22, 83 | 27/32, 32 | 16/21, 25 | 20/23, 9 |
+| Halo Fountain cast / seen, held | 5/10, 15 | 5/10, 29 | 10/12, 21 | 6/11, 18 |
+| Seedborn Muse cast / seen, held | 5/12, 48 | 2/11, 27 | 3/8, 23 | 3/8, 29 |
+| Unused mana, turns 4-6 | 0.83 | 0.80 | 0.97 | 0.95 |
+| Trostani activations | 51 | 89 | 61 | 51 |
+
+(Current does not run Angelic Accord.)
+
+Reading, with single-card rows resting on 4-14 sightings:
+
+- **Alone, `plan` does what it was built for and costs the commander.**
+  Angelic Accord went from 2 of 7 cast to 13 of 14, and the three target
+  cards were held far less. But Trostani was cast in 29 games instead of
+  36 and two turns later, and on Batch 1 its activations fell from 76 to
+  41: the planner spends the mana on a set of cheaper spells.
+- **With the three fixes it adds little.** The three target cards pooled
+  over both decks: 23 of 54 sightings cast with the three fixes, 24 of 45
+  with all four; turns held per sighting 2.7 against 2.2. Unused mana
+  fell on Batch 1 (0.65 to 0.53) and rose on Current (0.80 to 0.95).
+  Trostani activations on Current fell from 89 to 51.
+- **Win rate:** nothing 48 games can show.
+
+That is not a gain without a regression, so `plan` is not part of `1`
+and the A/B lanes do not use it. It stays in the jar, off unless named
+(`COMMANDER_BUILDER_FORGE_AI=engines,commander,paylife,plan`), because
+it is the only change so far that gets Angelic Accord cast. A version
+that never displaces the commander or the mana for its activation is
+the obvious next attempt; it has not been built.
 
 ### Tried and dropped
 

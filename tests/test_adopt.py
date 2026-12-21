@@ -244,14 +244,14 @@ def test_suggestions_say_which_preference_they_serve():
 
 
 def test_primer_linked_cards_are_never_suggested_as_cuts(tmp_path):
-    """Auto-protection: the primer's card-link names present in the list
-    are Protected, so adopt never suggests cutting the deck's stated
-    identity — end-to-end through the sidecar."""
+    """With --trust-primer-links the primer's card-link names present
+    in the list are Protected, so adopt never suggests cutting the deck's
+    stated identity — end-to-end through the sidecar."""
     deck = _deck_file(tmp_path)
     primer.write_primer_sidecar(
         deck, _delta_with_links("Marginal Trinket"))
-    payload = adopt_deck(deck, preferences=None,
-                         lookup=_lookup, matrix=_matrix())
+    payload = adopt_deck(deck, preferences=None, lookup=_lookup,
+                         matrix=_matrix(), trust_primer_links=True)
     per = payload["personalize"]
     assert "Marginal Trinket" in per["protected"]
     assert all(s["out"] != "Marginal Trinket" for s in per["suggestions"])
@@ -498,7 +498,7 @@ def test_dfc_card_links_match_the_front_face_the_dck_carries(tmp_path):
     primer.write_primer_sidecar(deck, _delta_with_links(
         "Starscream, Power Hungry // Starscream, Seeker Leader", "Good Ramp"))
     payload = adopt_deck(deck, preferences=None, lookup=_lookup2,
-                         matrix=_matrix())
+                         matrix=_matrix(), trust_primer_links=True)
     pr = payload["explanation"]["primer"]
     assert pr["linked_present"] == [
         "Starscream, Power Hungry // Starscream, Seeker Leader", "Good Ramp"]
@@ -689,3 +689,37 @@ def test_diacritic_protect_line_pins_the_card(tmp_path):
     # And the other direction of the other pair: the deck is unchanged,
     # so this only checks the call accepts the ASCII spelling cleanly.
     assert isinstance(out["suggestions"], list)
+
+
+def test_primer_links_are_references_unless_trusted(tmp_path):
+    """Owner decision R3-D1 (2026-12-20): a card-link does not lock a card
+    unless the pilot passes --trust-primer-links, and the report names
+    the cards the flag would protect."""
+    deck = _deck_file(tmp_path)
+    primer.write_primer_sidecar(
+        deck, _delta_with_links("Marginal Trinket"))
+    payload = adopt_deck(deck, preferences=None,
+                         lookup=_lookup, matrix=_matrix())
+    per = payload["personalize"]
+    assert per["protected"] == []
+    assert per["would_protect"] == ["Marginal Trinket"]
+    assert per["trust_primer_links"] is False
+    assert "--trust-primer-links" in per["protection_note"]
+    report = render_adoption(payload)
+    assert ("primer-linked but NOT protected (pass --trust-primer-links "
+            "to lock them): Marginal Trinket") in report
+
+    trusted = adopt_deck(deck, preferences=None, lookup=_lookup,
+                         matrix=_matrix(), trust_primer_links=True)
+    assert trusted["personalize"]["protected"] == ["Marginal Trinket"]
+    assert trusted["personalize"]["would_protect"] == []
+
+
+def test_cli_trust_primer_links_flag(tmp_path, capsys):
+    deck = _deck_file(tmp_path)
+    primer.write_primer_sidecar(
+        deck, _delta_with_links("Marginal Trinket"))
+    from commander_builder import adopt as adopt_mod
+    assert adopt_mod.main([str(deck), "--json", "--trust-primer-links"]) == 0
+    assert json.loads(capsys.readouterr().out)["personalize"][
+        "trust_primer_links"] is True

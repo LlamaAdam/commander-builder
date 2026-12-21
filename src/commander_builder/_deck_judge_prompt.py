@@ -725,6 +725,73 @@ def _intent_block(intent) -> str:
     return "\n".join(parts)
 
 
+def _commander_reading_block(commanders: list[str], only_a: list[str],
+                             only_b: list[str],
+                             lookup: Callable[[str], Optional[dict]]) -> str:
+    """Opt-in block (``COMMANDER_BUILDER_COMMANDER_READING``): each changed
+    card read against the commander's oracle text by ``commander_reading``.
+
+    Returns ``""`` when the opt-in is unset, so the prompt is then
+    byte-identical to the one before this block existed. The block is
+    position-labelled only (A / B), like everything else in the prompt.
+    """
+    try:
+        from . import commander_reading as cr
+        if not cr.is_enabled() or not commanders:
+            return ""
+        readings = [cr.read_commander(lookup(n), n) for n in commanders]
+        if not any(r.understood for r in readings):
+            return ""
+
+        def side(names: list[str]) -> str:
+            cards = [cr._merge([cr.read_card(lookup(n), r, n) for r in readings])
+                     for n in names]
+            return cr.prompt_block(cards, []) if cards else "  (none)"
+
+        return (
+            "\nCOMMANDER INTERACTION — computed from oracle text by a fixed "
+            "pattern vocabulary; evidence, not a verdict. \"no interaction "
+            "read\" is not a weakness by itself.\n"
+            f"{cr.prompt_block([], readings)}\n"
+            f"ONLY IN DECK A\n{side(only_a)}\n"
+            f"ONLY IN DECK B\n{side(only_b)}\n"
+        )
+    except Exception:  # noqa: BLE001 - extra evidence must not sink a judgment
+        return ""
+
+
+#: Games per deck when the goldfish runs for a judge prompt.
+_GOLDFISH_PROMPT_TRIALS = 1000
+
+
+def _goldfish_block(deck_a_text: str, deck_b_text: str,
+                    lookup: Callable[[str], Optional[dict]]) -> str:
+    """Opt-in block (``COMMANDER_BUILDER_GOLDFISH``): each deck's opening
+    turns goldfished offline by ``goldfish`` (same seed for both, so the
+    block for a deck is the same whichever position it is shown in).
+
+    Returns ``""`` when the opt-in is unset: the prompt is then
+    byte-identical to the one before this block existed.
+    """
+    try:
+        from . import goldfish as gf
+        if not gf.is_enabled():
+            return ""
+        a = gf.goldfish(deck_a_text, trials=_GOLDFISH_PROMPT_TRIALS, lookup=lookup)
+        b = gf.goldfish(deck_b_text, trials=_GOLDFISH_PROMPT_TRIALS, lookup=lookup)
+        if a is None and b is None:
+            return ""
+        return (
+            "\nOPENING TURNS — an offline goldfish of each list (no opponents, a "
+            "pilot that spends its mana): what the list can do undisturbed, not a "
+            "game result. Repeatable card draw is not modelled.\n"
+            f"DECK A\n{gf.prompt_block(a)}\n"
+            f"DECK B\n{gf.prompt_block(b)}\n"
+        )
+    except Exception:  # noqa: BLE001 - extra evidence must not sink a judgment
+        return ""
+
+
 def build_judge_prompt(
     *,
     deck_a_text: str,
@@ -765,7 +832,7 @@ ONLY IN DECK B ({len(only_b)} card(s), full oracle text)
 
 SHARED BY BOTH DECKS ({len(shared)} card(s), names + role tags)
 {_role_tagged_names(shared, lookup)}
-
+{_commander_reading_block(commanders, only_a, only_b, lookup)}{_goldfish_block(deck_a_text, deck_b_text, lookup)}
 Both decks are otherwise the same list. Judge the difference above
 against the stated intent, score the five dimensions, and return the
 strict JSON object. No outcome claims.

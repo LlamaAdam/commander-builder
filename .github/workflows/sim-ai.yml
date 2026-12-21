@@ -1,25 +1,24 @@
 # Before/after proof of the Forge AI fixes (2026-12-20).
 #
 # WHY: forge-patches/0004+ change what Forge's AI does (cast doublers and
-# the commander first, pay life for "pay any amount of life" permanents).
-# Each is kept only if real games show it move its own number. Every arm
-# here runs the SAME
-# patched jar, deck, filler seats and RNG seeds; the arms differ only in
-# COMMANDER_BUILDER_FORGE_AI (off = logging only = stock decisions; one fix
-# name = that fix alone; 1 = all). Each job prints `commander-flow`'s
-# report and one `ARM-SUMMARY {json}` line. Push-triggered on the working
-# branch by a change to this file (bump `run:` below to repeat);
-# dispatchable once it is on the default branch.
+# the commander first, pay life for "pay any amount of life" permanents,
+# plan the turn's plays as a set). Each is kept only if real games show it
+# move its own number. Every arm here runs the SAME patched jar, deck,
+# filler seats and RNG seeds; the arms differ only in
+# COMMANDER_BUILDER_FORGE_AI (off = logging only = stock decisions; a list
+# of fix names = those fixes). Each job prints `commander-flow`'s report
+# and one `ARM-SUMMARY {json}` line. Push-triggered on the working branch
+# by a change to this file (bump `run:` below to repeat); dispatchable
+# once it is on the default branch.
 #
-# run: 7 -- the `paylife` arms and the four combined arms (see ONLY
-# below). The off, `engines` and `commander` rows of the published table
-# are run 5 (50590393583): those arms do not touch what changed since.
+# run: 8 -- the turn planner (`plan`, 0007): stock, the three earlier
+# fixes, `plan` alone, all four, and all four on the tested deck only, for
+# both decks. Every arm is re-run because the game clock went from 120 s
+# to 300 s since run 7, which changes the "stopped" column of all of them.
 # History: run 1 measured five candidates; runs 2-4 were cancelled or
-# superseded (patch changes, and a win count that included games Forge
-# stopped at its time limit); run 5 measured "token abilities in the
-# second main phase", which was dropped; run 6 showed `paylife` casting
-# Phyrexian Processor and then hardly using it, so `paylife` now also
-# covers the use of a permanent the AI paid life for.
+# superseded; run 5 (50590393583) and run 7 (50598643645) are the
+# published three-fix tables; run 6 led to `paylife` covering the use of
+# the permanent as well.
 name: sim-ai
 
 on:
@@ -36,9 +35,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Comma list of arm ids to run; empty runs every arm. Narrowing a re-run
-  # keeps CI use down when only some arms are affected by a change.
-  ONLY: "batch1-paylife,current-paylife,batch1-all,batch1-all-user,current-all,current-all-user"
+  # Comma list of arm ids to run; empty runs every arm that is not marked
+  # "extra" below. Narrowing a re-run keeps CI use down when only some
+  # arms are affected by a change; an "extra" arm runs only when named.
+  ONLY: ""
 
 jobs:
   # One build fills the jar cache so the arms below all restore it; the
@@ -61,30 +61,35 @@ jobs:
           import json, os
           B1 = "sims/miku/[USER] Miku Batch1 [B3].dck"
           CUR = "sims/miku/[USER] Miku Current [B3].dck"
-          # ai: "0" = logging only (stock decisions); a fix name = that fix
-          # alone; "1" = all. only: fixes for players whose name contains it;
+          # ai: "0" = logging only (stock decisions); a list of fix names =
+          # those fixes. only: fixes for players whose name contains it;
           # the "-user" arms are the ones to read a win rate from, because
           # with the fixes on every seat the opponents improve as well.
-          arms = [
-              {"id": "batch1-off", "deck": B1, "ai": "0"},
-              {"id": "batch1-engines", "deck": B1, "ai": "engines"},
-              {"id": "batch1-commander", "deck": B1, "ai": "commander"},
-              {"id": "batch1-paylife", "deck": B1, "ai": "paylife"},
-              {"id": "batch1-all", "deck": B1, "ai": "1"},
-              {"id": "batch1-all-user", "deck": B1, "ai": "1", "only": "[USER]"},
-              {"id": "current-off", "deck": CUR, "ai": "0"},
-              {"id": "current-paylife", "deck": CUR, "ai": "paylife"},
-              {"id": "current-all", "deck": CUR, "ai": "1"},
-              {"id": "current-all-user", "deck": CUR, "ai": "1", "only": "[USER]"},
-          ]
+          THREE = "engines,commander,paylife"
+          FOUR = THREE + ",plan"
+          arms = []
+          for key, deck in (("batch1", B1), ("current", CUR)):
+              arms += [
+                  {"id": f"{key}-off", "deck": deck, "ai": "0"},
+                  {"id": f"{key}-three", "deck": deck, "ai": THREE},
+                  {"id": f"{key}-plan", "deck": deck, "ai": "plan"},
+                  {"id": f"{key}-four", "deck": deck, "ai": FOUR},
+                  {"id": f"{key}-four-user", "deck": deck, "ai": FOUR, "only": "[USER]"},
+                  # single-fix arms of the earlier fixes: measured in runs 5 and 7
+                  {"id": f"{key}-engines", "deck": deck, "ai": "engines", "extra": True},
+                  {"id": f"{key}-commander", "deck": deck, "ai": "commander", "extra": True},
+                  {"id": f"{key}-paylife", "deck": deck, "ai": "paylife", "extra": True},
+                  {"id": f"{key}-three-user", "deck": deck, "ai": THREE, "only": "[USER]", "extra": True},
+              ]
           wanted = [a.strip() for a in os.environ.get("ONLY", "").split(",") if a.strip()]
-          print("matrix=" + json.dumps({"include": [a for a in arms if not wanted or a["id"] in wanted]}))
+          chosen = [a for a in arms if (a["id"] in wanted if wanted else not a.get("extra"))]
+          print("matrix=" + json.dumps({"include": [{k: v for k, v in a.items() if k != "extra"} for a in chosen]}))
           PY
 
   arm:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.build.outputs.matrix) }}

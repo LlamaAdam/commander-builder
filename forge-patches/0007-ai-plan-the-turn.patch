@@ -1,0 +1,351 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
+index 02dae740..3cc79c04 100644
+--- a/forge-ai/src/main/java/forge/ai/AiController.java
++++ b/forge-ai/src/main/java/forge/ai/AiController.java
+@@ -2821,6 +2821,10 @@ public class AiController {
+         final long timeoutNanos = TimeUnit.SECONDS.toNanos(game.getAITimeout());
+         AITimeoutTracker.begin(aiId, timeoutNanos);
+         final long deadlineNanos = AITimeoutTracker.deadlineNanos(aiId, timeoutNanos);
++        // commander-builder (-Dcb.ai=plan, 2026-12-20): in its own main phase the AI looks at everything it could
++        // play with this turn's mana and picks a set, instead of taking the first play it approves of
++        final boolean planning = maxResults == 1 && extrasOut == null && skipCounter && CbAi.plansTurn(player);
++        final List<SpellAbility> plannedLater = new ArrayList<>();
+         FutureTask<List<SpellAbility>> future = new FutureTask<>(() -> {
+             final List<SpellAbility> approvedPlays = new ArrayList<>();
+             // the eval thread aborts itself at the shared deadline (or when cancelled) instead of running on as a zombie
+@@ -2910,16 +2914,53 @@ public class AiController {
+                         if (extrasOut != null && isLegalDiscovery(sa, opinion)) {
+                             extrasOut.add(sa);
+                         }
++                        // commander-builder (plan): a permanent refused now only because the AI keeps permanents for
++                        // its second main phase is part of the turn's plan, so its mana is not spent before then
++                        if (planning && plannedLater.size() < CbAi.PLAN_WIDTH && CbAi.mayBeHeldForMain2(sa, opinion)) {
++                            final AiPlayDecision inMain2;
++                            CbAi.askMain2(true);
++                            try {
++                                if (root.isSpell()) {
++                                    sa.setLastStateBattlefield(game.getLastStateBattlefield());
++                                    sa.setLastStateGraveyard(game.getLastStateGraveyard());
++                                }
++                                inMain2 = canPlayAndPayFor(sa);
++                            } finally {
++                                CbAi.askMain2(false);
++                                sa.clearLastState();
++                            }
++                            if (inMain2 == AiPlayDecision.WillPlay) {
++                                plannedLater.add(sa);
++                            }
++                        }
+                         continue;
+                     }
+ 
+                     // TODO could continue to try find another with higher rating (weighted by priority ordering)
+                     approvedPlays.add(sa);
++                    if (planning) {
++                        // the stock choice stands when it is free, an ability, or a play another fix puts first
++                        if (approvedPlays.size() == 1 && !CbAi.isPlannable(player, sa)) {
++                            break;
++                        }
++                        if (approvedPlays.size() >= CbAi.PLAN_WIDTH) {
++                            break;
++                        }
++                        continue;
++                    }
+                     if (approvedPlays.size() >= maxResults) {
+                         break;
+                     }
+                 }
+ 
++                if (planning && !approvedPlays.isEmpty() && CbAi.isPlannable(player, approvedPlays.get(0))) {
++                    final SpellAbility planned = CbAi.plan(player, approvedPlays, plannedLater);
++                    final List<SpellAbility> one = new ArrayList<>();
++                    if (planned != null) {
++                        one.add(planned);
++                    }
++                    return one;
++                }
+                 return approvedPlays;
+             } catch (AITimeoutTracker.Expired e) {
+                 return approvedPlays; // whatever was approved before time ran out
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index f3f6d529..85979efc 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -6,9 +6,13 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ 
++import forge.card.CardType;
++import forge.card.mana.ManaCost;
+ import forge.game.Game;
++import forge.game.ability.ApiType;
+ import forge.game.card.Card;
+ import forge.game.phase.PhaseHandler;
++import forge.game.phase.PhaseType;
+ import forge.game.replacement.ReplacementEffect;
+ import forge.game.replacement.ReplacementType;
+ import forge.game.player.Player;
+@@ -176,6 +180,232 @@ public final class CbAi {
+         return Math.max(0, Math.min(life / 3, life - 10));
+     }
+ 
++    // ------------------------------------------------------------------------------------------------------
++    // Fix "plan" (2026-12-20): choose a SET of plays for the turn's mana.
++    // WHY: the stock AI sorts its candidate plays "highest cost first" and takes the first one it approves of,
++    // then asks again. That is a greedy fill: with six mana and a five-, a four- and a two-drop in hand it casts
++    // the five-drop and leaves one mana, and a cheap lasting card loses to every dearer spell turn after turn.
++    // It also holds permanents for the second main phase without keeping their mana, so first-main-phase spells
++    // spend it. The planner sees the same candidates and the same verdicts (no hidden information, no extra
++    // mana) and picks the affordable combination with the highest total order score.
++    // ------------------------------------------------------------------------------------------------------
++
++    /** How many approved plays, and how many held-for-later permanents, one plan looks at. */
++    public static final int PLAN_WIDTH = 7;
++    private static final ThreadLocal<Boolean> ASK_MAIN2 = ThreadLocal.withInitial(() -> Boolean.FALSE);
++    /** Ramp counts for more than its cost only while it speeds the deck up: below this many lands. */
++    private static final int RAMP_UNTIL_LANDS = 6;
++
++    /** True while the planner asks "would the AI cast this permanent in its second main phase?". */
++    public static boolean askingMain2() {
++        return ASK_MAIN2.get();
++    }
++
++    public static void askMain2(final boolean on) {
++        ASK_MAIN2.set(on);
++    }
++
++    /** The planner works in the AI's own main phases with an empty stack: the only time a turn is planned. */
++    public static boolean plansTurn(final Player ai) {
++        if (!FIXES.contains("plan") || !CbAi.fix("plan", ai)) { // named only: "1" leaves it off
++            return false;
++        }
++        final Game game = ai.getGame();
++        final PhaseHandler ph = game.getPhaseHandler();
++        return ph.isPlayerTurn(ai) && (ph.is(PhaseType.MAIN1) || ph.is(PhaseType.MAIN2)) && game.getStack().isEmpty();
++    }
++
++    /** A permanent spell the AI turned down in its first main phase for a reason that may be the phase alone. */
++    public static boolean mayBeHeldForMain2(final SpellAbility sa, final AiPlayDecision opinion) {
++        final Card host = sa.getHostCard();
++        if (host == null || !sa.isSpell() || !host.isPermanent() || host.isLand()) {
++            return false;
++        }
++        if (opinion != AiPlayDecision.CantPlayAi && opinion != AiPlayDecision.WaitForMain2) {
++            return false;
++        }
++        return host.getGame().getPhaseHandler().is(PhaseType.MAIN1);
++    }
++
++    /**
++     * Whether the stock choice may be replaced by a planned set. Not when it costs no mana (nothing to plan), when
++     * it is an ability of a permanent (use it or lose it this turn: Trostani's populate must not wait behind
++     * spells, that was measured and dropped), or when another fix of this series already puts it first.
++     */
++    public static boolean isPlannable(final Player ai, final SpellAbility sa) {
++        if (!sa.isSpell()) {
++            return false;
++        }
++        if (manaNeeded(ai, sa) <= 0) {
++            return false;
++        }
++        if (isRamp(sa)) {
++            return false;
++        }
++        if (fix("engines", ai) && sa.isSpell() && isValueEngine(sa.getHostCard())) {
++            return false;
++        }
++        return !(fix("commander", ai) && isCommanderCast(sa));
++    }
++
++    /**
++     * A spell that leaves its caster with more mana sources: a permanent with a mana ability, or a spell that puts
++     * a land onto the battlefield. It goes before the plays its mana could pay for and is never put off.
++     */
++    public static boolean isRamp(final SpellAbility sa) {
++        final Card host = sa.getHostCard();
++        if (host == null || !sa.isSpell()) {
++            return false;
++        }
++        if (host.isPermanent() && !host.getManaAbilities().isEmpty()) {
++            return true;
++        }
++        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
++            if (part.getApi() != ApiType.ChangeZone || !"Battlefield".equals(part.getParam("Destination"))
++                    || !"Library".equals(part.getParamOrDefault("Origin", ""))) {
++                continue;
++            }
++            for (final String word : part.getParamOrDefault("ChangeType", "").split("[^A-Za-z]+")) {
++                if ("Land".equals(word) || CardType.isALandType(word)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /** Mana the play needs now: cost changes (commander tax, reductions) and a chosen X included. */
++    public static int manaNeeded(final Player ai, final SpellAbility sa) {
++        try {
++            return ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false).getConvertedManaCost();
++        } catch (final RuntimeException e) {
++            return sa.getPayCosts() == null ? 0 : sa.getPayCosts().getTotalMana().getCMC();
++        }
++    }
++
++    /**
++     * What one play is worth in a plan. First its order score: the mana it uses plus the priority the AI and the
++     * other fixes give it (without the one point every creature gets, which is there to break ties in a sorted list
++     * and would make two small creatures beat one large one in a sum); a spell with X counts the mana it would
++     * really take. Ramp counts as two more mana while the AI has few lands. Between sets
++     * that use the same mana, the one that puts more lasting non-creature permanents down wins: an artifact or
++     * enchantment pays back over the turns it is out, so it is the card that loses most from being cast late.
++     */
++    private static int planValue(final Player ai, final SpellAbility sa, final int mana) {
++        final Card host = sa.getHostCard();
++        final boolean creature = host != null && host.isCreature();
++        final boolean lasting = sa.isSpell() && host != null && host.isPermanent() && !creature;
++        int score = ComputerUtilAbility.orderScore(sa) - (creature ? 1 : 0);
++        final ManaCost printed = sa.getPayCosts() == null ? null : sa.getPayCosts().getTotalMana();
++        if (printed != null && printed.countX() > 0) {
++            score += Math.max(0, mana - printed.getCMC());
++        }
++        final boolean ramp = isRamp(sa) && ai.getLandsInPlay().size() < RAMP_UNTIL_LANDS;
++        return Math.max(0, 8 * score + (lasting ? 3 : 0) + (ramp ? 16 : 0));
++    }
++
++    /**
++     * Picks the set of plays with the highest total value whose mana fits what the AI has, and returns the member
++     * to play now ({@code null}: everything in the set waits for the second main phase).
++     *
++     * @param now   plays the AI approves of right now, in stock order (the first is the stock choice)
++     * @param later permanents it would approve of in its second main phase
++     */
++    public static SpellAbility plan(final Player ai, final List<SpellAbility> now, final List<SpellAbility> later) {
++        final SpellAbility stock = now.get(0);
++        try {
++            final List<SpellAbility> all = new ArrayList<>(now);
++            all.addAll(later);
++            final int n = Math.min(all.size(), 2 * PLAN_WIDTH);
++            final int[] cost = new int[n];
++            final int[] value = new int[n];
++            final int[] host = new int[n];
++            // an instant, a flash card or an instant-speed ability can wait for its moment: the plan never adds
++            // one to use up mana (protection spells stay in hand), it only keeps one the AI chose by itself
++            final boolean[] fills = new boolean[n];
++            int budget = ComputerUtilMana.getAvailableManaEstimate(ai);
++            for (int i = 0; i < n; i++) {
++                final SpellAbility sa = all.get(i);
++                cost[i] = Math.max(0, manaNeeded(ai, sa));
++                value[i] = planValue(ai, sa, cost[i]);
++                host[i] = sa.getHostCard() == null ? -1 - i : sa.getHostCard().getId();
++                fills[i] = i == 0 || SpellAbilityAi.isSorcerySpeed(sa, ai);
++                if (i < now.size()) {
++                    budget = Math.max(budget, cost[i]); // approved means payable, whatever the estimate says
++                }
++            }
++            int best = 1; // the stock choice alone
++            int bestValue = value[0];
++            for (int mask = 1; mask < (1 << n); mask++) {
++                int c = 0;
++                int v = 0;
++                boolean ok = true;
++                for (int i = 0; i < n && ok; i++) {
++                    if ((mask & (1 << i)) == 0) {
++                        continue;
++                    }
++                    if (!fills[i]) {
++                        ok = false;
++                    }
++                    c += cost[i];
++                    v += value[i];
++                    for (int j = 0; j < i; j++) {
++                        if ((mask & (1 << j)) != 0 && host[j] == host[i]) {
++                            ok = false; // two ways to play one card
++                        }
++                    }
++                }
++                // on equal value the earlier set wins: masks count up, so sets with the stock choice come first
++                if (ok && c <= budget && v > bestValue) {
++                    best = mask;
++                    bestValue = v;
++                }
++            }
++            SpellAbility play = null;
++            for (int i = 0; i < now.size() && i < n; i++) {
++                if ((best & (1 << i)) != 0 && (play == null || (isRamp(all.get(i)) && !isRamp(play)))) {
++                    play = all.get(i); // the first of the set in stock order, ramp before the rest
++                }
++            }
++            notePlan(ai, all, now.size(), cost, budget, best, stock, play);
++            return play;
++        } catch (final RuntimeException e) {
++            return stock; // a plan is never worth a turn
++        }
++    }
++
++    private static void notePlan(final Player ai, final List<SpellAbility> all, final int nowCount, final int[] cost,
++            final int budget, final int best, final SpellAbility stock, final SpellAbility play) {
++        if (!LOG) {
++            return;
++        }
++        final PhaseHandler ph = ai.getGame().getPhaseHandler();
++        final StringBuilder set = new StringBuilder();
++        final StringBuilder seen = new StringBuilder();
++        for (int i = 0; i < cost.length; i++) {
++            final String item = "{\"card\":\"" + esc(all.get(i).getHostCard().getName()) + "\",\"mana\":" + cost[i]
++                    + ",\"when\":\"" + (i < nowCount ? "now" : "main2") + "\"}";
++            seen.append(seen.length() > 0 ? "," : "").append(item);
++            if ((best & (1 << i)) != 0) {
++                set.append(set.length() > 0 ? "," : "").append(item);
++            }
++        }
++        synchronized (lines) {
++            if (lines.size() >= MAX_LINES) {
++                return;
++            }
++            lines.add("AiPlan: {\"v\":1,\"turn\":" + ph.getTurn()
++                    + ",\"phase\":\"" + ph.getPhase().name() + "\""
++                    + ",\"player\":\"" + esc(ai.getName()) + "\""
++                    + ",\"mana\":" + budget
++                    + ",\"stock\":\"" + esc(stock.getHostCard().getName()) + "\""
++                    + ",\"play\":" + (play == null ? "null" : "\"" + esc(play.getHostCard().getName()) + "\"")
++                    + ",\"changed\":" + (play != stock)
++                    + ",\"set\":[" + set + "]"
++                    + ",\"candidates\":[" + seen + "]}");
++        }
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+index 5faafc9e..7d6a2eaa 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+@@ -1215,6 +1215,10 @@ public class ComputerUtil {
+         final Card card = sa.getHostCard();
+         final CardState cardState = card.isFaceDown() ? card.getState(CardStateName.Original) : card.getCurrentState();
+ 
++        // commander-builder (-Dcb.ai=plan, 2026-12-20): the turn planner asks what the second main phase would say
++        if (CbAi.askingMain2()) {
++            return true;
++        }
+         // commander-builder (-Dcb.ai, 2026-12-20): a doubler goes down before this turn's tokens and counters are
+         // made, and before first-main-phase abilities spend the mana it was waiting for
+         if (CbAi.fix("engines", ai) && CbAi.isValueEngine(card)) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 085bb15c..40e84e42 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -246,6 +246,11 @@ public class ComputerUtilAbility {
+ 
+     public final static Comparator<SpellAbility> saEvaluator = Comparator.comparing(sa -> new SortKey(sa, false));
+ 
++    /** commander-builder (-Dcb.ai=plan): the play-order score (mana cost plus priority) the turn planner weighs. */
++    public static int orderScore(final SpellAbility sa) {
++        return new SortKey(sa, false).score;
++    }
++
+     /**
+      * Everything the evaluator order depends on, computed once per SpellAbility. Keys are compared
+      * lexicographically, so the order is always a valid total preorder (antisymmetric and transitive), which

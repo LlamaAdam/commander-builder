@@ -58,7 +58,10 @@ _AB_STATUS_LOOP_UNATTRIBUTED = "loop_unattributed"
 # Default per-game timeout for the A/B sim. Commander games can stall on
 # board states that confuse the AI; cap each game at this many seconds so
 # one bad game can't hang the whole 5-game batch indefinitely.
-_AB_TIMEOUT_PER_GAME_SEC = 180
+# Must sit above Forge's own per-game clock (forge_runner.FORGE_GAME_CLOCK_SEC,
+# 300 s since 2026-12-20) plus JVM start-up, or this kill fires first and
+# a game Forge would have finished is credited by the salvage policy.
+_AB_TIMEOUT_PER_GAME_SEC = 360
 
 # A timed-out game is almost always a combo loop or AI hang. We credit the
 # game to the "active player" — the seat named in the LAST "Turn:" line of
