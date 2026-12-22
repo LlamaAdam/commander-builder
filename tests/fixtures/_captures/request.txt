@@ -1,1 +1,1 @@
-combos: 1500
+oracle-names: tests/fixtures/_captures/combo_requires_names.txt
