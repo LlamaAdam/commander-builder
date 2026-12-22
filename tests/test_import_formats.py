@@ -320,8 +320,10 @@ def test_roundtrip_arena_commander_section():
 
 
 def test_roundtrip_ambiguous_falls_back_to_plain():
-    # One tail among four lines: not Arena. The line passes through the
-    # plain wrap VERBATIM (tail kept) — the historical behavior.
+    # One tail among four lines: not Arena, so the plain wrap. Until
+    # 2026-12-22 the line passed through VERBATIM, tail kept, which left a
+    # card name Forge cannot load ("Sol Ring (C21) 263"); the plain wrap
+    # now strips the printing tail the way arena_to_dck does.
     text = (
         "1 Sol Ring (C21) 263\n"
         "1 Arcane Signet\n"
@@ -330,7 +332,7 @@ def test_roundtrip_ambiguous_falls_back_to_plain():
     )
     dck = _normalize_pasted_deck(text)
     assert dck.startswith("[Main]\n")
-    assert "1 Sol Ring (C21) 263" in dck
+    assert "1 Sol Ring\n" in dck and "(C21)" not in dck
 
 
 def test_roundtrip_dck_paste_still_verbatim():

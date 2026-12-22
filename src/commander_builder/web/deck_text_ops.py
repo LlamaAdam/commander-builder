@@ -17,7 +17,12 @@ from ..dck_utils import (
     main_target,
     parse_card_line,
 )
-from ..import_formats import arena_to_dck, csv_to_lines, detect_paste_format
+from ..import_formats import (
+    arena_to_dck,
+    csv_to_lines,
+    detect_paste_format,
+    strip_printing_tail,
+)
 
 
 def _normalize_pasted_deck(text: str) -> str:
@@ -66,7 +71,9 @@ def _normalize_pasted_deck(text: str) -> str:
         if s.lower().startswith(("mainboard", "commander", "sideboard",
                                  "considering")):
             continue
-        body_lines.append(s)
+        # A Moxfield/Arena printing tail on a minority of lines (too few
+        # for Arena detection) would otherwise land in the card name.
+        body_lines.append(strip_printing_tail(s))
     return "[Main]\n" + "\n".join(body_lines) + "\n"
 
 

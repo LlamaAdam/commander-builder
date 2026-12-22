@@ -6,6 +6,18 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-22 — Moxfield printing tails no longer end up in card names
+
+- The paste importer did not know Moxfield's finish markers (`*F*` foil,
+  `*E*` etched), so `1 Sol Ring (SOC) 427 *F*` was saved with the whole
+  tail as the card name; a plain paste with only a few tailed lines kept
+  them verbatim too. Forge leaves such a card out of the deck it plays,
+  and the offline tools skip it. The owner's oracle refresh of 2026-12-22
+  listed 100 such names. Both paths now save `1 Sol Ring`.
+- `scripts/repair_dck_printings.py` fixes decks already saved that way:
+  dry run by default, `--apply` writes and keeps a `.bak` beside each
+  changed deck.
+
 ### 2026-12-22 — EDHREC bracket pages: new `bracket-<n>` slugs (BR-D4)
 
 - EDHREC moved its bracket pages to `/bracket-<n>` after the 2026-12-14
