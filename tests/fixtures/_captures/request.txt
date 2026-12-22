@@ -1,1 +1,1 @@
-url: https://backend.commanderspellbook.com/variants/?q=card%3D%22Hullbreaker%20Horror%22%20card%3D%22Sol%20Ring%22
+combos: 1500

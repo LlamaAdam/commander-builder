@@ -663,12 +663,30 @@ def refresh_combos(top_n: int = 1500, page_size: int = 500,
                 continue
             produces = [p["feature"]["name"] for p in (r.get("produces") or [])
                         if p.get("feature", {}).get("name")]
-            collected.append({
+            entry = {
                 "cards": cards,
                 "produces": "; ".join(produces) or "combo",
                 "popularity": r.get("popularity") or 0,
                 "identity": r.get("identity"),
-            })
+            }
+            # 2026-12-22: Spellbook's "requires" are pieces the combo needs
+            # beyond its named cards ("a permanent that can be cast using
+            # {C}"). Dropping them made Hullbreaker Horror + Sol Ring look
+            # like a two-card loop; it needs a third card in hand.
+            requires = [
+                {"name": t.get("name"),
+                 "query": t.get("scryfallQuery") or "",
+                 "quantity": q.get("quantity") or 1,
+                 "zones": q.get("zoneLocations") or []}
+                for q in (r.get("requires") or [])
+                for t in [q.get("template") or {}] if t.get("name")
+            ]
+            if requires:
+                entry["requires"] = requires
+            pre = (r.get("easyPrerequisites") or "").strip()
+            if pre:
+                entry["prerequisites"] = pre
+            collected.append(entry)
             if len(collected) >= top_n:
                 break
         url = payload.get("next")
