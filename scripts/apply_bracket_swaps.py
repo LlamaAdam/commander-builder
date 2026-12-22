@@ -1,0 +1,142 @@
+"""Apply card swaps to .dck files, then re-check each deck against its bracket.
+
+WHY (2026-12-22): after WotC's bracket update of 2026-12-14 the owner's
+``commander-bracket-audit`` listed several of his own decks above the
+bracket in their ``[B<n>]`` tag. He chose to swap a few cards so each deck
+fits its tag again, then carry on from there. This applies a list of
+swaps (``deck,card_out,card_in`` CSV, extra columns ignored) and, before
+anything is written, runs the same audit on the result, so the report
+says per deck whether it now fits its bracket and, if not, why not.
+
+Safety, in order:
+
+* Dry run by default: nothing is written without ``--apply``.
+* A swap is refused, and its deck left untouched, if the card going out
+  is not in the deck's [Commander]/[Main] section, or the card coming in
+  is already there (singleton).
+* ``--apply`` writes only decks whose every swap applied, keeps
+  ``<deck>.dck.bak`` beside each one, and changes one line per swap; all
+  other lines are kept byte for byte.
+
+    python scripts/apply_bracket_swaps.py scripts/bracket_downswaps_2026-12-22.csv
+    python scripts/apply_bracket_swaps.py <swaps.csv> --apply
+    python scripts/apply_bracket_swaps.py <swaps.csv> --deck-dir D [--apply]
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import shutil
+import sys
+import tempfile
+from collections import OrderedDict
+from pathlib import Path
+
+from commander_builder.dck_utils import parse_card_line, read_deck_text
+
+CARD_SECTIONS = ("[commander]", "[main]")
+
+
+def _key(name: str) -> str:
+    return name.split("//")[0].strip().lower()
+
+
+def apply_to_text(text: str, swaps: list[tuple[str, str]]) -> tuple[str, list[str]]:
+    """Return ``(new_text, problems)``; ``problems`` empty means every swap applied."""
+    lines = text.splitlines()
+    problems: list[str] = []
+    present: dict[str, int] = {}
+    in_cards = False
+    for i, raw in enumerate(lines):
+        s = raw.strip()
+        if s.startswith("[") and s.endswith("]"):
+            in_cards = s.lower() in CARD_SECTIONS
+            continue
+        if in_cards:
+            parsed = parse_card_line(s)
+            if parsed and parsed[1]:
+                present.setdefault(_key(parsed[1]), i)
+    for out, add in swaps:
+        if _key(add) in present:
+            problems.append(f"{add} is already in the deck")
+            continue
+        idx = present.pop(_key(out), None)
+        if idx is None:
+            problems.append(f"{out} is not in the deck")
+            continue
+        lines[idx] = f"1 {add}"
+        present[_key(add)] = idx
+    trailing = "\n" if text.endswith("\n") else ""
+    return "\n".join(lines) + trailing, problems
+
+
+def read_swaps(path: Path) -> "OrderedDict[str, list[tuple[str, str]]]":
+    by_deck: "OrderedDict[str, list[tuple[str, str]]]" = OrderedDict()
+    with open(path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            deck, out, add = (row.get(k, "").strip() for k in ("deck", "card_out", "card_in"))
+            if deck and out and add:
+                by_deck.setdefault(deck, []).append((out, add))
+    return by_deck
+
+
+def main(argv: list[str] | None = None) -> int:
+    from commander_builder.bracket_audit import audit_deck, offline_game_changers
+    from commander_builder.pool_curator import DECK_DIR
+
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("swaps", help="CSV with deck, card_out, card_in columns")
+    ap.add_argument("--deck-dir", default=None, help=f"directory of .dck files (default: {DECK_DIR})")
+    ap.add_argument("--apply", action="store_true", help="write the decks (a .bak is kept beside each)")
+    args = ap.parse_args(argv)
+    deck_dir = Path(args.deck_dir) if args.deck_dir else DECK_DIR
+    if not deck_dir.is_dir():
+        print(f"ERROR: deck directory not found: {deck_dir}", file=sys.stderr)
+        return 2
+
+    mode = "APPLY" if args.apply else "dry run (nothing written; --apply to write)"
+    print(f"apply_bracket_swaps -- {mode}\n  deck dir: {deck_dir}")
+    written = refused = still_over = 0
+    for deck, swaps in read_swaps(Path(args.swaps)).items():
+        path = deck_dir / deck
+        print(f"\n{deck}")
+        for out, add in swaps:
+            print(f"    OUT {out}  ->  IN {add}")
+        if not path.is_file():
+            print("    REFUSED: deck file not found")
+            refused += 1
+            continue
+        text = read_deck_text(path, warn=False)
+        new_text, problems = apply_to_text(text, swaps)
+        if problems:
+            for p in problems:
+                print(f"    REFUSED: {p}")
+            print("    deck left unchanged")
+            refused += 1
+            continue
+        with tempfile.TemporaryDirectory() as tmp, offline_game_changers():
+            probe = Path(tmp) / path.name
+            probe.write_text(new_text, encoding="utf-8")
+            finding = audit_deck(probe)
+        if finding["contradicted"]:
+            still_over += 1
+            print(f"    after the swaps: still above B{finding['declared']} "
+                  f"(rules floor B{finding['floor']}):")
+            for r in finding["reasons"]:
+                print(f"      - {r}")
+        else:
+            print(f"    after the swaps: fits B{finding['declared']} ({finding['estimate_note']})")
+        for u in finding["unchecked"]:
+            print(f"    not checked: {u}")
+        if args.apply:
+            shutil.copy2(path, path.with_name(path.name + ".bak"))
+            path.write_text(new_text, encoding="utf-8")
+            written += 1
+    verb = "wrote" if args.apply else "would write"
+    print(f"\n{verb} {written if args.apply else '(dry run)'} deck(s); "
+          f"refused {refused}; still above their bracket after swaps: {still_over}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

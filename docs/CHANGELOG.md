@@ -6,6 +6,26 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-22 — Two-card combos need their required piece; swap script
+
+- **A combo that needs an extra piece the deck lacks no longer counts.**
+  Commander Spellbook lists many pairs with a required third piece
+  (Hullbreaker Horror + Sol Ring needs a permanent castable for {C};
+  Inexorable Tide + Evolution Witness needs two 0-mana-value, 0-toughness
+  creatures). The repo kept only the named cards, so every such pair
+  floored a deck at Bracket 4. `combo_requires` now evaluates Spellbook's
+  template query against the deck's other cards: met → counted; missing →
+  not counted, and the bracket audit says so; a term it cannot evaluate
+  (`otag:`, regexes) or a card not in the oracle cache → counted and
+  marked "not checked". 149 of the shipped 1,500 combos carry `requires`,
+  added from a fresh capture without changing any entry's cards.
+- **`scripts/apply_bracket_swaps.py`** applies a deck,card_out,card_in
+  CSV, refuses a swap whose out-card is missing or in-card already
+  present, re-runs the bracket audit on the result before writing, and
+  keeps a `.bak`. `scripts/bracket_downswaps_2026-12-22.csv` holds the
+  owner's agreed swaps (Hash and Tidus POP dropped: their pairs lack the
+  required piece).
+
 ### 2026-12-22 — Moxfield printing tails no longer end up in card names
 
 - The paste importer did not know Moxfield's finish markers (`*F*` foil,

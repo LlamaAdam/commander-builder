@@ -1,0 +1,106 @@
+"""Spellbook's required extra pieces (2026-12-22).
+
+Card data: tests/fixtures/oracle_combo_requires_2026-12-22.json, Scryfall
+bulk oracle_cards through the capture lane (oracle-names form). Combo
+data: the shipped data/combos_top1500.json, whose `requires` came from the
+capture lane's `combos: 1500` run of the same day.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from commander_builder import combo_detection
+from commander_builder.combo_requires import Unsupported, check_requirements, compile_query
+
+REPO = Path(__file__).resolve().parents[1]
+ORACLE = json.loads((REPO / "tests/fixtures/oracle_combo_requires_2026-12-22.json")
+                    .read_text(encoding="utf-8"))["cards"]
+SHIPPED = json.loads((REPO / "data/combos_top1500.json").read_text(encoding="utf-8"))["combos"]
+
+
+def lookup(name):
+    return ORACLE.get(name)
+
+
+def _deck(*cards, commander="Junji, the Midnight Sky"):
+    return "[Commander]\n1 " + commander + "\n[Main]\n" + "".join(f"1 {c}\n" for c in cards)
+
+
+def _combo(*names):
+    return next(c for c in SHIPPED if set(c["cards"]) == set(names))
+
+
+def test_hullbreaker_sol_ring_needs_a_cheap_colourless_permanent():
+    combo = _combo("Hullbreaker Horror", "Sol Ring")
+    assert combo["requires"][0]["name"] == "Permanent Castable for {C}"
+    # The owner's Hash case: rocks that cost 2 do not loop.
+    deck = _deck("Hullbreaker Horror", "Sol Ring", "Mind Stone", "Arcane Signet",
+                 "Talisman of Dominance", "Gray Merchant of Asphodel")
+    assert combo_detection.detect_combos_in_deck(deck, [combo], lookup=lookup) == []
+    missing = combo_detection.combos_missing_a_piece(deck, [combo], lookup=lookup)
+    assert [m["requires_state"] for m in missing] == ["missing"]
+    # Sol Ring itself never fills its own combo's slot.
+    assert check_requirements(combo, ["Hullbreaker Horror", "Sol Ring"], lookup)["state"] == "missing"
+    for piece in ("Ornithopter", "Memnite", "Mox Amber"):
+        found = combo_detection.detect_combos_in_deck(
+            _deck("Hullbreaker Horror", "Sol Ring", piece), [combo], lookup=lookup)
+        assert len(found) == 1 and found[0]["requires_state"] == "met", piece
+        assert found[0]["requires_detail"][0]["cards"] == [piece]
+
+
+def test_tide_witness_needs_two_zero_toughness_zero_mv_creatures():
+    combo = _combo("Inexorable Tide", "Evolution Witness")
+    one = _deck("Inexorable Tide", "Evolution Witness", "Walking Ballista")
+    two = _deck("Inexorable Tide", "Evolution Witness", "Walking Ballista", "Hangarback Walker")
+    assert combo_detection.detect_combos_in_deck(one, [combo], lookup=lookup) == []
+    assert len(combo_detection.detect_combos_in_deck(two, [combo], lookup=lookup)) == 1
+
+
+def test_combo_without_requires_is_unchanged():
+    combo = {"cards": ["Sol Ring", "Mind Stone"], "produces": "x"}
+    found = combo_detection.detect_combos_in_deck(_deck("Sol Ring", "Mind Stone"), [combo], lookup=lookup)
+    assert found == [combo] and found[0] is combo
+
+
+def test_unsupported_or_unknown_keeps_the_combo_and_says_so():
+    combo = {"cards": ["Sol Ring", "Mind Stone"], "produces": "x",
+             "requires": [{"name": "Mana Dork", "query": "otag:mana-dork", "quantity": 1}]}
+    found = combo_detection.detect_combos_in_deck(_deck("Sol Ring", "Mind Stone"), [combo], lookup=lookup)
+    assert found[0]["requires_state"] == "unchecked"
+    blank = {**combo, "requires": [{"name": "Haste Enabler", "query": "", "quantity": 1}]}
+    assert check_requirements(blank, ["Sol Ring"], lookup)["state"] == "unchecked"
+    cold = {**combo, "requires": [{"name": "Persist Creature", "query": "keyword:persist t:creature"}]}
+    assert check_requirements(cold, ["Sol Ring", "Mind Stone", "Not A Cached Card"], lookup)["state"] == "unchecked"
+    with pytest.raises(Unsupported):
+        compile_query("otag:mana-dork")
+
+
+def test_the_queries_spellbook_uses_most_compile():
+    for q in ("keyword:persist t:creature", "t:creature (keyword:persist or keyword:undying)",
+              "kw:earthbend", 'o:"the Ring tempts you"', "keyword:persist t:creature c:g",
+              "mv<=1 (mana={0} or mana={1} or mana={C}) is:permanent", "mv=0 tou=0 t:creature"):
+        compile_query(q)
+    persist = compile_query("keyword:persist t:creature")
+    assert persist(ORACLE["Kitchen Finks"]) and not persist(ORACLE["Memnite"])
+
+
+def test_bracket_audit_does_not_floor_hash_for_the_missing_piece(tmp_path, monkeypatch):
+    from commander_builder import bracket_audit
+    monkeypatch.setattr(combo_detection, "_cached_scryfall", lookup)
+    monkeypatch.setattr(combo_detection, "load_combos", lambda force_fallback=False: list(SHIPPED))
+    deck = tmp_path / "[USER] Hash [B3].dck"
+    deck.write_text(_deck("Hullbreaker Horror", "Sol Ring", "Mind Stone", "Gray Merchant of Asphodel"),
+                    encoding="utf-8")
+    with bracket_audit.offline_game_changers():
+        f = bracket_audit.audit_deck(deck)
+    assert not f["contradicted"], f["reasons"]
+    assert f["combos_not_counted"] == [
+        "Hullbreaker Horror + Sol Ring: needs Permanent Castable for {C} — none in the deck"]
+    deck.write_text(_deck("Hullbreaker Horror", "Sol Ring", "Ornithopter"), encoding="utf-8")
+    with bracket_audit.offline_game_changers():
+        f = bracket_audit.audit_deck(deck)
+    assert f["contradicted"]
+    assert any("Hullbreaker Horror + Sol Ring floors at 4 (with Ornithopter)" in r for r in f["reasons"])

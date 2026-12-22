@@ -138,9 +138,18 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
         floor = int(combo.get("bracket_floor") or 1)
         if floor <= declared:
             continue
+        needs = ""
+        if combo.get("requires_state") == "unchecked":
+            pieces = ", ".join(d["name"] for d in combo.get("requires_detail") or []
+                               if d.get("state") == "unchecked")
+            needs = f" (also needs {pieces}; not checked)"
+        elif combo.get("requires_state") == "met":
+            have = ", ".join(c for d in combo.get("requires_detail") or []
+                             for c in d.get("cards") or [])
+            needs = f" (with {have})"
         if len(cards) <= 2:
             reasons.append(
-                f"two-card combo {' + '.join(cards)} floors at {floor}"
+                f"two-card combo {' + '.join(cards)} floors at {floor}{needs}"
             )
         else:
             reasons.append(
@@ -226,6 +235,7 @@ def audit_deck(
         "floor": None, "estimate": None, "confidence": None,
         "mismatch_level": None, "contradicted": False, "reasons": [],
         "unchecked": [], "state": "ok", "estimate_note": "",
+        "combos_not_counted": [],
     }
     try:
         text = read_deck_text(path, warn=False)
@@ -234,6 +244,14 @@ def audit_deck(
                        unchecked=[f"file could not be read ({exc})"])
         return finding
     result, unchecked = _estimate(text, declared, path, online)
+    from .combo_detection import combos_missing_a_piece
+    finding["combos_not_counted"] = [
+        f"{' + '.join(c.get('cards') or [])}: needs "
+        + "; ".join(f"{d['name']}" + (f" x{d['need']}" if d.get("need", 1) > 1 else "")
+                    for d in c.get("requires_detail") or [] if d.get("state") == "missing")
+        + " — none in the deck"
+        for c in combos_missing_a_piece(text)
+    ]
     finding.update(
         floor=result["floor"], estimate=result["estimate"],
         confidence=result["confidence"],
@@ -302,6 +320,12 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
         "untagged": sum(1 for f in findings if f["state"] == "untagged"),
         "unreadable": sum(1 for f in findings if f["state"] == "unreadable"),
         "contradicted": contradicted,
+        # Decks that fit their tag but hold a named combo pair whose
+        # required extra piece is missing: shown so the owner sees why the
+        # pair did not count (2026-12-22).
+        "ok_with_combos_not_counted": [
+            f for f in tagged if not f["contradicted"] and f.get("combos_not_counted")
+        ],
         # Heuristic disagreement only (the weighted estimate differs but
         # no rule is broken): counted, never listed as a contradiction.
         "estimate_differs_only": sum(
@@ -342,6 +366,13 @@ def format_text(report: dict) -> str:
         )
         lines.extend(f"      - {r}" for r in f["reasons"])
         lines.extend(f"      (not checked: {u})" for u in f["unchecked"])
+        lines.extend(f"      (not counted: {c})" for c in f.get("combos_not_counted") or [])
+    spared = [f for f in report.get("ok_with_combos_not_counted") or []]
+    if spared:
+        lines += ["", "  Combos not counted because the deck lacks a piece they need:"]
+        for f in spared:
+            lines.append(f"  {f['deck']}")
+            lines.extend(f"      - {c}" for c in f["combos_not_counted"])
     lines += [
         "",
         f"  listed: {len(hits)}   estimate differs but no rule broken "
