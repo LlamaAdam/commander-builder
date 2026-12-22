@@ -81,14 +81,40 @@ class ImportFormatError(ValueError):
 # swallow the tail; ``\S+`` for the collector number because Arena
 # promos use non-numeric CNs ("GR6", "306a") and being strict here
 # would silently misparse the tail INTO the card name instead.
+# 2026-12-22: Moxfield's text export uses the same tail and may end it
+# with finish markers -- ``*F*`` (foil), ``*E*`` (etched) -- which the
+# tail pattern must also absorb. Before this, a ``1 Sol Ring (SOC) 427
+# *F*`` line kept the whole tail in the card name, so the saved .dck held
+# a name neither Forge nor the oracle cache knows (an owner's refresh on
+# 2026-12-22 reported 100 such cards across the library).
+_FINISH_MARKERS = r"(?:\s+\*[A-Za-z]{1,3}\*)*"
+
 _ARENA_LINE_RE = re.compile(
     r"^(?P<qty>\d+)\s+(?P<name>.+?)"
-    r"(?:\s+\((?P<set>[A-Za-z0-9]{2,7})\)(?:\s+(?P<cn>\S+))?)?\s*$"
+    r"(?:\s+\((?P<set>[A-Za-z0-9]{2,7})\)(?:\s+(?P<cn>(?!\*)\S+))?)?"
+    + _FINISH_MARKERS + r"\s*$"
 )
 
 # Tail-only probe for detection: does a line END in ``(SET)`` or
-# ``(SET) CN``? Used to score "most lines carry printing tails".
-_ARENA_TAIL_RE = re.compile(r"\s\([A-Za-z0-9]{2,7}\)(?:\s+\S+)?\s*$")
+# ``(SET) CN`` (optionally followed by finish markers)? Used to score
+# "most lines carry printing tails".
+_ARENA_TAIL_RE = re.compile(
+    r"\s\([A-Za-z0-9]{2,7}\)(?:\s+(?!\*)\S+)?" + _FINISH_MARKERS + r"\s*$"
+)
+
+
+def strip_printing_tail(line: str) -> str:
+    """``<qty> <Name> (SET) [CN] [*F*]`` -> ``<qty> <Name>``; any other
+    line unchanged. The printing is dropped, as ``arena_to_dck`` does:
+    Forge picks its own printing for a bare name, and a set or collector
+    number Forge does not know would make it skip the card."""
+    s = line.strip()
+    if not _ARENA_TAIL_RE.search(s):
+        return line
+    m = _ARENA_LINE_RE.match(s)
+    if not m or not m.group("set"):
+        return line
+    return f"{m.group('qty')} {m.group('name').strip()}"
 
 # Arena section headers, lowercased. Values are the .dck section each
 # maps to; None means "discard the section's content".

@@ -1,0 +1,107 @@
+{
+ "_provenance": {
+  "source": "json.edhrec.com via the CI capture lane (fetch-archidekt-capture.yml), runs 51134545823 and 51134895915, 2026-12-22",
+  "note": "Fields extracted unchanged from the captured pages; nothing hand-written. Old named slugs (core/upgraded/optimized) still answer with pre-update counts; bracket-N pages match edhrec.com's live 'Bracket 2: Battlecruiser (6,278 decks)', 'Bracket 3: Clash (4,244 decks)', 'Bracket 4: High-Power (2,605 decks)', 'Bracket 5: Unlimited (345 decks)'. Unreachable that day (HTTP 403): battlecruiser.json, clash.json, high-power.json, unlimited.json, average-decks/.../clash.json."
+ },
+ "pages": [
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-1.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Bracket 1",
+   "bracket_counts": {
+    "5": 345,
+    "3": 4244,
+    "2": 6278,
+    "4": 2605
+   },
+   "sol_ring_num_decks": null,
+   "sol_ring_potential_decks": null
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-2.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Bracket 2",
+   "bracket_counts": {
+    "5": 345,
+    "3": 4244,
+    "2": 6278,
+    "4": 2605
+   },
+   "sol_ring_num_decks": 5310,
+   "sol_ring_potential_decks": 6278
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-3.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Bracket 3",
+   "bracket_counts": {
+    "5": 345,
+    "3": 4244,
+    "2": 6278,
+    "4": 2605
+   },
+   "sol_ring_num_decks": 3776,
+   "sol_ring_potential_decks": 4244
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-4.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Bracket 4",
+   "bracket_counts": {
+    "5": 345,
+    "3": 4244,
+    "2": 6278,
+    "4": 2605
+   },
+   "sol_ring_num_decks": 2342,
+   "sol_ring_potential_decks": 2605
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-5.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Bracket 5",
+   "bracket_counts": {
+    "5": 345,
+    "3": 4244,
+    "2": 6278,
+    "4": 2605
+   },
+   "sol_ring_num_decks": 315,
+   "sol_ring_potential_decks": 345
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/core.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Core",
+   "bracket_counts": {
+    "2": 1062,
+    "3": 1187,
+    "4": 356,
+    "1": 37,
+    "5": 1
+   },
+   "sol_ring_num_decks": 827,
+   "sol_ring_potential_decks": 1062
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/upgraded.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Upgraded",
+   "bracket_counts": {
+    "2": 1062,
+    "3": 1187,
+    "4": 356,
+    "1": 37,
+    "5": 1
+   },
+   "sol_ring_num_decks": 1049,
+   "sol_ring_potential_decks": 1187
+  },
+  {
+   "url": "https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/optimized.json",
+   "header": "Trostani, Selesnya's Voice (Commander) - Optimized",
+   "bracket_counts": {
+    "2": 1062,
+    "3": 1187,
+    "4": 356,
+    "1": 37,
+    "5": 1
+   },
+   "sol_ring_num_decks": 335,
+   "sol_ring_potential_decks": 356
+  }
+ ]
+}

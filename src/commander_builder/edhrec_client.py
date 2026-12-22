@@ -1540,13 +1540,39 @@ class AverageDeck:
 
 
 # Map our integer bracket → EDHREC's URL slug.
-BRACKET_SLUG: dict[int, str] = {
+#
+# 2026-12-22 (BR-D4): after WotC's bracket update of 2026-12-14 EDHREC
+# links its bracket pages as ``/bracket-<n>`` and names them Exhibition,
+# Battlecruiser, Clash, High-Power and Unlimited. The old named slugs
+# (``exhibition`` / ``core`` / ``upgraded`` / ``optimized`` / ``cedh``)
+# still answer, but with FROZEN pre-update data: captured the same day for
+# Trostani, ``/upgraded`` counted 1,187 decks where ``/bracket-3`` counts
+# 4,244 (and the live page's "Bracket 3: Clash" says 4,244). Requests use
+# the new slugs; the old ones are kept only to read back cache entries
+# and pasted URLs. Evidence: tests/fixtures/edhrec_bracket_slugs_2026-12-22.json.
+BRACKET_SLUG: dict[int, str] = {n: f"bracket-{n}" for n in range(1, 6)}
+
+#: EDHREC's slugs before the 2026-12-14 update. Never requested (the pages
+#: are stale); recognised so an old cache entry or URL maps to its bracket.
+LEGACY_BRACKET_SLUG: dict[int, str] = {
     1: "exhibition",
     2: "core",
     3: "upgraded",
     4: "optimized",
     5: "cedh",
 }
+
+
+def bracket_from_slug(slug: Optional[str]) -> Optional[int]:
+    """The bracket an EDHREC bracket slug names, new or legacy; None if
+    it names none. A legacy slug's number is the pre-update bracket."""
+    if not slug:
+        return None
+    for table in (BRACKET_SLUG, LEGACY_BRACKET_SLUG):
+        for n, s in table.items():
+            if s == slug:
+                return n
+    return None
 
 
 def _walk_for_average_deck_cards(node) -> list[CardEntry]:

@@ -16,8 +16,8 @@
 **Status (2026-12-20): rules, list, scraper, audit and UI SHIPPED
 2026-12-19; the owner DECIDED BR-D1, BR-D2, BR-D3 and BR-D5 on 2026-12-20
 and the first three are built (CHANGELOG 2026-12-20,
-`docs/bracket-rules-2026-12-14.md`). BR-D4 is still open: it waits on a
-capture.**
+`docs/bracket-rules-2026-12-14.md`). BR-D4: the EDHREC half is done
+(2026-12-22, below); Moxfield's `autoBracket` still waits on a capture.**
 
 Decisions (asked and answered 2026-12-20):
 
@@ -26,7 +26,7 @@ Decisions (asked and answered 2026-12-20):
 | BR-D1 | **Rules stamp** — a separate `bracket_rules_as_of` column on new rows, not a fifth measurement era. Existing rows stay NULL ("before the update or unknown") and are never rewritten; there is no backfill. | Built: `knowledge_stamps.py`, schema v5. Aggregates say when they mix stamped and unstamped rows. |
 | BR-D2 | **List them** — a read-only report; the repo never renames or retags a deck. | Built: `commander-bracket-audit`. |
 | BR-D3 | **Re-curate** the pools against the new limits (not grandfather). | Built: `scripts/recurate_bracket_pools.py`, dry-run by default; `--apply` is run by the owner on the PC that holds the pools. |
-| BR-D4 | Not decided. EDHREC's bracket slugs and Moxfield's `autoBracket` need a capture through the CI lane before anything changes; the owner runs that capture separately. Nothing was changed. | Open |
+| BR-D4 | EDHREC (2026-12-22, from real captures): bracket pages are now `/bracket-<n>`; the old named slugs still answer with frozen pre-update data (Trostani `/upgraded` 1,187 decks against `/bracket-3` 4,244). `edhrec_client.BRACKET_SLUG` and the dashboard switched; old slugs are only read back. Moxfield's `autoBracket` not yet captured. | EDHREC done; Moxfield open |
 | BR-D5 | **Wait for data** — no heuristic changes. `DEFAULT_WEIGHTS`, the `card_score` budgets and tilt, the `interaction` targets and the `lift_analysis` bands stay as they are until sims run under the new rules show what a Bracket 4 budget should be. | Recorded; nothing built, on purpose |
 
 Also on 2026-12-20, same schema change: a `sim_pilot` stamp (`stock` /
@@ -81,6 +81,14 @@ Owner decisions (BR-D1…D5):
   captured since the update, so both were left exactly as they are; they
   need a capture through the CI lane before anything is changed. The
   audit prompt now says `autoBracket` may lag the new rules.
+  **2026-12-22: EDHREC done.** Captured through the lane: edhrec.com now
+  labels Bracket 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited and
+  links `/bracket-<n>`; `json.edhrec.com/pages/.../bracket-<n>.json`
+  carries the live counts, the old named slugs serve frozen pre-update
+  pages, and `/battlecruiser` / `/clash` / `/high-power` / `/unlimited`
+  do not exist (HTTP 403). Requests now use `bracket-<n>`; evidence in
+  `tests/fixtures/edhrec_bracket_slugs_2026-12-22.json`. Moxfield's
+  `autoBracket` still needs a deck capture.
 - **BR-D5 — heuristics that were tuned on the old ladder.**
   `bracket_estimator.DEFAULT_WEIGHTS`, `card_score.TUTOR_BUDGET` /
   `FAST_MANA_BUDGET` / `BRACKET_CURVE_TILT`, `interaction` targets and the
