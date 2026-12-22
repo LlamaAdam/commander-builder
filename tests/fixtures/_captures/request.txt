@@ -1,0 +1,13 @@
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/exhibition.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/core.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/upgraded.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/optimized.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/cedh.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/battlecruiser.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/clash.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/high-power.json
+url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/unlimited.json
+url: https://json.edhrec.com/pages/average-decks/trostani-selesnyas-voice/upgraded.json
+url: https://json.edhrec.com/pages/average-decks/trostani-selesnyas-voice/clash.json
+url: https://edhrec.com/commanders/trostani-selesnyas-voice
