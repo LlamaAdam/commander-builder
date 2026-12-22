@@ -1,7 +1,1 @@
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-1.json
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-2.json
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-3.json
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-4.json
-url: https://json.edhrec.com/pages/commanders/trostani-selesnyas-voice/bracket-5.json
-url: https://json.edhrec.com/pages/average-decks/trostani-selesnyas-voice/bracket-3.json
-url: https://json.edhrec.com/pages/average-decks/trostani-selesnyas-voice/bracket-3/budget.json
+url: https://backend.commanderspellbook.com/variants/?q=card%3D%22Hullbreaker%20Horror%22%20card%3D%22Sol%20Ring%22
