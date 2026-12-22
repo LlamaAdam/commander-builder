@@ -233,11 +233,8 @@ def _card_score_context(deck_cards, edhrec_page, average_deck,
     derivations iterate.
     """
     from . import card_score
-    from .edhrec_client import BRACKET_SLUG
-    bracket = None
-    slug = getattr(average_deck, "bracket_slug", None)
-    if slug:
-        bracket = {v: k for k, v in BRACKET_SLUG.items()}.get(slug)
+    from .edhrec_client import bracket_from_slug
+    bracket = bracket_from_slug(getattr(average_deck, "bracket_slug", None))
     commander = getattr(edhrec_page, "commander_name", "") or ""
     return card_score.deck_context(
         deck_text=deck_text or "",

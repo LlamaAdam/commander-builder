@@ -6,6 +6,17 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-22 — EDHREC bracket pages: new `bracket-<n>` slugs (BR-D4)
+
+- EDHREC moved its bracket pages to `/bracket-<n>` after the 2026-12-14
+  bracket update. The old `/exhibition` … `/cedh` pages still load but are
+  frozen: for Trostani `/upgraded` counts 1,187 decks, `/bracket-3` 4,244.
+  Average-deck requests now use the new slugs, so bracket-specific EDHREC
+  signal reflects post-update decks again. Cached average decks fetched
+  under the old slugs are not reused (the cache key follows the URL).
+  Old slugs are still recognised when read back (`bracket_from_slug`,
+  the dashboard preview).
+
 ### 2026-12-20 — Forge AI: turn planner measured, kept experimental
 
 - **`plan` (patch 0007) is in the jar but off unless named.** It lets the

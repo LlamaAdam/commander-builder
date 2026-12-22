@@ -43,12 +43,16 @@ function renderAverageDeckPreview(preview) {
 }
 
 function bracketSlugToInt(slug) {
-  // EDHREC's slug names → bracket integers. Stable enough to hard-code
-  // because the bracket schema is fixed at 5 tiers by WotC.
-  const map = {
+  // EDHREC's bracket slugs → bracket integers. Since the 2026-12-14
+  // bracket update EDHREC uses "bracket-<n>" (edhrec_client.BRACKET_SLUG);
+  // the old named slugs are still read so cached previews keep a number.
+  const s = (slug || "").toLowerCase();
+  const m = /^bracket-([1-5])$/.exec(s);
+  if (m) return Number(m[1]);
+  const legacy = {
     "exhibition": 1, "core": 2, "upgraded": 3, "optimized": 4, "cedh": 5,
   };
-  return map[(slug || "").toLowerCase()] ?? null;
+  return legacy[s] ?? null;
 }
 
 function buildAverageDeckBody(preview) {

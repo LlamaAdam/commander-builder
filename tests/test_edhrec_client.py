@@ -331,11 +331,11 @@ def test_fetch_average_deck_builds_url_from_bracket(tmp_path, monkeypatch):
     assert len(captured_urls) == 2
     assert captured_urls[0] == (
         "https://json.edhrec.com/pages/average-decks/"
-        "hakbal-of-the-surging-soul/upgraded/expensive.json"
+        "hakbal-of-the-surging-soul/bracket-3/expensive.json"
     )
     # URL should match what the user's deck used.
-    assert "/average-decks/hakbal-of-the-surging-soul/upgraded/expensive" in captured_urls[1]
-    assert deck.bracket_slug == "upgraded"
+    assert "/average-decks/hakbal-of-the-surging-soul/bracket-3/expensive" in captured_urls[1]
+    assert deck.bracket_slug == "bracket-3"
     assert deck.budget_slug == "expensive"
     names = [c.name for c in deck.cards]
     assert "Sol Ring" in names
@@ -1459,10 +1459,10 @@ def test_fetch_average_deck_prefers_json_api(tmp_path, monkeypatch):
                               budget="expensive")
     assert deck is not None
     assert [c.name for c in deck.cards] == ["Sol Ring", "Forest"]
-    assert deck.bracket_slug == "upgraded"
+    assert deck.bracket_slug == "bracket-3"
     assert captured == [
         "https://json.edhrec.com/pages/average-decks/"
-        "hakbal-of-the-surging-soul/upgraded/expensive.json",
+        "hakbal-of-the-surging-soul/bracket-3/expensive.json",
     ]
 
 
@@ -1723,3 +1723,38 @@ def test_entry_from_cardview_honors_an_explicit_inclusion_first():
     assert e.inclusion_pct == 42.5
     e2 = _entry_from_cardview({"name": "Y", "num_decks": 3, "potential_decks": 0})
     assert e2.inclusion_pct == 0.0 and e2.lift == 0.0
+
+
+# --- 2026-12-22 (BR-D4): EDHREC's post-update bracket slugs -------------
+
+_FIX = Path(__file__).parent / "fixtures"
+
+
+def test_bracket_slugs_are_edhrecs_post_update_bracket_n():
+    """The named slugs answer with frozen pre-update data; bracket-N pages
+    carry the live counts (real captures of 2026-12-22)."""
+    from commander_builder.edhrec_client import BRACKET_SLUG, bracket_from_slug
+    ev = json.loads((_FIX / "edhrec_bracket_slugs_2026-12-22.json").read_text(encoding="utf-8"))
+    by_url = {p["url"].rsplit("/", 1)[-1]: p for p in ev["pages"]}
+    assert by_url["bracket-3.json"]["sol_ring_potential_decks"] == 4244
+    assert by_url["upgraded.json"]["sol_ring_potential_decks"] < 4244 // 2
+    assert by_url["bracket-3.json"]["bracket_counts"]["3"] == 4244
+    assert BRACKET_SLUG == {n: f"bracket-{n}" for n in range(1, 6)}
+    assert bracket_from_slug("bracket-4") == 4
+    assert bracket_from_slug("upgraded") == 3  # legacy cache entries still map
+    assert bracket_from_slug("budget") is None and bracket_from_slug(None) is None
+
+
+def test_real_bracket_3_average_deck_page_parses(tmp_path, monkeypatch):
+    from commander_builder.edhrec_client import fetch_average_deck
+    monkeypatch.setattr("commander_builder.edhrec_client.CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr("commander_builder.edhrec_client.REQUEST_SLEEP_SEC", 0)
+    body = (_FIX / "edhrec_average_deck_trostani_bracket-3_2026-12-22.json").read_text(encoding="utf-8")
+    captured = _url_dispatch(monkeypatch, json_body=body, html_body=None)
+    deck = fetch_average_deck("Trostani, Selesnya's Voice", bracket=3)
+    assert captured == ["https://json.edhrec.com/pages/average-decks/"
+                        "trostani-selesnyas-voice/bracket-3.json"]
+    assert deck is not None and deck.bracket_slug == "bracket-3"
+    names = {c.name for c in deck.cards}
+    assert len(names) == 83
+    assert "Sol Ring" in names
