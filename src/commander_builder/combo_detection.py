@@ -126,20 +126,61 @@ def load_combos(force_fallback: bool = False) -> list[dict]:
     return list(_FALLBACK)
 
 
-def detect_combos_in_deck(deck_text: str, combos: list[dict] | None = None) -> list[dict]:
-    """Return combos whose EVERY card is present in the deck (Commander +
-    Main), sorted by popularity desc. Each result carries its ``cards`` +
-    ``produces``."""
+def _split_by_requirements(deck_text: str, combos: list[dict] | None,
+                           lookup: "CardLookup | None") -> tuple[list[dict], list[dict]]:
+    """(counted, not_counted) combos whose named cards are all in the deck.
+
+    2026-12-22: a combo Commander Spellbook lists with a REQUIRED extra
+    piece (``requires``, e.g. "a permanent castable for {C}") is counted
+    only when the deck holds that piece or the check cannot be made
+    (``combo_requires`` says which). A combo whose piece the deck verifiably
+    lacks is ``not_counted``: it is not a combo in this deck. Counted
+    combos that carry ``requires`` are returned as COPIES annotated with
+    ``requires_state`` / ``requires_detail`` (the cached dicts are shared,
+    see :func:`load_combos`)."""
+    from .combo_requires import check_requirements
     from .deck_library_analyzer import iter_deck_cards
-    have = {name.lower() for _qty, name in iter_deck_cards(deck_text)}
+    names = [name for _qty, name in iter_deck_cards(deck_text)]
+    have = {n.lower() for n in names}
     pool = combos if combos is not None else load_combos()
-    found: list[dict] = []
+    resolver = lookup or _cached_scryfall
+    counted: list[dict] = []
+    not_counted: list[dict] = []
     for combo in pool:
         cards = combo.get("cards") or []
-        if len(cards) >= 2 and all(c.lower() in have for c in cards):
-            found.append(combo)
-    found.sort(key=lambda c: c.get("popularity", 0) or 0, reverse=True)
-    return found
+        if len(cards) < 2 or not all(c.lower() in have for c in cards):
+            continue
+        if not combo.get("requires"):
+            counted.append(combo)
+            continue
+        check = check_requirements(combo, names, resolver)
+        item = {**combo, "requires_state": check["state"],
+                "requires_detail": check["details"]}
+        (not_counted if check["state"] == "missing" else counted).append(item)
+    key = lambda c: c.get("popularity", 0) or 0  # noqa: E731
+    counted.sort(key=key, reverse=True)
+    not_counted.sort(key=key, reverse=True)
+    return counted, not_counted
+
+
+def detect_combos_in_deck(deck_text: str, combos: list[dict] | None = None,
+                          *, lookup: "CardLookup | None" = None) -> list[dict]:
+    """Return combos whose EVERY card is present in the deck (Commander +
+    Main), sorted by popularity desc. Each result carries its ``cards`` +
+    ``produces``.
+
+    A combo that needs an extra piece the deck verifiably lacks is left
+    out (2026-12-22; see :func:`_split_by_requirements`). ``lookup`` reads
+    card data for that check and defaults to the local oracle cache."""
+    return _split_by_requirements(deck_text, combos, lookup)[0]
+
+
+def combos_missing_a_piece(deck_text: str, combos: list[dict] | None = None,
+                           *, lookup: "CardLookup | None" = None) -> list[dict]:
+    """Combos whose named cards are all in the deck but whose required
+    extra piece is not, each with ``requires_detail`` naming what is
+    missing. Reported so a deck owner sees why a pair was not counted."""
+    return _split_by_requirements(deck_text, combos, lookup)[1]
 
 
 # --------------------------------------------------------------------------- #
@@ -663,12 +704,30 @@ def refresh_combos(top_n: int = 1500, page_size: int = 500,
                 continue
             produces = [p["feature"]["name"] for p in (r.get("produces") or [])
                         if p.get("feature", {}).get("name")]
-            collected.append({
+            entry = {
                 "cards": cards,
                 "produces": "; ".join(produces) or "combo",
                 "popularity": r.get("popularity") or 0,
                 "identity": r.get("identity"),
-            })
+            }
+            # 2026-12-22: Spellbook's "requires" are pieces the combo needs
+            # beyond its named cards ("a permanent that can be cast using
+            # {C}"). Dropping them made Hullbreaker Horror + Sol Ring look
+            # like a two-card loop; it needs a third card in hand.
+            requires = [
+                {"name": t.get("name"),
+                 "query": t.get("scryfallQuery") or "",
+                 "quantity": q.get("quantity") or 1,
+                 "zones": q.get("zoneLocations") or []}
+                for q in (r.get("requires") or [])
+                for t in [q.get("template") or {}] if t.get("name")
+            ]
+            if requires:
+                entry["requires"] = requires
+            pre = (r.get("easyPrerequisites") or "").strip()
+            if pre:
+                entry["prerequisites"] = pre
+            collected.append(entry)
             if len(collected) >= top_n:
                 break
         url = payload.get("next")

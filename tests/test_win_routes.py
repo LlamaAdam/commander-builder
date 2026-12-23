@@ -111,7 +111,15 @@ def test_shipped_combos_file_carries_provenance_and_attribution():
     pops = [c["popularity"] for c in data["combos"]]
     assert pops == sorted(pops, reverse=True)
     assert data["combos"][0]["cards"] == ["Hullbreaker Horror", "Sol Ring"]
-    assert set(data["combos"][0]) == {"cards", "produces", "popularity", "identity"}
+    assert set(data["combos"][0]) == {"cards", "produces", "popularity", "identity", "requires"}
+    # 2026-12-22: Spellbook's required extra piece, kept so the pair is
+    # not counted as a two-card combo in a deck without one.
+    assert data["combos"][0]["requires"] == [{
+        "name": "Permanent Castable for {C}",
+        "query": "mv<=1 (mana={0} or mana={1} or mana={C}) is:permanent",
+        "quantity": 1, "zones": ["H"]}]
+    assert all(set(c) <= {"cards", "produces", "popularity", "identity",
+                          "requires", "prerequisites"} for c in data["combos"])
 
 
 def test_shipped_combos_file_is_not_gitignored():
