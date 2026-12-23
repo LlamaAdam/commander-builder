@@ -57,3 +57,11 @@ def test_dry_run_then_apply(tmp_path, capsys):
     assert mod.main([str(swaps), "--deck-dir", str(d), "--apply"]) == 0
     assert "1 Mind Stone" in deck.read_text(encoding="utf-8")
     assert (d / "[USER] Test [B3].dck.bak").read_text(encoding="utf-8") == DECK
+
+
+def test_basic_land_in_adds_to_the_existing_line():
+    mod = _script()
+    deck = "[Main]\n1 Gemstone Caverns\n12 Swamp\n1 Sol Ring\n"
+    new, problems = mod.apply_to_text(deck, [("Gemstone Caverns", "Swamp")])
+    assert problems == []
+    assert new == "[Main]\n13 Swamp\n1 Sol Ring\n"
