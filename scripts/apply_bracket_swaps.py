@@ -36,6 +36,12 @@ from commander_builder.dck_utils import parse_card_line, read_deck_text
 
 CARD_SECTIONS = ("[commander]", "[main]")
 
+#: Basic lands are exempt from the singleton rule: bringing one in adds
+#: to its existing line instead of being refused (2026-12-22: the owner's
+#: dry run refused "Swamp is already in the deck").
+BASICS = {"plains", "island", "swamp", "mountain", "forest", "wastes"} | {
+    f"snow-covered {b}" for b in ("plains", "island", "swamp", "mountain", "forest", "wastes")}
+
 
 def _key(name: str) -> str:
     return name.split("//")[0].strip().lower()
@@ -57,17 +63,24 @@ def apply_to_text(text: str, swaps: list[tuple[str, str]]) -> tuple[str, list[st
             if parsed and parsed[1]:
                 present.setdefault(_key(parsed[1]), i)
     for out, add in swaps:
-        if _key(add) in present:
+        basic = _key(add) in BASICS
+        if _key(add) in present and not basic:
             problems.append(f"{add} is already in the deck")
             continue
         idx = present.pop(_key(out), None)
         if idx is None:
             problems.append(f"{out} is not in the deck")
             continue
-        lines[idx] = f"1 {add}"
-        present[_key(add)] = idx
+        if basic and _key(add) in present:
+            j = present[_key(add)]
+            qty, name = parse_card_line(lines[j].strip())
+            lines[j] = f"{qty + 1} {name}"
+            lines[idx] = None
+        else:
+            lines[idx] = f"1 {add}"
+            present[_key(add)] = idx
     trailing = "\n" if text.endswith("\n") else ""
-    return "\n".join(lines) + trailing, problems
+    return "\n".join(l for l in lines if l is not None) + trailing, problems
 
 
 def read_swaps(path: Path) -> "OrderedDict[str, list[tuple[str, str]]]":
