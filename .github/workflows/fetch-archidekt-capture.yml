@@ -134,6 +134,24 @@ jobs:
           # small probe_<sha8>.json. The asset itself is never committed
           # (300 MB). Exists because the Forge release shape changed and
           # the fix must be pinned against the real bundle layout.
+          # Eighth form (2026-12-26, Spellbook second opinion on brackets):
+          #   estimate-bracket: <deck.dck>
+          #   estimate-bracket: <corpus.json>#<deck name substring>
+          # POSTs that deck to Commander Spellbook's /estimate-bracket
+          # through the repo's own spellbook_bracket request code and
+          # saves the response bytes untouched plus a sidecar (what was
+          # sent, status, every response header). A refusal (auth, 4xx,
+          # rate limit) is captured the same way. The first POST form in
+          # this lane; it exists because the parser must be pinned
+          # against real replies and the sandbox cannot reach the host.
+          # May share a request.txt with the forms below.
+          if grep -q '^estimate-bracket:' tests/fixtures/_captures/request.txt; then
+            pip install -q -e . 2>&1 | tail -1
+            python3 -m commander_builder.spellbook_bracket \
+              --capture-request tests/fixtures/_captures/request.txt \
+              --out tests/fixtures/_captures
+            if ! grep -qE '^(probe|oracle-names|combos|url):' tests/fixtures/_captures/request.txt; then exit 0; fi
+          fi
           if grep -q '^probe: *https://' tests/fixtures/_captures/request.txt; then
             python3 - <<'PYPROBE'
           import hashlib, json, tarfile, time, urllib.request, zipfile
