@@ -6,6 +6,54 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 - Build shape lines in the audit (report only)
+
+- **Four lines per deck in `commander-bracket-audit`** (new module
+  `build_shape.py`): land count, draw with the looting counted out,
+  nonland cards of mana value 6 or more, and win routes. Example, the
+  owner's `[USER] Miku Current [B3]`: `lands: 35 (comparison 37-38, 36
+  fine)`, `draw: 9 (none are looting)`, `mana value 6 or more (nonland,
+  [Main]): 9, above the comparison's 3 to 4`, `win routes: 1 clears its
+  bar (go-wide combat), 1 thin (alternate win card). Single win-condition
+  cards: not counted (...)`.
+- **Report only.** The lines refuse no swap, are not guards, move no
+  bracket floor and change no category count. `data/swap_process.yaml`
+  (the owner's rules) is untouched. The comparison numbers are somebody
+  else's: guuse/claude-mtg-skills mtg-edh-build `references/methodology.md`
+  and `rating.md` (MIT), commit e85412a, read 2026-12-26, plus the EDHREC
+  2022 card-frequency mean land count of 35.9. They live as constants in
+  `build_shape.py`.
+- **No second classifier.** Lands come from the health grade's counter
+  (`deck_health._mana_health_signal`, which now takes an optional
+  `lookup`; front face decides, a spell-front MDFC is not a land and the
+  line says how many the deck has). Draw is the swap process tag
+  (`swap_process_guards.role_tags`). Routes are `win_routes`.
+- **Looting was being counted as draw, and still is.** The draw tag
+  matches "draw two cards" whatever follows, so Faithless Looting, Careful
+  Study, Cathartic Reunion, Thrill of Possibility and Frantic Search count
+  toward the draw floor. That is left alone; the line reports it, for
+  example `draw: 14 (5 are looting, net 9: ...)`. In the 58 primer decks
+  of the win-routes corpus, 20 decks hold at least one such card (37 in
+  all, at most 5 in one deck). `build_shape.filtering_draw` reads the
+  oracle text: an instant or sorcery whose draws minus discards minus the
+  spell itself gain no card, or a permanent whose every draw comes with a
+  discard of as many cards. Put-back (Brainstorm), "discard unless", "or
+  discard" and other players' discards are not counted as looting.
+- **Win routes are counted, not compared.** The comparison's "3 to 4"
+  counts single win-condition cards; `win_routes` finds kinds of win. On
+  the 58 primer decks 47 have fewer than three routes that clear their
+  bar, so a "fewer than 3" note would fire on four in five of them. The
+  line prints the route count and says the cards are not counted.
+- **Missing data is said, not guessed**: `at least N` with the number of
+  cards not in the local oracle cache, or `not checked: <why>` when more
+  than half are missing. A list that is not 100 cards says so beside its
+  land count.
+- Shown for the decks the report already lists; `--shape` prints every
+  scanned deck; `--mine` applies as before; `--json` carries
+  `build_shape` on every finding and `build_shape_source` on the report.
+- New fixture `tests/fixtures/oracle_looting_2026-12-26.json` (30 cards,
+  Scryfall bulk oracle data through the capture lane).
+
 ### 2026-12-26 - Fixes from the owner's first real audit run (511 decks)
 
 - **A land never fills "Permanent Castable for {C}".** `combo_requires`

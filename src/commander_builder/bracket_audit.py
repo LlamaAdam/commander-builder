@@ -38,6 +38,14 @@ Spellbook's bracket estimator about each deck (``spellbook_bracket``) and
 shows where it and this tool disagree. It is a flag for the owner to look
 at: it never changes ``floor``, ``contradicted`` or any reason line.
 
+BUILD SHAPE (2026-12-26, report only). Four lines per deck from
+``build_shape``: land count, draw with the looting counted out, nonland
+cards of mana value 6 or more, win routes. They sit beside comparison
+numbers that are not the owner's rules; they never change ``floor``,
+``contradicted`` or a reason line, and no guard reads them. Printed for
+the decks the report already lists (``--shape`` prints every deck);
+``--json`` carries them for every deck.
+
 The pool re-curation script (``scripts/recurate_bracket_pools.py``,
 decision BR-D3) reuses :func:`audit_deck` so both tools give one deck
 one answer.
@@ -389,6 +397,9 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         # 2026-12-26: cards the extra-turn / land-denial rules read and
         # set aside (a planeswalker's last ability, an opponent's turn).
         "not_counted": [],
+        # 2026-12-26: four report-only lines (``build_shape``). They never
+        # move ``floor`` or ``contradicted`` and no guard reads them.
+        "build_shape": None,
     }
     try:
         text = read_deck_text(path, warn=False)
@@ -397,6 +408,7 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
                        unchecked=[f"file could not be read ({exc})"])
         return finding
     result, unchecked = _estimate(text, declared, path, online)
+    finding["build_shape"] = _build_shape(text, online)
     from .combo_detection import combos_missing_a_piece
     finding["combos_not_counted"] = [
         f"{' + '.join(c.get('cards') or [])}: needs "
@@ -455,6 +467,56 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         finding["contradicted"] = True
         finding["state"] = "contradicted"
     return finding
+
+
+def _build_shape(text: str, online: bool) -> dict:
+    """``build_shape.build_shape`` over the deck, reading the same card
+    data as the rest of the audit (local snapshots unless ``online``).
+    Never raises."""
+    try:
+        from .build_shape import build_shape
+        from .scryfall_client import lookup_card
+        return build_shape(
+            text, lambda card: lookup_card(card, cache_only=not online))
+    except Exception as exc:  # noqa: BLE001 - a report line must not fail the audit
+        line = _plain(f"build shape: not checked: {type(exc).__name__}: {exc}")
+        return {"lines": [line]}
+
+
+def listed_decks(report: dict) -> list[dict]:
+    """The findings the text report names under any heading (a broken
+    bracket rule, a banned card, a rule zero flag, a combo not counted),
+    in scan order, each once."""
+    named = {id(f) for key in ("contradicted", "with_banned_cards",
+                               "ok_with_combos_not_counted")
+             for f in report.get(key) or []}
+    return [f for f in report.get("findings") or []
+            if id(f) in named or f.get("rule_zero_flags")]
+
+
+def _build_shape_lines(report: dict, *, every: bool) -> list[str]:
+    """The build shape section. Plain ASCII punctuation (the owner's
+    style rule); every line goes through ``swap_process.plain``."""
+    from .build_shape import COMPARISON_SOURCE
+    readable = [f for f in report.get("findings") or [] if f.get("build_shape")]
+    shown = readable if every else [f for f in listed_decks(report)
+                                    if f.get("build_shape")]
+    if not readable:
+        return []
+    lines = [
+        "",
+        "  Build shape (report only: blocks no swap, moves no floor; the "
+        "comparison numbers are not the owner's rules)",
+        f"    {COMPARISON_SOURCE}",
+    ]
+    for f in shown:
+        lines.append(f"  {f['deck']}")
+        lines.extend(f"      - {line}" for line in f["build_shape"]["lines"])
+    if not every:
+        lines.append(
+            f"  build shape: {len(shown)} of {len(readable)} deck(s) shown "
+            f"(the decks listed above); --shape prints every deck")
+    return [_plain(line) for line in lines]
 
 
 def _combo_check(text: str, unchecked: list[str]) -> tuple[list[dict], list[tuple[int, str]]]:
@@ -562,8 +624,16 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         "unchecked": global_unchecked,
         "decks_with_unchecked": sum(1 for f in findings if f["unchecked"]),
         "spellbook": _spellbook_summary(findings) if spellbook else None,
+        # 2026-12-26: where the build shape comparison numbers come from
+        # (each finding carries its own ``build_shape``).
+        "build_shape_source": _build_shape_source(),
         "findings": findings,
     }
+
+
+def _build_shape_source() -> str:
+    from .build_shape import COMPARISON_SOURCE
+    return COMPARISON_SOURCE
 
 
 def _spellbook_summary(findings: list[dict]) -> dict:
@@ -643,10 +713,12 @@ def _banned_lines(report: dict) -> list[str]:
     return [plain(line) for line in lines]
 
 
-def format_text(report: dict, *, step10: bool = False) -> str:
+def format_text(report: dict, *, step10: bool = False,
+                shape_all: bool = False) -> str:
     """The report as text. ``step10`` prints every step-10 row under a
     listed deck; by default only the rows that add something to the
-    reasons above them (:func:`step10_adds_something`)."""
+    reasons above them (:func:`step10_adds_something`). ``shape_all``
+    prints the build shape lines of every deck, not only the listed ones."""
     step10_hidden = 0
     lines = [
         f"Bracket audit - decks whose [B<n>] tag the rules of "
@@ -720,6 +792,7 @@ def format_text(report: dict, *, step10: bool = False) -> str:
             f"only - the rule floors above are name-based and complete); "
             f"--json lists them per deck"
         )
+    lines += _build_shape_lines(report, every=shape_all)
     if report.get("spellbook"):
         lines += _spellbook_lines(report)
     return "\n".join(_plain(line) for line in lines)
@@ -759,6 +832,12 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="print every swap-process step-10 line under a listed "
                          "deck (default: only the lines that add something to "
                          "the reasons above them)")
+    ap.add_argument("--shape", action="store_true",
+                    help="print the four report-only build shape lines (lands, "
+                         "draw with looting counted out, mana value 6 or more, "
+                         "win routes) for every deck scanned, not only the decks "
+                         "the report lists. They block nothing and change no "
+                         "verdict")
     args = ap.parse_args(argv)
     dirs = [Path(d) for d in (args.deck_dir or [DECK_DIR])]
     spellbook = None
@@ -767,7 +846,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         spellbook = SecondOpinion(use_cache=not args.spellbook_refresh)
     report = audit_dir(dirs, online=args.online, spellbook=spellbook, mine=args.mine)
     print(json.dumps(report, indent=2) if args.json
-          else format_text(report, step10=args.step10))
+          else format_text(report, step10=args.step10, shape_all=args.shape))
     if report["missing_dirs"] and not report["decks_scanned"]:
         return 2
     return 0
