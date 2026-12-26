@@ -71,6 +71,27 @@ def _bracket_verdict(floor: int, pieces: int, rules_as_of: str) -> str:
     return f"lowest bracket {floor} (rules of {rules_as_of})"
 
 
+def _required_pieces_text(combo: dict, named: int) -> str:
+    """`` (the 2 named cards plus ...)`` for a combo Spellbook lists with
+    required extra pieces; empty when it has none. Each piece is shown
+    with the deck card that fills it, or as not checked."""
+    requires = combo.get("requires") or []
+    if not requires:
+        return ""
+    detail = {d.get("name"): d for d in combo.get("requires_detail") or []}
+    parts = []
+    for req in requires:
+        name = str(req.get("name") or "?")
+        qty = int(req.get("quantity") or 1)
+        label = name + (f" x{qty}" if qty > 1 else "")
+        found = detail.get(req.get("name")) or {}
+        if found.get("state") == "met" and found.get("cards"):
+            parts.append(f"{label}: {', '.join(found['cards'])}")
+        else:
+            parts.append(f"{label}, not checked")
+    return f" (the {named} named cards plus {'; '.join(parts)})"
+
+
 def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
                  combos: Optional[list] = None,
                  lookup: Optional[Lookup] = None) -> list[dict]:
@@ -88,10 +109,14 @@ def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
     seen: set[frozenset] = set()
 
     def row(cards: list[str], produces: str, pieces: int, outcome: str, floor: int,
-            label: str, source: str, requires_state: str = "", case=None) -> dict:
+            label: str, source: str, requires_state: str = "", case=None,
+            extra: str = "") -> dict:
         wins_with = [c for c in (case.becomes_win_with if case else ()) if _key(c) in have]
         verdict = _bracket_verdict(floor, pieces, bracket_rules.RULES_AS_OF)
-        line = (f"{' + '.join(cards)}: {pieces} pieces, outcome alone {outcome}, "
+        # ``extra`` says what the pieces beyond the named cards are. Without
+        # it the owner's first run read "Emiel the Blessed + Enduring
+        # Vitality: 4 pieces" beside two names (2026-12-26).
+        line = (f"{' + '.join(cards)}: {pieces} pieces{extra}, outcome alone {outcome}, "
                 f"{verdict}, label {label}")
         if case and case.action:
             line += f", {case.action.replace('_', ' ')}"
@@ -125,7 +150,8 @@ def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
             label = "official_text"
         outcome = case.outcome_alone if case and case.outcome_alone else outcome_alone(combo)
         rows.append(row(cards, str(combo.get("produces") or ""), pieces, outcome, floor,
-                        label, "spellbook", str(combo.get("requires_state") or ""), case))
+                        label, "spellbook", str(combo.get("requires_state") or ""), case,
+                        extra=_required_pieces_text(combo, len(cards))))
 
     for keyset, case in cases.items():
         if keyset in seen or not keyset <= have:

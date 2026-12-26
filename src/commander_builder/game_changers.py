@@ -506,9 +506,12 @@ def offline_game_changers() -> frozenset[str]:
     _FALLBACK_USED = True
     if why not in _FALLBACK_WARNED:
         _FALLBACK_WARNED.add(why)
+        # 2026-12-26: the message used to end "Run load_game_changers()
+        # online to refresh", a Python function the owner cannot run from
+        # a prompt. REFRESH_COMMAND is the command line that does it.
         print(f"[game_changers] WARN: using the BUNDLED Game Changers list "
-              f"({len(_FALLBACK)} cards, hand-synced) — {why}. Run "
-              f"load_game_changers() online to refresh.",
+              f"({len(_FALLBACK)} cards, hand-synced): {why}. To refresh it "
+              f"from WotC's page (needs internet), run:  {REFRESH_COMMAND}",
               file=sys.stderr, flush=True)
     return _FALLBACK
 
@@ -679,6 +682,11 @@ def clear_memo() -> None:
     _LAST_FETCH_DEGRADED = False
 
 
+#: The command line that refreshes the on-disk Game Changers cache (this
+#: module's ``__main__`` block). Named in the bundled-list warning.
+REFRESH_COMMAND = "python -m commander_builder.game_changers --refresh"
+
+
 def load_game_changers(force_refresh: bool = False) -> set[str]:
     """Load the cached Game Changers list. Triggers a fetch if cache is stale
     or missing. Returns the fallback set on any error so audits don't break.
@@ -704,7 +712,7 @@ def load_game_changers(force_refresh: bool = False) -> set[str]:
         # audits are running on the bundled fallback list for this window.
         print(
             f"[game_changers] fetch degraded to the bundled fallback "
-            f"({len(result)} cards) — serving it for {ttl:g}s before "
+            f"({len(result)} cards); serving it for {ttl:g}s before "
             f"retrying.",
             file=sys.stderr, flush=True,
         )

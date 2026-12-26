@@ -70,7 +70,7 @@ def test_plan_proposes_moves_with_reasons(decks):
     cradle = moves[CRADLE_3]
     assert (cradle["from"], cradle["to"]) == (3, 4)
     assert cradle["reasons"] == [
-        "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3"]
+        "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket 3"]
     assert cradle["target_pool_exists"] is True
     over = moves[OVER_4]
     assert (over["from"], over["to"]) == (4, 5)

@@ -391,7 +391,7 @@ def test_audit_line_says_what_the_card_does(tmp_path):
     assert finding["floor"] == 5 and finding["contradicted"]
     assert finding["reasons"] == [
         "mass land denial (Blood Moon: changes what mana lands produce; "
-        "Winter Orb: keeps lands tapped) — only Bracket 5 allows it"]
+        "Winter Orb: keeps lands tapped) - only Bracket 5 allows it"]
 
 
 # --------------------------------------------------------------------------- #

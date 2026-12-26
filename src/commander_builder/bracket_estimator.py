@@ -237,10 +237,9 @@ def _lookup_shapes(name: str, lookup: CardLookup) -> dict[str, Optional[str]]:
 #   * REPEATABLE (hard B4 floor next to any extra-turn card): the enabler
 #     survives its own use or rebuys spells en masse — buyback returns
 #     the copy engine to hand every cast (Reiterate); a permanent
-#     copies every turn spell you cast, forever (Mirari); a fetchable
-#     land re-tops the turn spell each time it re-enters (Mystic
-#     Sanctuary); a mass rebuy hands the whole graveyard back
-#     (Timetwister, Underworld Breach, Past in Flames).
+#     copies every turn spell you cast, forever (Mirari); a mass rebuy
+#     hands the whole graveyard back (Timetwister, Underworld Breach,
+#     Past in Flames).
 #   * ONE-SHOT (weighted signal, never a floor by itself): single rebuys and
 #     single copies — Eternal Witness / Regrowth / Mystic Retrieval
 #     (one card back, once), Snapcaster Mage / Torrential Gearhulk
@@ -261,8 +260,6 @@ def _lookup_shapes(name: str, lookup: CardLookup) -> dict[str, Optional[str]]:
 _EXTRA_TURN_REPEATABLE_ENABLERS = frozenset(c.lower() for c in (
     # Buyback / permanent copy engines
     "Reiterate", "Mirari",
-    # Fetchable, recurring graveyard-to-library rebuy
-    "Mystic Sanctuary",
     # Mass rebuy
     "Timetwister", "Underworld Breach", "Past in Flames",
 ))
@@ -272,6 +269,17 @@ _EXTRA_TURN_ONESHOT_REBUYS = frozenset(c.lower() for c in (
     "Archaeomancer", "Mnemonic Wall", "Scholar of the Ages",
     "Eternal Witness", "Regrowth", "Mystic Retrieval",
     "Snapcaster Mage", "Torrential Gearhulk",
+    # 2026-12-26, moved here from the repeatable list after the owner's
+    # first real audit ("1 extra-turn card (Notorious Throng) with a
+    # repeatable recursion engine (Mystic Sanctuary)" floored a deck at
+    # B4). Its text is one enters trigger: "When this land enters
+    # untapped, you may put target instant or sorcery card from your
+    # graveyard on top of your library." One card back, once, the same as
+    # Archaeomancer; doing it again needs a way to replay the land, which
+    # a name list cannot see. WotC's wording is "a single Time Warp in
+    # your deck that contains A LOT OF WAYS to recur instants and
+    # sorceries": one land is not that.
+    "Mystic Sanctuary",
     # Single stack copy
     "Narset's Reversal", "Twincast", "Fork", "Dualcaster Mage",
 ))

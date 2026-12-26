@@ -98,7 +98,7 @@ def test_bracket_audit_does_not_floor_hash_for_the_missing_piece(tmp_path, monke
         f = bracket_audit.audit_deck(deck)
     assert not f["contradicted"], f["reasons"]
     assert f["combos_not_counted"] == [
-        "Hullbreaker Horror + Sol Ring: needs Permanent Castable for {C} — none in the deck"]
+        "Hullbreaker Horror + Sol Ring: needs Permanent Castable for {C} - none in the deck"]
     deck.write_text(_deck("Hullbreaker Horror", "Sol Ring", "Ornithopter"), encoding="utf-8")
     with bracket_audit.offline_game_changers():
         f = bracket_audit.audit_deck(deck)

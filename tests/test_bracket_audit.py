@@ -21,7 +21,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 MIKU_CURRENT = (FIXTURES / "miku_current_2026-12-19.dck").read_text("utf-8")
 MIKU_BATCH1 = (FIXTURES / "miku_batch1_2026-12-19.dck").read_text("utf-8")
 
-CRADLE = "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3"
+CRADLE = "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket 3"
 
 
 def _snapshot(folder: Path) -> dict:
@@ -100,9 +100,9 @@ def test_two_extra_turn_cards(tmp_path):
     f = _audit_text(tmp_path, "[USER] Turns [B3].dck", _with_cards(
         MIKU_BATCH1, ["Time Warp", "Temporal Manipulation"]))
     assert f["contradicted"]
-    assert any(r.startswith("2 extra-turn cards (Time Warp, Temporal "
+    assert any(r.startswith("2 extra-turn cards (Time Warp; Temporal "
                             "Manipulation)") or
-               r.startswith("2 extra-turn cards (Temporal Manipulation, "
+               r.startswith("2 extra-turn cards (Temporal Manipulation; "
                             "Time Warp)") for r in f["reasons"])
 
 
@@ -114,7 +114,7 @@ def test_mass_land_denial_and_too_much_fast_mana_at_bracket_four(tmp_path):
     # 2026-12-26: the line also says what the card's text does (the rule
     # shape from bracket_card_rules), so the reader sees why it counts.
     assert any("mass land denial (Armageddon: destroys, exiles, bounces or "
-               "takes all lands) — only Bracket 5 allows it" == r
+               "takes all lands) - only Bracket 5 allows it" == r
                for r in f["reasons"])
     assert any(r.startswith("4 Permanent Fast Mana Game Changers exceeds "
                             "Bracket 4's three") for r in f["reasons"])
@@ -124,7 +124,7 @@ def test_game_changer_in_a_bracket_two_deck(tmp_path):
     f = _audit_text(tmp_path, "[USER] Casual [B2].dck", MIKU_BATCH1)
     assert f["contradicted"] and f["floor"] == 3
     assert f["reasons"] == [
-        "2 Game Changers (Aura Shards, Seedborn Muse) — Bracket 2 allows none"]
+        "2 Game Changers (Aura Shards; Seedborn Muse) - Bracket 2 allows none"]
 
 
 def test_same_list_tagged_bracket_four_is_not_listed(tmp_path):
@@ -155,7 +155,8 @@ def test_offline_run_says_what_it_could_not_check(tmp_path, monkeypatch):
     report = ba.audit_dir([MIKU_DIR])  # network_block is autouse
     assert report["online"] is False
     assert report["unchecked"] == [
-        "Game Changers: no trusted local cache — the bundled list was used"]
+        "Game Changers: no trusted local cache - the bundled list was used (to refresh it, "
+        "with internet:  python -m commander_builder.game_changers --refresh)"]
     text = ba.format_text(report)
     assert "offline (local caches only)" in text
     assert "not checked: Game Changers" in text
