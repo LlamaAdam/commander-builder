@@ -350,12 +350,32 @@ _ARTIFACT_ENCHANTMENT_PATTERNS: tuple[str, ...] = (
 # graveyard as a COST, and counting those as hate would tell a dredge
 # deck it is well defended against dredge decks.
 _GRAVEYARD_HATE_PATTERNS: tuple[str, ...] = (
-    r"exile target player'?s graveyard",
-    r"exile [^.]{0,40}\bfrom (?:a|target player'?s|each|all|their) graveyards?",
+    # 2026-12-26, checked against Scryfall's graveyard hate tag: the
+    # first cut read "target player's graveyard", "from a graveyard" and
+    # "each opponents' graveyard" only. Added: "target opponent's
+    # graveyard" (Release to Memory), "any number of target players'
+    # graveyards" (Stonespeaker Crystal), "from a single graveyard"
+    # (Unlicensed Hearse), "from an opponent's graveyard" (General Kudro),
+    # "from graveyards" (Erebos's Intervention), "each opponent's
+    # graveyard" (Ashiok, Dream Render: ``opponents?'? `` wanted a space
+    # after the apostrophe), "exiles their graveyard" (Death in Heaven,
+    # Strategic Betrayal), "into an opponent's graveyard ... exile it
+    # instead" (Leyline of the Void) and "instead exile it" (Dauthi
+    # Voidwalker), "in graveyards and libraries can't" (Grafdigger's
+    # Cage). Your own graveyard as a cost ("from your graveyard") is
+    # still never read.
+    r"exile target (?:player|opponent)'?s graveyard",
+    r"exile any number of target players' graveyards",
+    r"exile [^.]{0,40}\bfrom (?:a|a single|an opponent's|each opponent's"
+    r"|target player'?s|each|all|their) graveyards?",
+    r"exile [^.]{0,40}\btarget [^.]{0,30}cards from graveyards",
     r"exile all (?:cards|creature cards)[^.]{0,40}graveyards?",
-    r"exile (?:each|all) (?:opponents?'? )?graveyards?",
+    r"exile (?:each|all) (?:opponents?(?:'s|')? )?graveyards?",
+    r"\bexiles (?:[^.]{0,40}\band )?their graveyard",
     r"would be put into a graveyard[^.]{0,60}exile it instead",
-    r"cards? in graveyards? can'?t",
+    r"would be put into an opponent's graveyard[^.]{0,60}"
+    r"(?:exile it instead|instead exile it)",
+    r"cards? in graveyards?(?: and libraries)? can'?t",
     r"exile target card from a graveyard",
 )
 

@@ -653,6 +653,36 @@ def is_land(card_name: str) -> bool:
 # Highest-scoring matched role wins. Multiple roles may apply but we
 # return the strongest one for category-style display.
 
+# What a draw clause may count, 2026-12-26. The first table read only "a
+# card", "two cards", "three cards", one digit, "x cards" and "cards
+# equal", so Goblin Lore ("Draw four cards"), Asmodeus ("Draw seven
+# cards"), Vilis ("draw that many cards") and Hydroid Krasis ("draw half
+# X cards") were not draw. "an additional card" keeps its own pattern.
+_DRAW_COUNT = (
+    r"(?:a card|(?:two|three|four|five|six|seven|eight|nine|ten|\d+|x|half x"
+    r"|that many|up to \w+) cards|cards equal)"
+)
+# "draw a card" that is not a card for you: a replacement or a condition
+# ("If you would draw a card, ...", Laboratory Maniac, the dredge
+# reminder; "Whenever you draw a card, ...", Psychosis Crawler) and the
+# gift reminder ("they draw a card"). A card with a real draw clause
+# beside one of these (Niv-Mizzet, Parun; Teferi's Ageless Insight) is
+# still matched on that clause.
+_DRAW_NOT_A_DRAW = (
+    r"(?<!would )(?<!whenever you )(?<!time you )(?<!they )"
+    # Somebody else's card: "target opponent may draw a card"
+    # (Phelddagrif), "defending player may draw a card" (Sibilant
+    # Spirit), "any number of target opponents each draw a card"
+    # (Communal Brewing), "have target opponent draw a card" (Alania).
+    # "you and target opponent each draw" still counts: you are one of
+    # the two. "its controller may draw a card" is left as it was
+    # (counted): on Selvala, Heart of the Wilds, Edric and Fecundity the
+    # controller is you whenever the creature is yours. The price is Vex
+    # ("That spell's controller may draw a card"), which stays counted.
+    r"(?<!opponent may )(?<!opponents may )(?<!player may )"
+    r"(?<!opponents each )(?<!opponent )"
+)
+
 _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
     # Order roughly matches priority when multiple apply.
     ("land", [
@@ -686,6 +716,26 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
             r"x|that much|an? amount of) mana\b",
             None, 50,
         ),
+        # Same mana, other wording (2026-12-26, checked against Scryfall's
+        # ramp tag): "add an additional {B}" / "add an additional one mana
+        # of that color" (Crypt Ghast, Caged Sun), "Add an amount of {G}
+        # equal to ..." (Karametra's Acolyte, Mana Drain: the pattern
+        # above wants the word "mana" after "amount of"), "add that much
+        # {R}" (Neheb, Dreadhorde Champion).
+        (r"\badd an additional (?:\{[wubrgc]\}|one mana)", None, 50),
+        (r"\badd (?:an amount of|x|that much) \{[wubrgc]\}", None, 50),
+        # "adds", when the land is yours or every player's: Wild Growth
+        # ("Whenever enchanted land is tapped for mana, its controller
+        # adds an additional {G}"), Mana Flare ("Whenever a player taps a
+        # land for mana, that player adds ..."). Tied to "tapped for
+        # mana" so a bare "that player adds" is not read.
+        (r"\btap(?:s|ped)? [^.\n]{0,40}for mana, (?:its controller|that player) adds\b",
+         None, 50),
+        # "Target player searches their library for a basic land card,
+        # puts it onto the battlefield" (Fertilid): you may be the target.
+        # "Its controller may search their library" (Path to Exile) is
+        # the other player's land and is not read.
+        (r"\btarget player searches their library[^.]{0,80}\bland\b", None, 80),
         (r"(?:put|return)[^.]+land card[^.]+(?:onto the battlefield|to the battlefield)", None, 80),
         (r"create a treasure token", None, 40),
         # Plural / variable Treasure production — "create two Treasure
@@ -703,7 +753,30 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         ),
     ]),
     ("draw", [
-        (r"draw (?:a card|two cards|three cards|\d cards|x cards|cards equal)", None, 70),
+        # YOUR draw, imperative or "you draw": see ``_DRAW_COUNT`` and
+        # ``_DRAW_NOT_A_DRAW`` above the table (2026-12-26).
+        (_DRAW_NOT_A_DRAW + r"\bdraw " + _DRAW_COUNT, None, 70),
+        # A player you may choose, or every player, draws: Sign in Blood
+        # ("Target player draws two cards"), Wheel of Fortune ("Each
+        # player discards their hand, then draws seven cards"), Windfall
+        # ("... then draws cards equal to ..."). The drawer and "draws"
+        # sit in one sentence with no "opponent" between them. "Each
+        # player who ..." (Shatter the Sky) is a condition you may not
+        # meet and is left out, as are "each opponent", "target
+        # opponent", "each other player", "that player" and "its
+        # controller".
+        (r"\b(?:target|each) player (?!who\b)(?:(?!opponent)[^.\n])*?\b(?:draws|may draw) "
+         + _DRAW_COUNT, None, 70),
+        # Every player's draw step, upkeep or end step, yours included:
+        # Howling Mine ("At the beginning of each player's draw step,
+        # ... that player draws an additional card"), Font of Mythos
+        # ("two additional cards"), Seizan ("each player's upkeep, that
+        # player loses 2 life and draws two cards"). A bare "that player
+        # draws" is not read: after "Whenever an opponent ..." it is
+        # their card, not yours.
+        (r"\bat the beginning of each player's [^.\n]*?\bthat player "
+         r"(?:(?!opponent)[^.\n])*?\bdraws (?:" + _DRAW_COUNT
+         + r"|\w+ additional cards?)", None, 70),
         # "Draw two additional cards" / "draw an additional card" —
         # Sylvan Library / Howling Mine style. The "additional"
         # qualifier between the number and "cards" broke the literal
@@ -739,6 +812,25 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         (r"return target (?:creature|permanent|nonland) (?:to its owner's hand|to your hand)", None, 50),
         (r"target creature gets -\d+/-\d+", None, 40),
         (r"deals \d+ damage to (?:any target|target)", None, 50),
+        # A number or "another" between the verb and "target"
+        # (2026-12-26): "Destroy up to two target artifacts" (Force of
+        # Vigor), "destroy another target creature" (Noxious Gearhulk),
+        # "exile up to one target nonland permanent" (Grasp of Fate),
+        # "Exile X target creatures" (Curse of the Swine).
+        (r"destroy (?:up to \w+ |another |any number of |x |two |three )(?:other )?target",
+         None, 70),
+        # Not read: "exile up to one target ... card from a graveyard"
+        # (Lara Croft) answers no permanent, and "exile another target
+        # permanent you own, then return it" (Aminatou, Ghostly Flicker,
+        # Displacer Kitten) is a flicker of your own card.
+        (r"exile (?:up to \w+ |another |any number of |x |two |three )(?:other )?target"
+         r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)", None, 75),
+        # X where the patterns above want digits: "deals X damage to any
+        # target" (Dragon Tempest), "deals 4 damage to up to one target
+        # creature" (Mjolnir), "Target creature gets -X/-X".
+        (r"deals x damage to (?:any target|target)", None, 50),
+        (r"deals (?:\d+|x) damage to (?:up to \w+ |another )target", None, 50),
+        (r"target creature gets -x/-x", None, 40),
         (r"counter target spell", None, 65),
         # Restricted counterspells — Negate ("counter target
         # noncreature spell"), Dovin's Veto, Swan Song ("counter target
@@ -769,6 +861,14 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # a creature") never match — same guard interaction.py's edict
         # pattern uses.
         (r"(?:each|target) (?:opponent|player) sacrifices? a creature", None, 65),
+        # Edicts the line above does not read (2026-12-26): a number
+        # ("Each player sacrifices two creatures", Liliana, Dreadhorde
+        # General; "thirteen creatures", Blasphemous Edict), a qualifier
+        # ("a nontoken creature", Accursed Marauder) and "each other
+        # player" (Grave Pact). "all", "the" and "another" are not
+        # numbers and stay out.
+        (r"(?:each|target) (?:other )?(?:opponent|player) sacrifices? "
+         r"(?!all\b|the\b|another\b)\w+ (?:nontoken |attacking )?creatures?\b", None, 65),
     ]),
     ("wipe", [
         (r"destroy all (?:creatures|nonland|nonland permanents|permanents)", None, 90),
@@ -838,6 +938,21 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # "all creatures get -X/-X" (Toxic Deluge).
         # Live audit 2026-05-13 caught Toxic Deluge returning "other".
         (r"all creatures get -[\dxn]+/-[\dxn]+", None, 80),
+        # The same shrink said of "each creature" or with a qualifier
+        # (2026-12-26): "each creature gets -X/-X" (The Meathook
+        # Massacre), "each other creature gets -1/-1" (Massacre Girl),
+        # "Each non-Vampire creature gets -X/-X" (Olivia's Wrath), "all
+        # other creatures get -2/-2" (Demon of Dark Schemes), "all
+        # non-Zombie creatures get -1/-1" (Noxious Ghoul). One-sided
+        # shrinks ("creatures your opponents control get -2/-2") are not
+        # read here.
+        (r"each (?:other )?(?:non-?\w+ )?creature gets -[\dxn]+/-[\dxn]+", None, 80),
+        (r"all (?:other |non-?\w+ )creatures get -[\dxn]+/-[\dxn]+", None, 80),
+        # "to each other creature" (Raging Swordtooth), "to each
+        # non-Dragon creature" (Desolation of Smaug), "to each
+        # nonartifact creature" (Delete): the damage patterns above stop
+        # at "each creature".
+        (r"deals (?:\d+|x) damage to each (?:other |non-?\w+ )creature", None, 75),
     ]),
     ("protection", [
         (r"hexproof", None, 50),
