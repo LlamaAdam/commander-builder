@@ -79,7 +79,11 @@ def tagged(q: str, tag: str) -> int:
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("name, phrase", [
     # number words past "three"
-    ("Goblin Lore", "Draw four cards"),
+    # ("Goblin Lore", "Draw four cards") stood here. The pattern still
+    # reads it; the card is looting (four drawn, three discarded, the
+    # spell gone) and is not draw since the owner's decision of
+    # 2026-12-26: see test_looting_is_no_longer_draw below.
+    ("Into the Story", "Draw four cards"),
     ("Will of the Jeskai", "draw five cards"),
     ("Asmodeus the Archfiend", "Draw seven cards"),
     ("Jin-Gitaxias, Core Augur", "draw seven cards"),
@@ -212,7 +216,7 @@ def test_draw_shapes_that_are_not_counted(name, phrase):
 
 def test_the_classifier_agrees_with_the_tag():
     """``classify_role`` reads the same table: the bucket moves too."""
-    for name in ("Goblin Lore", "Sign in Blood", "Wheel of Fortune", "Windfall",
+    for name in ("Into the Story", "Sign in Blood", "Wheel of Fortune", "Windfall",
                  "Compulsive Research", "Howling Mine"):
         c = card(name)
         assert staples.classify_role(c["oracle_text"], c["type_line"]) == "draw", name
@@ -226,11 +230,20 @@ def test_the_classifier_agrees_with_the_tag():
 # --------------------------------------------------------------------------- #
 def test_draw_tag_against_scryfalls_draw_tag():
     """The 1050 most played commander-legal cards Scryfall tags draw: 970
-    are not lands; the tag read 814 of them before this change."""
+    are not lands; the tag read 814 of them before this change and 922
+    after it. Since the owner's decision of 2026-12-26 (looting is not
+    draw) 82 of those 922 are left out as looting, which leaves 840."""
     pool = in_search("f:commander otag:draw")
     assert len(pool) == 970
-    assert tagged("f:commander otag:draw", "draw") == 922
-    missed = [c["name"] for c in pool if "draw" not in guards.role_tags(c)]
+    assert tagged("f:commander otag:draw", "draw") == 840
+    looting = [c["name"] for c in pool
+               if staples.looting_left_out(c["oracle_text"], c["type_line"])]
+    assert len(looting) == 82
+    assert all(bs.filtering_draw(card(n)) for n in looting)
+    assert {"Faithless Looting", "Frantic Search", "Careful Study",
+            "Prismari Command", "Burning Inquiry"} <= set(looting)
+    missed = [c["name"] for c in pool
+              if "draw" not in guards.role_tags(c) and c["name"] not in looting]
     # What is left is not a draw clause the table could read: becoming
     # the monarch (21 cards), another player's draw, "that player
     # draws", cards put into your hand without the word draw.
@@ -251,10 +264,22 @@ def test_draw_tag_against_scryfalls_draw_tag():
 
 def test_wheels_are_draw():
     """Scryfall's wheel tag, all 140 commander-legal cards (139 are not
-    lands): 43 were draw before this change."""
+    lands): 43 were draw before this change, 126 after it. Twelve of
+    those trade the hand card for card ("Discard all the cards in your
+    hand, then draw that many cards", Tolarian Winds) and are looting
+    since the owner's decision of 2026-12-26; a wheel that draws a
+    stated seven (Wheel of Fortune) is still draw."""
     pool = in_search("f:commander otag:wheel")
     assert len(pool) == 139
-    assert tagged("f:commander otag:wheel", "draw") == 126
+    assert tagged("f:commander otag:wheel", "draw") == 114
+    assert sorted(c["name"] for c in pool
+                  if staples.looting_left_out(c["oracle_text"], c["type_line"])) == [
+        "Book Devourer", "Cavalier of Flame", "Decaying Time Loop",
+        "Fateful Showdown", "Forgotten Creation", "Illuminate History",
+        "Leave // Chance", "Neheb, Dreadhorde Champion", "Queen Kayla bin-Kroog",
+        "Shattered Perception", "Soratami Seer", "Tolarian Winds",
+    ]
+    assert "draw" in tags("Wheel of Fortune")
 
 
 def test_cards_that_say_draw_and_scryfall_does_not_tag_draw():
@@ -291,19 +316,25 @@ def _corpus_counts(tag: str) -> dict[str, int]:
 
 
 def test_draw_counts_of_the_58_primer_decks():
-    """Before this change 25 of the 58 were under the draw floor of 10.
-    Three crossed it upward (Gobs of Goblins 7 to 10, Wilhelt 9 to 10,
-    Rograkh Silas storm 6 to 10); none crossed downward."""
+    """Before the draw tag fix 25 of the 58 were under the draw floor of
+    10. Three crossed it upward (Gobs of Goblins 7 to 10, Wilhelt 9 to
+    10, Rograkh Silas storm 6 to 10), which left 22.
+
+    Owner decision 2026-12-26, looting is not draw: 20 decks count fewer
+    draw cards, the mean goes from 11.3 to 10.6, and one deck crosses
+    the floor downward (Fire Lord Azula, 12 to 7: Faithless Looting,
+    Thrill of Possibility and the like), which makes 23 under it."""
     counts = _corpus_counts("draw")
     assert len(counts) == 58
-    assert sum(1 for n in counts.values() if n < 10) == 22
+    assert sum(1 for n in counts.values() if n < 10) == 23
     assert sorted(counts.values()) == [
-        3, 3, 3, 5, 5, 5, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 9, 9, 9, 9, 9,
-        10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12, 12,
-        12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 16, 16, 17, 18, 18, 26,
-        31, 38,
+        3, 3, 3, 3, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 9, 9, 9, 9, 9,
+        10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11,
+        12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 14, 15, 15, 18, 24, 26,
+        38,
     ]
     by_name = {CORPUS[k]["name"]: n for k, n in counts.items()}
+    assert by_name["The Cold-Blooded Flame | Fire Lord Azula"] == 7
     assert by_name["Gobs of Goblins"] == 10
     assert by_name["Upping the Average - Wilhelt, the Rotcleaver"] == 10
     assert by_name["[cEDH] Rograkh Silas Storm Combo"] == 10
@@ -348,10 +379,10 @@ def test_ramp_shapes_that_are_counted_now(name, phrase):
     # the other player's land
     ("Path to Exile", "Its controller may search their library for a basic land card"),
     ("Settle the Wreckage", "That player may search their library"),
-    # not the class fixed here: left for the owner (see the changelog)
-    ("Exploration", "You may play an additional land"),
+    # Exploration ("You may play an additional land") and Arbor Elf
+    # ("Untap target Forest") stood here "for the owner". He decided on
+    # 2026-12-26 that both count: tests/test_owner_decisions.py.
     ("Risen Reef", "you may put it onto the battlefield tapped"),
-    ("Arbor Elf", "Untap target Forest"),
 ])
 def test_ramp_shapes_that_are_not_counted(name, phrase):
     c = card(name)
@@ -413,9 +444,9 @@ def test_wipe_shapes_that_are_counted_now(name, phrase):
 
 
 @pytest.mark.parametrize("name, phrase", [
-    # one-sided, counters, "sacrifices the rest": larger than this fix
-    ("Massacre Wurm", "creatures your opponents control get -2/-2"),
-    ("Black Sun's Zenith", "Put X -1/-1 counters on each creature"),
+    # Massacre Wurm (one-sided) and Black Sun's Zenith (-1/-1 counters)
+    # stood here "for the owner"; he decided on 2026-12-26 that both
+    # count: tests/test_owner_decisions.py. Still not read:
     ("Cataclysmic Gearhulk", "then sacrifices the rest"),
 ])
 def test_wipe_shapes_that_are_not_counted(name, phrase):
@@ -458,16 +489,19 @@ def test_graveyard_hate_shapes_that_are_not_counted(name, phrase):
 
 
 def test_other_tags_against_scryfalls_tags():
-    """Nonland cards of each pool the tag reads, before -> after:
-    ramp 501 -> 524 of 661, removal 334 -> 387 of 684, wipe 212 -> 226 of
-    347, graveyard hate 173 -> 230 of 344. What is still unread is listed
-    in docs/CHANGELOG.md; none of it is the number-word or third-person
-    class."""
+    """Nonland cards of each pool the tag reads, before -> after the tag
+    fix -> after the owner's decisions of 2026-12-26 (extra land drops,
+    doublers, untappers; bounce, tucks, -1/-1 counters, pacifying Auras;
+    one-sided wipes, counters on each creature, mass artifact and
+    enchantment removal): ramp 501 -> 524 -> 566 of 661, removal 334 ->
+    387 -> 426 of 684, wipe 212 -> 226 -> 254 of 347, graveyard hate 173
+    -> 230 (unchanged) of 344. What is still unread is listed in
+    docs/CHANGELOG.md."""
     assert len(in_search("f:commander otag:ramp")) == 661
-    assert tagged("f:commander otag:ramp", "ramp") == 524
+    assert tagged("f:commander otag:ramp", "ramp") == 566
     assert len(in_search("f:commander otag:removal")) == 684
-    assert tagged("f:commander otag:removal", "removal") == 387
+    assert tagged("f:commander otag:removal", "removal") == 426
     assert len(in_search("f:commander otag:board-wipe")) == 347
-    assert tagged("f:commander otag:board-wipe", "wipe") == 226
+    assert tagged("f:commander otag:board-wipe", "wipe") == 254
     assert len(in_search("f:commander otag:graveyard-hate")) == 344
     assert tagged("f:commander otag:graveyard-hate", "graveyard_hate") == 230

@@ -134,8 +134,20 @@ def default_is_land(name: str) -> Optional[bool]:
 
 
 def _deck_names(deck_text: str) -> list[str]:
+    """One entry per COPY (``12 Forest`` is twelve entries).
+
+    2026-12-26: this returned one entry per line, which was the same
+    thing for every count the guards made (a Commander deck holds one of
+    each nonbasic card) until the owner's land floor of 35: a deck's
+    lands are mostly basics, several copies to a line, and one entry per
+    line would have read 36 lands as about 20. ``_swap`` removes one
+    entry, so cutting a basic removes one copy.
+    """
     from .deck_library_analyzer import iter_deck_cards
-    return [name for _qty, name in iter_deck_cards(deck_text)]
+    out: list[str] = []
+    for qty, name in iter_deck_cards(deck_text):
+        out.extend([name] * max(1, min(int(qty), 100)))
+    return out
 
 
 def _names_as_deck(names: Iterable[str]) -> str:

@@ -751,6 +751,60 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
             r"x|that many|a number of) treasure tokens",
             None, 40,
         ),
+        # ----------------------------------------------------------------
+        # Owner decision 2026-12-26: extra land drops, mana doublers and
+        # untappers count as ramp. Checked against
+        # tests/fixtures/scryfall_owner_decision_pools_2026-12-26.json.gz.
+        # ----------------------------------------------------------------
+        # Extra land drops: "You may play an additional land on each of
+        # your turns" (Exploration, Oracle of Mul Daya), "two additional
+        # lands" (Azusa, Lost but Seeking), "up to three additional lands
+        # this turn" (Summer Bloom), "X additional lands" (Nahiri's
+        # Lithoforming), "any number of lands" (Fastbond). Burgeoning
+        # ("put a land card from your hand onto the battlefield") was
+        # already read by the land-card pattern above.
+        (r"\bplay (?:an|one|two|three|x|up to \w+) additional lands?\b", None, 50),
+        (r"\bplay any number of (?:additional )?lands\b", None, 50),
+        # Mana doublers the "add" patterns do not read: "it produces twice
+        # as much of that mana instead" (Mana Reflection), "three times as
+        # much" (Nyxbloom Ancient, Virtue of Strength), "Double the amount
+        # of each type of unspent mana you have" (Doubling Cube), and
+        # "tapped for mana of the chosen color, its controller adds an
+        # additional one mana" (Gauntlet of Power: the pattern above wants
+        # "for mana," with nothing between). Zendikar Resurgent, Mirari's
+        # Wake and Caged Sun were already read.
+        (r"\bproduces (?:twice|three times) as much\b", None, 50),
+        (r"\bdouble the amount of each type of unspent mana\b", None, 50),
+        (r"\btapped for mana of the chosen color, its controller adds\b", None, 50),
+        # Untappers of YOUR lands, of all your permanents, or of a land or
+        # permanent you choose: "untap all lands you control" (Wilderness
+        # Reclamation, Bear Umbra, Sword of Feast and Famine), "Untap all
+        # permanents you control during each other player's untap step"
+        # (Seedborn Muse), "Untap all nonland permanents you control"
+        # (Dramatic Reversal), "Untap all Forests" (Patron of the Orochi),
+        # "untap all creatures and lands" (Awakening), "{T}: Untap another
+        # target permanent" (Kiora's Follower), "{T}: Untap target land"
+        # (Voyaging Satyr), "Untap target Forest" (Arbor Elf), "Untap two
+        # target lands" (Garruk Wildspeaker).
+        #
+        # NOT read, on purpose: "untap all creatures you control" and
+        # "untap all attacking creatures" (Aggravated Assault, Hellkite
+        # Charger: a second combat, no mana), "untap all artifacts you
+        # control" (Unwinding Clock), "untap target creature", "untap
+        # target artifact" (Voltaic Key), "untap enchanted creature"
+        # (Pemmin's Aura, Freed from the Real: mana only on a mana
+        # creature), "you may tap or untap target permanent" (Pestermite,
+        # Derevi: a tempo trick first), "Untap target permanent and gain
+        # control of it" (Word of Seizing), "untap up to three lands"
+        # with no target (Frantic Search, Rewind: a free spell, the cost
+        # paid back), and every "doesn't untap".
+        (r"\buntaps? all (?:creatures and )?(?:basic )?"
+         r"(?:lands|forests|islands|swamps|mountains|plains)\b"
+         r"(?! (?:target|that|an|each) (?:player|opponent))", None, 50),
+        (r"\buntap all (?:nonland )?permanents you control\b", None, 50),
+        (r"(?<!tap or )\buntap (?:another |up to \w+ |two |three |x )?"
+         r"target (?:lands?|permanents?|forest|island|swamp|mountain|plains)\b"
+         r"(?! and gain control)", None, 50),
     ]),
     ("draw", [
         # YOUR draw, imperative or "you draw": see ``_DRAW_COUNT`` and
@@ -869,6 +923,75 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # numbers and stay out.
         (r"(?:each|target) (?:other )?(?:opponent|player) sacrifices? "
          r"(?!all\b|the\b|another\b)\w+ (?:nontoken |attacking )?creatures?\b", None, 65),
+        # ----------------------------------------------------------------
+        # Owner decision 2026-12-26: bounce, library tucks, -1/-1 counters
+        # and pacifying Auras count as removal. Checked against
+        # tests/fixtures/scryfall_owner_decision_pools_2026-12-26.json.gz.
+        # ----------------------------------------------------------------
+        # Bounce of a permanent that may be an opponent's: "Return target
+        # nonland permanent to its owner's hand" (Chain of Vapor), "target
+        # creature an opponent controls" (Reflector Mage), "target spell
+        # or permanent" (Venser, Shaper Savant), "up to three target
+        # creatures your opponents control to their owners' hands" (Sea
+        # God's Revenge). The first pattern of this role read only "Return
+        # target creature / permanent to its owner's hand" with nothing
+        # between.
+        #
+        # NOT read: a target "you control" (Rescue, Chulane: saving your
+        # own card), a "card" (a graveyard card going to hand), a spell
+        # alone ("Return target spell to its owner's hand", Reprieve: no
+        # permanent leaves) and a land alone (Aven Fogbringer). "you don't
+        # control" does not contain "you control" and is read.
+        (r"\breturn (?:up to \w+ |another )?target (?!spell to\b)"
+         r"(?!(?:basic |nonsnow |nonbasic )?lands? )"
+         r"(?:(?!\byou control\b|\bcards?\b)[^.\n]){1,70}?"
+         r" to (?:its|their) owners?'s? hands?", None, 50),
+        # Library tucks: "Put target creature on the bottom of its owner's
+        # library" (Condemn says "attacking creature"), "on top of its
+        # owner's library" (Temporal Spring), "into its owner's library
+        # second from the top" (Oust, Commit), "just beneath the top X
+        # cards" (Unexpectedly Absent), and "The owner of target permanent
+        # shuffles it into their library" (Chaos Warp, Oblation). Same
+        # exclusions as bounce: not your own permanent, not a graveyard
+        # card (Noxious Revival), not a land alone (Uproot).
+        (r"\bput (?:up to \w+ )?target (?!(?:basic |nonbasic )?lands? )"
+         r"(?:(?!\byou control\b|\bcards?\b)[^.\n]){1,70}?"
+         r" (?:on (?:the )?(?:top|bottom) of|into) its owner's library", None, 50),
+        (r"\bowner of target (?:(?!\byou control\b)[^.\n]){0,40}?\bpermanent "
+         r"(?:shuffles it into|puts it on)", None, 50),
+        # -1/-1 counters on a creature you choose: "put a -1/-1 counter on
+        # target creature" (Contagion Clasp), "three -1/-1 counters on
+        # target creature" (Skinrender), "on up to one target creature"
+        # (Yawgmoth, Thran Physician). Not "target creature you control"
+        # and not "on this creature" (Devoted Druid: a cost).
+        (r"\bputs? (?:an?|one|two|three|four|five|x|\d+) -1/-1 counters? on "
+         r"(?:each of )?(?:up to \w+ |another )?(?:other )?target creatures?\b"
+         r"(?! you control)", None, 50),
+        # Pacifying Auras, read on Aura cards only: "Enchanted creature
+        # can't attack or block" (Pacifism, Arrest, Faith's Fetters),
+        # "loses all abilities" (Kenrith's Transformation, Lignify,
+        # Darksteel Mutation: "loses all other abilities"), "loses all
+        # other card types and abilities" (Imprisoned in the Moon) and
+        # "Enchanted permanent is a colorless Forest land" (Song of the
+        # Dryads). Also "Enchanted creature is a Spirit and can't attack
+        # or block" (Fog on the Barrow-Downs) and "Enchanted artifact
+        # can't attack or block, and its activated abilities can't be
+        # activated" (Stasis Cocoon). Not "can't attack or block unless
+        # ..." and not an Aura that says "Enchant creature you control".
+        #
+        # NOT read: "can't attack" alone or "can't attack you" (Vow of
+        # Duty: it still blocks, or still attacks the others), "doesn't
+        # untap" (Claustrophobia), and the same words off an Aura (Oko,
+        # Thief of Crowns; Humility; Dress Down).
+        (r"^(?![\s\S]*enchant (?:creature|permanent) you control)[\s\S]*?"
+         r"\benchanted (?:creature|permanent|artifact)\b[^.\n]{0,40}? can't attack or block\b"
+         r"(?! unless)",
+         "aura", 50),
+        (r"^(?![\s\S]*enchant (?:creature|permanent) you control)[\s\S]*?"
+         r"\benchanted (?:creature|permanent)\b[^.\n]*\bloses all (?:other )?"
+         r"(?:abilities|card types)", "aura", 50),
+        (r"\benchanted (?:creature|permanent) is a colorless [^.\n]*\bland\b",
+         "aura", 50),
     ]),
     ("wipe", [
         (r"destroy all (?:creatures|nonland|nonland permanents|permanents)", None, 90),
@@ -953,6 +1076,61 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # nonartifact creature" (Delete): the damage patterns above stop
         # at "each creature".
         (r"deals (?:\d+|x) damage to each (?:other |non-?\w+ )creature", None, 75),
+        # ----------------------------------------------------------------
+        # Owner decision 2026-12-26: one-sided wipes, -1/-1 counters on
+        # each creature and mass removal of artifacts and enchantments
+        # count as board wipes. Checked against
+        # tests/fixtures/scryfall_owner_decision_pools_2026-12-26.json.gz.
+        # ----------------------------------------------------------------
+        # One-sided. Plague Wind and In Garruk's Wake ("Destroy all
+        # creatures you don't control"), Ruinous Ultimatum ("Destroy all
+        # nonland permanents your opponents control") and Cyclonic Rift's
+        # overload were already read by the patterns above. Added: the
+        # one-sided shrink of two or more, or X ("creatures your opponents
+        # control get -2/-2", Massacre Wurm, Elesh Norn, Grand Cenobite).
+        #
+        # NOT read: "-1/-1" one-sided (Cower in Fear, Ethereal Absolution:
+        # it kills tokens and little else), any "-N/-0" (Hysterical
+        # Blindness: no creature dies) and "Creatures of the chosen type
+        # your opponents control" (Plague Engineer).
+        (r"\bcreatures your opponents control get -[\dx]+/-(?:[2-9]|\d\d|x)", None, 80),
+        # One-sided mass bounce and exile the older patterns miss on
+        # wording: "Return all nonland permanents target player controls
+        # to their owner's hand" (River's Rebuke: "owner's", singular),
+        # "Return all attacking creatures to their owner's hand"
+        # (Aetherize), "return each creature your opponents control with
+        # toughness X or less to its owner's hand" (Scourge of Fleets),
+        # "Return to their owners' hands all creatures ..." (Engulf the
+        # Shore), "Exile all attacking creatures target player controls"
+        # (Settle the Wreckage).
+        (r"\breturn all (?:(?!\byou control\b|\bcards?\b)[^.\n]){1,80}?"
+         r" to their owner's hand", None, 80),
+        (r"\breturn each (?:(?!\bcards?\b)[^.\n]){0,40}?your opponents control"
+         r"[^.\n]{0,60}? to its owner's hand", None, 80),
+        (r"\breturn to their owners' hands all creatures\b", None, 80),
+        (r"\bexile all attacking creatures\b", None, 90),
+        # -1/-1 counters on each creature: "Put X -1/-1 counters on each
+        # creature" (Black Sun's Zenith), "on each other creature"
+        # (Carnifex Demon), "on each nonblack creature" (Midnight
+        # Banshee), "on each creature your opponents control" (Archfiend
+        # of Ifnir), "on each creature target player controls" (Contagion
+        # Engine). Not "each creature you control" (a cost to you).
+        (r"\bputs? (?:an?|one|two|three|x|\d+) -1/-1 counters? on each "
+         r"(?:other )?(?:non-?\w+ )?creature\b(?! you control)(?! with a -1/-1)",
+         None, 80),
+        # Mass removal of artifacts and enchantments: "Destroy all
+        # artifacts" (Shatterstorm), "Destroy all enchantments"
+        # (Tranquility), "Destroy all artifacts and enchantments" (Bane of
+        # Progress), "all artifacts you don't control" (Anzrag's Rampage),
+        # and the same with "exile". "Destroy all lands" (Armageddon) is
+        # mass land denial, which ``bracket_card_rules`` handles, and is never a
+        # wipe here.
+        (r"\b(?:destroy|exile) all (?:artifacts|enchantments)\b", None, 80),
+        # All creatures to their owners' libraries: Terminus, Hallowed
+        # Burial ("Put all creatures on the bottom of their owners'
+        # libraries").
+        (r"\bput all creatures on the (?:top|bottom) of their owners' libraries",
+         None, 80),
     ]),
     ("protection", [
         (r"hexproof", None, 50),
@@ -1035,6 +1213,50 @@ _ROLE_PATTERNS_COMPILED: list[
             for pattern, type_req, score in patterns])
     for role, patterns in _ROLE_PATTERNS
 ]
+
+# Owner decision 2026-12-26: looting is not card draw. Only a card that
+# nets at least one extra card counts as draw. The draw patterns that
+# read a number of cards drawn ("draw two cards", "target player draws",
+# "draws an additional card") are skipped for a card ``looting`` reads
+# as looting (Faithless Looting, Careful Study, Dack Fayden). The other
+# draw patterns (investigate, scry, impulse draw) are not a draw plus a
+# discard and are left alone. ONE definition: ``classify_role`` below
+# and ``swap_process_guards.role_tags`` both ask ``looting_skips``, and
+# ``build_shape`` reports the cards it left out.
+_CARD_DRAW_PATTERNS: frozenset[str] = frozenset(
+    pattern
+    for role, patterns in _ROLE_PATTERNS if role == "draw"
+    for pattern, _type_req, _score in patterns
+    if "draw" in pattern
+)
+
+
+def looting_skips(role: str, pattern: "re.Pattern[str]", oracle_text: str,
+                  type_line: str) -> bool:
+    """True when ``pattern`` is a card-draw pattern and the card is
+    looting, so the match must not count as draw."""
+    if role != "draw" or pattern.pattern not in _CARD_DRAW_PATTERNS:
+        return False
+    from .looting import is_looting
+    return is_looting(oracle_text or "", type_line or "")
+
+
+def looting_left_out(oracle_text: str, type_line: str) -> bool:
+    """True when a card-draw pattern matches the card and it is not
+    counted as draw because the card is looting (what ``build_shape``
+    reports beside the draw count)."""
+    text = (oracle_text or "").lower()
+    types = (type_line or "").lower()
+    if "land" in types.split("//")[0]:
+        return False        # a land is tagged land only (Geier Reach Sanitarium)
+    for role, patterns in _ROLE_PATTERNS_COMPILED:
+        if role != "draw":
+            continue
+        for pattern, type_req, _score in patterns:
+            if (pattern.pattern in _CARD_DRAW_PATTERNS
+                    and (not type_req or type_req in types) and pattern.search(text)):
+                return looting_skips(role, pattern, oracle_text, type_line)
+    return False
 
 
 # --- Extended taxonomy (land_payoff / win_condition) ----------------------
@@ -1149,6 +1371,8 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
             if type_req and type_req not in types:
                 continue
             if pattern.search(text):
+                if looting_skips(role, pattern, oracle_text, type_line):
+                    continue
                 best_score = score
                 best_role = role
 

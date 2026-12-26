@@ -104,7 +104,10 @@ def test_two_colour_deck_is_outside_the_fixing_rock_rule():
 def test_cut_that_drops_removal_below_its_floor_is_refused():
     refused, _ = check(ATRAXA, "Mind Stone", "Swords to Plowshares")
     assert guards(refused) == ["category_floor"]
-    assert "leaves removal at 6, below the floor of 8 (target 10)" in refused[0].reason
+    # 7, not 6, since the owner's decision of 2026-12-26: Cyclonic Rift
+    # ("Return target nonland permanent you don't control to its owner's
+    # hand") is bounce, and bounce counts as removal.
+    assert "leaves removal at 7, below the floor of 8 (target 10)" in refused[0].reason
     # Removal for removal keeps the count: no floor refusal.
     assert "category_floor" not in guards(check(ATRAXA, "Counterspell", "Swords to Plowshares")[0])
 

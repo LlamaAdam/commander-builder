@@ -35,7 +35,7 @@ EXPECTED_ROLE: dict[str, str] = {
     "Animate Dead":           "other",       # reanimation-pricing fixture
     "Arcane Signet":          "ramp",
     "Ashnod's Altar":         "ramp",        # edict guard: "you sacrifice"
-    "Big Score":              "draw",        # draw clause outranks treasure
+    "Big Score":              "ramp",        # discard a card + draw two is no card gained (owner, 2026-12-26); the Treasures count
     "Bloodbraid Elf":         "threat",      # impulse-draw guard (cascade)
     "Chain Reaction":         "wipe",        # "damage equal to" each creature
     "Coalition Victory":      "win_condition",

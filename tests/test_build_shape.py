@@ -30,6 +30,7 @@ from commander_builder import bracket_audit as ba
 from commander_builder import bracket_estimator as be
 from commander_builder import combo_detection as cd
 from commander_builder import build_shape as bs
+from commander_builder import staples
 from commander_builder import swap_process
 from commander_builder import swap_process_guards as guards
 from commander_builder import win_routes
@@ -129,12 +130,14 @@ def miku_snapshots(tmp_path, monkeypatch):
     ("Rummaging Goblin", "{T}, Discard a card: Draw a card."),
     ("Looter il-Kor", "draw a card, then discard a card."),
 ])
-def test_looting_is_tagged_draw_and_read_as_looting(name, phrase):
+def test_looting_is_read_as_looting_and_is_not_tagged_draw(name, phrase):
     card = LOOTING[name]
     assert phrase in card["oracle_text"]
-    # The swap process draw tag counts it: this is what the floors see.
-    assert "draw" in guards.role_tags(card)
     assert bs.filtering_draw(card)
+    # Owner decision 2026-12-26: looting does not count as draw. Until
+    # then the swap process draw tag counted every one of these.
+    assert "draw" not in guards.role_tags(card)
+    assert staples.looting_left_out(card["oracle_text"], card["type_line"])
 
 
 @pytest.mark.parametrize("name, phrase", [
@@ -158,10 +161,13 @@ def test_draw_without_a_discard_of_yours_is_not_looting(name, phrase):
 
 
 def test_looting_cards_in_the_58_primer_decks():
-    """Every card of the corpus the draw tag counts and this reads as
-    looting, each checked against its text. Nothing else may be."""
+    """Every card of the corpus the draw tag leaves out as looting, each
+    checked against its text. Nothing else may be."""
     found = {name.split(" // ")[0] for name, card in CORPUS_ORACLE.items()
-             if "draw" in (guards.role_tags(card) or ()) and bs.filtering_draw(card)}
+             if staples.looting_left_out(card["oracle_text"], card["type_line"])}
+    for name, card in CORPUS_ORACLE.items():
+        if name.split(" // ")[0] in found:
+            assert "draw" not in guards.role_tags(card), name
     assert found == {
         "Artist's Talent", "Baral, Chief of Compliance", "Big Score",
         "Cathartic Reunion", "Conspiracy Theorist", "Cool but Rude",
@@ -172,6 +178,10 @@ def test_looting_cards_in_the_58_primer_decks():
         # after a discard; "Discard all the cards in your hand, then
         # draw that many cards"), and read as looting.
         "Sazacap's Brew", "Fateful Showdown",
+        # Read as looting since the owner's decision of 2026-12-26: the
+        # discard is said of the player who draws ("Target player draws
+        # two cards, then discards two cards").
+        "Prismari Command", "Dack Fayden",
         "Soul of Windgrace", "The Locust God", "Three Steps Ahead",
         "Thrill of Possibility", "Transpose", "Traumatic Critique",
         "Troyan, Gutsy Explorer", "Unexpected Windfall", "Óin the Brave",
@@ -184,25 +194,29 @@ def test_looting_cards_in_the_58_primer_decks():
         assert bs.filtering_draw(CORPUS_ORACLE[name]) is None, name
 
 
-def test_how_many_corpus_decks_count_looting_as_draw():
+def test_how_many_corpus_decks_hold_looting_that_is_not_counted():
     look = _lookup(CORPUS_ORACLE)
     per_deck = [bs.draw_line(_corpus_deck(key), look)["filtering"] for key in CORPUS]
     assert sum(1 for n in per_deck if n) == 20
-    assert sum(per_deck) == 40    # 37 before Sazacap's Brew (2) and Fateful Showdown
-    assert max(per_deck) == 6
+    # 37 before Sazacap's Brew (2) and Fateful Showdown; 40 before the
+    # third-person discards (Prismari Command in two decks, Dack Fayden).
+    assert sum(per_deck) == 43
+    assert max(per_deck) == 7
 
 
-def test_draw_line_names_the_looting_and_gives_the_net():
+def test_draw_line_gives_the_count_and_names_the_looting_left_out():
     out = bs.draw_line(_corpus_deck(AZULA), _lookup(CORPUS_ORACLE))
     assert out["line"] == (
-        "draw: 18 (6 are looting, net 12: Thrill of Possibility; Baral, Chief of "
-        "Compliance; Unexpected Windfall; Frantic Search; Sazacap's Brew; Big Score)")
-    assert (out["tagged"], out["filtering"], out["net"]) == (18, 6, 12)
+        "draw: 11 (7 looting cards not counted: Thrill of Possibility; Baral, "
+        "Chief of Compliance; Unexpected Windfall; Frantic Search; Prismari "
+        "Command; Sazacap's Brew; Big Score)")
+    assert (out["tagged"], out["filtering"], out["net"]) == (11, 7, 11)
     assert out["state"] == "checked"
 
 
-def test_the_draw_line_does_not_change_what_the_floors_count():
-    """The tagged number IS the swap process count; looting stays in it."""
+def test_the_draw_line_count_is_what_the_floors_count():
+    """The first number IS the swap process count. Looting was in it (18)
+    until the owner's decision of 2026-12-26; it is out now (11)."""
     text = _corpus_deck(AZULA)
     look = _lookup(CORPUS_ORACLE)
     deck = CORPUS[AZULA]
@@ -215,7 +229,7 @@ def test_the_draw_line_does_not_change_what_the_floors_count():
     # player discards their hand, then draws cards equal to ...") and
     # Will of the Jeskai ("draw five cards") were not counted, and Long
     # River's Pull (the gift reminder's "they draw a card") was.
-    assert (counted, unknown) == (18, 0)
+    assert (counted, unknown) == (11, 0)
     assert bs.draw_line(text, look)["tagged"] == counted
 
 
@@ -227,7 +241,7 @@ def test_miku_current_four_lines(miku_snapshots):
     shape = bs.build_shape(text)
     assert shape["lines"] == [
         "lands: 35 (comparison 37-38, 36 fine)",
-        "draw: 9 (none are looting)",
+        "draw: 9 (no looting cards left out)",
         "mana value 6 or more (nonland, [Main]): 9, above the comparison's 3 to 4",
         "win routes: 1 clears its bar (go-wide combat), 1 thin (alternate win "
         "card). Single win-condition cards: not counted (the comparison's 3 to 4 "
@@ -261,7 +275,7 @@ def test_hearthhull_as_sent_to_spellbook_is_a_short_list(real_combos):
     assert shape["lines"][:3] == [
         "lands: 34, which is 34 or fewer (comparison 37-38, 36 fine); the list "
         "has 94 cards, not 100",
-        "draw: 7 (1 is looting, net 6: Rydia, Summoner of Mist)",
+        "draw: 6 (1 looting card not counted: Rydia, Summoner of Mist)",
         "mana value 6 or more (nonland, [Main]): 2 (comparison 3 to 4)",
     ]
     assert shape["lines"][3].startswith(
@@ -277,8 +291,8 @@ def test_missing_mana_values_are_not_guessed():
     shape = bs.build_shape(_sent_deck(SISAY), _lookup(CORPUS_ORACLE))
     assert shape["lands"]["state"] == "checked" and shape["lands"]["count"] == 31
     assert shape["draw"]["line"] == (
-        "draw: 17 (1 is looting, net 16: Jace, Vryn's Prodigy // Jace, "
-        "Telepath Unbound)")
+        "draw: 15 (2 looting cards not counted: Jace, Vryn's Prodigy // Jace, "
+        "Telepath Unbound; Dack Fayden)")
     assert shape["high_mana_value"]["state"] == "not_checked"
     assert shape["high_mana_value"]["count"] is None
     assert shape["high_mana_value"]["line"] == (
@@ -310,7 +324,7 @@ def test_one_missing_card_reads_at_least(miku_snapshots):
         "lands: at least 35 (1 card not in the local oracle cache, so not "
         "compared; comparison 37-38, 36 fine)")
     assert shape["lands"]["state"] == "partial" and shape["lands"]["note"] is None
-    assert shape["draw"]["line"].startswith("draw: at least 8 (none are looting); 1 card")
+    assert shape["draw"]["line"].startswith("draw: at least 8 (no looting cards left out); 1 card")
     assert shape["high_mana_value"]["line"].startswith(
         "mana value 6 or more (nonland, [Main]): at least 8 (1 card with no mana value")
 
@@ -374,7 +388,7 @@ def test_audit_prints_the_lines_for_listed_decks_only(miku_snapshots):
             "2026-12-26; EDHREC 2022 card-frequency mean land count 35.9") in text
     section = text.split("  Build shape (report only")[1]
     assert f"  {MIKU_CURRENT}\n      - lands: 35 (comparison 37-38, 36 fine)\n" \
-           f"      - draw: 9 (none are looting)\n" in section
+           f"      - draw: 9 (no looting cards left out)\n" in section
     listed = [f["deck"] for f in ba.listed_decks(report)]
     assert listed == [MIKU_CURRENT]
     assert MIKU_BATCH1 not in section and TROSTANI_REF not in section
@@ -435,10 +449,14 @@ def test_no_guard_and_no_floor_reads_the_comparison_numbers():
     src = REPO / "src" / "commander_builder"
     users = sorted(p.name for p in src.rglob("*.py")
                    if "build_shape" in p.read_text("utf-8") and p.name != "build_shape.py")
-    assert users == ["bracket_audit.py", "deck_health.py"]
-    assert "import" not in next(
-        line for line in (src / "deck_health.py").read_text("utf-8").splitlines()
-        if "build_shape" in line)
+    # looting.py and staples.py name it since 2026-12-26: the looting
+    # reading moved OUT of build_shape into looting.py when the owner made
+    # it a rule. They mention where it came from; they do not import it.
+    assert users == ["bracket_audit.py", "deck_health.py", "looting.py", "staples.py"]
+    for name in ("deck_health.py", "looting.py", "staples.py"):
+        assert not any(
+            "build_shape" in line and "import" in line
+            for line in (src / name).read_text("utf-8").splitlines()), name
     spec = (src / "data" / "swap_process.yaml").read_text("utf-8")
     assert "build_shape" not in spec and "guuse" not in spec
 

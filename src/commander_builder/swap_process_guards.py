@@ -9,8 +9,15 @@ the advisor as text only. Nothing here pretends to check those.
 
   enforced in code (``CODE_ENFORCED``), each its own guard id
     category_floor    step 4: a cut that drops a role count below its
-                      floor (ramp 7, draw 10, removal 8, wipes 2,
-                      graveyard hate 1 in the 2026-12-25 file).
+                      floor (ramp 8, draw 10, removal 8, wipes 2,
+                      graveyard hate 1, and since the owner's decision
+                      of 2026-12-26 lands 35). A swap is refused only
+                      when the card going out has the role, the card
+                      coming in does not, and the count after the swap
+                      is below the floor; so a deck already below a
+                      floor may still swap like for like (land for
+                      land), and may not get worse. ``names`` must hold
+                      one entry per COPY: lands are mostly basics.
     fixing_rock       step 5 rule 1: a mana rock of mana value <= 2 in a
                       3+ colour deck may leave only for ramp, and only
                       while ramp stays >= 10. Sol Ring and Arcane Signet
@@ -199,7 +206,9 @@ def role_tags(card: Optional[dict], *, engine: bool = False) -> Optional[frozens
             continue
         for pattern, type_req, score in patterns:
             if score >= _SECONDARY_MIN_SCORE and (not type_req or type_req in types) \
-                    and pattern.search(text):
+                    and pattern.search(text) and not staples.looting_skips(
+                        role, pattern, card.get("oracle_text") or "",
+                        card.get("type_line") or ""):
                 tags.add(role)
                 break
     if is_fixing(card):
@@ -397,7 +406,8 @@ class SpecChecker:
     def check(self, names: list[str], add: str, cut: str,
               guards: Iterable[str] = CODE_ENFORCED) -> tuple[list, list[NotChecked]]:
         """``(refusals, not_checked)`` for one swap against ``names`` (the
-        deck before the swap, commander included). Refusals are
+        deck before the swap, commander included, one entry per copy so
+        that the land floor counts every basic). Refusals are
         ``user_guards.Refusal``."""
         from .user_guards import Refusal
         guards = frozenset(guards)
@@ -460,9 +470,15 @@ class SpecChecker:
                         continue
                     target = self.spec.targets.get(cat)
                     if known + unknown < floor:
+                        # Lands are counted the way the health grade and
+                        # the build shape line count them: by front face,
+                        # one per copy.
+                        how = (" (lands are counted by front face; a spell-front "
+                               "MDFC land is not counted)" if tag == "land" else "")
                         refuse("category_floor",
-                               f"{cut} is {tag}; cutting it for {add} leaves {cat} at "
-                               f"{known}, below the floor of {floor} (target {target})")
+                               f"{cut} is {'a land' if tag == 'land' else tag}; cutting "
+                               f"it for {add} leaves {cat} at {known}, below the floor "
+                               f"of {floor} (target {target}){how}")
                     else:
                         note("category_floor",
                              f"{cat} after cutting {cut}: {known} known plus {unknown} "
