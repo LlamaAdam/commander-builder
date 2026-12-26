@@ -209,6 +209,7 @@ commander-bracket-audit --deck-dir sims/miku # any folder of .dck files
 commander bracket-audit --json
 commander-bracket-audit --mine               # only "[USER] ..." decks, no __tier3_ variants
 commander-bracket-audit --step10             # print every swap-process step-10 line
+commander-bracket-audit --shape              # build shape lines for every deck, not only the listed ones
 ```
 
 Read-only. It lists every deck whose `[B<n>]` tag a countable rule
@@ -221,6 +222,41 @@ signal"). A deck whose weighted estimate merely differs from its tag is
 counted, not listed: that is an opinion, not a broken rule. It never
 writes, renames or retags a file. Offline by default (local caches only);
 it says what it could not check. `--online` allows lookups.
+
+### Build shape lines (2026-12-26, report only)
+
+Under its own heading the audit prints four lines for each deck it lists
+(`--shape`: for every deck scanned; `--json`: always, as `build_shape` on
+each finding):
+
+```
+  [USER] Miku Current [B3].dck
+      - lands: 35 (comparison 37-38, 36 fine)
+      - draw: 9 (none are looting)
+      - mana value 6 or more (nonland, [Main]): 9, above the comparison's 3 to 4
+      - win routes: 1 clears its bar (go-wide combat), 1 thin (alternate win card). Single win-condition cards: not counted (the comparison's 3 to 4 counts cards; this tool finds kinds of win)
+```
+
+They block no swap, are not guards and move no floor. The comparison
+numbers are not the owner's rules (`data/swap_process.yaml` is untouched):
+they come from guuse/claude-mtg-skills mtg-edh-build
+`references/methodology.md` and `rating.md` (MIT), commit e85412a, read
+2026-12-26, and the EDHREC 2022 card-frequency mean land count of 35.9.
+
+- **lands**: the health grade's counter (front face decides). Noted at 34
+  or fewer. A spell-front MDFC land is not counted and the line says how
+  many there are; a list that is not 100 cards says so.
+- **draw**: the swap process draw tag, which counts looting (Faithless
+  Looting, Careful Study, Cathartic Reunion, Thrill of Possibility). The
+  line says how many are looting and gives the net; the floors still count
+  all of them.
+- **mana value 6 or more**: nonland cards of `[Main]`. Noted above 4.
+- **win routes**: how many routes clear their bar and how many are thin
+  (`win_routes`). Not compared with the "3 to 4": that number counts
+  single cards and the tool finds kinds of win.
+
+A card missing from the local oracle cache gives `at least N` or
+`not checked: <why>`, never a guess.
 
 ### Second opinion: `--spellbook` (2026-12-26)
 

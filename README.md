@@ -242,6 +242,8 @@ commander-meta-test "[USER] My Deck [B3].dck" --bracket 3
 # Read-only and offline; prints the reason per deck. Never renames a deck.
 commander-bracket-audit
 commander-bracket-audit --deck-dir sims/miku --json
+# It also prints four report-only "build shape" lines per listed deck (lands,
+# draw with looting counted out, mana value 6+, win routes); --shape: every deck.
 # Second opinion: also ask Commander Spellbook's bracket estimator and show
 # where it disagrees. Needs the network; unofficial, may lag the 2026-12-14
 # rules, and changes no verdict.

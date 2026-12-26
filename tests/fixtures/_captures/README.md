@@ -7,3 +7,5 @@ Request forms are documented in the workflow file. The newest (2026-12-26) is `e
 Consumed 2026-12-26 (bracket check gaps): one request of Scryfall searches, two WotC pages and an `oracle-names:` list, hand-trimmed into `tests/fixtures/scryfall_bracket_card_pools_2026-12-26.json.gz`, `wotc_mass_land_denial_definition_2026-12-26.txt`, `wotc_banned_restricted_commander_2026-12-26.txt` and `src/commander_builder/data/commander_banned.json`; and `combos: 5000`, filtered into `data/combos_two_card_supplement.json`.
 
 Consumed 2026-12-26 (fixes from the owner's first audit run): an `oracle-names:` list of 82 cards, kept whole as `tests/fixtures/oracle_audit_run_2026-12-26.json`, and two Scryfall searches (every card that removes "all ... permanents", every "chooses ... sacrifices the rest" card), trimmed into `tests/fixtures/scryfall_all_permanents_pool_2026-12-26.json.gz`.
+
+Consumed 2026-12-26 (build shape lines): an `oracle-names:` list of 30 looting, rummaging and plain-draw cards, kept whole as `tests/fixtures/oracle_looting_2026-12-26.json`.

@@ -866,8 +866,12 @@ _GRADE_BANDS: tuple[tuple[int, str], ...] = (
 )
 
 
-def _mana_health_signal(deck_text: str) -> Optional[dict]:
+def _mana_health_signal(deck_text: str, lookup=None) -> Optional[dict]:
     """Land-count signal feeding the grade's ``mana_health`` component.
+
+    ``lookup`` (name -> card dict or None) replaces the Scryfall lookup;
+    ``build_shape`` passes a cache-only one so the bracket audit's land
+    line uses this counter without reaching the network.
 
     Walks [Main] once, classifying each card by its FRONT-face type
     line ("Sorcery // Land" MDFCs are spells you sometimes play as
@@ -887,7 +891,7 @@ def _mana_health_signal(deck_text: str) -> Optional[dict]:
     failed_lines = 0
     for qty, name in _iter_main_cards(deck_text):
         lines += 1
-        card = _lookup_card_safe(name)
+        card = (lookup or _lookup_card_safe)(name)
         if card is None:
             failed_lines += 1
             continue
