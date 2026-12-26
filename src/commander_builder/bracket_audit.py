@@ -23,6 +23,16 @@ only, and the report says what it could not check (cards missing from
 the oracle cache, an absent salt cache, a bundled Game Changers list).
 ``online=True`` lets the estimator's context lookups use the network.
 
+BANNED CARDS (2026-12-26). Every deck is also checked against the
+Commander ban list (``ban_list``: the local oracle snapshots, and a
+dated list captured from Scryfall for cards without one). A banned card
+is its own line under its own heading. It does NOT move the bracket
+floor and does not make a deck "contradicted": a ban is not a bracket
+rule, a deck holding a banned card is not a legal Commander deck at any
+bracket, and the floor still says what the rest of the list is. So a
+``[B3]`` deck with Mana Crypt and nothing else wrong is listed under
+"Banned in Commander", not under the bracket contradictions.
+
 SECOND OPINION (2026-12-26, opt-in). ``--spellbook`` asks Commander
 Spellbook's bracket estimator about each deck (``spellbook_bracket``) and
 shows where it and this tool disagree. It is a flag for the owner to look
@@ -153,8 +163,9 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
                              for c in d.get("cards") or [])
             needs = f" (with {have})"
         if len(cards) <= 2:
+            kind = "two-card lock combo" if combo.get("lock_only") else "two-card combo"
             reasons.append(
-                f"two-card combo {' + '.join(cards)} floors at {floor}{needs}"
+                f"{kind} {' + '.join(cards)} floors at {floor}{needs}"
             )
         else:
             reasons.append(
@@ -177,12 +188,59 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
                 f"recursion engine ({', '.join(engines[:3])}) — built to "
                 f"take more than one extra turn"
             )
-    mld = [name(c) for c in signals.get("mld_cards") or []]
-    if mld and not rule.mass_land_denial:
+    if signals.get("mld_cards") and not rule.mass_land_denial:
         reasons.append(
-            f"mass land denial ({', '.join(mld)}) — only Bracket 5 allows it"
+            f"mass land denial ({'; '.join(_with_why(signals, 'mld_cards', 'mld_shapes', name))}) "
+            f"— only Bracket 5 allows it"
         )
     return reasons
+
+
+def _with_why(signals: dict, cards_key: str, shapes_key: str, name) -> list[str]:
+    """``Card: what its text does`` for each counted card, so the line
+    says why the card is in the class (``bracket_card_rules.SHAPES``)."""
+    from .bracket_card_rules import SHAPES
+    shapes = signals.get(shapes_key) or {}
+    return [f"{name(c)}: {SHAPES[shapes[c]]}" if shapes.get(c) in SHAPES else name(c)
+            for c in signals.get(cards_key) or []]
+
+
+def not_counted_notes(deck_text: str, signals: dict) -> list[str]:
+    """Cards a rule looked at and set aside: an extra turn or land denial
+    that sits on a planeswalker's last loyalty ability, or an extra turn
+    handed to an opponent. Shown so the owner sees they were read; they
+    floor nothing."""
+    from .bracket_card_rules import SHAPES
+    shown = _display_names(deck_text)
+    notes = []
+    for key in ("extra_turn_shapes", "mld_shapes"):
+        for card, shape in (signals.get(key) or {}).items():
+            if shape in SHAPES and "not counted" in SHAPES[shape]:
+                notes.append(f"{shown.get(str(card).lower(), card)}: {SHAPES[shape]}")
+    return notes
+
+
+def _ban_check(deck_text: str, online: bool) -> dict:
+    """``ban_list.check_banned`` over the deck's cards. Offline it reads
+    local snapshots only; ``online`` lets a missing card be fetched."""
+    from .ban_list import check_banned
+    from .deck_library_analyzer import iter_deck_cards
+    names = [name for _qty, name in iter_deck_cards(deck_text or "")]
+    lookup = None
+    if online:
+        from datetime import datetime, timezone
+        from .scryfall_client import lookup_card
+        today = datetime.now(timezone.utc).date()
+
+        def lookup(card: str):
+            data = lookup_card(card)
+            return data, (today if data else None)
+    try:
+        return check_banned(names, lookup=lookup)
+    except Exception as exc:  # noqa: BLE001 - the audit must not fail on it
+        return {"banned": [], "not_in_format": [], "as_of": None, "checked": 0,
+                "from_snapshots": 0, "from_list": 0, "unknown": len(names),
+                "notes": [f"ban check not run ({type(exc).__name__}: {exc})"]}
 
 
 def _estimate(deck_text: str, declared: Optional[int], path: Optional[Path],
@@ -255,7 +313,8 @@ def _second_opinion(finding: dict, spellbook) -> dict:
         return sb.compare(
             asker.ask(text), deck_text=text, declared=finding["declared"],
             floor=finding["floor"], estimate=finding["estimate"],
-            signals=finding.get("_signals"), tool_combos=finding["combo_check"])
+            signals=finding.get("_signals"), tool_combos=finding["combo_check"],
+            banned=finding.get("banned"))
     except Exception as exc:  # noqa: BLE001 - a second opinion must not fail the audit
         reason = f"internal error ({type(exc).__name__}: {exc})"
         return {"state": "not_checked", "reason": reason, "agrees": None,
@@ -279,6 +338,12 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         "combo_check": [], "rule_zero_flags": [],
         # 2026-12-26: Commander Spellbook's estimate, only with --spellbook.
         "spellbook": None,
+        # 2026-12-26: banned cards (``ban_list``). Their own line; they
+        # never move ``floor`` or ``contradicted`` (module docstring).
+        "banned": [], "ban_check": None,
+        # 2026-12-26: cards the extra-turn / land-denial rules read and
+        # set aside (a planeswalker's last ability, an opponent's turn).
+        "not_counted": [],
     }
     try:
         text = read_deck_text(path, warn=False)
@@ -295,6 +360,9 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         + " — none in the deck"
         for c in combos_missing_a_piece(text)
     ]
+    finding["ban_check"] = _ban_check(text, online)
+    finding["banned"] = [b["card"] for b in finding["ban_check"]["banned"]]
+    finding["not_counted"] = not_counted_notes(text, result.get("signals") or {})
     finding["combo_check"], case_lines = _combo_check(text, unchecked)
     finding["rule_zero_flags"] = [r["line"] for r in finding["combo_check"]
                                   if r["verdict_label"] == "gray_area"]
@@ -410,6 +478,11 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         "ok_with_combos_not_counted": [
             f for f in tagged if not f["contradicted"] and f.get("combos_not_counted")
         ],
+        # 2026-12-26: decks holding a banned card, tagged or not. Apart
+        # from ``contradicted`` on purpose: a ban is not a bracket rule.
+        "with_banned_cards": [f for f in findings if f.get("banned")],
+        "ban_list_as_of": next((f["ban_check"]["as_of"] for f in findings
+                                if f.get("ban_check")), None),
         # Heuristic disagreement only (the weighted estimate differs but
         # no rule is broken): counted, never listed as a contradiction.
         "estimate_differs_only": sum(
@@ -480,6 +553,30 @@ def _spellbook_lines(report: dict) -> list[str]:
     return [plain(line) for line in lines]
 
 
+def _banned_lines(report: dict) -> list[str]:
+    """The banned-card section. Plain ASCII punctuation (the owner's
+    style rule); every line goes through ``swap_process.plain``."""
+    from .swap_process import plain
+    decks = report.get("with_banned_cards") or []
+    as_of = report.get("ban_list_as_of")
+    notes = sorted({n for f in report.get("findings") or []
+                    for n in (f.get("ban_check") or {}).get("notes") or []})
+    if not decks and not notes:
+        return []
+    lines = [""]
+    if decks:
+        lines.append(
+            "  Banned in Commander (not legal at any bracket; the bracket "
+            "floor is worked out as if the card were allowed"
+            + (f"; ban list as of {as_of}" if as_of else "") + "):")
+    for f in decks:
+        lines.append(f"  {f['deck']}")
+        lines.extend(f"      - {b['card']} ({b['source']})"
+                     for b in f["ban_check"]["banned"])
+    lines.extend(f"  ban check: {n}" for n in notes)
+    return [plain(line) for line in lines]
+
+
 def format_text(report: dict) -> str:
     lines = [
         f"Bracket audit — decks whose [B<n>] tag the rules of "
@@ -505,8 +602,10 @@ def format_text(report: dict) -> str:
         lines.extend(f"      - {r}" for r in f["reasons"])
         lines.extend(f"      (not checked: {u})" for u in f["unchecked"])
         lines.extend(f"      (not counted: {c})" for c in f.get("combos_not_counted") or [])
+        lines.extend(f"      (not counted: {c})" for c in f.get("not_counted") or [])
         lines.extend(f"      step 10: {r['line']}" for r in f.get("combo_check") or []
                      if r["bracket_floor"] > 1)
+    lines += _banned_lines(report)
     flagged = [f for f in report["findings"] if f.get("rule_zero_flags")]
     if flagged:
         lines += ["", "  Rule zero flags (swap process step 10, label gray_area):"]
@@ -523,7 +622,8 @@ def format_text(report: dict) -> str:
         "",
         f"  listed: {len(hits)}   estimate differs but no rule broken "
         f"(not listed): {report['estimate_differs_only']}   "
-        f"insufficient signal: {report['insufficient_signal']}",
+        f"insufficient signal: {report['insufficient_signal']}   "
+        f"with a banned card: {len(report.get('with_banned_cards') or [])}",
     ]
     for u in report["unchecked"]:
         lines.append(f"  not checked: {u}")

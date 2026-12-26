@@ -471,7 +471,14 @@ popularity and colour identity). The combo data belongs to Commander
 Spellbook and its contributors and is redistributed here with attribution;
 this project is not affiliated with Commander Spellbook. It is what lets a
 fresh checkout find combos at all — `commander combos --refresh` replaces
-it locally with a current pull.
+it locally with a current pull. `data/combos_two_card_supplement.json`
+(fetched 2026-12-26, same source and terms) adds the 1,011 two-card loop,
+lock and win combos of the top 5,000 that the first file does not hold;
+the bracket rules bar every such pair, popular or not.
+
+`src/commander_builder/data/commander_banned.json` and
+`bracket_card_lists.json` are built from card data provided by
+[Scryfall](https://scryfall.com) (captured 2026-12-26).
 
 ## License
 

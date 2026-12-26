@@ -40,6 +40,13 @@ COMBO_DATA_PATH = REPO_ROOT / "data" / "combos.json"
 # attribution (see its ``_provenance`` block and the README); a locally
 # refreshed ``data/combos.json`` still takes precedence over it.
 SHIPPED_COMBO_PATH = REPO_ROOT / "data" / "combos_top1500.json"
+# 2026-12-26: two-card loop / lock / win combos from the top 5,000 that the
+# top-1,500 file does not hold (1,011 of them; see the file's
+# ``_provenance``). The bracket rule bars EVERY such two-card combo, and a
+# popularity cut at 1,500 hid them all: 31 are in today's top 1,500
+# (the committed file is from 2026-09-26), the other 980 rank 1,501 to 5,000.
+# Merged into whichever list ``load_combos`` reads.
+SUPPLEMENT_COMBO_PATH = REPO_ROOT / "data" / "combos_two_card_supplement.json"
 SPELLBOOK_API = "https://backend.commanderspellbook.com/variants/"
 USER_AGENT = "commander-builder/0.2 (+https://github.com/LlamaAdam/commander-builder)"
 
@@ -75,7 +82,34 @@ _FALLBACK: list[dict] = [
 # without a process restart. estimate_bracket() loads the pool on every
 # call — 4x per bracket-steer loop — and a refreshed combos.json runs to
 # ~1,500 entries, so the re-parse is worth skipping.
-_COMBOS_CACHE: tuple[tuple[str, int, int], list[dict]] | None = None
+_COMBOS_CACHE: tuple[tuple, list[dict]] | None = None
+
+
+def _stat_key(path: Path) -> tuple:
+    try:
+        stat = path.stat()
+        return (str(path), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return (str(path), 0, 0)
+
+
+def _with_supplement(combos: list[dict]) -> list[dict]:
+    """``combos`` plus the entries of ``SUPPLEMENT_COMBO_PATH`` whose card
+    set is not already in it. An absent or unreadable supplement adds
+    nothing."""
+    try:
+        data = json.loads(SUPPLEMENT_COMBO_PATH.read_text(encoding="utf-8"))
+        extra = data.get("combos") if isinstance(data, dict) else data
+    except (OSError, ValueError):
+        return combos
+    have = {frozenset(str(n).lower() for n in c.get("cards") or []) for c in combos}
+    out = list(combos)
+    for combo in extra or []:
+        key = frozenset(str(n).lower() for n in combo.get("cards") or [])
+        if key and key not in have:
+            have.add(key)
+            out.append(combo)
+    return out
 
 
 def combo_source() -> str:
@@ -96,7 +130,9 @@ def combo_source() -> str:
 def load_combos(force_fallback: bool = False) -> list[dict]:
     """Load the combo list: the refreshed ``data/combos.json`` if present,
     else the committed ``data/combos_top1500.json``, else the hand-curated
-    fallback. Each combo is ``{cards, produces, [popularity], [identity]}``.
+    fallback. A list read from a file also gets the two-card combos of
+    ``data/combos_two_card_supplement.json`` it does not already hold
+    (2026-12-26). Each combo is ``{cards, produces, [popularity], [identity]}``.
 
     COPY CONTRACT: every return hands back a fresh LIST (append/sort/del
     on it is safe), but the combo dicts INSIDE are the cached objects
@@ -110,13 +146,13 @@ def load_combos(force_fallback: bool = False) -> list[dict]:
         try:
             if not path.exists():
                 continue
-            stat = path.stat()
-            key = (str(path), stat.st_mtime_ns, stat.st_size)
+            key = (_stat_key(path), _stat_key(SUPPLEMENT_COMBO_PATH))
             if _COMBOS_CACHE is not None and _COMBOS_CACHE[0] == key:
                 return list(_COMBOS_CACHE[1])
             data = json.loads(path.read_text(encoding="utf-8"))
             combos = data.get("combos") if isinstance(data, dict) else data
             if combos:
+                combos = _with_supplement(combos)
                 _COMBOS_CACHE = (key, combos)
                 return list(combos)
         except (OSError, ValueError):
@@ -221,8 +257,23 @@ def combos_missing_a_piece(deck_text: str, combos: list[dict] | None = None,
 #                                               a deliberate combo finish
 #                                               still reads as at least
 #                                               Clash)
+#   * a lock, <=2 cards            -> floor 4  (2026-12-26: the rule reads
+#                                               "No two-card combos that
+#                                               create a loop, lock, or
+#                                               win"; see creates_lock)
+#   * a lock, 3+ cards             -> floor 1  (the rule names two-card
+#                                               combos only; no heuristic
+#                                               floor is added for locks)
 #   * not game-ending (value loop) -> floor 1  (no bracket pressure)
-_GAME_ENDING_TOKENS = ("win the game", "win ", "infinite", "mill out", "lose the game")
+#
+# "loses the game" (2026-12-26). The token list held "lose the game", which
+# is not a substring of Commander Spellbook's own wording "Target opponent
+# loses the game" / "Each opponent loses the game". Fourteen two-card
+# combos of the top 1,500 (Kaalia of the Vast + Master of Cruelties, Peer
+# into the Abyss + Underworld Dreams, Blightsteel Colossus + Chandra's
+# Ignition, ...) therefore read as "not game-ending" and floored nothing.
+_GAME_ENDING_TOKENS = ("win the game", "win ", "infinite", "mill out",
+                       "lose the game", "loses the game")
 _COMBO_BRACKET_CEILING = 5  # B5 (Unlimited): unrestricted
 
 # Combined mana value at or above which a two-card combo counted as
@@ -349,9 +400,28 @@ def _reanimation_eligible_target(data: dict) -> bool:
 
 def is_game_ending(combo: dict) -> bool:
     """True if the combo's ``produces`` text describes a win or an infinite
-    loop (the bracket-gating category). Case-insensitive substring match."""
+    loop (the bracket-gating category). Case-insensitive substring match.
+    A lock is NOT game-ending (owner decision FP20-D5: a lock is not a
+    win); for the bracket rule it is read by :func:`creates_lock`."""
     produces = str(combo.get("produces", "")).lower()
     return any(tok in produces for tok in _GAME_ENDING_TOKENS)
+
+
+def creates_lock(combo: dict) -> bool:
+    """True when one of the combo's ``produces`` features is exactly
+    Commander Spellbook's "Lock" (103 combos of the top 1,500 carry it).
+
+    WHY (2026-12-26). WotC's rule for Brackets 1 to 3 is "No two-card
+    combos that create a loop, lock, or win". :func:`is_game_ending`
+    covers the loop and the win; a combo whose features are only "Lock"
+    plus what the lock does ("Prevent all damage that would be dealt to
+    you; Lock": Glacial Chasm + Icetill Explorer) matched none of its
+    tokens, so 31 two-card lock combos floored nothing. Matched per
+    feature, split on ";", so "Unlock" or "Block" can never read as a
+    lock.
+    """
+    produces = str(combo.get("produces", "") or "").lower()
+    return any(f.strip() == "lock" for f in produces.split(";"))
 
 
 # --------------------------------------------------------------------------- #
@@ -561,7 +631,8 @@ def combo_bracket_floor(
 
     See the module comment for the mapping rationale. Non-game-ending
     combos return 1 (no pressure); a game-ending two-card combo returns 4
-    whatever its speed; a game-ending 3+-card combo returns 3.
+    whatever its speed; a game-ending 3+-card combo returns 3; a two-card
+    lock returns 4 and a longer lock 1.
 
     WHY SPEED NO LONGER MATTERS (2026-12-19): WotC's Commander Brackets
     update of 2026-12-14 removed "before turn six" from the two-card
@@ -571,9 +642,14 @@ def combo_bracket_floor(
     working; a cold cache can no longer change the answer either.
     """
     from .bracket_rules import MULTI_CARD_COMBO_FLOOR, TWO_CARD_COMBO_FLOOR
-    if not is_game_ending(combo):
-        return 1
     n_cards = len(combo.get("cards") or [])
+    if not is_game_ending(combo):
+        # 2026-12-26: a two-card LOCK is barred in Brackets 1-3 by the
+        # same sentence as a loop or a win. A 3+-card lock floors
+        # nothing: the sentence names two-card combos only.
+        if creates_lock(combo) and n_cards <= 2:
+            return TWO_CARD_COMBO_FLOOR
+        return 1
     if n_cards > 2:
         return MULTI_CARD_COMBO_FLOOR
     return TWO_CARD_COMBO_FLOOR

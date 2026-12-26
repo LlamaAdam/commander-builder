@@ -3,8 +3,11 @@
 Scryfall data.
 
 The lists (``deck_health._MDFC_LANDS`` / ``_WINCON_PROTECTION`` /
-``_SELF_MILL_ENABLERS``, ``bracket_estimator._EXTRA_TURN_CARDS`` /
-``_MLD_CARDS``) are short, stable, and curated by hand — but they
+``_SELF_MILL_ENABLERS``) are short, stable, and curated by hand;
+``bracket_estimator._EXTRA_TURN_CARDS`` / ``_MLD_CARDS`` are, since
+2026-12-26, the output of ``bracket_card_rules`` over a captured card
+pool (``data/bracket_card_lists.json``), which this module re-derives
+from the local snapshots. All of them
 slowly go stale as new sets ship. This module backs the
 ``scripts/refresh_card_lists.py`` CLI that surfaces:
 
@@ -25,7 +28,9 @@ Two data sources, chosen per list:
   filters Scryfall can express server-side. Wrappers take an
   ``http_get`` callable so the network hop can be injected.
 - **The local oracle-snapshot store** (``iter_snapshot_cards`` +
-  ``extra_turn_names_from_snapshots`` / ``mld_names_from_snapshots``)
+  ``extra_turn_names_from_snapshots`` / ``mld_names_from_snapshots``;
+  since 2026-12-26 the text rules themselves live in
+  ``bracket_card_rules`` and these two only walk the store)
   for oracle-text scans over the whole card pool: the ~32k snapshots
   ``commander-oracle-refresh --from-bulk`` maintains already sit on
   disk, so a full-pool text scan costs ZERO network requests. The
@@ -219,19 +224,6 @@ def fetch_self_mill_candidates(
 # parse-vs-fetch split above.
 
 
-def _all_oracle_text(card: dict) -> str:
-    """Lowercased oracle text across the card and its faces.
-
-    DFC/split/adventure cards carry per-face ``oracle_text`` and often
-    omit it at the top level; scanning both mirrors
-    ``parse_self_mill_from_response``'s face walk.
-    """
-    parts = [(card or {}).get("oracle_text") or ""]
-    for face in (card or {}).get("card_faces") or []:
-        parts.append((face or {}).get("oracle_text") or "")
-    return "\n".join(p for p in parts if p).lower()
-
-
 def _front_face_name_lc(card: dict) -> Optional[str]:
     """Lowercase front-face name, matching the ``//``-splitting
     convention of the parsers above (deck files reference DFCs by the
@@ -242,65 +234,56 @@ def _front_face_name_lc(card: dict) -> Optional[str]:
     return name.lower() or None
 
 
-# "Take an extra turn after this one." / "Target player takes an extra
-# turn..." / "takes two extra turns" (Time Stretch) / "take X extra
-# turns". Anchored on take/takes so prevention text ("If a player
-# would BEGIN an extra turn, that player skips that turn instead" —
-# Ugin's Nexus, Stranglehold) never matches.
-_EXTRA_TURN_RE = re.compile(
-    r"\btakes?\s+(?:an|two|three|x|\d+)\s+extra\s+turns?\b",
-)
+# 2026-12-26: the two predicates are thin wrappers over
+# ``bracket_card_rules`` (the one place the extra-turn and
+# mass-land-denial oracle shapes live, with the official wording each
+# implements). They used to carry their own narrower patterns, which
+# knew only "destroy all lands" style spells and so missed Winter Orb,
+# Blood Moon, Mana Vortex and every other card WotC's own definition of
+# mass land denial names.
 
 
 def card_grants_extra_turn(card: dict) -> bool:
-    """True when the card's oracle text grants an extra turn.
-
-    Known review-noise: cards that hand an OPPONENT an extra turn as a
-    cost (Emrakul, the Promised End) also match — that's what the
-    maintainer-review step is for, and over-reporting candidates beats
-    silently missing new time-magic printings.
-    """
-    return _EXTRA_TURN_RE.search(_all_oracle_text(card)) is not None
-
-
-# Mass-land-denial oracle shapes, each anchored inside one sentence
-# ([^.\n]* never crosses a period). ``\blands?\b`` word-bounds so
-# "Islands"/"Wastelands" never false-positive. The "each player"
-# patterns require all/a-number so one-land symmetric sacrifice
-# (Smallpox) doesn't read as MASS denial.
-_MLD_NUMBER = r"(?:all|two|three|four|five|six|seven|eight|nine|ten|x|\d+)"
-_MLD_PATTERNS = tuple(re.compile(p) for p in (
-    # Armageddon / Obliterate / Jokulhaups ("destroy all ... lands")
-    r"destroys? all [^.\n]*?\blands\b",
-    # Decree of Annihilation
-    r"exiles? all [^.\n]*?\blands\b",
-    # Sunder
-    r"returns? all [^.\n]*?\blands\b",
-    # Wildfire / Impending Disaster / Keldon Firebombers / Epicenter /
-    # Death Cloud ("each player ... sacrifices four/all/X ... lands")
-    r"each player [^.\n]*?sacrifices " + _MLD_NUMBER + r" [^.\n]*?\blands?\b",
-    # Cataclysm / Global Ruin ("each player chooses ... a land ...,
-    # then sacrifices the rest")
-    r"each player chooses [^.\n]*?\bland\b[^.\n]*?sacrifices the rest",
-    # Burning of Xinye ("you destroy four lands ... opponent destroys
-    # four lands")
-    r"destroys? " + _MLD_NUMBER + r" lands\b",
-))
+    """True when the card counts as an extra-turn card for the bracket
+    rules (``bracket_card_rules.extra_turn``). A card that hands the
+    turn to an OPPONENT (Emrakul, the Promised End) and a planeswalker
+    whose only extra turn is its last loyalty ability (Ral Zarek) do not
+    count."""
+    from .bracket_card_rules import extra_turn
+    verdict = extra_turn(card)
+    return bool(verdict and verdict.counted)
 
 
 def card_matches_mass_land_denial(card: dict) -> bool:
-    """True when the oracle text reads as MASS land denial.
+    """True when the card counts as mass land denial for the bracket
+    rules (``bracket_card_rules.mass_land_denial``): it destroys, exiles
+    or bounces lands wholesale, keeps lands tapped, or changes what mana
+    lands produce. Single-target land destruction (Strip Mine) and
+    one-land symmetric edicts (Smallpox) do NOT match."""
+    from .bracket_card_rules import mass_land_denial
+    verdict = mass_land_denial(card)
+    return bool(verdict and verdict.counted)
 
-    Mass = hits every player's lands wholesale (destroy/exile/return
-    ALL lands, symmetric multi-land sacrifice, choose-N-sacrifice-the-
-    rest). Single-target land destruction (Strip Mine) and one-land
-    symmetric edicts (Smallpox) deliberately do NOT match — WotC's
-    bracket guidance gates the board-wiping kind.
-    """
-    text = _all_oracle_text(card)
-    if not text:
-        return False
-    return any(p.search(text) for p in _MLD_PATTERNS)
+
+def bracket_lists_from_cards(cards: Iterable[dict]) -> dict:
+    """``{"extra_turn": {name: shape}, "mass_land_denial": {name: shape}}``
+    for every card either rule has a verdict on, counted or not (the
+    shape says which; see ``bracket_card_rules.SHAPES``). Names are
+    lowercase front faces, sorted. This is how the bundled
+    ``data/bracket_card_lists.json`` is built, from the captured pool in
+    ``tests/fixtures`` (a test pins that the two agree)."""
+    from .bracket_card_rules import extra_turn, mass_land_denial
+    out: dict = {"extra_turn": {}, "mass_land_denial": {}}
+    for card in cards:
+        name = _front_face_name_lc(card)
+        if not name:
+            continue
+        for key, rule in (("extra_turn", extra_turn),
+                          ("mass_land_denial", mass_land_denial)):
+            verdict = rule(card)
+            if verdict:
+                out[key][name] = verdict.shape
+    return {key: dict(sorted(rows.items())) for key, rows in out.items()}
 
 
 def iter_snapshot_cards(cache_dir: Optional[Path] = None) -> Iterator[dict]:
