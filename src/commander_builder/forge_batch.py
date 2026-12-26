@@ -456,6 +456,13 @@ class GauntletResult:
     clock_draw_wins: int = 0
     clock_draw_losses: int = 0
     timeout_policy: str = "credit_active_seat"
+    # WORKING DATA: per-card use of the TEST deck over the games that left
+    # a game log (2026-12-26, see sim_card_use; same shape and meaning as
+    # ``ABResult.card_use_b``). A gauntlet run holds one deck, so there is
+    # no swap here: the caller that knows the base list (soak_pool's v2
+    # rows) turns this into an ``added_card_use`` block. None when no game
+    # left a log.
+    card_use: Optional[dict] = None
 
 
 def run_gauntlet_simulation(
@@ -481,6 +488,8 @@ def run_gauntlet_simulation(
     """
     from .log_parser import parse as _parse_sim
     from .game_analyzer import analyze as _analyze_match
+    from .sim_card_use import merge_tallies as _merge_card_use
+    from .sim_card_use import tally_log as _tally_card_use
     # Lazy too — forge_runner re-exports this module, so a module-level
     # import here would be circular (see module docstring).
     from .forge_runner import ForgeRunner
@@ -585,6 +594,11 @@ def run_gauntlet_simulation(
 
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
+        # Which cards the test deck cast in this game, by seat (never
+        # raises; None when the output holds no game log). A timed-out
+        # game returned above and adds nothing, as in run_ab_simulation.
+        result.card_use = _merge_card_use(
+            result.card_use, _tally_card_use(sim.stdout, test_seat))
 
         # Decisive winner: log_parser credits the winning seat with d.wins (==1
         # in a 1-game sim). Attribute by SEAT, never by name.

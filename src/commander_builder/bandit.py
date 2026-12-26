@@ -136,6 +136,12 @@ SKIP_REASON_CLASSES: dict[str, str] = {
     # The sim completed but every game went to a filler seat or a draw,
     # so there is no head-to-head margin to score. Sampling luck.
     "zero_decisive_games": SKIP_TRANSIENT,
+    # The sim finished, but the card the swap adds was never played in
+    # it and the pull was not 'kept' (sim_card_use.pull_is_missing,
+    # 2026-12-26): the margin says nothing about the card. Transient:
+    # the AI may play it in the next batch of games, and the fairness
+    # rule in _cold_start_order caps an arm that never gets played.
+    "added_card_not_tested": SKIP_TRANSIENT,
     # A bare ``None`` from a back-compat/scripted evaluator, which states
     # no reason at all. An unreasoned skip is not evidence of
     # impossibility, so it cannot justify a permanent retirement.

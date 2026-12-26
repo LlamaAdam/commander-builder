@@ -6,6 +6,76 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 — Sim reporting gaps closed (no-result games, weak evidence, never-played cards)
+
+The three sim-accuracy changes of this date each listed what they left
+out. This closes those.
+
+- **A card put into play without being cast now counts as used**, when
+  the log shows it. Forge prints no line for a card entering the
+  battlefield, but stock output does name the controlling player when one
+  of the card's abilities triggers (`Add To Stack: <player> triggered
+  <card>`) and when the card attacks or blocks (`Combat: <player>
+  assigned <card> (id) ...`). `flow_report` reads both (new `in_play`
+  block; `in_play_never_cast` with a decklist) and `sim_card_use` counts
+  such a card as `used_not_cast`. Real examples in the fixtures: Regal
+  Force fetched by Natural Order, Goblins put in by Warren Instigator.
+  A card put into play that then does none of those (a static
+  enchantment) still reads as not cast; the note says so. **Fewer swaps
+  are marked "not tested" than before for this reason.**
+- **Search pulls on a never-played card give no reward update.** In
+  `commander-improve --strategy bandit` and `--search-budget`, a pull
+  whose added card was never played and whose own verdict is not `kept`
+  used to be scored on its margin, so the search could drop a swap it
+  never tried. It is now treated as missing: the bandit records a
+  transient skip (`added_card_not_tested`; the arm stays in play), the
+  budgeted search retires the arm for the round as it does for every
+  other no-signal pull. A `kept` pull still counts. The pull still
+  spends its games. `COMMANDER_BUILDER_NOT_TESTED_PULLS=score` restores
+  the old behaviour. **This changes which swaps a search tries and
+  applies.**
+- **Bandit-pull rows carry `evidence_caution`** (the writer did not name
+  the two lists to the shared helper, so the field was never attached).
+- **`commander-match` and `commander-meta-test` print the clock-draw and
+  timed-out-pod rates**: `Stopped by Forge's clock: N of M games (x%) —
+  counted as draws, not wins; timed-out pods: T of P (y%) cut short, F
+  failed and excluded`. They run several games per Forge process, so a
+  timeout is per pod. New additive report keys: `clock_draws`,
+  `clock_draw_rate`, `timed_out_pod_rate` (match report);
+  `clock_draws`, `timed_out_pods`, `failed_pods`, `pods` in the
+  meta-test `user_record`.
+- **Gauntlet runs track which cards the test deck played**
+  (`GauntletResult.card_use`), and soak rows say so: a gauntlet `v2` row
+  and an A/B row carry `added_card_use` when the base list is on disk
+  and a game left a log (otherwise null: not tracked). A/B soak rows
+  also carry the timeout / clock-draw counters gauntlet rows already had.
+- **`scripts/merge_soak.py` prints a no-result table** for gauntlet rows
+  (per source: timeouts, hung games no seat could be credited for, clock
+  draws, rates) and how many v2 rows were not tested. Rows from before
+  the counters are counted as "not recorded", not as zero.
+- **`scripts/margin_analysis.py --mode gauntlet` and the
+  `merge_soak --to-knowledge-log` fold score finished games only**,
+  following `COMMANDER_BUILDER_NO_RESULT_SCORING` (default
+  `played_only`) like every other verdict path; the gauntlet report
+  gains a `no_result_games` block when a row carries the counters.
+  Only rows written since 2026-12-26 can score differently; older rows
+  record no credits and score as stored. A folded A/B row whose added
+  card was never played stores `inconclusive` in place of `reverted` /
+  `neutral`. **Margins and verdicts over new soak rows can differ from
+  before; `=credit` restores the old scoring.**
+- **Dashboard.** The A/B result panel showed the clock-draw row, the
+  caution and the NOT TESTED text already. It now also lists the added
+  cards that were played, says "not tracked" when a result carries no
+  card-use block, and says when the caution could not be checked for
+  lack of card text. The NOT TESTED text names a long list of cards
+  once. New web smoke `tests/e2e/sim-notes.spec.js`: the real sim
+  routes and the real compare run over replayed real Forge output, and
+  the page is checked for all three notes.
+- Not covered by a real example: the owner's own seat putting a card
+  into play without casting it (the real cases are on filler seats); a
+  card cycled or channelled from hand; a real soak JSONL file (rows in
+  the tests come from the real recorder over real harness results).
+
 ### 2026-12-26 — Never-cast added cards: the swap is marked "not tested"
 
 Owner decision: "a swap whose new card was drawn but never cast gets
@@ -50,7 +120,8 @@ card was never played.
   activated reads as not cast (the log has no line for it); the note
   says so. Bandit pull rewards still use the raw margin. Gauntlet runs
   are not tracked. A never-seen card whose type is not in the local card
-  cache cannot be recognised as a land; the note says so.
+  cache cannot be recognised as a land; the note says so. (The first
+  three were closed the same day: see "Sim reporting gaps closed".)
 
 ### 2026-12-26 - Spellbook second opinion on brackets (`commander-bracket-audit --spellbook`)
 

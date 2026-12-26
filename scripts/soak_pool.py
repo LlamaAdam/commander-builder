@@ -55,6 +55,26 @@ from commander_builder.web._helpers import _bracket_from_filename
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
 
+# No-result counters of an A/B result (sim_outcomes; rows without these
+# keys predate 2026-12-26 — unknown, not zero).
+_AB_OUTCOME_KEYS = ("timeouts", "timeout_wins_a", "timeout_wins_b",
+                    "clock_draws", "clock_draw_wins_a", "clock_draw_wins_b")
+
+
+def _added_card_use(tally, base_path: Path, new_path: Path):
+    """The ``added_card_use`` block (sim_card_use) for a soak row, or None:
+    was each card the v2 list adds over its base actually played in these
+    games? None when the run left no game log, the base list is not on
+    disk, or the lists do not differ. Never raises — a soak row must be
+    written whatever happens here."""
+    try:
+        from commander_builder.sim_card_use import added_card_use_for_paths
+        if tally is None or not base_path.exists() or not new_path.exists():
+            return None
+        return added_card_use_for_paths(tally, base_path, new_path)
+    except Exception:  # noqa: BLE001
+        return None
+
 # Fixed 3-deck gauntlet for --mode gauntlet. Held CONSTANT across every test
 # deck AND across machines (committed here) so a v1-vs-v2 win-rate delta is
 # attributable to the deck edit alone, not a shifting field. box1 and box2
@@ -481,6 +501,14 @@ class Soak:
                 # "Forge exited with code N" / "Timed out after Ns") instead of
                 # logging a blank — otherwise failed sims are undiagnosable.
                 "error": err or getattr(res, "error", None),
+                # 2026-12-26: timeouts and Forge clock draws as their own
+                # outcome, and whether each card deck_b adds was played
+                # (additive; rows without these keys predate them —
+                # unknown / not tracked). wins_a / wins_b above still
+                # include the credited ones, per ABResult.
+                **{k: getattr(res, k, None) for k in _AB_OUTCOME_KEYS},
+                "added_card_use": _added_card_use(
+                    getattr(res, "card_use_b", None), base, v2),
                 # 2026-12-20: bracket rules in force + which Forge build
                 # piloted, so analyses can keep pre-update / stock-AI
                 # rows apart from later ones (rows without these keys
@@ -538,6 +566,14 @@ class Soak:
                     "timeouts", "timeout_wins", "timeout_losses",
                     "timeouts_excluded", "clock_draws", "clock_draw_wins",
                     "clock_draw_losses")},
+                # 2026-12-26: for a v2 row, whether each card it adds over
+                # its base list was played in these games (sim_card_use).
+                # None on base rows (no swap), when the base list is not on
+                # disk, or when no game left a log: "not tracked".
+                "added_card_use": (_added_card_use(
+                    getattr(res, "card_use", None),
+                    test.with_name(pair_base), test)
+                    if role == "v2" else None),
                 "status": getattr(res, "status", "error"),
                 "duration_sec": getattr(res, "duration_sec", None),
                 "error": err or getattr(res, "error", None),

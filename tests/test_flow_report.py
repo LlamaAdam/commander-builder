@@ -145,6 +145,33 @@ def test_stock_report_says_what_it_cannot_know(stock):
     assert any("No Flow lines" in s for s in stock["summary"])
 
 
+def test_in_play_block_names_cards_seen_in_play_without_a_cast():
+    # Real stock log, seat 3 (Filler Ezuri): Natural Order fetched Regal
+    # Force. Its enters trigger went on the stack under seat 3 and it was
+    # later assigned to block; no "cast Regal Force" line exists.
+    r = flow_report.build_report(
+        [STOCK_LOG], deck="Ai(3)-",
+        decklist={"commanders": [], "main": ["Regal Force", "Natural Order"]})
+    assert r["in_play"]["Regal Force"] == {
+        "games": 1, "games_not_cast": 1, "triggers": 1, "combat": 1}
+    # A card that was cast and then fought: in play, but not "not cast".
+    assert r["in_play"]["Craterhoof Behemoth"]["games_not_cast"] == 0
+    assert r["never_cast"] == ["Regal Force"]
+    assert r["in_play_never_cast"] == ["Regal Force"]
+    assert "Never cast, but seen in play" in flow_report.render_text(r)
+    # The card table is unchanged by it: no row for a card that never
+    # reached the hand and was never cast.
+    assert "Regal Force" not in {c["name"] for c in r["cards"]}
+
+
+def test_in_play_block_is_per_seat_and_needs_a_decklist_for_the_list(stock):
+    assert "Regal Force" not in stock["in_play"]        # seat 1's report
+    assert stock["in_play_never_cast"] == []             # seat 1 cast all it had in play
+    bare = flow_report.build_report([STOCK_LOG], deck="Ai(3)-")
+    assert bare["in_play_never_cast"] is None            # no decklist given
+    assert bare["in_play"]["Regal Force"]["games_not_cast"] == 1
+
+
 def test_stock_casts_are_priced_through_the_lookup():
     priced = flow_report.build_report(
         [STOCK_LOG], mv_lookup={"Llanowar Elves": 1.0, "Bloombrute": 3.0}.get)
