@@ -116,14 +116,18 @@ def test_unreadable_cards_give_not_checked_never_a_guess():
         names, "Mind Stone", "Swords to Plowshares")
     assert refused == []
     assert any(n.guard == "category_floor" and "could not be read" in n.reason for n in notes)
-    # Count side. Szarel's list has 10 removal cards; hide two of them:
-    # 7 known after the cut + 2 unreadable could still reach 8 -> not
-    # checked; hide none -> 9 known, allowed outright.
+    # Count side. Szarel's list has 12 removal cards (10 before
+    # 2026-12-26, when "deals X damage to any target", Worldsoul's Rage,
+    # and "Destroy up to X target artifacts", Pest Infestation, were not
+    # read); hide four of them: 7 known after the cut + 4 unreadable
+    # could still reach 8 -> not checked; hide none -> 11 known, allowed
+    # outright.
     cmd, names = deck(SZAREL)
     full = SpecChecker(SPEC, cmd, lookup=lookup)
     removal = [n for n in names if "removal" in (full.tags(n) or ())]
-    assert len(removal) == 10
-    cut, hidden = removal[0], set(removal[1:3])
+    assert len(removal) == 12
+    assert {"Worldsoul's Rage", "Pest Infestation"} <= set(removal)
+    cut, hidden = removal[0], set(removal[1:5])
     blind2 = lambda n: None if n in hidden else lookup(n)  # noqa: E731
     refused, notes = SpecChecker(SPEC, cmd, lookup=blind2).check(names, "Mind Stone", cut)
     assert "category_floor" not in guards(refused)

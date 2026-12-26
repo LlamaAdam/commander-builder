@@ -168,6 +168,10 @@ def test_looting_cards_in_the_58_primer_decks():
         "Currency Converter", "Faithless Looting", "Frantic Search",
         "Izzet Charm", "Jace, Vryn's Prodigy", "Mirrodin Besieged",
         "Rydia, Summoner of Mist", "Seize the Spoils", "Smuggler's Copter",
+        # Tagged draw since 2026-12-26 ("Target player draws two cards"
+        # after a discard; "Discard all the cards in your hand, then
+        # draw that many cards"), and read as looting.
+        "Sazacap's Brew", "Fateful Showdown",
         "Soul of Windgrace", "The Locust God", "Three Steps Ahead",
         "Thrill of Possibility", "Transpose", "Traumatic Critique",
         "Troyan, Gutsy Explorer", "Unexpected Windfall", "Óin the Brave",
@@ -184,16 +188,16 @@ def test_how_many_corpus_decks_count_looting_as_draw():
     look = _lookup(CORPUS_ORACLE)
     per_deck = [bs.draw_line(_corpus_deck(key), look)["filtering"] for key in CORPUS]
     assert sum(1 for n in per_deck if n) == 20
-    assert sum(per_deck) == 37
-    assert max(per_deck) == 5
+    assert sum(per_deck) == 40    # 37 before Sazacap's Brew (2) and Fateful Showdown
+    assert max(per_deck) == 6
 
 
 def test_draw_line_names_the_looting_and_gives_the_net():
     out = bs.draw_line(_corpus_deck(AZULA), _lookup(CORPUS_ORACLE))
     assert out["line"] == (
-        "draw: 14 (5 are looting, net 9: Thrill of Possibility; Baral, Chief of "
-        "Compliance; Unexpected Windfall; Frantic Search; Big Score)")
-    assert (out["tagged"], out["filtering"], out["net"]) == (14, 5, 9)
+        "draw: 18 (6 are looting, net 12: Thrill of Possibility; Baral, Chief of "
+        "Compliance; Unexpected Windfall; Frantic Search; Sazacap's Brew; Big Score)")
+    assert (out["tagged"], out["filtering"], out["net"]) == (18, 6, 12)
     assert out["state"] == "checked"
 
 
@@ -206,7 +210,12 @@ def test_the_draw_line_does_not_change_what_the_floors_count():
     spec = swap_process.load_swap_process()
     counted, unknown = guards.SpecChecker(
         spec, deck["commanders"], lookup=look).count("draw", names)
-    assert (counted, unknown) == (14, 0)
+    # 14 before 2026-12-26: Prismari Command, Sazacap's Brew ("Target
+    # player draws two cards"), Whispering Madness and Windfall ("Each
+    # player discards their hand, then draws cards equal to ...") and
+    # Will of the Jeskai ("draw five cards") were not counted, and Long
+    # River's Pull (the gift reminder's "they draw a card") was.
+    assert (counted, unknown) == (18, 0)
     assert bs.draw_line(text, look)["tagged"] == counted
 
 
@@ -268,7 +277,7 @@ def test_missing_mana_values_are_not_guessed():
     shape = bs.build_shape(_sent_deck(SISAY), _lookup(CORPUS_ORACLE))
     assert shape["lands"]["state"] == "checked" and shape["lands"]["count"] == 31
     assert shape["draw"]["line"] == (
-        "draw: 14 (1 is looting, net 13: Jace, Vryn's Prodigy // Jace, "
+        "draw: 17 (1 is looting, net 16: Jace, Vryn's Prodigy // Jace, "
         "Telepath Unbound)")
     assert shape["high_mana_value"]["state"] == "not_checked"
     assert shape["high_mana_value"]["count"] is None

@@ -86,11 +86,15 @@ WIN_CONDITIONS_COMPARISON = (3, 4)
 # --------------------------------------------------------------------------- #
 _REMINDER = re.compile(r"\([^)]*\)")
 _NUM = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-        "six": 6, "seven": 7}
-_COUNT = r"(?P<n>an?|one|two|three|four|five|six|seven|\d+)"
-#: "draw a card", "draw two cards", "draw an additional card". Not
-#: "draws" (another player), not "draw cards equal to" (no number).
-_DRAW = re.compile(rf"\bdraw {_COUNT} (?:additional )?cards?\b")
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_COUNT = r"(?P<n>an?|one|two|three|four|five|six|seven|eight|nine|ten|\d+)"
+#: "draw a card", "draw two cards", "draw an additional card", and since
+#: the draw tag reads them (2026-12-26) "Target player draws two cards"
+#: and "Each player draws a card". Only cards already tagged draw are
+#: read here, so a "draws" is the tagged draw or adds to the cards drawn,
+#: which can only make a card less likely to read as looting. Not "draw
+#: cards equal to" (no number).
+_DRAW = re.compile(rf"\bdraws? {_COUNT} (?:additional )?cards?\b")
 _DRAW_ANY = re.compile(r"\bdraws? (?!step)")
 #: "draw that many cards" after "discard any number of cards" / a hand.
 _DRAW_THAT_MANY = re.compile(r"\bdraw that many cards?\b")
@@ -124,7 +128,7 @@ def _read_line(line: str) -> Optional[tuple[int, int, bool]]:
     draws = [_number(m.group("n")) for m in _DRAW.finditer(line)]
     that_many = bool(_DRAW_THAT_MANY.search(line))
     counted = len(draws) + (1 if that_many else 0)
-    unreadable = len(re.findall(r"\bdraw ", line)) > counted
+    unreadable = len(re.findall(r"\bdraws? ", line)) > counted
     discarded = 0
     if not _DISCARD_UNLESS.search(line):
         discarded = sum(_number(m.group("n")) for m in _DISCARD.finditer(line))

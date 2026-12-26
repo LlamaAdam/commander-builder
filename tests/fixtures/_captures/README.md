@@ -9,3 +9,5 @@ Consumed 2026-12-26 (bracket check gaps): one request of Scryfall searches, two 
 Consumed 2026-12-26 (fixes from the owner's first audit run): an `oracle-names:` list of 82 cards, kept whole as `tests/fixtures/oracle_audit_run_2026-12-26.json`, and two Scryfall searches (every card that removes "all ... permanents", every "chooses ... sacrifices the rest" card), trimmed into `tests/fixtures/scryfall_all_permanents_pool_2026-12-26.json.gz`.
 
 Consumed 2026-12-26 (build shape lines): an `oracle-names:` list of 30 looting, rummaging and plain-draw cards, kept whole as `tests/fixtures/oracle_looting_2026-12-26.json`.
+
+Consumed 2026-12-26 (draw tag): one request of 30 Scryfall searches (`f:commander otag:<tag>` ordered by EDHREC rank, first pages, and `f:commander o:draw -otag:draw -otag:card-advantage` whole), capture-out commit f814c8c, trimmed into `tests/fixtures/scryfall_role_tag_pools_2026-12-26.json.gz`.

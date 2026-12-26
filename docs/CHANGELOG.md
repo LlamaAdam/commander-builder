@@ -6,6 +6,116 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 - Draw tag: count the card draw it was missing
+
+- **What was wrong.** The draw tag the swap process floors count
+  (`swap_process_guards.role_tags`, which reads the `staples` role
+  table) read "draw a card", "two cards", "three cards", one digit, "x
+  cards" and "cards equal", and nothing else. Goblin Lore ("Draw four
+  cards"), Sign in Blood ("Target player draws two cards"), Compulsive
+  Research, Wheel of Fortune and Windfall ("Each player discards their
+  hand, then draws ...") were not draw, so decks read low against the
+  draw floor of 10 and target of 12.
+- **Counted now.** Number words up to ten and any digits; "that many
+  cards", "half X cards", "up to four cards"; "target player draws ..."
+  and "each player ... draws ..." in one sentence with no "opponent"
+  between (you may be the target, you are one of each); "each player may
+  draw"; and every player's step ("At the beginning of each player's
+  draw step, ... that player draws an additional card": Howling Mine,
+  Font of Mythos, Seizan, Fevered Visions).
+- **No longer counted (it never gave you a card).** "If you would draw a
+  card, ..." (Laboratory Maniac, Possessed Portal, the dredge reminder on
+  Golgari Thug and Life from the Loam), "Whenever you draw a card, ..."
+  (Psychosis Crawler, Sheoldred, the Apocalypse), the gift reminder's
+  "they draw a card" (Dawn's Truce), and another player's "may draw"
+  ("target opponent may draw a card", Phelddagrif; "defending player may
+  draw a card"). A card with a real draw clause beside one of these
+  (Niv-Mizzet, Parun; Teferi's Ageless Insight; Notion Thief) is still
+  draw.
+- **Deliberately not counted.** "each opponent draws", "target opponent
+  draws", "each other player draws"; "its controller draws" (the
+  drawback on Ertai Resurrected and Ob Nixilis, the Hate-Twisted); a bare
+  "that player draws" and "they draw" (Horn of Greed, Breena: whose card
+  it is depends on the trigger); "each player who ..." (Shatter the Sky,
+  Wheel of Misfortune: a condition you may not meet); "can't draw", "skip
+  your draw step", "when you draw it" (miracle), "after your draw step"
+  (sagas). Not read at all: becoming the monarch, cards put into your
+  hand without the word draw (Coiling Oracle, Scroll Rack), "draws 2^X
+  cards" (Mathemagics), "You draw cards and lose life equal to"
+  (Eventide's Shadow).
+- **One decision left as it was.** "its controller may draw a card" stays
+  counted: on Selvala, Heart of the Wilds, Edric and Fecundity the
+  controller is you whenever the creature is yours. The price is Vex
+  ("That spell's controller may draw a card"), still counted.
+- **Looting is unchanged.** Looting, rummaging and discard-your-hand
+  draws stay in the floor count (the owner's decision); the build shape
+  line still reports them separately, and now reads "draws" and the
+  numbers eight to ten, so Goblin Lore reads `draws 4, discards 3, and
+  the spell itself is a card`. Wheels are not read as looting.
+- **Checked against Scryfall's own tags** (new fixture
+  `tests/fixtures/scryfall_role_tag_pools_2026-12-26.json.gz`, 3027 real
+  cards from the capture lane, top cards by EDHREC rank per tag). Of the
+  970 nonland cards under Scryfall's draw tag the tag reads 922 (814
+  before); of the 139 under its wheel tag, 126 (43 before); of the 202
+  cards that say "draw" and carry neither its draw nor its card-advantage
+  tag, 7 (61 before).
+- **Effect on real decks.** The 58 primer decks: 29 count more draw, 10
+  count less, 19 are unchanged; total 611 to 657. Under the floor of 10:
+  25 before, 22 after. Three crossed it upward (Gobs of Goblins 7 to 10,
+  Upping the Average Wilhelt 9 to 10, the Rograkh Silas storm list 6 to
+  10); none crossed downward. The owner's Miku lists do not move (Miku
+  Current 9, Batch1 8, the Trostani reference 6).
+- **The other tags, same class of miss, fixed.** Ramp: "add an additional
+  {B}" (Crypt Ghast), "Add an amount of {G} equal to" (Karametra's
+  Acolyte, Mana Drain), "add that much {R}", "is tapped for mana, its
+  controller adds" (Wild Growth, Utopia Sprawl) and "that player adds"
+  (Mana Flare), "Target player searches their library for a basic land
+  card" (Fertilid). Removal: a number or "another" before "target"
+  ("Destroy up to two target", "exile up to one target", "Exile X target
+  creatures", not a flicker of your own card and not a card in a
+  graveyard), "deals X damage to any target", "Target creature gets
+  -X/-X", and edicts with a number, a qualifier or "each other player"
+  (Liliana, Dreadhorde General; Accursed Marauder; Grave Pact). Wipe:
+  "each creature gets -X/-X" (The Meathook Massacre), "each other
+  creature", "all other / all non-Zombie creatures get", "deals N damage
+  to each other / each non-Dragon creature". Graveyard hate
+  (`interaction.py`): "target opponent's graveyard", "each opponent's
+  graveyard" (Ashiok, Dream Render), "from a single graveyard"
+  (Unlicensed Hearse), "from an opponent's graveyard", "exiles their
+  graveyard", "into an opponent's graveyard ... exile it instead"
+  (Leyline of the Void, Dauthi Voidwalker), "in graveyards and libraries
+  can't" (Grafdigger's Cage). Pools, before to after: ramp 501 to 524 of
+  661, removal 334 to 387 of 684, wipe 212 to 226 of 347, graveyard hate
+  173 to 230 of 344. On the 58 decks nothing loses a ramp, wipe or
+  graveyard hate count; five decks cross the removal floor of 8 upward.
+- **The other tags, larger and NOT fixed (for the owner to decide).**
+  Ramp: extra land drops (Exploration, Azusa), lands off the top (Risen
+  Reef, Coiling Oracle), untappers (Arbor Elf), mana doublers, and
+  Treasure makers whose first role is something else (the Treasure
+  patterns score 40, under the 50 a second tag needs). Removal: bounce
+  with any qualifier ("Return target nonland permanent you don't control
+  to its owner's hand"), "damage divided as you choose", "deals damage
+  equal to its power to any target", library tucks (Chaos Warp), -1/-1
+  counters, pacifying Auras. Wipe: one-sided shrinks and damage ("creatures
+  your opponents control get -2/-2"), -1/-1 counters on each creature,
+  "sacrifices the rest" (Cataclysmic Gearhulk), "destroy all artifacts and
+  enchantments", "destroy all lands". Graveyard hate: "If a creature an
+  opponent controls would die, exile it instead" (Kalitas), shuffling a
+  graveyard into a library (Endurance), "can't cast spells from
+  graveyards". Also seen: a card whose FIRST role is a weak pattern (score
+  under 50, "scry 2" as draw, "create a Treasure token" as ramp) keeps
+  that tag only while nothing stronger matches, so three cards of the
+  6500 checked lose a tag to a new first role (Vilis loses removal to
+  draw; Fable of the Mirror-Breaker and Rose Room Treasurer lose ramp).
+- **Reach.** The table is shared: `staples.classify_role`, the deck role
+  counts and the dashboard categories read the same patterns and move
+  with the tags. `data/swap_process.yaml` and its loader are untouched;
+  no floor or target changed.
+- Tests: `tests/test_role_tag_shapes.py` (every newly read and every
+  refused shape against the card's real text, the Scryfall pool counts,
+  the 58 decks); three pinned numbers updated in `test_build_shape.py`
+  and one in `test_swap_process_guards.py`.
+
 ### 2026-12-26 - Build shape lines in the audit (report only)
 
 - **Four lines per deck in `commander-bracket-audit`** (new module
