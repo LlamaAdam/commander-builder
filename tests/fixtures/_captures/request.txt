@@ -1,1 +1,12 @@
-oracle-names: tests/fixtures/_captures/combo_requires_names.txt
+oracle-names: tests/fixtures/_captures/swap_process_names.txt
+url: https://edhrec.com/articles/the-command-zone-commander-deckbuilding-template-for-the-new-era-the-command-zone-658-mtg-edh-magic-gathering
+url: https://edhrec.com/articles/the-command-zone-the-problem-with-deckbuilding-templates-the-command-zone-659-mtg-edh-magic-gathering
+url: https://strategy.channelfireball.com/home/whats-an-optimal-mana-curve-and-land-ramp-count-for-commander/
+url: https://strategy.channelfireball.com/home/how-many-lands-do-you-need-in-your-deck-an-updated-analysis
+url: https://edhrec.com/articles/the-deck-of-many-things-card-frequencies-by-type-and-function-across-edh
+url: https://edhrec.com/articles/superior-numbers-land-counts
+url: https://magic.wizards.com/en/news/feature/quadrant-theory-2014-08-20
+url: https://edhrec.com/guides/the-edhrec-guide-to-quadrant-theory-in-commander
+url: https://blog.cardkingdom.com/cursed-mirror-quadrant-theory-in-commander/
+url: https://strategy.channelfireball.com/mtg/channelmagic-articles/magic-math-how-many-games-do-you-need-for-statistical-significance-in-playtesting/
+url: https://blog.cardkingdom.com/can-1v1-commander-testing-be-worth-it/

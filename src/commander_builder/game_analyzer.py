@@ -144,6 +144,12 @@ class GameAnalysis:
     # for backward compatibility with existing consumers.
     resolved_winner_seat: Optional[int] = None
     resolved_winner_name: Optional[str] = None
+    # 2026-12-26: Forge 2.0.16 names a "winner" in the Game Result line of a
+    # game its own clock stopped (real output: tests/fixtures/
+    # forge_cut_off_game_2026-12-20.txt). That name is an artifact, so for a
+    # clock-stopped game winner_seat/winner_name are None (is_draw True) and
+    # the seat Forge named is kept here for the record only.
+    clock_named_winner_seat: Optional[int] = None
 
     @property
     def winner_normalized(self) -> Optional[str]:
@@ -260,11 +266,20 @@ def analyze(stdout: str) -> MatchAnalysis:
     games: list[GameAnalysis] = []
     buf: list[str] = []
     started = False  # only collect once we see the first Turn line
+    # Forge 2.0.16 prints "Stopping slow match as draw" when its clock
+    # fires, BEFORE it dumps the stopped game's log — so the line sits ahead
+    # of that game's first Turn line and the pre-game skip below used to
+    # drop it (the game then read as a decisive win for the seat Forge
+    # named). Carry it into the game it belongs to.
+    clock_stop_pending = False
 
     def flush(end_line: str) -> None:
+        nonlocal clock_stop_pending
+        stopped, clock_stop_pending = clock_stop_pending, False
         if not buf:
             return
-        ga = _summarize_game(buf, end_line, len(games) + 1)
+        ga = _summarize_game(buf, end_line, len(games) + 1,
+                             clock_stopped=stopped)
         if ga is not None:
             games.append(ga)
         buf.clear()
@@ -275,6 +290,8 @@ def analyze(stdout: str) -> MatchAnalysis:
             if _TURN.match(s):
                 started = True
             else:
+                if _DRAW.search(s):
+                    clock_stop_pending = True
                 continue
         # Game Result terminates the current game's buffer.
         if _GAME_RESULT_WIN.match(s) or _GAME_RESULT_NO_WIN.match(s):
@@ -289,9 +306,13 @@ def analyze(stdout: str) -> MatchAnalysis:
     return MatchAnalysis(games=games)
 
 
-def _summarize_game(lines: list[str], end_line: str, game_index: int) -> Optional[GameAnalysis]:
+def _summarize_game(lines: list[str], end_line: str, game_index: int,
+                    *, clock_stopped: bool = False) -> Optional[GameAnalysis]:
     """Build a GameAnalysis from one game's buffered lines plus the closing
-    Game Result line. Returns None if we can't even find an end marker."""
+    Game Result line. Returns None if we can't even find an end marker.
+
+    ``clock_stopped`` — a "Stopping slow match as draw" line was seen ahead
+    of this game's first Turn line (see ``analyze``)."""
     end_turn: Optional[int] = None
     duration_ms = 0
     winner_seat: Optional[int] = None
@@ -308,7 +329,7 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int) -> Optiona
     else:
         return None
 
-    is_draw = False
+    is_draw = clock_stopped
     confirm_action_count = 0
     # seat -> DeckGameStats
     decks: dict[int, DeckGameStats] = {}
@@ -408,6 +429,14 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int) -> Optiona
             confirm_action_count += 1
             continue
 
+    # A game Forge's clock stopped has no winner, whatever the Game Result
+    # line says (is_draw is only ever set by the clock-stop line).
+    clock_named_winner_seat: Optional[int] = None
+    if is_draw and winner_seat is not None:
+        clock_named_winner_seat = winner_seat
+        winner_seat = None
+        winner_name = None
+
     # Forge's "all four players won" bug means winner_name from Game Result is
     # the only reliable source. If absent (rare — happens on draws or when the
     # log got truncated), fall back to crowning the SOLE surviving seat.
@@ -446,6 +475,7 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int) -> Optiona
         confirm_action_count=confirm_action_count,
         resolved_winner_seat=resolved_winner_seat,
         resolved_winner_name=resolved_winner_name,
+        clock_named_winner_seat=clock_named_winner_seat,
     )
 
 

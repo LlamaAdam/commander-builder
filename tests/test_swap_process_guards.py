@@ -1,0 +1,205 @@
+"""Code-enforced checks of the owner's swap process (steps 4 to 6).
+
+Real data only: oracle text from the capture-lane fixture
+``oracle_swap_process_2026-12-25.json`` (and the Miku one for the
+Trostani lists), decks from ``win_routes_corpus.json`` (real Archidekt
+lists) and ``sims/miku/``. The Game Changers list is the bundled one.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from commander_builder import swap_process, swap_process_guards as spg, user_guards
+from commander_builder.proposer import Proposal
+from commander_builder.swap_process_guards import SpecChecker, role_tags
+
+pytestmark = pytest.mark.usefixtures("offline_scryfall", "offline_game_changers")
+
+ROOT = Path(__file__).resolve().parents[1]
+FIX = Path(__file__).parent / "fixtures"
+CARDS = json.loads((FIX / "oracle_swap_process_2026-12-25.json").read_text("utf-8"))["cards"]
+MIKU_CARDS = json.loads((FIX / "oracle_miku_lists_2026-12-20.json").read_text("utf-8"))["cards"]
+CORPUS = json.loads((FIX / "win_routes_corpus.json").read_text("utf-8"))["decks"]
+SPEC = swap_process.load_swap_process()
+
+
+def lookup(name):
+    for pool in (CARDS, MIKU_CARDS):
+        card = pool.get(name) or next(
+            (c for n, c in pool.items() if n.split(" // ")[0] == name), None)
+        if card:
+            return card
+    return None
+
+
+def deck(key):
+    e = CORPUS[key]
+    return e["commanders"], e["commanders"] + e["cards"]
+
+
+def deck_text(key):
+    cmd, names = deck(key)
+    return ("[Commander]\n" + "".join(f"1 {c}\n" for c in cmd) + "[Main]\n"
+            + "".join(f"1 {c}\n" for c in names[len(cmd):]))
+
+
+ATRAXA, HEARTHHULL, SZAREL = "arch:3949764", "mox:fRpNvS_9P0St1vOo88x7jg", "arch:14397447"
+
+
+def check(key, add, cut, bracket=5):
+    cmd, names = deck(key)
+    return SpecChecker(SPEC, cmd, bracket=bracket, lookup=lookup).check(names, add, cut)
+
+
+def guards(refusals):
+    return [r.guard for r in refusals]
+
+
+# --- role tags ---------------------------------------------------------------
+
+def test_sol_ring_and_arcane_signet_resolve_as_fixing_rocks():
+    for name in ("Sol Ring", "Arcane Signet", "Mox Amber", "Mind Stone"):
+        assert spg.is_mana_rock(CARDS[name]), name
+    assert role_tags(CARDS["Arcane Signet"]) == {"ramp", "fixing"}
+    assert role_tags(CARDS["Sol Ring"]) == {"ramp"}
+    assert role_tags(CARDS["Cultivate"]) == {"ramp", "fixing"}
+    assert role_tags(CARDS["Dakmor Salvage"]) == {"land"}
+    assert role_tags(None) is None
+
+
+# --- step 5 rule 1: fixing rock ---------------------------------------------
+
+def test_sol_ring_cut_for_a_spell_is_refused_in_a_four_colour_deck():
+    """The recent bad suggestion: cut Sol Ring in a 3+ colour deck."""
+    refused, _ = check(ATRAXA, "Rhystic Study", "Sol Ring")
+    assert guards(refused) == ["fixing_rock"]
+    assert refused[0].reason == ("Sol Ring is a fixing rock (mana value 1) in a "
+                                 "4-colour deck, and Rhystic Study is not ramp")
+    # Ramp for the rock, with ramp still >= 10 after (13 in this list): allowed.
+    assert check(ATRAXA, "Mind Stone", "Sol Ring")[0] == []
+
+
+def test_arcane_signet_is_protected_as_fixing_rock_and_multi_role():
+    refused, _ = check(HEARTHHULL, "Rhystic Study", "Cultivate")
+    assert guards(refused) == ["multi_role_cut"]
+    refused, _ = check(SZAREL, "Rhystic Study", "Arcane Signet")
+    assert guards(refused) == ["fixing_rock", "multi_role_cut"]
+
+
+def test_two_colour_deck_is_outside_the_fixing_rock_rule():
+    trostani = (ROOT / "sims/miku/[USER] Miku Current [B3].dck").read_text("utf-8")
+    from commander_builder.deck_library_analyzer import iter_deck_cards
+    names = [n for _q, n in iter_deck_cards(trostani)]
+    checker = SpecChecker(SPEC, ["Trostani, Selesnya's Voice"], bracket=3, lookup=lookup)
+    assert checker.colours == {"G", "W"}
+    refused, _ = checker.check(names, "Anointed Procession", "Sol Ring")
+    assert "fixing_rock" not in guards(refused)
+
+
+# --- step 4: category floors -------------------------------------------------
+
+def test_cut_that_drops_removal_below_its_floor_is_refused():
+    refused, _ = check(ATRAXA, "Mind Stone", "Swords to Plowshares")
+    assert guards(refused) == ["category_floor"]
+    assert "leaves removal at 6, below the floor of 8 (target 10)" in refused[0].reason
+    # Removal for removal keeps the count: no floor refusal.
+    assert "category_floor" not in guards(check(ATRAXA, "Counterspell", "Swords to Plowshares")[0])
+
+
+def test_unreadable_cards_give_not_checked_never_a_guess():
+    cmd, names = deck(ATRAXA)
+    blind = lambda n: None if n in ("Swords to Plowshares", "Path to Exile") else lookup(n)  # noqa: E731
+    refused, notes = SpecChecker(SPEC, cmd, lookup=blind).check(
+        names, "Mind Stone", "Swords to Plowshares")
+    assert refused == []
+    assert any(n.guard == "category_floor" and "could not be read" in n.reason for n in notes)
+    # Count side. Szarel's list has 10 removal cards; hide two of them:
+    # 7 known after the cut + 2 unreadable could still reach 8 -> not
+    # checked; hide none -> 9 known, allowed outright.
+    cmd, names = deck(SZAREL)
+    full = SpecChecker(SPEC, cmd, lookup=lookup)
+    removal = [n for n in names if "removal" in (full.tags(n) or ())]
+    assert len(removal) == 10
+    cut, hidden = removal[0], set(removal[1:3])
+    blind2 = lambda n: None if n in hidden else lookup(n)  # noqa: E731
+    refused, notes = SpecChecker(SPEC, cmd, lookup=blind2).check(names, "Mind Stone", cut)
+    assert "category_floor" not in guards(refused)
+    assert any("floor 8 not checked" in n.reason for n in notes)
+    assert "category_floor" not in guards(full.check(names, "Mind Stone", cut)[0])
+
+
+# --- step 5 rule 4: engine ---------------------------------------------------
+
+def test_engine_cards_are_never_cut():
+    refused, _ = check(HEARTHHULL, "Mind Stone", "Quirion Ranger")
+    assert guards(refused) == ["engine_cut"]
+    assert "untaps the commander" in refused[0].reason
+    refused, _ = check(SZAREL, "Mind Stone", "World Breaker")
+    assert "engine_cut" in guards(refused)        # the owner's known case
+
+
+# --- step 6: legend rule on copy effects -------------------------------------
+
+def test_copy_that_stays_legendary_is_a_trap_with_a_legendary_commander():
+    refused, _ = check(ATRAXA, "Omni-Changeling", "Brokers Ascendancy")
+    assert "legend_rule_copy" in guards(refused)
+    assert "Atraxa, Praetors' Voice" in next(
+        r.reason for r in refused if r.guard == "legend_rule_copy")
+    for safe in ("Spark Double", "Helm of the Host", "Sakashima of a Thousand Faces"):
+        assert spg.copy_keeps_legendary(CARDS[safe]) is None, safe
+    assert spg.copy_keeps_legendary(CARDS["Clone"])
+    # Hearthhull is a legendary ARTIFACT: no legend-rule trap from Clone.
+    assert "legend_rule_copy" not in guards(check(HEARTHHULL, "Clone", "Mind Stone")[0])
+
+
+# --- the pipeline ------------------------------------------------------------
+
+def test_filter_swaps_runs_the_spec_guards_and_files_them():
+    out = user_guards.filter_swaps(
+        deck_text(ATRAXA), ["Rhystic Study", "Mind Stone"], ["Sol Ring", "Arcane Signet"],
+        bracket=5, card_lookup=lookup)
+    assert [r.guard for r in out.refusals] == ["fixing_rock"]
+    assert (out.adds, out.cuts) == (["Mind Stone"], ["Arcane Signet"])
+    proposal = Proposal(adds=out.adds, cuts=out.cuts, rationale="", source="test")
+    user_guards.record_refusals(proposal, out.refusals)
+    assert proposal.dropped_for_user_guard[0]["guard"] == "fixing_rock"
+    # The four original guards alone do not refuse it.
+    plain = user_guards.filter_swaps(
+        deck_text(ATRAXA), ["Rhystic Study"], ["Sol Ring"], bracket=5,
+        guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
+    assert plain.refusals == []
+
+
+def test_bracket_forced_cut_is_not_blocked_by_card_protections():
+    """Atraxa's list holds three Game Changers (Cyclonic Rift, Demonic
+    Tutor, Rhystic Study): fine at B3, over Bracket 2's cap of zero. At
+    B2, cutting one is the bracket rule at work."""
+    out = user_guards.filter_swaps(deck_text(ATRAXA), ["Mind Stone"], ["Demonic Tutor"],
+                                   bracket=2, card_lookup=lookup,
+                                   guards=user_guards.SPEC_GUARDS)
+    assert any(n.guard == "bracket_forced" for n in out.not_checked)
+    at_b3 = user_guards.filter_swaps(deck_text(ATRAXA), ["Mind Stone"], ["Demonic Tutor"],
+                                     bracket=3, card_lookup=lookup,
+                                     guards=user_guards.SPEC_GUARDS)
+    assert not any(n.guard == "bracket_forced" for n in at_b3.not_checked)
+
+
+def test_reasons_follow_the_style_rule():
+    for key, add, cut in [(ATRAXA, "Rhystic Study", "Sol Ring"),
+                          (ATRAXA, "Omni-Changeling", "Swords to Plowshares"),
+                          (HEARTHHULL, "Mind Stone", "Quirion Ranger")]:
+        refused, notes = check(key, add, cut)
+        for item in refused + notes:
+            assert swap_process.breaks_style(item.reason) == []
+
+
+def test_coverage_names_every_code_guard():
+    coded = {v.split(":", 1)[1] for v in swap_process.SPEC_COVERAGE.values()
+             if v.startswith("code:")}
+    assert set(spg.CODE_ENFORCED) <= coded
+    assert set(user_guards.SPEC_GUARDS) == set(spg.CODE_ENFORCED)
+    for reused in spg.REUSED.values():
+        assert reused in user_guards.CODE_ENFORCED

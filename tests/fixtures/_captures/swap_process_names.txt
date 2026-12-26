@@ -1,0 +1,275 @@
+Abrupt Decay
+Aftermath Analyst
+Ajani, Sleeper Agent
+Amulet of Vigor
+Ancient Tomb
+Anguished Unmaking
+Arcane Sanctum
+Arcane Signet
+Ashaya, Soul of the Wild
+Assassin's Trophy
+Astral Cornucopia
+Atraxa, Praetors' Voice
+Augur of Autumn
+Ba Sing Se
+Badgermole Cub
+Badlands
+Baloth Prime
+Bayou
+Beast Within
+Binding the Old Gods
+Blasphemous Act
+Blighted Agent
+Bloated Contaminator
+Blood Crypt
+Bloodstained Mire
+Bojuka Bog
+Boseiju, Who Endures
+Braids, Arisen Nightmare
+Breeding Pool
+Brokers Ascendancy
+Cabaretti Courtyard
+Canyon Slough
+Centaur Vinecrasher
+Chromatic Lantern
+Cinder Glade
+Clone
+Command Tower
+Commander's Sphere
+Commercial District
+Constant Mists
+Contagion Engine
+Contaminant Grafter
+Contentious Plan
+Corrupted Conscience
+Corrupted Resolve
+Counterspell
+Crop Rotation
+Crucible of Worlds
+Cultivate
+Cyclonic Rift
+Dakmor Salvage
+Demonic Tutor
+Elesh Norn, Grand Cenobite
+Entish Restoration
+Entomb
+Escape Tunnel
+Escape to the Wilds
+Eumidian Hatchery
+Eumidian Wastewaker
+Evendo Brushrazer
+Everflowing Chalice
+Evolution Sage
+Evolving Wilds
+Exotic Orchard
+Expand the Sphere
+Experimental Augury
+Exploration
+Exploration Broodship
+Explore
+Fabled Passage
+Famished Worldsire
+Farseek
+Fellwar Stone
+Festering Thicket
+Flux Channeler
+Forest
+Formidable Speaker
+Formless Genesis
+Fuming Effigy
+Gaea's Cradle
+Gavony Township
+Gaze of Granite
+Glacial Chasm
+Glissa's Retriever
+Glistening Sphere
+God-Eternal Bontu
+Godless Shrine
+Grafted Exoskeleton
+Green Sun's Zenith
+Groundskeeper
+Hallowed Fountain
+Hammer of Purphoros
+Harrow
+Hearthhull, the Worldseed
+Hedge Shredder
+Hellkite Charger
+Helm of the Host
+Heroic Intervention
+Homer, the Hermit
+Horizon Explorer
+Horn of Greed
+Icetill Explorer
+Ichor Rats
+Indatha Triome
+Inexorable Tide
+Infectious Bite
+Infectious Inquiry
+Infernal Grasp
+Inkmoth Nexus
+Iridescent Vinelasher
+Island
+Ixhel, Scion of Atraxa
+Jungle Shrine
+Juri, Master of the Revue
+Karn's Bastion
+Karplusan Forest
+Kiki-Jiki, Mirror Breaker
+Kodama's Reach
+Korvold, Fae-Cursed King
+Lightning Greaves
+Llanowar Wastes
+Loamcrafter Faun
+Lord Windgrace
+Lotus Cobra
+Lumra, Bellow of the Woods
+Maestros Theater
+Mana Drain
+Marsh Flats
+Mayhem Devil
+Mazirek, Kraul Death Priest
+Mind Stone
+Mirror Box
+Mirror Gallery
+Misty Rainforest
+Mole Man, Moloid Master
+Moraug, Fury of Akoum
+Mountain
+Mountain Valley
+Mox Amber
+Multani, Yavimaya's Avatar
+Myr Convert
+Myriad Landscape
+Mystical Tutor
+Nature's Lore
+Nature's Rhythm
+Night's Whisper
+Nissa, Resurgent Animist
+Nissa, Who Shakes the World
+Noose Constrictor
+Old Gnawbone
+Omnath, Locus of Rage
+Omni-Changeling
+Opulent Palace
+Oracle of Mul Daya
+Orcish Lumberjack
+Overgrown Tomb
+Path of Ancestry
+Path to Exile
+Pest Infestation
+Phantasmal Image
+Phyresis
+Phyresis Outbreak
+Phyrexian Arena
+Phyrexian Crusader
+Phyrexian Swarmlord
+Plague Stinger
+Plains
+Planetary Annihilation
+Polluted Delta
+Prismatic Vista
+Prologue to Phyresis
+Putrefy
+Putrid Imp
+Quirion Ranger
+Raffine's Tower
+Rakdos Charm
+Rampaging Baloths
+Ramunap Excavator
+Raucous Theater
+Retreat to Hagra
+Rhystic Study
+Riveteers Overlook
+Rocky Tar Pit
+Rogue's Passage
+Roiling Regrowth
+Rydia, Summoner of Mist
+Sabotender
+Sakashima of a Thousand Faces
+Sakura-Tribe Elder
+Sandsteppe Citadel
+Satyr Wayfinder
+Scapeshift
+Scouring Swarm
+Seaside Citadel
+Sheltered Thicket
+Shifting Woodland
+Six
+Skithiryx, the Blight Dragon
+Skrelv, Defector Mite
+Skyshroud Claim
+Smoldering Marsh
+Sol Ring
+Soul of Windgrace
+Spara's Headquarters
+Spark Double
+Spiny Starfish
+Splendid Reclamation
+Splinter Twin
+Springbloom Druid
+Springheart Nantuko
+Sprouting Goblin
+Squandered Resources
+Starfield Vocalist
+Stomping Ground
+Strip Mine
+Sulfurous Springs
+Swamp
+Sword of Truth and Justice
+Swords to Plowshares
+Sylvan Safekeeper
+Sylvan Scrying
+Sylvan Tutor
+Szarel, Genesis Shepherd
+Taiga
+Tainted Observer
+Tainted Strike
+Talisman of Dominance
+Talon Gates of Madara
+Tannuk, Memorial Ensign
+Tear Asunder
+Tekuthal, Inquiry Dominus
+Temple Garden
+Terramorphic Expanse
+Tezzeret's Gambit
+Tezzeret, Cruel Captain
+The Earth King
+The Gitrog Monster
+Thought Vessel
+Thundermaw Hellkite
+Tireless Provisioner
+Tireless Tracker
+Titania, Protector of Argoth
+Toph, Hardheaded Teacher
+Traveling Chocobo
+Triumph of the Hordes
+Twilight Mire
+Tyrranax Rex
+Underground Mortuary
+Urza's Saga
+Uurg, Spawn of Turg
+Valakut Exploration
+Verdant Catacombs
+Vernal Fen
+Viral Drake
+Viridescent Bog
+Viridian Corrupter
+Vishgraz, the Doomhive
+Voidwing Hybrid
+Vorinclex, Monstrous Raider
+Vraska's Fall
+Vraska, Betrayal's Sting
+Wasteland
+Wastes
+Watery Grave
+Whispering Specter
+White Sun's Twilight
+Windgrace's Judgment
+Windswept Heath
+Wooded Foothills
+World Breaker
+Worldsoul's Rage
+Yavimaya, Cradle of Growth
+Zagoth Triome
+Ziatora's Proving Ground
+Zuran Orb

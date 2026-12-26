@@ -530,6 +530,14 @@ class Soak:
                 "wins": getattr(res, "wins", None),
                 "losses": getattr(res, "losses", None),
                 "draws": getattr(res, "draws", None),
+                # 2026-12-26: timeouts and Forge clock draws as their own
+                # outcome (additive; rows without these keys predate the
+                # counters — unknown, not zero). wins/losses above still
+                # include the credited ones, per GauntletResult.
+                **{k: getattr(res, k, None) for k in (
+                    "timeouts", "timeout_wins", "timeout_losses",
+                    "timeouts_excluded", "clock_draws", "clock_draw_wins",
+                    "clock_draw_losses")},
                 "status": getattr(res, "status", "error"),
                 "duration_sec": getattr(res, "duration_sec", None),
                 "error": err or getattr(res, "error", None),

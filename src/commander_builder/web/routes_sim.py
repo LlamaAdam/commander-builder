@@ -570,6 +570,13 @@ def _execute_swap(
         "old_games": report.old_stats.games,
         "new_games": report.new_stats.games,
         "draws": report.draws,
+        # Games Forge's own clock stopped (a subset of draws; never wins)
+        # and their share of counted games. getattr: report doubles.
+        "clock_draws": getattr(report, "clock_draws", 0),
+        "clock_draw_rate": getattr(report, "clock_draw_rate", None),
+        # Weak-evidence caution for combo / control decks and cards
+        # (sim_evidence): advisory text + machine-readable reasons.
+        "evidence_caution": getattr(report, "evidence_caution", None),
         "margin": report.margin,
         "total_games": report.total_games,
         "timestamp": report.timestamp,

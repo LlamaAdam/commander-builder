@@ -82,6 +82,15 @@ injected ``lookup``; deterministic for a given seed; pure stdlib; and
 its cards cannot be looked up. Unresolved cards stay in the library as
 uncastable non-lands, so they can only make the numbers worse.
 
+EXACT MANA STATISTICS (2026-12-26). Beside the simulated games, the
+result carries ``mana_stats``: probabilities computed exactly from the
+hypergeometric distribution (``exact_mana_stats``), not averaged from the
+seeded games — land count of the 7-card opener, land drops on turns 1-4,
+and the share of nonland cards castable on curve. They use the deck's
+land count only: no ramp, no card draw, no colours. Definitions and
+assumptions are in ``exact_mana_stats``'s docstring and are repeated in
+the output's ``assumptions`` list.
+
 NO GRADE CHANGES. Nothing here feeds an existing score or signal. With
 ``COMMANDER_BUILDER_GOLDFISH`` set, the Claude advisor's request gains
 a ``goldfish`` key and the deck judge's prompt gains a per-deck block;
@@ -91,6 +100,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import random
 import re
@@ -102,6 +112,8 @@ from typing import Callable, Optional
 from . import dck_utils
 from .consistency import (
     FREE_MULLIGANS,
+    KEEPABLE_LAND_MAX,
+    KEEPABLE_LAND_MIN,
     MAX_MULLIGANS,
     OPENING_HAND_SIZE,
     _bottom_hand,
@@ -121,6 +133,7 @@ __all__ = [
     "MAX_TURNS",
     "advisor_payload",
     "compare",
+    "exact_mana_stats",
     "flags",
     "format_comparison",
     "format_report",
@@ -652,6 +665,165 @@ def _pct(count: int, total: int) -> float:
     return round(100.0 * count / total, 1) if total else 0.0
 
 
+# ---------------------------------------------------------------------------
+# Exact mana statistics (hypergeometric; no simulation)
+# ---------------------------------------------------------------------------
+
+#: Land drops are reported for turns 1..this.
+LAND_DROP_TURNS = 4
+
+
+def _hypergeom_pmf(population: int, successes: int, draws: int, k: int) -> float:
+    """P(exactly ``k`` successes in ``draws`` cards drawn without
+    replacement from ``population`` cards holding ``successes``)."""
+    if k < 0 or k > draws or k > successes or draws - k > population - successes:
+        return 0.0
+    return (math.comb(successes, k) * math.comb(population - successes, draws - k)
+            / math.comb(population, draws))
+
+
+def _lands_seen_dist(population: int, lands: int, cards: int) -> list:
+    """Distribution of lands among the top ``cards`` cards: index = lands."""
+    cards = min(cards, population)
+    return [_hypergeom_pmf(population, lands, cards, k) for k in range(cards + 1)]
+
+
+def _p_drops_given_hand(population: int, lands: int, hand_lands: int, turn: int) -> float:
+    """P(at least ``turn`` lands among the 7-card hand plus the next
+    ``turn`` draws), given the hand holds ``hand_lands`` lands."""
+    need = turn - hand_lands
+    rest, rest_lands = population - OPENING_HAND_SIZE, lands - hand_lands
+    if need <= 0:
+        return 1.0
+    return sum(_hypergeom_pmf(rest, rest_lands, turn, k) for k in range(need, turn + 1))
+
+
+def exact_mana_stats(deck_size: int, land_count: int, nonland_mana_values: list,
+                     *, turns: int = DEFAULT_TURNS) -> Optional[dict]:
+    """Exact (hypergeometric) mana statistics for a library of
+    ``deck_size`` cards holding ``land_count`` lands.
+
+    ``nonland_mana_values`` is one entry per nonland card (per copy): its
+    mana value, or ``None`` for a card with no oracle text (counted as
+    never castable). Returns ``None`` when the library has fewer than
+    ``OPENING_HAND_SIZE + LAND_DROP_TURNS`` cards.
+
+    DEFINITIONS (all probabilities are fractions 0-1, rounded to 4 places)
+
+    * ``opening_hand.land_distribution`` — P(exactly k lands in 7 cards
+      dealt from the library), k = 0..7: C(L,k)·C(N-L,7-k)/C(N,7).
+    * ``opening_hand.mean_lands`` — 7·L/N.
+    * ``opening_hand.p_2_to_4_lands`` — sum of the distribution for
+      k = 2, 3, 4. ``p_keepable`` is the same sum over the range the
+      goldfish's mulligan policy keeps (2 to 5).
+    * ``land_drops`` — one row per turn t = 1..4, for a player who draws
+      a card every turn including the first (multiplayer Commander: the
+      first player draws too, so "on the play" sees 7 + t cards by
+      turn t) and plays one land per turn when able:
+        - ``p_every_drop_no_mulligan``: P(a land drop is made on EVERY
+          turn 1..t) when the first 7 cards are kept whatever they are.
+          This equals P(at least t lands among the first 7 + t cards),
+          a plain hypergeometric tail: one card arrives per turn, so
+          having t lands by turn t means having had t - 1 by turn
+          t - 1 as well.
+        - ``p_every_drop_free_mulligan``: the same with the Commander
+          free mulligan, under this stated simplification: the first 7
+          are kept when they hold 2 to 5 lands; otherwise the hand is
+          shuffled back and a fresh 7 is drawn free and always kept.
+          (The simulated games use ``consistency``'s fuller policy,
+          which may mulligan again and bottom cards.)
+    * ``expected_lands_in_play`` — per turn t = 1..``turns``:
+      E[min(t, lands among the first 7 + t cards)], lands from land
+      drops only (no ramp), no mulligan.
+    * ``castable_on_curve`` — per turn t, of the deck's NONLAND cards
+      (every copy counted, the commander not included):
+        - ``share_mv_le_expected_lands``: the share whose mana value is
+          <= ``expected_lands_in_play`` for that turn (so a turn with
+          2.8 expected lands counts mana value 0-2).
+        - ``expected_share_castable``: the share with mana value <= the
+          lands actually in play, averaged over the exact distribution
+          of lands in play that turn.
+      Mana value is the printed cost (X counts 0); colour requirements,
+      ramp, cost reductions and mana rocks are ignored, so this is a
+      lands-only floor.
+    """
+    n, lands = int(deck_size), int(land_count)
+    if n < OPENING_HAND_SIZE + LAND_DROP_TURNS or lands < 0 or lands > n:
+        return None
+    turns = max(1, min(int(turns), MAX_TURNS))
+    hand = _lands_seen_dist(n, lands, OPENING_HAND_SIZE)
+    p_keep = sum(hand[KEEPABLE_LAND_MIN:KEEPABLE_LAND_MAX + 1])
+
+    drops = []
+    for turn in range(1, LAND_DROP_TURNS + 1):
+        per_hand = [_p_drops_given_hand(n, lands, k, turn) if hand[k] > 0.0 else 0.0
+                    for k in range(OPENING_HAND_SIZE + 1)]
+        no_mull = sum(hand[k] * per_hand[k] for k in range(OPENING_HAND_SIZE + 1))
+        kept_first = sum(hand[k] * per_hand[k]
+                         for k in range(KEEPABLE_LAND_MIN, KEEPABLE_LAND_MAX + 1))
+        drops.append({
+            "turn": turn,
+            "cards_seen": OPENING_HAND_SIZE + turn,
+            "p_every_drop_no_mulligan": round(no_mull, 4),
+            "p_every_drop_free_mulligan": round(kept_first + (1.0 - p_keep) * no_mull, 4),
+        })
+
+    mvs = list(nonland_mana_values)
+    nonland = len(mvs)
+    expected, curve = [], []
+    for turn in range(1, turns + 1):
+        seen = _lands_seen_dist(n, lands, OPENING_HAND_SIZE + turn)
+        in_play = [0.0] * (turn + 1)            # index = lands in play (0..turn)
+        for k, p in enumerate(seen):
+            in_play[min(turn, k)] += p
+        exp_lands = sum(k * p for k, p in enumerate(in_play))
+        expected.append({"turn": turn, "lands": round(exp_lands, 4)})
+
+        def share(limit: float) -> float:
+            if not nonland:
+                return 0.0
+            return sum(1 for mv in mvs if mv is not None and mv <= limit) / nonland
+
+        curve.append({
+            "turn": turn,
+            "share_mv_le_expected_lands": round(share(exp_lands), 4),
+            "expected_share_castable": round(
+                sum(p * share(k) for k, p in enumerate(in_play)), 4),
+        })
+
+    return {
+        "method": "exact hypergeometric (no simulation)",
+        "deck_size": n,
+        "land_count": lands,
+        "nonland_count": nonland,
+        "opening_hand": {
+            "cards": OPENING_HAND_SIZE,
+            "land_distribution": [{"lands": k, "p": round(p, 4)} for k, p in enumerate(hand)],
+            "mean_lands": round(OPENING_HAND_SIZE * lands / n, 4),
+            "p_2_to_4_lands": round(sum(hand[2:5]), 4),
+            "p_keepable": round(p_keep, 4),
+            "keepable_range": [KEEPABLE_LAND_MIN, KEEPABLE_LAND_MAX],
+        },
+        "land_drops": drops,
+        "expected_lands_in_play": expected,
+        "castable_on_curve": curve,
+        "assumptions": [
+            "Counts are for the main deck (the commander is not in the library); a "
+            "spell-front double-faced card with a land on the back counts as a land, "
+            "as the goldfish plays it.",
+            "One card is drawn every turn including turn 1 (multiplayer Commander: the "
+            "first player draws too), so 7 + t cards are seen by turn t.",
+            "Opening-hand numbers are for the first 7 cards dealt, before any mulligan.",
+            "Free-mulligan land-drop numbers assume: keep the first 7 with "
+            f"{KEEPABLE_LAND_MIN} to {KEEPABLE_LAND_MAX} lands, otherwise take the one "
+            "free Commander mulligan and keep the new 7 whatever it holds.",
+            "Lands only: no ramp, mana rocks, card draw, colour requirements or cost "
+            "reductions. Mana value is the printed cost with X as 0; a card with no "
+            "oracle text counts as never castable.",
+        ],
+    }
+
+
 def goldfish(
     deck_text: str,
     *,
@@ -678,6 +850,7 @@ def goldfish(
                         "p_curve_with_followup", "avg_first_cast_turn",
                         "p_cast_within_horizon"}  (None without a commander),
           "ramp_cards", "held_cards", "not_modelled", "flags",
+          "mana_stats": exact hypergeometric numbers, see ``exact_mana_stats``,
         }
 
     ``commander_first=False`` casts a castable ramp piece before the
@@ -799,6 +972,12 @@ def goldfish(
         "not_modelled": dict(sorted(deck["not_modelled"].items())),
     }
     result["flags"] = flags(result)
+    # Exact numbers, appended after the flags so nothing above reads them.
+    result["mana_stats"] = exact_mana_stats(
+        len(cards), result["land_count"],
+        [(c.mv if c.resolved else None) for c in cards if not c.is_land],
+        turns=turns,
+    )
     return result
 
 
@@ -835,6 +1014,42 @@ def flags(result: Optional[dict]) -> list[str]:
                 f"castable cards in hand on average with {row['mana_unused']:.1f} mana unused "
                 f"(repeatable card draw is not modelled, so this is the floor).")
             break
+    return out
+
+
+def _format_mana_stats(m: Optional[dict]) -> list[str]:
+    """The exact-probability block of the text report (``[]`` when the
+    stats are absent, e.g. a result built by an older version)."""
+    if not m:
+        return []
+    oh = m["opening_hand"]
+    lo, hi = oh["keepable_range"]
+
+    def pc(p: float) -> str:
+        return f"{100 * p:.1f}%"
+
+    out = ["", f"Mana, exact probabilities (hypergeometric, not simulated): "
+               f"{m['land_count']} lands in {m['deck_size']} cards",
+           "  lands in the 7-card opening hand (before any mulligan): "
+           + "  ".join(f"{row['lands']}: {pc(row['p'])}" for row in oh["land_distribution"]),
+           f"  mean {oh['mean_lands']:.2f} lands;  2 to 4 lands: {pc(oh['p_2_to_4_lands'])};  "
+           f"{lo} to {hi} (a keep): {pc(oh['p_keepable'])}",
+           "  land drops, drawing a card every turn including the first "
+           "(multiplayer: the first player draws too):",
+           "    turn  cards seen  every drop made so far  with the free mulligan"]
+    for row in m["land_drops"]:
+        out.append(f"    {row['turn']:>4}  {row['cards_seen']:>10}  "
+                   f"{pc(row['p_every_drop_no_mulligan']):>22}  "
+                   f"{pc(row['p_every_drop_free_mulligan']):>22}")
+    out += [f"    (free mulligan here: keep the first 7 with {lo} to {hi} lands, "
+            "otherwise one free new 7, kept whatever it holds)",
+            f"  nonland cards castable on curve, lands only (no ramp, no colours; "
+            f"{m['nonland_count']} nonland cards):",
+            "    turn  expected lands  mana value <= expected lands  averaged over lands in play"]
+    for exp, row in zip(m["expected_lands_in_play"], m["castable_on_curve"]):
+        out.append(f"    {row['turn']:>4}  {exp['lands']:>14.2f}  "
+                   f"{pc(row['share_mv_le_expected_lands']):>28}  "
+                   f"{pc(row['expected_share_castable']):>27}")
     return out
 
 
@@ -877,6 +1092,7 @@ def format_report(result: Optional[dict], *, title: str = "") -> str:
                 f"({timing['p_cast_within_horizon']}% of games cast it within {r['turns']} turns)"]
     elif r["commander"]:
         out += ["", f"Commander — {r['commander']}: no oracle text available; timing not measured."]
+    out += _format_mana_stats(r.get("mana_stats"))
     out += ["", "Flags"]
     out += [f"  - {f}" for f in r["flags"]] or ["  (none at these thresholds)"]
     if r["ramp_cards"]:

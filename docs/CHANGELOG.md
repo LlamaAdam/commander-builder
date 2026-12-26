@@ -6,6 +6,82 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 — Sim accuracy: timeouts and clock draws counted, weak-evidence caution, exact mana stats
+
+- **Timed-out games and Forge clock draws are their own outcome.**
+  `ABResult` / `GauntletResult` gain additive counters (`timeouts`,
+  `timeout_wins_a/b`, `clock_draws`, `clock_draw_wins_a/b`; gauntlet:
+  `timeout_wins/losses`, `timeouts_excluded`, `clock_draw_wins/losses`)
+  and `ABResult.to_dict()` an `outcomes` block with the rates and the
+  wins that were actually played out. They ride in the knowledge-log
+  `sim_report` JSON (no schema change), soak rows, and the CLI summaries
+  (`timeouts: N of M games (x%); Forge clock draws: ...`).
+- **Scoring is unchanged by default.** The operator verdict-scoring
+  policy (timeout → active seat, clock draw → life leader) still
+  produces `wins_a` / `wins_b`. `COMMANDER_BUILDER_NO_RESULT_SCORING`
+  (`credit` default, `no_timeout_wins`, `played_only`) switches what the
+  verdict, margin, win rates and bandit rewards count; every stored
+  `sim_report` also records `verdict_if_played_only` and
+  `verdict_depends_on_no_result_credit`. New module `sim_outcomes`.
+- **Fix: a game Forge's clock stopped is a draw, not a win.** Forge
+  2.0.16 prints "Stopping slow match as draw" BEFORE the stopped game's
+  log, then names one player the winner and adds it to the Match Result
+  (real output: `tests/fixtures/forge_cut_off_game_2026-12-20.txt`).
+  `game_analyzer` dropped the early line and `log_parser` trusted the
+  tally, so the A/B harness and `commander-compare` scored the game as a
+  win for the named seat. `log_parser` now takes that win back out
+  (`clock_draws`, `clock_draw_named_wins`), `game_analyzer` reports the
+  game as a draw (`clock_named_winner_seat` keeps Forge's name), and
+  `commander-compare` prints "Stopped by Forge's clock: N of M games"
+  (`clock_draws`, `clock_draw_rate` in the report, web payload and
+  dashboard). This DOES change numbers for runs with clock-stopped games.
+- **Weak-evidence caution for combo and control** (`sim_evidence`). When
+  either list's primary win route is combo, or it passes `archetype`'s
+  control / stax test, or the swap touches a piece of a game-ending
+  combo, a counterspell or a board wipe, the A/B result carries
+  `evidence_caution` (reasons, flagged cards, the rule, plain text) —
+  Forge's AI plays those poorly, so the delta is not proof. Printed by
+  `commander-compare` and auto-curate, stored in `sim_report`, shown on
+  the dashboard. Advisory only: no win/loss maths reads it.
+- **`commander-goldfish` prints exact mana probabilities** (`mana_stats`,
+  hypergeometric, not simulated): land distribution and mean of the
+  7-card opener, P(2 to 4 lands), P(every land drop through turns 1-4)
+  with and without the free mulligan, expected lands in play, and the
+  share of nonland cards castable on curve. Text and `--json`.
+### 2026-12-26 - The owner's swap process (swap_process.yaml) built in
+
+- **His file, verbatim.** `data/swap_process.yaml` is the owner's 12-step
+  swap evaluation process (2026-12-25, "Lessons from the decks I built")
+  below a provenance header. `swap_process.py` loads it and fails loudly
+  on an unknown key, a missing or misordered step, a floor above its
+  target, or a brackets table that disagrees with `bracket_rules.BRACKETS`
+  (the error names both values). Override: `COMMANDER_BUILDER_SWAP_PROCESS`.
+- **Prompts.** The Claude advisor's system prompt gains the process (all
+  twelve steps, floors and targets, hard protections, known cases, process
+  rules) after the user-rules block; the deck judge's system prompt gains
+  the same as its construction standard (blinding unchanged; reports are
+  stamped `...+swap-process-2026-12-25`). Without the block, both prompts
+  are byte-identical to before (pinned).
+- **Refused in code, before any sim** (`swap_process_guards`, in
+  `user_guards`' pipeline at propose time): a cut that drops ramp / draw /
+  removal / wipes / graveyard hate below its floor; a mana rock of mana
+  value 2 or less cut in a 3+ colour deck for non-ramp or with ramp left
+  under 10 (Sol Ring and Arcane Signet count, so "cut Sol Ring in a
+  3-colour deck" is refused); a 2+ role card cut for a 1-role card; an
+  engine card cut; an add that copies a creature and stays legendary under
+  a legendary creature commander. A card the local oracle cache cannot
+  read gives a "not checked" note (`Proposal.guard_not_checked`), never a
+  guess. A cut that brings a deck within its Game Changer limits is not
+  blocked by the card-protection rules.
+- **Step 10 in the bracket audit.** Each combo gets piece count, outcome
+  alone (wins / locks / loop_no_win), a dated bracket verdict and a label
+  (official_text / common_reading / gray_area); commander + 1 card is
+  common_reading per his file. The Gitrog Monster + Dakmor Salvage is
+  flagged gray_area for rule zero, with any becomes-a-win card the deck
+  holds; Homer, the Hermit + Hedge Shredder (not in Spellbook's top 1,500)
+  floors a deck at Bracket 4 as he wrote. Plain ASCII lines (his style rule).
+- Code-enforced vs advisor-only: `swap_process.SPEC_COVERAGE`.
+
 ### 2026-12-22 — Two-card combos need their required piece; swap script
 
 - **A combo that needs an extra piece the deck lacks no longer counts.**

@@ -11,6 +11,24 @@
 
 # ── ACTIVE / WORK NEEDED ──────────────────────────────────────────────
 
+# Owner's swap process (swap_process.yaml) - follow-ups
+
+**Status (2026-12-26): loader, prompts, steps 4-6 guards and step 10
+audit rows SHIPPED (CHANGELOG 2026-12-26).** Open, in order:
+
+- The deck writer (`apply_proposal_to_deck`) still runs only the three
+  local user guards, not the swap-process guards; decide whether a
+  hand-edited proposal should face them too (the manabase rebuild goes
+  through it).
+- `scripts/apply_bracket_swaps.py` does not run the guards; adding them
+  as a report-only column would show e.g. a floor drop before `--apply`.
+- Card known cases (Cultivate, World Breaker, Multani with landfall /
+  land-sacrifice commanders) reach the advisor as text; `commander_reading`
+  does not yet read "play an additional land" or "return lands to hand"
+  as commander resources, so the engine guard misses Cultivate.
+- The `lands: agreed_count_per_deck` floor needs a per-deck number the
+  owner states (a `[metadata]` key); not built.
+
 # Commander Brackets update of 2026-12-14 — deferred
 
 **Status (2026-12-20): rules, list, scraper, audit and UI SHIPPED
