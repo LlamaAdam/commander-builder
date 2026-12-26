@@ -142,6 +142,53 @@ counted, not listed: that is an opinion, not a broken rule. It never
 writes, renames or retags a file. Offline by default (local caches only);
 it says what it could not check. `--online` allows lookups.
 
+### Second opinion: `--spellbook` (2026-12-26)
+
+```
+commander-bracket-audit --spellbook                       # the Forge deck directory
+commander-bracket-audit --deck-dir sims/miku --spellbook  # any folder of .dck files
+commander-bracket-audit --spellbook --json                # every flagged card and combo
+commander-bracket-audit --spellbook-refresh               # ignore cached answers, ask again
+```
+
+Opt-in, and the only part of the audit that needs the network. For each
+deck it sends the card list to Commander Spellbook's bracket estimator
+(`POST https://backend.commanderspellbook.com/estimate-bracket`, no
+account or key) and prints a separate section at the end:
+
+- Spellbook's tag (R Ruthless, S Spicy, P Powerful, O Oddball, C Core,
+  E Exhibition, B Banned) and the bracket `swap_process.yaml` maps it to
+  (`brackets.spellbook.tag_to_bracket`; edit the file to change the map).
+- Whether that agrees with the `[B<n>]` tag, and whether it is higher or
+  lower than the tool's own floor and estimate. An untagged deck is
+  compared with the tool's estimate. Spellbook's top tag R maps to 4 and
+  it has nothing above it, so R is not counted as disagreeing with a
+  `[B5]` tag.
+- "Spellbook only": what Spellbook flagged and the tool did not: banned
+  cards (the audit itself does not check the ban list), Game Changers,
+  mass land denial, extra turns, lock / skip-turns / control-opponents
+  combos, and combos Spellbook calls two-card. "tool only": the reverse.
+- "not understood": any tag or field the parser has no reading for.
+
+It is labelled "unofficial; may lag the rules of 2026-12-14" (the owner's
+`status: unofficial_may_lag_rules`) and it is a flag to look at only: the
+floor, the listed decks and the reasons are identical with and without it.
+
+Politeness: one request per deck, 1.5 s apart (Spellbook's guideline is
+at most 80 a minute), answers cached for 7 days under
+`data/spellbook_bracket/` keyed by the deck's card set, so a second run
+sends nothing for unchanged decks. On HTTP 429, or when the first request
+gets no answer at all, the run stops asking, says
+so, and the decks already answered stay cached. With no network every
+deck reads "Spellbook: not checked (...)" and the rest of the audit is
+unaffected.
+
+What the capture did not show (2026-12-26, fourteen real decks, API 7.7.3):
+no reply carried the deck tags O or C, no combo had skipTurns,
+controlAllOpponents, controlSomeOpponents, massLandDenial or extraTurn
+set, and every card name sent was recognised. Those paths are handled by
+field name only and are not pinned by a real example.
+
 ## Re-curating the pools: `scripts/recurate_bracket_pools.py`
 
 ```
