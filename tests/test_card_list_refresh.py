@@ -529,8 +529,15 @@ def test_mld_predicate_matches_the_hardcoded_list_shapes():
 
 
 def test_mld_predicate_excludes_targeted_and_single_land_effects():
-    """Single-target land destruction, one-land symmetric edicts, and
-    subtype wipes ('all Islands') are NOT mass land denial."""
+    """Single-target land destruction and one-land symmetric edicts are
+    NOT mass land denial.
+
+    2026-12-26: a subtype wipe ("Destroy all Islands") now IS. This test
+    used to assert the opposite; WotC's definition is "destroy, exile,
+    and bounce other lands ... four or more lands per player", which is
+    what Boil does to every player on Islands, and both Scryfall's
+    mass-land-denial tag and Commander Spellbook flag it (Raiding Party,
+    "destroy all Plains", in a real deck)."""
     assert not card_matches_mass_land_denial(_card(
         "Strip Mine", "{T}, Sacrifice Strip Mine: Destroy target land.",
     ))
@@ -539,7 +546,7 @@ def test_mld_predicate_excludes_targeted_and_single_land_effects():
         "Each player loses 1 life, discards a card, sacrifices a "
         "creature, then sacrifices a land.",
     ))
-    assert not card_matches_mass_land_denial(_card(
+    assert card_matches_mass_land_denial(_card(
         "Boil", "Destroy all Islands.",
     ))
     assert not card_matches_mass_land_denial(_card(

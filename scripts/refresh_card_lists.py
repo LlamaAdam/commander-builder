@@ -4,8 +4,9 @@
 candidates.
 
 The lists in ``deck_health._MDFC_LANDS``, ``_WINCON_PROTECTION``,
-``_SELF_MILL_ENABLERS``, ``bracket_estimator._EXTRA_TURN_CARDS`` and
-``bracket_estimator._MLD_CARDS`` are curated by hand. They're short,
+``_SELF_MILL_ENABLERS`` are curated by hand (``bracket_estimator``'s
+``_EXTRA_TURN_CARDS`` and ``_MLD_CARDS`` are derived from oracle text
+since 2026-12-26; this script shows what the local snapshots add). They're short,
 stable across sets, and deliberately conservative — false negatives
 (missing a card that should be on the list) are preferred over false
 positives because the UI surfaces named cards from each list and a
@@ -46,14 +47,23 @@ Coverage:
     self-mill     Scryfall search + oracle-text post-filter (puts cards
                   from YOUR library into YOUR graveyard, not generic
                   opponent-mill cards).
-    extra-turns   Local snapshot store: oracle text grants an extra
-                  turn ("take(s) an/two/X extra turn(s)"). Backs
-                  ``bracket_estimator._EXTRA_TURN_CARDS``.
-    mld           Local snapshot store: mass-land-denial oracle shapes
-                  (destroy/exile/return ALL lands, symmetric multi-land
-                  sacrifice, choose-and-sacrifice-the-rest). Backs
-                  ``bracket_estimator._MLD_CARDS``. Tutors stay
-                  manual-only on purpose: oracle text can't cleanly
+    extra-turns   Local snapshot store, read through
+                  ``bracket_card_rules.extra_turn`` (the card gives its
+                  controller an extra turn; an opponent's turn and a
+                  planeswalker's last loyalty ability do not count).
+                  Compared with ``bracket_estimator._EXTRA_TURN_CARDS``,
+                  which is the same rule's output over the captured pool
+                  in ``data/bracket_card_lists.json``. A candidate here
+                  is a card printed after that capture; the estimator
+                  already counts it on this machine (it reads the same
+                  snapshot), so nothing needs editing by hand.
+    mld           Local snapshot store, read through
+                  ``bracket_card_rules.mass_land_denial`` (WotC's
+                  definition: destroys, exiles or bounces lands
+                  wholesale, keeps lands tapped, or changes what mana
+                  lands produce). Compared with
+                  ``bracket_estimator._MLD_CARDS`` the same way. Tutors
+                  stay manual-only on purpose: oracle text can't cleanly
                   separate tutors from fetches/ramp.
 """
 from __future__ import annotations

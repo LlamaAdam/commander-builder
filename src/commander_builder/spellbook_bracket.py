@@ -423,7 +423,8 @@ def lag_label(status: str, rules_as_of: str) -> str:
 def compare(result: dict, *, deck_text: str, declared: Optional[int],
             floor: Optional[int], estimate: Optional[int],
             signals: Optional[dict] = None,
-            tool_combos: Optional[list[dict]] = None) -> dict:
+            tool_combos: Optional[list[dict]] = None,
+            banned: Optional[list[str]] = None) -> dict:
     """Put Spellbook's ``result`` beside the tool's own numbers.
 
     Read-only: returns a new dict and changes nothing it is given.
@@ -432,7 +433,8 @@ def compare(result: dict, *, deck_text: str, declared: Optional[int],
     estimate); False when Spellbook's mapped bracket differs from the tag
     (or, for an untagged deck, from the tool's estimate) or the tag is
     Banned. ``only_spellbook`` / ``only_tool`` list what one side flagged
-    and the other did not.
+    and the other did not. ``banned`` is the audit's own ban check
+    (``ban_list``); None means it was not run.
     """
     from . import bracket_rules as rules
     from .deck_library_analyzer import iter_deck_cards
@@ -472,9 +474,15 @@ def compare(result: dict, *, deck_text: str, declared: Optional[int],
             f"tool floor B{floor}" if floor is not None else "",
             f"tool estimate B{estimate}" if estimate is not None else "") if part)
     if theirs == "banned":
+        # The Banned tag is not a bracket, so it never agrees with a
+        # [B<n>] tag. What it CAN agree with is the audit's own ban check.
         out["agrees"] = False
+        same = bool(banned) and {_front(c) for c in banned} == {
+            _front(c) for c in (result.get("cards") or {}).get("banned") or []}
         head = (f"Spellbook: {name}, the list holds a card Spellbook treats as "
-                f"banned; {mine}: DISAGREES")
+                f"banned; {mine}: DISAGREES"
+                + (" with the tag (the tool's ban check names the same cards)"
+                   if same else ""))
     elif not isinstance(theirs, int):
         head = (f"Spellbook: {name}, a tag swap_process.yaml does not map to a "
                 f"bracket; {mine}: not compared")
@@ -511,7 +519,10 @@ def compare(result: dict, *, deck_text: str, declared: Optional[int],
         tool = {_front(c): shown.get(_front(c), str(c)) for c in signals.get(signal) or []}
         only_sb[key] = [sb[k] for k in sb if k not in tool]
         only_tool[key] = [tool[k] for k in tool if k not in sb]
-    only_sb["banned"] = list(theirs_cards.get("banned") or [])
+    tool_banned = {_front(c): shown.get(_front(c), str(c)) for c in banned or []}
+    sb_banned = {_front(c): c for c in theirs_cards.get("banned") or []}
+    only_sb["banned"] = [sb_banned[k] for k in sb_banned if k not in tool_banned]
+    only_tool["banned"] = [tool_banned[k] for k in tool_banned if k not in sb_banned]
 
     rows = tool_combos or []
     tool_keys = {_combo_key(r.get("cards") or []): r for r in rows}
@@ -539,8 +550,10 @@ def compare(result: dict, *, deck_text: str, declared: Optional[int],
     out["combos_listed"] = len(sb_combos)
 
     if only_sb["banned"]:
-        lines.append(f"Spellbook only: banned {_some(only_sb['banned'])} "
-                     f"(this audit does not check the ban list)")
+        lines.append(f"Spellbook only: banned {_some(only_sb['banned'])}"
+                     + (" (the ban check was not run)" if banned is None else ""))
+    if only_tool["banned"]:
+        lines.append(f"tool only: banned {_some(only_tool['banned'])}")
     for key, _signal, words in pairs:
         if only_sb[key]:
             lines.append(f"Spellbook only: {words} {_some(only_sb[key])}")

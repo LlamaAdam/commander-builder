@@ -44,6 +44,74 @@ WotC's own heuristic is "no more than one extra-turn card per deck". The
 estimator floors at Bracket 4 on two or more extra-turn cards, or on one
 plus a repeatable rebuy/copy engine.
 
+Which cards are "extra-turn cards" is read from oracle text
+(`bracket_card_rules.extra_turn`, 2026-12-26): any card that gives its
+controller an extra turn, including one that then loses the game (Final
+Fortune) and one with a condition (Seedtime). Two cases are shown but not
+counted: a planeswalker whose only extra turn is a loyalty ability costing
+six or more (WotC's own example is Ral Zarek, "quite unlikely he'll ever
+ultimate"), and an extra turn handed to an opponent (Emrakul, the Promised
+End). 51 cards count as of the 2026-12-26 capture; the hand list before
+held 13.
+
+**Mass land denial** is defined only in WotC's first brackets article
+(pinned by `tests/fixtures/wotc_mass_land_denial_definition_2026-12-26.txt`):
+"These cards regularly destroy, exile, and bounce other lands, keep lands
+tapped, or change what mana is produced by four or more lands per player
+without replacing them. Examples in this category are Armageddon,
+Ruination, Sunder, Winter Orb, and Blood Moon."
+`bracket_card_rules.mass_land_denial` reads that from oracle text in six
+named shapes; the audit line says which one fired for each card:
+
+| Shape | Examples |
+|-------|----------|
+| destroys, exiles, bounces or takes all lands | Armageddon, Ruination, Sunder, Jokulhaups, Worldfire |
+| destroys or bounces every land of one basic type | Boil, Flashfires, Raiding Party |
+| makes players lose four or more lands, or all but a few | Wildfire, Cataclysm, Pox, Death Cloud |
+| takes a land from players turn after turn | Mana Vortex, Destructive Flow, Stoneshaker Shaman, Burning Sands |
+| keeps lands tapped | Winter Orb, Static Orb, Stasis, Back to Basics |
+| changes what mana lands produce | Blood Moon, Contamination, Ritual of Subdual |
+
+Not counted, on purpose: one land at a time by target (Strip Mine, a
+repeatable "destroy target land"); Vorinclex, Voice of Hunger (WotC: it
+"doesn't fully fit our description given"; it is a Game Changer instead);
+a choice that need not be a land ("sacrifices a creature or land",
+"sacrifices half the permanents they control"); effects on your own lands;
+lands that are replaced with basics; a planeswalker's last loyalty ability
+(shown, not counted); Planetary Annihilation, which leaves every player
+six lands and is printed in a preconstructed deck. 95 cards count as of
+the 2026-12-26 capture; the hand list before held 16, all "destroy all
+lands" style. Scryfall's community tag `mass-land-denial` (117 cards) and
+Commander Spellbook's flags are wider: the 25 tagged cards the rule does
+not count are listed with a reason each in
+`tests/test_bracket_gaps.py::TAG_ONLY`.
+
+**Two-card combos: "a loop, lock, or win"** (2026-12-26). The rule's full
+sentence is "No two-card combos that create a loop, lock, or win". A
+two-card combo whose Spellbook result is a Lock (Glacial Chasm + Icetill
+Explorer) now floors at Bracket 4 like a loop or a win; before, only
+"infinite" and "win" wording counted. A lock of three or more cards floors
+nothing. "Target opponent loses the game" is read as a win (the old token
+"lose the game" did not match Spellbook's "loses the game", which left
+Kaalia of the Vast + Master of Cruelties and thirteen other pairs
+uncounted). The combo list itself grew: `data/combos_two_card_supplement.json`
+holds the 1,011 two-card loop / lock / win combos of Spellbook's top 5,000
+that the top-1,500 file lacks. Pairs below rank 5,000 are still unknown to
+the tool; `--spellbook` is the check for those.
+
+**Banned cards** (2026-12-26). `commander-bracket-audit` now checks every
+deck against the Commander ban list and prints the hits under their own
+heading, with the list's date. A banned card does not move the bracket
+floor and does not put a deck among the bracket contradictions: a ban is
+not a bracket rule, and a deck holding one is not a legal Commander deck at
+any bracket. The answer comes from the local oracle snapshot of the card
+when that is newer than the bundled list, else from
+`src/commander_builder/data/commander_banned.json` (81 cards Scryfall
+marked banned on 2026-12-26; its 40 named cards match WotC's Banned and
+Restricted page of the same day, pinned by
+`tests/fixtures/wotc_banned_restricted_commander_2026-12-26.txt`). Past 45
+days the report says the list may have missed an announcement.
+
 ## How the repo applies it
 
 | Deck holds | Floor |
@@ -51,10 +119,11 @@ plus a repeatable rebuy/copy engine.
 | any Game Changer | B3 |
 | any Permanent Fast Mana Game Changer, or 4–6 Game Changers | B4 |
 | 7+ Game Changers, or 4+ Permanent Fast Mana | B5 |
-| a game-ending two-card combo | B4 |
+| a game-ending two-card combo, or a two-card lock | B4 |
 | a game-ending 3+-card combo | B3 — **repo heuristic, not a WotC rule**; the announcement bars only two-card combos and says nothing about longer lines, so the floor used since the 2025-10-21 rules is kept unchanged |
 | 2+ extra-turn cards, or 1 + a repeatable engine | B4 |
 | mass land denial | B5 (it was B4: the new Bracket 4 keeps "no mass land denial") |
+| a banned card | no floor: listed on its own ("Banned in Commander") |
 
 A `[B3]` deck holding fast mana is flagged by name wherever a deck is
 audited — "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3
@@ -165,7 +234,7 @@ account or key) and prints a separate section at the end:
   it has nothing above it, so R is not counted as disagreeing with a
   `[B5]` tag.
 - "Spellbook only": what Spellbook flagged and the tool did not: banned
-  cards (the audit itself does not check the ban list), Game Changers,
+  cards (compared with the audit's own ban check), Game Changers,
   mass land denial, extra turns, lock / skip-turns / control-opponents
   combos, and combos Spellbook calls two-card. "tool only": the reverse.
 - "not understood": any tag or field the parser has no reading for.
@@ -188,6 +257,31 @@ no reply carried the deck tags O or C, no combo had skipTurns,
 controlAllOpponents, controlSomeOpponents, massLandDenial or extraTurn
 set, and every card name sent was recognised. Those paths are handled by
 field name only and are not pinned by a real example.
+
+### What the comparison showed, and what changed (2026-12-26)
+
+On the fourteen captured decks, the tool's own checks against Spellbook's
+flags, before and after the fixes described above:
+
+| What Spellbook flagged | Spellbook | Tool before | Tool after |
+|------------------------|-----------|-------------|------------|
+| extra-turn cards | 5 | 2 | 5 |
+| mass-land-denial cards | 12 | 0 | 7 counted, 1 shown and not counted |
+| banned cards | 2 | no check | 2 |
+| lock combos (1 with two cards, 8 with three) | 9 | 7 known, none floored | the two-card one floors at 4; 2 three-card ones still unknown (no floor either way) |
+| combos Spellbook calls two-card that the tool did not know | 6 | 0 of 6 | 2 of 6 |
+
+The four land-denial cards the tool still does not flag (Liliana,
+Dreadhorde General; Nature's Wrath; Rakdos the Defiler; Tainted Aether) and
+the one it shows without counting (Liliana of the Veil) are where
+Spellbook, which follows Scryfall's community tag, is wider than WotC's
+definition: none of them names lands, or the loss is a choice, or it is a
+planeswalker's last ability. The four combos still unknown: two are pairs
+with popularity 141 and 40 (far below rank 5,000), one has three cards and
+one five. Two decks' floors moved: a list with seven land-denial cards from
+3 to 5, and a list holding Vraska, Betrayal's Sting + Vorinclex, Monstrous
+Raider ("Target opponent loses the game") from 3 to 4. No deck in this
+repository changed.
 
 ## Re-curating the pools: `scripts/recurate_bracket_pools.py`
 

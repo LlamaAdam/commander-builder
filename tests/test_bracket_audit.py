@@ -111,7 +111,10 @@ def test_mass_land_denial_and_too_much_fast_mana_at_bracket_four(tmp_path):
         MIKU_CURRENT, ["Armageddon", "Mana Vault", "Chrome Mox",
                        "Ancient Tomb"]))
     assert f["floor"] == 5
-    assert any("mass land denial (Armageddon) — only Bracket 5 allows it" == r
+    # 2026-12-26: the line also says what the card's text does (the rule
+    # shape from bracket_card_rules), so the reader sees why it counts.
+    assert any("mass land denial (Armageddon: destroys, exiles, bounces or "
+               "takes all lands) — only Bracket 5 allows it" == r
                for r in f["reasons"])
     assert any(r.startswith("4 Permanent Fast Mana Game Changers exceeds "
                             "Bracket 4's three") for r in f["reasons"])

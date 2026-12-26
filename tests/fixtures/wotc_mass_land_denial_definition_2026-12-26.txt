@@ -1,0 +1,12 @@
+<!--
+Provenance: VERBATIM segment of https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta
+fetched 2026-12-26 via the CI capture lane (capture lane run 51911507266 (request commit 6d637e5), capture-out commit 39f8c1a, fetched 2026-12-26; capture page_7b691f86; HTTP 200,
+269,539 bytes, User-Agent "commander-builder/0.2"). This is WotC's
+"Introducing Commander Brackets Beta" article, the only official text that
+DEFINES mass land denial; the 2026-12-14 update and the format page only use
+the term. Kept byte-for-byte: the two paragraphs that define the term and
+name the five example cards. Everything else on the page is omitted.
+-->
+<p>For a little bit of additional definition around "mass land denial," this is a category of card that most Commander players find frustrating. So, to emphasize it up front, you should not expect to see these cards anywhere in Brackets 1–3.</p>
+
+<p>These cards regularly destroy, exile, and bounce other lands, keep lands tapped, or change what mana is produced by four or more lands per player without replacing them. Examples in this category are <auto-card>Armageddon</auto-card>, <auto-card>Ruination</auto-card>, <auto-card>Sunder</auto-card>, <auto-card>Winter Orb</auto-card>, and <auto-card>Blood Moon</auto-card>. Basically, any cards and common game plans that mess with several of people's lands or the mana they produce should not be in your deck if you're seeking to play in Brackets 1–3.</p>
