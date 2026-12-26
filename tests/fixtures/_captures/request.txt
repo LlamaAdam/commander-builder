@@ -1,0 +1,1 @@
+oracle-names: tests/fixtures/_captures/looting_names.txt
