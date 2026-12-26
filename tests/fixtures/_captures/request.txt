@@ -1,1 +1,1 @@
-oracle-names: tests/fixtures/_captures/combo_requires_names.txt
+oracle-names: tests/fixtures/_captures/swap_process_names.txt
