@@ -1510,13 +1510,15 @@ def test_free_text_is_fenced_with_an_unforgeable_delimiter(pairing):
 
 
 def test_report_is_stamped_with_the_prompt_version(pairing):
-    from commander_builder._deck_judge_prompt import JUDGE_PROMPT_VERSION
+    from commander_builder._deck_judge_prompt import (
+        JUDGE_PROMPT_VERSION, judge_prompt_version)
 
     a, b = pairing
     report = judge_pairing(a, b, judge_fn=_scripted([_answer("B")] * 6),
                            lookup=_no_lookup)
-    assert report.prompt_version == JUDGE_PROMPT_VERSION
-    assert report.to_dict()["prompt_version"] == JUDGE_PROMPT_VERSION
+    assert report.prompt_version == judge_prompt_version()
+    assert report.prompt_version == f"{JUDGE_PROMPT_VERSION}+swap-process-2026-12-25"
+    assert report.to_dict()["prompt_version"] == report.prompt_version
     # A hand-built report (an older row) reads as unstamped, never as
     # judged under today's prompt.
     assert JudgeReport(verdict="kept", votes={}, dimension_medians={}

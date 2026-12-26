@@ -121,6 +121,7 @@ from ._deck_judge_prompt import (
     build_judge_prompt,
     changed_cards,
     classify_swap_direction,
+    judge_prompt_version,
     judge_system_prompt,
 )
 from ._llm_json import LLMJsonError, extract_json_object
@@ -647,7 +648,7 @@ def judge_pairing(
         intent=intent.to_dict() if hasattr(intent, "to_dict") else None,
         model=model,
         notes=notes,
-        prompt_version=JUDGE_PROMPT_VERSION,
+        prompt_version=judge_prompt_version(),
     )
 
 

@@ -236,6 +236,10 @@ def audit_deck(
         "mismatch_level": None, "contradicted": False, "reasons": [],
         "unchecked": [], "state": "ok", "estimate_note": "",
         "combos_not_counted": [],
+        # 2026-12-26: the owner's swap process step 10, one row per combo
+        # (``swap_combo_check``): piece count, outcome alone, bracket
+        # verdict, label. ``rule_zero_flags`` are its gray_area lines.
+        "combo_check": [], "rule_zero_flags": [],
     }
     try:
         text = read_deck_text(path, warn=False)
@@ -252,6 +256,9 @@ def audit_deck(
         + " — none in the deck"
         for c in combos_missing_a_piece(text)
     ]
+    finding["combo_check"], case_lines = _combo_check(text, unchecked)
+    finding["rule_zero_flags"] = [r["line"] for r in finding["combo_check"]
+                                  if r["verdict_label"] == "gray_area"]
     finding.update(
         floor=result["floor"], estimate=result["estimate"],
         confidence=result["confidence"],
@@ -270,6 +277,17 @@ def audit_deck(
     if declared is None:
         finding["state"] = "untagged"
         return finding
+    # A known case of the owner's that Spellbook does not list (Homer, the
+    # Hermit + Hedge Shredder) floors the deck at the bracket he wrote.
+    case_floor = max([r["bracket_floor"] for r in finding["combo_check"]
+                      if r["source"] == "known_case"] or [1])
+    if case_floor > declared:
+        finding["floor"] = max(result["floor"], case_floor)
+        if result["floor"] <= declared:
+            finding["reasons"] = [line for floor, line in case_lines if floor > declared]
+            finding["contradicted"] = True
+            finding["state"] = "contradicted"
+            return finding
     if result["floor"] > declared:
         reasons = rule_reasons(text, declared, result)
         # The floor is authoritative; if no sentence was built for it
@@ -278,9 +296,26 @@ def audit_deck(
         finding["reasons"] = reasons or [
             r for r in result["reasons"] if r.startswith("floor")
         ]
+        finding["reasons"] += [line for floor, line in case_lines if floor > declared]
         finding["contradicted"] = True
         finding["state"] = "contradicted"
     return finding
+
+
+def _combo_check(text: str, unchecked: list[str]) -> tuple[list[dict], list[tuple[int, str]]]:
+    """Step-10 rows for one deck, plus the reason lines of the owner's
+    known-case combos Spellbook does not list. Never raises: a broken
+    swap process file becomes an ``unchecked`` line."""
+    try:
+        from .swap_combo_check import combo_report
+        rows = combo_report(text)
+    except Exception as exc:  # noqa: BLE001 - the audit must not fail on it
+        unchecked.append(f"swap process step 10 not run ({exc})")
+        return [], []
+    cases = [(r["bracket_floor"],
+              f"known case (owner's swap_process.yaml): {r['line']}")
+             for r in rows if r["source"] == "known_case"]
+    return rows, cases
 
 
 def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
@@ -367,6 +402,14 @@ def format_text(report: dict) -> str:
         lines.extend(f"      - {r}" for r in f["reasons"])
         lines.extend(f"      (not checked: {u})" for u in f["unchecked"])
         lines.extend(f"      (not counted: {c})" for c in f.get("combos_not_counted") or [])
+        lines.extend(f"      step 10: {r['line']}" for r in f.get("combo_check") or []
+                     if r["bracket_floor"] > 1)
+    flagged = [f for f in report["findings"] if f.get("rule_zero_flags")]
+    if flagged:
+        lines += ["", "  Rule zero flags (swap process step 10, label gray_area):"]
+        for f in flagged:
+            lines.append(f"  {f['deck']}")
+            lines.extend(f"      - {line}" for line in f["rule_zero_flags"])
     spared = [f for f in report.get("ok_with_combos_not_counted") or []]
     if spared:
         lines += ["", "  Combos not counted because the deck lacks a piece they need:"]

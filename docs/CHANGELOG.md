@@ -48,6 +48,39 @@ applies once we tag a 1.0.
   7-card opener, P(2 to 4 lands), P(every land drop through turns 1-4)
   with and without the free mulligan, expected lands in play, and the
   share of nonland cards castable on curve. Text and `--json`.
+### 2026-12-26 - The owner's swap process (swap_process.yaml) built in
+
+- **His file, verbatim.** `data/swap_process.yaml` is the owner's 12-step
+  swap evaluation process (2026-12-25, "Lessons from the decks I built")
+  below a provenance header. `swap_process.py` loads it and fails loudly
+  on an unknown key, a missing or misordered step, a floor above its
+  target, or a brackets table that disagrees with `bracket_rules.BRACKETS`
+  (the error names both values). Override: `COMMANDER_BUILDER_SWAP_PROCESS`.
+- **Prompts.** The Claude advisor's system prompt gains the process (all
+  twelve steps, floors and targets, hard protections, known cases, process
+  rules) after the user-rules block; the deck judge's system prompt gains
+  the same as its construction standard (blinding unchanged; reports are
+  stamped `...+swap-process-2026-12-25`). Without the block, both prompts
+  are byte-identical to before (pinned).
+- **Refused in code, before any sim** (`swap_process_guards`, in
+  `user_guards`' pipeline at propose time): a cut that drops ramp / draw /
+  removal / wipes / graveyard hate below its floor; a mana rock of mana
+  value 2 or less cut in a 3+ colour deck for non-ramp or with ramp left
+  under 10 (Sol Ring and Arcane Signet count, so "cut Sol Ring in a
+  3-colour deck" is refused); a 2+ role card cut for a 1-role card; an
+  engine card cut; an add that copies a creature and stays legendary under
+  a legendary creature commander. A card the local oracle cache cannot
+  read gives a "not checked" note (`Proposal.guard_not_checked`), never a
+  guess. A cut that brings a deck within its Game Changer limits is not
+  blocked by the card-protection rules.
+- **Step 10 in the bracket audit.** Each combo gets piece count, outcome
+  alone (wins / locks / loop_no_win), a dated bracket verdict and a label
+  (official_text / common_reading / gray_area); commander + 1 card is
+  common_reading per his file. The Gitrog Monster + Dakmor Salvage is
+  flagged gray_area for rule zero, with any becomes-a-win card the deck
+  holds; Homer, the Hermit + Hedge Shredder (not in Spellbook's top 1,500)
+  floors a deck at Bracket 4 as he wrote. Plain ASCII lines (his style rule).
+- Code-enforced vs advisor-only: `swap_process.SPEC_COVERAGE`.
 
 ### 2026-12-22 — Two-card combos need their required piece; swap script
 

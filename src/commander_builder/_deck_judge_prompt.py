@@ -148,7 +148,26 @@ def judge_system_prompt() -> str:
     """The panel's system prompt. Deterministic — the same bytes every
     call, so the six judgments differ only by presentation order and by
     the model's own non-determinism (which is what the panel measures).
+
+    2026-12-26: the owner's swap process (``swap_process.judge_block``)
+    is appended to the base text, so the panel judges each differing card
+    by his steps. It carries no deck identity (blinding unchanged), and
+    :func:`judge_prompt_version` stamps reports judged with it.
     """
+    from .swap_process import judge_block
+    return _base_judge_system_prompt() + "\n" + judge_block()
+
+
+def judge_prompt_version() -> str:
+    """The version stamped on a report: ``JUDGE_PROMPT_VERSION`` plus the
+    swap process file's version, so agreement rows judged with and
+    without the owner's process can be told apart."""
+    from .swap_process import load_swap_process
+    return f"{JUDGE_PROMPT_VERSION}+swap-process-{load_swap_process().version or 'unversioned'}"
+
+
+def _base_judge_system_prompt() -> str:
+    """The judge system prompt as it was before the swap process block."""
     dims = "\n".join(
         f"  - {name}: {_DIMENSION_GLOSS[name]}" for name in DIMENSIONS
     )

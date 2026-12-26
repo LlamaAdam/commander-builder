@@ -453,6 +453,11 @@ class Proposal:
     # under dropped_for_bracket, ``protected_cards`` under
     # dropped_for_protection. A sim result never moves a card out of here.
     dropped_for_user_guard: list[dict] = field(default_factory=list)
+    # 2026-12-26: swap-process checks (``swap_process_guards``) that could
+    # not be made for a swap because a card's oracle text was not in the
+    # local cache. Same entry shape as dropped_for_user_guard. A note is
+    # not a refusal: the swap went ahead, unchecked on that point.
+    guard_not_checked: list[dict] = field(default_factory=list)
     # Populated by apply_proposal_to_deck. Empty until that call.
     applied_adds: list[str] = field(default_factory=list)
     applied_cuts: list[str] = field(default_factory=list)
@@ -993,6 +998,7 @@ def auto_propose(
         dropped_for_politics=dropped_for_politics,
     )
     user_guards.record_refusals(proposal, guarded.refusals)
+    user_guards.record_not_checked(proposal, guarded.not_checked)
     return proposal
 
 

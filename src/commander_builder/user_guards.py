@@ -30,6 +30,14 @@ to check those three.
   advisor prompt only (``ADVISOR_ONLY``)
     no_gift_removal, no_sidegrades, engine_pieces
 
+  the owner's swap process (2026-12-26, ``data/swap_process.yaml``)
+    ``SPEC_GUARDS`` (category_floor, fixing_rock, multi_role_cut,
+    engine_cut, legend_rule_copy) run in the same pipeline, after the four
+    above, through ``swap_process_guards.SpecChecker``. They read oracle
+    text through ``card_lookup`` (default: the local snapshots only) and
+    file a "not checked" note, never a guess, when a card cannot be read
+    (``GuardOutcome.not_checked``). ``DEFAULT_GUARDS`` is all nine.
+
 WHY PAIRS. The rules speak about a swap — one card in, one card out —
 and two of the guards (land-for-land, the post-swap combo check) are
 only defined on a pair. The proposer's lists are index-paired at apply
@@ -50,6 +58,10 @@ from .collection import match_key
 
 CODE_ENFORCED = ("bracket_legal", "no_land_for_spell", "protected_cards", "combo_check")
 ADVISOR_ONLY = ("no_gift_removal", "no_sidegrades", "engine_pieces")
+#: Guards from the owner's swap process file (``swap_process_guards``).
+SPEC_GUARDS = ("category_floor", "fixing_rock", "multi_role_cut",
+               "engine_cut", "legend_rule_copy")
+DEFAULT_GUARDS = CODE_ENFORCED + SPEC_GUARDS
 
 #: True / False, or None for "cannot tell" (see ``default_is_land``).
 IsLand = Callable[[str], Optional[bool]]
@@ -73,6 +85,9 @@ class GuardOutcome:
     adds: list[str] = field(default_factory=list)
     cuts: list[str] = field(default_factory=list)
     refusals: list[Refusal] = field(default_factory=list)
+    #: ``swap_process_guards.NotChecked`` notes: checks that could not be
+    #: made for a swap because a card could not be read.
+    not_checked: list = field(default_factory=list)
 
     def refused(self, guard: str) -> list[Refusal]:
         return [r for r in self.refusals if r.guard == guard]
@@ -183,15 +198,35 @@ def check_swap(
     protected: Iterable[str] = (),
     is_land: Optional[IsLand] = None,
     combos: Optional[list[dict]] = None,
-    guards: Iterable[str] = CODE_ENFORCED,
+    guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
+    card_lookup=None,
 ) -> list[Refusal]:
     """Every code-enforced guard this ONE swap breaks against
     ``deck_text`` (commander + main). Empty list = allowed."""
+    guards = frozenset(guards)
     return _check(_deck_names(deck_text), add, cut, bracket=bracket,
                   protected_keys={match_key(p) for p in protected},
                   is_land=_two_valued(is_land, unknown_add_may_be_land),
-                  combos=combos, guards=frozenset(guards))
+                  combos=combos, guards=guards,
+                  spec=_spec_checker(deck_text, bracket, guards, card_lookup))[0]
+
+
+def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup):
+    """A ``SpecChecker`` when any swap-process guard is asked for, else
+    None. A broken swap process file raises (loud, like user_rules)."""
+    if not guards & set(SPEC_GUARDS):
+        return None
+    from .dck_utils import section_card_names
+    from .swap_process import load_swap_process
+    from .swap_process_guards import SpecChecker
+    try:
+        from . import _proposer_filters as pf
+        gcs = pf._load_game_changers()
+    except Exception:  # noqa: BLE001 - no list: no bracket-forced exemption
+        gcs = None
+    return SpecChecker(load_swap_process(), section_card_names(deck_text, "Commander"),
+                       bracket=bracket, lookup=card_lookup, game_changers=gcs)
 
 
 def _two_valued(is_land: Optional[IsLand], lenient: bool):
@@ -208,8 +243,13 @@ def _two_valued(is_land: Optional[IsLand], lenient: bool):
 
 
 def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
-           guards) -> list[Refusal]:
+           guards, spec=None) -> tuple[list[Refusal], list]:
     out: list[Refusal] = []
+    notes: list = []
+    if spec is not None:
+        spec_refusals, notes = spec.check(names, add, cut, guards)
+    else:
+        spec_refusals = []
     if "protected_cards" in guards and match_key(cut) in protected_keys:
         out.append(Refusal("protected_cards", add, cut,
                            f"{cut} is on the deck's protect list"))
@@ -224,7 +264,7 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
     if why:
         out.append(Refusal("bracket_legal", add, cut, why))
     if "combo_check" not in guards:
-        return out
+        return out + spec_refusals, notes
     before = _forbidden_combos(names, bracket, combos)
     after = _forbidden_combos(after_cut + [add], bracket, combos)
     for key, combo in after.items():
@@ -235,7 +275,7 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
                 f"new two-card combo {cards} ({combo.get('produces', '?')}); "
                 f"not allowed in bracket {bracket}",
             ))
-    return out
+    return out + spec_refusals, notes
 
 
 def filter_swaps(
@@ -247,8 +287,9 @@ def filter_swaps(
     protected: Iterable[str] = (),
     is_land: Optional[IsLand] = None,
     combos: Optional[list[dict]] = None,
-    guards: Iterable[str] = CODE_ENFORCED,
+    guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
+    card_lookup=None,
 ) -> GuardOutcome:
     """Apply the code-enforced guards to a proposal's adds and cuts.
 
@@ -264,7 +305,8 @@ def filter_swaps(
     followed by any unpaired surplus, untouched — the apply step's
     balance rule already owns the surplus.
 
-    ``guards`` narrows which guards run (default: all four). The deck
+    ``guards`` narrows which guards run (default: ``DEFAULT_GUARDS``,
+    the four above plus the swap-process guards). The deck
     writer passes the three that read only local data; see its comment.
     ``unknown_add_may_be_land``: see ``default_is_land``.
     """
@@ -296,10 +338,12 @@ def filter_swaps(
     pairs += list(zip(other_adds[:n], other_cuts[:n]))
 
     names = _deck_names(deck_text)
+    spec = _spec_checker(deck_text, bracket, guards, card_lookup)
     for add, cut in pairs:
-        refusals = _check(names, add, cut, bracket=bracket,
-                          protected_keys=protected_keys, is_land=is_land,
-                          combos=combos, guards=guards)
+        refusals, notes = _check(names, add, cut, bracket=bracket,
+                                 protected_keys=protected_keys, is_land=is_land,
+                                 combos=combos, guards=guards, spec=spec)
+        outcome.not_checked.extend(notes)
         if refusals:
             outcome.refusals.extend(refusals)
             continue
@@ -317,8 +361,10 @@ def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
       bracket_legal      -> ``dropped_for_bracket``     (the add's name)
       protected_cards    -> ``dropped_for_protection``  (the cut's name)
       no_land_for_spell,
-      combo_check        -> ``dropped_for_user_guard``  (guard id + pair +
-                            reason; these two had no bucket before)
+      combo_check, and
+      the swap-process
+      guards             -> ``dropped_for_user_guard``  (guard id + pair +
+                            reason; these had no bucket before)
 
     A swap refused by several guards is filed under the first, in the
     order above — the "exactly one reason" invariant the dropped_*
@@ -342,3 +388,13 @@ def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
             entry = r.to_dict()
             if entry not in proposal.dropped_for_user_guard:
                 proposal.dropped_for_user_guard.append(entry)
+
+
+def record_not_checked(proposal, notes) -> None:
+    """File swap-process "not checked" notes on a ``Proposal``
+    (``guard_not_checked``), deduplicated, so the owner sees which checks
+    could not be made and for which card. Idempotent."""
+    for n in notes:
+        entry = n.to_dict()
+        if entry not in proposal.guard_not_checked:
+            proposal.guard_not_checked.append(entry)
