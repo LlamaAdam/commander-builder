@@ -6,6 +6,21 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 — Owner decisions: finished games only, ramp floor 8, ramp exempt from the quadrant flag
+
+- **A/B verdicts score finished games only by default.** The owner
+  decided that a timed-out game gives nobody a win and a clock-stopped
+  game is neither a win nor a loss. `COMMANDER_BUILDER_NO_RESULT_SCORING`
+  now defaults to `played_only`; `credit` restores the 2026-05 policy.
+  Verdicts on runs with timeouts or clock draws can differ from before.
+- **`data/swap_process.yaml`: ramp floor 7 -> 8.** EDHREC's 2022
+  card-frequency data puts the median deck at 12 ramp cards and the
+  25th-percentile deck at 9.
+- **`data/swap_process.yaml`: `flag_exempt_tags: [ramp, fixing]` in
+  step 8.** The quadrant "<= 1 of 4" flag is not raised for ramp and
+  fixing cards, which are rarely good outside the developing stage.
+  Advisor and judge text only (step 8 is not code-enforced).
+
 ### 2026-12-26 — Sim accuracy: timeouts and clock draws counted, weak-evidence caution, exact mana stats
 
 - **Timed-out games and Forge clock draws are their own outcome.**

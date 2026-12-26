@@ -600,7 +600,7 @@ def make_search_round_fn(
                 return None
             # Zero decisive games -> None -> the arm is marked, no
             # reward update (see margin_reward's docstring).
-            # Scoring mode in force (default 'credit' = stored wins).
+            # Scoring mode in force (default 'played_only' since 2026-12-26; 'credit' = stored wins).
             from .sim_outcomes import scored_wins
 
             return margin_reward(*scored_wins(ab))

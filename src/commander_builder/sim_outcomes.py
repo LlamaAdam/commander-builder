@@ -27,15 +27,18 @@ counts into:
   use under the chosen scoring mode;
 * ``outcome_lines`` — the plain-text lines the CLIs print.
 
-The DEFAULT scoring mode is still the operator policy ("credit"): nothing
-here reverses that decision. ``COMMANDER_BUILDER_NO_RESULT_SCORING``
+The DEFAULT scoring mode is ``played_only`` since 2026-12-26: the owner
+decided that a timed-out game gives nobody a win and that a clock-stopped
+game is neither a win nor a loss (as his 2026-12-20 flow report already
+counted them). That replaces points 1 and 2 of the 2026-05 policy; the
+old scoring stays available. ``COMMANDER_BUILDER_NO_RESULT_SCORING``
 switches it:
 
-    credit           (default) timeouts and clock draws are credited as
-                     wins exactly as before (policy points 1 and 2)
+    credit           the 2026-05 policy: timeouts and clock draws are
+                     credited as wins (policy points 1 and 2)
     no_timeout_wins  timed-out games are no-results; clock draws still go
                      to the life leader
-    played_only      only games somebody actually won count; timeouts and
+    played_only      (default) only games somebody actually won count; timeouts and
                      clock draws are both no-results
 
 Every helper accepts an ``ABResult``, any object with the same attribute
@@ -63,12 +66,12 @@ SCORING_MODES = (SCORING_CREDIT, SCORING_NO_TIMEOUT_WINS, SCORING_PLAYED_ONLY)
 
 def scoring_mode(mode: Optional[str] = None) -> str:
     """The scoring mode in force: ``mode`` if given, else the environment
-    variable, else ``credit``. An unknown value raises rather than silently
+    variable, else ``played_only`` (the owner's decision of 2026-12-26). An unknown value raises rather than silently
     scoring some other way."""
     raw = mode if mode is not None else os.environ.get(NO_RESULT_SCORING_ENV, "")
     raw = (raw or "").strip().lower()
     if not raw:
-        return SCORING_CREDIT
+        return SCORING_PLAYED_ONLY
     if raw not in SCORING_MODES:
         raise ValueError(
             f"{NO_RESULT_SCORING_ENV}={raw!r}: expected one of "
@@ -204,8 +207,8 @@ def outcome_lines(result: Any, *, label_a: str = "old", label_b: str = "new") ->
         if b["scoring"] == SCORING_CREDIT:
             lines.append(
                 "those credited games count as wins in the totals above "
-                f"(operator policy; set {NO_RESULT_SCORING_ENV}=played_only "
-                "to score only played-out wins)"
+                f"({NO_RESULT_SCORING_ENV}=credit, the 2026-05 policy; the "
+                "default scores only played-out wins)"
             )
         else:
             lines.append(

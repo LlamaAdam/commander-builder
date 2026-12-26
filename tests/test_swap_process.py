@@ -15,7 +15,7 @@ from commander_builder.swap_process import (
 )
 
 PACKAGED = swap_process.DEFAULT_SPEC_PATH.read_text(encoding="utf-8")
-UPLOAD_HEADER_LINES = 10  # the provenance header above his text
+UPLOAD_HEADER_LINES = 13  # the provenance header above his text
 
 
 def test_packaged_file_is_the_owners_text_below_a_provenance_header():
@@ -33,7 +33,7 @@ def test_packaged_file_loads_with_twelve_steps_in_order():
     assert [s.id for s in spec.steps] == list(range(1, 13))
     assert spec.targets == {"ramp": 10, "draw": 12, "removal": 10, "wipes": 3,
                             "graveyard_hate": 1}
-    assert spec.floors == {"ramp": 7, "draw": 10, "removal": 8, "wipes": 2,
+    assert spec.floors == {"ramp": 8, "draw": 10, "removal": 8, "wipes": 2,
                            "graveyard_hate": 1}
     assert "engine" in spec.role_tags
     assert spec.style == {"em_dash": False, "en_dash": False, "curly_quotes": False}
@@ -66,7 +66,7 @@ def _broken(old: str, new: str) -> str:
     ("    - id: 2\n      name: read_cards", "    - id: 3\n      name: read_cards",
      "has id 3 at position 2"),
     ("name: tag_roles", "name: role_tags", "the code expects `tag_roles`"),
-    ("floors:  {ramp: 7,", "floors:  {ramp: 11,", "floor for `ramp` is 11, above its target 10"),
+    ("floors:  {ramp: 8,", "floors:  {ramp: 11,", "floor for `ramp` is 11, above its target 10"),
     ("tags: [ramp,", "tags: [mana,", "cannot assign: mana"),
     ("outcome_alone_values: [wins, locks, loop_no_win]",
      "outcome_alone_values: [wins, loop_no_win]", "outcome_alone_values"),
@@ -114,9 +114,9 @@ def test_packaged_brackets_agree_with_the_repo_table():
 
 def test_override_env_var_points_at_a_personal_copy(tmp_path, monkeypatch):
     mine = tmp_path / "mine.yaml"
-    mine.write_text(_broken("floors:  {ramp: 7,", "floors:  {ramp: 8,"), encoding="utf-8")
+    mine.write_text(_broken("floors:  {ramp: 8,", "floors:  {ramp: 9,"), encoding="utf-8")
     monkeypatch.setenv(swap_process.OVERRIDE_ENV_VAR, str(mine))
-    assert load_swap_process().floors["ramp"] == 8
+    assert load_swap_process().floors["ramp"] == 9
     monkeypatch.setenv(swap_process.OVERRIDE_ENV_VAR, str(tmp_path / "nope.yaml"))
     with pytest.raises(SwapProcessError, match="cannot read"):
         load_swap_process()
@@ -130,7 +130,7 @@ def test_advisor_and_judge_blocks_carry_the_whole_process_in_plain_ascii():
             assert f"{s.id}. {s.name}:" in block
         for rule in spec.protections:
             assert rule in block
-        assert "- ramp: target 10, floor 7" in block
+        assert "- ramp: target 10, floor 8" in block
         assert "The Gitrog Monster + Dakmor Salvage" in block
         assert "Homer, the Hermit + Hedge Shredder" in block
         assert "no em dash, no en dash and no curly quotes" in block
@@ -178,7 +178,7 @@ def test_judge_prompt_carries_the_block_and_is_unchanged_without_it():
 def test_broken_file_makes_the_advisor_prompt_raise(tmp_path, monkeypatch):
     from commander_builder import _advisor_claude as ac
     bad = tmp_path / "bad.yaml"
-    bad.write_text(_broken("floors:  {ramp: 7,", "floors:  {ramp: 70,"), encoding="utf-8")
+    bad.write_text(_broken("floors:  {ramp: 8,", "floors:  {ramp: 70,"), encoding="utf-8")
     monkeypatch.setenv(swap_process.OVERRIDE_ENV_VAR, str(bad))
     with pytest.raises(SwapProcessError, match="above its target"):
         ac.advisor_system_prompt()

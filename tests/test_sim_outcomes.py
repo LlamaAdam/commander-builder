@@ -164,11 +164,15 @@ def _result(**kw):
     return ABResult(status="done", **kw)
 
 
-def test_default_scoring_is_the_operator_policy(monkeypatch):
+def test_default_scoring_counts_only_played_out_games(monkeypatch):
+    """Owner decision 2026-12-26: timeouts and clock draws give nobody a
+    win by default; the 2026-05 crediting policy is opt-in."""
     monkeypatch.delenv(sim_outcomes.NO_RESULT_SCORING_ENV, raising=False)
     res = _result(games=50, wins_a=5, wins_b=20, timeouts=10, timeout_wins_b=10)
-    assert sim_outcomes.scoring_mode() == "credit"
-    assert _verdict_from_ab(res) == "kept"  # 20-5: unchanged behaviour
+    assert sim_outcomes.scoring_mode() == "played_only"
+    assert _verdict_from_ab(res) == "inconclusive"
+    monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
+    assert _verdict_from_ab(res) == "kept"  # 20-5 under the old policy
     # ...but only 10 of those 20 were played out: 10-5 over 15 decisive
     # games is below the 20-game floor.
     assert _verdict_from_ab(res, scoring="played_only") == "inconclusive"
@@ -217,7 +221,15 @@ def test_rows_written_before_the_counters_still_read():
     assert _verdict_from_ab(double) == "kept"
 
 
-def test_outcome_lines_say_the_rate_and_what_was_credited():
+def test_outcome_lines_under_the_old_policy_say_so(monkeypatch):
+    monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
+    lines = sim_outcomes.outcome_lines(
+        _result(games=40, wins_a=10, wins_b=12, timeouts=4, timeout_wins_b=3))
+    assert "2026-05 policy" in lines[2]
+
+
+def test_outcome_lines_say_the_rate_and_what_was_credited(monkeypatch):
+    monkeypatch.delenv(sim_outcomes.NO_RESULT_SCORING_ENV, raising=False)
     clean = sim_outcomes.outcome_lines(_result(games=40, wins_a=10, wins_b=12))
     assert clean == ["timeouts: 0 of 40 games (0%); Forge clock draws: 0 of 40 (0%)"]
     lines = sim_outcomes.outcome_lines(
@@ -226,7 +238,7 @@ def test_outcome_lines_say_the_rate_and_what_was_credited():
     assert lines[0] == "timeouts: 4 of 40 games (10%); Forge clock draws: 2 of 40 (5%)"
     assert "old=9, new=9" in lines[1]
     assert "timeouts old=0 new=3, clock draws old=1 new=0" in lines[1]
-    assert "operator policy" in lines[2]
+    assert "scoring mode played_only" in lines[2]
 
 
 # -- gauntlet -----------------------------------------------------------------

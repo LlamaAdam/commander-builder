@@ -141,9 +141,9 @@ def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
     2026-12-26 -- ``scoring`` picks how timed-out games and Forge clock
     draws are scored (``sim_outcomes.scored_wins``). None reads the
     ``COMMANDER_BUILDER_NO_RESULT_SCORING`` setting, whose default
-    ('credit') is the operator policy: those games count as wins for the
-    credited seat, exactly as before. 'played_only' counts only wins that
-    were actually played out.
+    is 'played_only' (owner decision 2026-12-26): only wins that were
+    actually played out count. 'credit' is the 2026-05 policy: those
+    games count as wins for the credited seat.
     """
     from .analyst import binomial_two_sided_p
     from .sim_outcomes import scored_wins
@@ -190,7 +190,7 @@ def _ab_to_iteration_fields(ab_result, *, old_deck=None, new_deck=None) -> dict:
         "sim_report": ab_result.to_dict() if hasattr(ab_result, "to_dict") else None,
     }
     # 2026-12-26: the pair comes from the scoring mode in force (default
-    # 'credit' = stored wins_a/wins_b, unchanged). The sim_report also
+    # 'played_only'; 'credit' = stored wins_a/wins_b). The sim_report also
     # records what the verdict would be if only played-out wins counted,
     # so a verdict that rests on timeout / clock-draw credits is visible
     # in the stored row whichever mode wrote it.
