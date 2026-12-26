@@ -12,4 +12,7 @@ Currently:
   - ``user_rules.yaml`` — the deck owner's own deck-building rules
     (guards / signals / process), 2026-12-19. See
     ``commander_builder.user_rules.load_user_rules``.
+  - ``swap_process.yaml`` - the deck owner's 12-step swap evaluation
+    process (2026-12-25). See
+    ``commander_builder.swap_process.load_swap_process``.
 """

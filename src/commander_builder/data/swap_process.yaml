@@ -1,0 +1,152 @@
+# Provenance (2026-12-26): the deck owner's own `swap_process.yaml`,
+# uploaded with the note "Lessons from the decks I built", copied
+# verbatim below this header. The text of every step is his; edit it
+# here (or point COMMANDER_BUILDER_SWAP_PROCESS at your own copy) and
+# the advisor prompt, the deck judge prompt and the checks pick it up.
+# Loader + validation: commander_builder/swap_process.py.
+# Which items run in code and which reach only the advisor prompt:
+# commander_builder/swap_process.py (SPEC_COVERAGE) and
+# commander_builder/swap_process_guards.py (CODE_ENFORCED / ADVISOR_ONLY).
+#
+# Machine-readable Commander swap evaluation spec for commander-builder
+# version: 2026-12-25
+# source: research report "Better Commander deck building process" + Dec 2026 deck reviews
+schema_version: 1
+
+swap_process:
+  run_order: strict          # every step, every card in and out, no skipping
+  steps:
+    - id: 1
+      name: load_commander
+      do: [fetch_scryfall_oracle(commander), record_type_line, write_win_plan_one_sentence]
+      flags: [commander_counts_toward_own_payoff]   # e.g. Homer is a Crab
+    - id: 2
+      name: read_cards
+      do: [fetch_scryfall_oracle(card_in), fetch_scryfall_oracle(card_out)]
+      fields: [oracle_text, mana_value, type_line, color_identity]
+      never: use_remembered_text
+    - id: 3
+      name: tag_roles
+      tags: [ramp, fixing, draw, removal, wipe, protection, plan, engine, graveyard_hate, land]
+      multi_tag: true
+      rule: "if card makes, uses, or triggers the commander's resource -> tag engine -> protected"
+    - id: 4
+      name: category_floors
+      targets: {ramp: 10, draw: 12, removal: 10, wipes: 3, graveyard_hate: 1}
+      floors:  {ramp: 7, draw: 10, removal: 8, wipes: 2, graveyard_hate: 1}
+      lands: agreed_count_per_deck
+      reject_if: cut_drops_category_below_floor
+    - id: 5
+      name: hard_protections
+      reject_cut_if:
+        - "card is fixing rock with mana_value <= 2 AND deck colors >= 3 AND (card_in not ramp OR ramp_after < 10)"
+        - "card is land AND card_in not land AND land_count not genuinely_high"   # genuinely_high ~ 39+ in low-curve heavy-ramp deck
+        - "card role_tag_count >= 2 AND card_in role_tag_count < 2"
+        - "card tagged engine"
+        - "card in deck.protected_cards"
+    - id: 6
+      name: trap_check
+      checks:
+        - bad_interaction_with_commander_trigger
+        - gives_opponents_resources
+        - legend_rule_on_copy_effects      # copying a legendary creature kills one
+        - exact_trigger_condition_met_in_practice   # e.g. Spiny Starfish needs actual regeneration
+        - breaks_deck_rules                # bracket, event legality, protected cards
+    - id: 7
+      name: value_math
+      units: deck_native      # cards milled, mana, cards drawn, damage
+      board_states: [commander_alone, expected_board, after_wipe]
+      also_record: [mana_cost, turn_goes_live, other_triggers_touched, draw_odds_one_of]
+      draw_odds_reference_99_cards_12_seen_by_t5: {1: 0.12, 2: 0.23, 3: 0.32, 5: 0.48, 8: 0.66}
+      doubler_vs_payoff:
+        payoff_add: "+per_unit"                 # e.g. +2 mill per landfall
+        doubler_add: "+per_unit * N"            # N = qualifying permanents incl. commander
+        doubler_wins_when: "N >= 2"
+        doubler_risks: [single_removal_target, zero_value_after_wipe, does_nothing_alone]
+        doubler_bonus: count_all_other_triggers_doubled
+        payoff_bonus: [extra_text_value, redundancy, removal_resilience]
+    - id: 8
+      name: quadrant_theory
+      quadrants: [developing, ahead, parity, behind]
+      prefer: ">= 3 of 4"
+      flag_if: "<= 1 of 4"   # situational
+      dead_in_hand_test: true
+      prefer_floor_over_ceiling: true
+    - id: 9
+      name: data_filter
+      source: edhrec
+      metric: lift            # synergy retired Oct 2026; ignore synergy values
+      pages: [regular, expensive]
+      use_as: idea_filter_only
+      never: [justify_cutting_staple_by_score, use_inclusion_percent]
+      flag_low_sample: "commander decks < 1000 OR card has no data"
+      new_card_no_data: [compare_to_closest_card_with_data, compute_deck_native_output, run_steps_7_8, probation]
+    - id: 10
+      name: combo_check
+      tool: commander_spellbook_find_my_combos
+      input: full_list_after_swap
+      per_combo_report: [piece_count, outcome_alone, bracket_verdict, verdict_label]
+      outcome_alone_values: [wins, locks, loop_no_win]
+      verdict_labels: [official_text, common_reading, gray_area]
+    - id: 11
+      name: bracket_ownership_price
+      do: [count_game_changers, count_fast_mana_gcs, check_manabox_exact_name, check_other_deck_usage, fetch_live_price]
+    - id: 12
+      name: verdict
+      output: [verdict, confidence]            # confidence: high | medium-high | medium | medium-low | low
+      judgment_call_output: side_by_side_for_against
+      log: probation_list                      # revert window 3 to 5 games
+      only_recommend_if: clearly_better_with_commander   # no sidegrades
+
+brackets:
+  rules_version: 2026-12-14
+  1: {name: Exhibition, game_changers: 0, two_card_combos: false, extra_turns_max: 1, mld: false}
+  2: {name: Battlecruiser, game_changers: 0, two_card_combos: false, extra_turns_max: 1, mld: false}
+  3: {name: Clash, game_changers_max: 3, fast_mana_gcs_max: 0, two_card_combos: false, extra_turns_max: 1, mld: false}
+  4: {name: High-Power, game_changers_max: 6, fast_mana_gcs_max: 3, two_card_combos: true, mld: false}
+  5: {name: Unlimited, restrictions: none}
+  overrides: players_or_event_may_agree_otherwise
+  intent_rule: "targets intended combos; replace accidental ones, do not win with them meanwhile"
+  opponent_card_combos: not_barred
+  commander_plus_one_card:
+    treated_as_two_card: true
+    label: common_reading          # NOT official text; Spellbook method
+  spellbook:
+    status: unofficial_may_lag_rules
+    tag_to_bracket: {R: 4, S: 3, P: 3, O: 2, C: 2, E: 1, B: banned}
+
+known_cases:
+  - combo: [The Gitrog Monster, Dakmor Salvage]
+    outcome_alone: loop_no_win
+    label: gray_area
+    action: flag_for_rule_zero
+    becomes_win_with: [Fuming Effigy, Putrid Imp, Noose Constrictor, Splendid Reclamation]
+  - combo: [Homer, the Hermit, Hedge Shredder]
+    outcome_alone: wins      # mills all players while milled lands return
+    label: common_reading
+    bracket: 4
+  - card: Arcane Signet
+    lesson: "negative synergy = 72% inclusion, not weakness; protected fixing rock"
+  - card: Cultivate
+    deck: Hearthhull, the Worldseed
+    lesson: "land to hand fuels extra land drops; engine glue"
+  - card: World Breaker
+    deck: Hearthhull, the Worldseed
+    lesson: "recursion sacrifices a land, triggers commander drain; engine"
+  - card: Multani, Yavimaya's Avatar
+    lesson: "recursion returns lands to hand = extra landfall; check before calling it a vanilla body"
+  - card: Starfield Vocalist
+    deck: Homer, the Hermit
+    lesson: "doubles Homer landfall: +2N vs +2 per extra Crab; Homer counts so N >= 1"
+  - card: Omni-Changeling
+    lesson: "copying a legendary commander triggers legend rule"
+  - card: Spiny Starfish
+    lesson: "tokens only after actual regeneration; rarely fires"
+
+process_rules:
+  - ask_which_deck_if_ambiguous      # owner's deck vs gift deck differ
+  - label_every_rules_claim: [official_text, common_reading, gray_area]
+  - date_stamp_bracket_claims: true
+  - no_cut_suggestion_until_steps_1_to_5_pass: true
+  - ai_deck_bots_are_idea_sources_only: true
+  - style: {em_dash: false, en_dash: false, curly_quotes: false}
