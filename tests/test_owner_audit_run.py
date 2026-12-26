@@ -233,8 +233,13 @@ def test_a_combo_whose_required_piece_is_missing_forces_nothing():
     with_memnite = lands_only + ["Memnite"]
     broken = checker._combo_forced(with_memnite, after + ["Memnite"], "Hullbreaker Horror")
     assert [c["cards"] for c in broken] == [["Hullbreaker Horror", "Sol Ring"]]
-    # The owner's rule, pinned elsewhere too: nothing here suggests Sol
-    # Ring as the cut; the note only says which piece COULD go instead.
+    # The owner's rule: never suggest cutting Sol Ring. When the other
+    # piece of the combo is Sol Ring the note names no alternative cut.
+    _refused, notes = checker.check(with_memnite, "Counterspell", "Hullbreaker Horror")
+    forced = next(n.reason for n in notes if n.guard == "bracket_forced")
+    assert forced.startswith("Hullbreaker Horror leaves to break the two-card combo "
+                             "Hullbreaker Horror + Sol Ring, which Bracket 3 does not allow")
+    assert "cutting Sol Ring" not in forced
     assert checker._combo_forced(with_memnite, [n for n in with_memnite if n != "Memnite"],
                                  "Memnite") == []
 

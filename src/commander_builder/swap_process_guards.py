@@ -431,8 +431,15 @@ class SpecChecker:
                 for combo in broken:
                     cards = list(combo.get("cards") or [])
                     other = next((c for c in cards if match_key(c) != key), "the other piece")
-                    parts.append(f"{' + '.join(cards)} (cutting {other} instead would "
-                                 f"break it too)")
+                    # Never suggest cutting Sol Ring (the owner's rule) or any
+                    # other universal staple: there the note names no
+                    # alternative cut.
+                    from .staples import is_universal_staple
+                    if is_universal_staple(other):
+                        parts.append(" + ".join(cards))
+                    else:
+                        parts.append(f"{' + '.join(cards)} (cutting {other} instead "
+                                     f"would break it too)")
                 note("bracket_forced",
                      f"{cut} leaves to break the two-card combo "
                      f"{'; '.join(parts)}, which Bracket {self.bracket} does not allow; "
