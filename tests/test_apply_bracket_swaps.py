@@ -65,3 +65,25 @@ def test_basic_land_in_adds_to_the_existing_line():
     new, problems = mod.apply_to_text(deck, [("Gemstone Caverns", "Swamp")])
     assert problems == []
     assert new == "[Main]\n13 Swamp\n1 Sol Ring\n"
+
+
+def test_owner_rules_refuse_sol_ring_for_a_spell_and_allow_a_rock_for_a_rock():
+    """Real deck (Atraxa, Archidekt corpus) and captured oracle data: the
+    swap that started this (cut Sol Ring for a non-ramp card in a 4-colour
+    deck) is named as an owner-rule break; Mind Stone for Sol Ring is not."""
+    import json
+    mod = _script()
+    fix = REPO / "tests" / "fixtures"
+    cards = json.loads((fix / "oracle_swap_process_2026-12-25.json").read_text("utf-8"))["cards"]
+    e = json.loads((fix / "win_routes_corpus.json").read_text("utf-8"))["decks"]["arch:3949764"]
+    text = ("[Commander]\n" + "".join(f"1 {c}\n" for c in e["commanders"]) + "[Main]\n"
+            + "".join(f"1 {c}\n" for c in e["cards"]))
+
+    def lookup(name):
+        return cards.get(name) or next(
+            (c for n, c in cards.items() if n.split(" // ")[0] == name), None)
+
+    broken, _ = mod.owner_rule_findings(text, [("Sol Ring", "Rhystic Study")], 5, card_lookup=lookup)
+    assert any(b.startswith("fixing_rock:") for b in broken), broken
+    broken, _ = mod.owner_rule_findings(text, [("Sol Ring", "Mind Stone")], 5, card_lookup=lookup)
+    assert not any(b.startswith("fixing_rock:") for b in broken), broken

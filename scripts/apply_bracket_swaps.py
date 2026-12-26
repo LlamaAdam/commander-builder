@@ -14,6 +14,12 @@ Safety, in order:
 * A swap is refused, and its deck left untouched, if the card going out
   is not in the deck's [Commander]/[Main] section, or the card coming in
   is already there (singleton).
+* The owner's own swap rules (``data/user_rules.yaml`` guards and the
+  swap process steps 4 to 6: role floors, fixing rocks, multi-role cards,
+  engine pieces, legend-rule copies) run on every swap. A swap that
+  breaks one is printed as ``OWNER RULE`` with the reason and its deck is
+  left untouched, unless ``--override-owner-rules`` is given (the rules
+  are his, and a bracket fix can be a judgment call against them).
 * ``--apply`` writes only decks whose every swap applied, keeps
   ``<deck>.dck.bak`` beside each one, and changes one line per swap; all
   other lines are kept byte for byte.
@@ -83,6 +89,30 @@ def apply_to_text(text: str, swaps: list[tuple[str, str]]) -> tuple[str, list[st
     return "\n".join(l for l in lines if l is not None) + trailing, problems
 
 
+def owner_rule_findings(text: str, swaps: list[tuple[str, str]], bracket: int,
+                        *, card_lookup=None) -> tuple[list[str], list[str]]:
+    """``(refusals, not_checked)`` from the owner's guards, one swap at a
+    time on a running copy of the deck (so the second swap is judged
+    against the deck as the first one left it)."""
+    from commander_builder import user_guards
+    from commander_builder.bracket_audit import offline_game_changers
+
+    refusals: list[str] = []
+    notes: list[str] = []
+    running = text
+    with offline_game_changers():
+        for out, add in swaps:
+            outcome = user_guards.filter_swaps(
+                running, [add], [out], bracket=bracket, card_lookup=card_lookup)
+            for r in outcome.refusals:
+                refusals.append(f"{r.guard}: {r.reason}")
+            for n in outcome.not_checked:
+                d = n.to_dict() if hasattr(n, "to_dict") else {"reason": str(n)}
+                notes.append(f"{d.get('guard', 'check')}: {d.get('reason', d)}")
+            running, _ = apply_to_text(running, [(out, add)])
+    return refusals, notes
+
+
 def read_swaps(path: Path) -> "OrderedDict[str, list[tuple[str, str]]]":
     by_deck: "OrderedDict[str, list[tuple[str, str]]]" = OrderedDict()
     with open(path, newline="", encoding="utf-8") as fh:
@@ -101,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("swaps", help="CSV with deck, card_out, card_in columns")
     ap.add_argument("--deck-dir", default=None, help=f"directory of .dck files (default: {DECK_DIR})")
     ap.add_argument("--apply", action="store_true", help="write the decks (a .bak is kept beside each)")
+    ap.add_argument("--override-owner-rules", action="store_true",
+                    help="apply swaps even when one breaks the owner's own swap rules")
     args = ap.parse_args(argv)
     deck_dir = Path(args.deck_dir) if args.deck_dir else DECK_DIR
     if not deck_dir.is_dir():
@@ -127,6 +159,18 @@ def main(argv: list[str] | None = None) -> int:
             print("    deck left unchanged")
             refused += 1
             continue
+        from commander_builder.bracket_audit import declared_bracket
+        declared = declared_bracket(path.name)
+        if declared is not None:
+            broken, notes = owner_rule_findings(text, swaps, declared)
+            for b in broken:
+                print(f"    OWNER RULE: {b}")
+            for n in notes:
+                print(f"    owner rule not checked: {n}")
+            if broken and not args.override_owner_rules:
+                print("    deck left unchanged (--override-owner-rules to apply anyway)")
+                refused += 1
+                continue
         with tempfile.TemporaryDirectory() as tmp, offline_game_changers():
             probe = Path(tmp) / path.name
             probe.write_text(new_text, encoding="utf-8")
