@@ -52,6 +52,49 @@ card was never played.
   are not tracked. A never-seen card whose type is not in the local card
   cache cannot be recognised as a land; the note says so.
 
+### 2026-12-26 - Spellbook second opinion on brackets (`commander-bracket-audit --spellbook`)
+
+- **New opt-in flag.** `commander-bracket-audit --spellbook` (function
+  argument: `audit_dir(..., spellbook=True)` / `audit_deck(...,
+  spellbook=True)`) asks Commander Spellbook's bracket estimator about
+  each deck and adds a section: Spellbook's tag, the bracket
+  `swap_process.yaml` maps it to, whether that agrees with the `[B<n>]`
+  tag and the tool's floor and estimate, and what each side flagged that
+  the other did not (banned cards, Game Changers, mass land denial, extra
+  turns, lock / skip-turns / control-opponents combos, two-card combos).
+  Labelled "unofficial; may lag the rules of 2026-12-14". It changes no
+  floor, verdict or reason; without the flag the audit is unchanged and
+  still offline.
+- **What the live endpoint returned** (2026-12-26, fourteen repo decks via
+  the capture lane): `POST https://backend.commanderspellbook.com/estimate-bracket`
+  answers 200 with no authentication, JSON `{bracketTag, cards[],
+  combos[]}`, API version 7.7.3. Beyond the fields expected, each combo
+  also carries `relevant`, `borderlineRelevant`, `arguablyTwoCard` and
+  `definitelyTwoCard`. No rate-limit headers; Spellbook's own guideline
+  is at most 80 requests a minute.
+- **Polite by construction.** One request per deck, 1.5 s apart, a 7-day
+  disk cache under `data/spellbook_bracket/` keyed by the card set, and
+  one HTTP 429 stops the run's requests with a plain message.
+  `--spellbook-refresh` ignores the cache.
+- **Nothing is dropped silently.** A tag the owner's map lacks, a field
+  the parser does not know, or a card missing from the reply is printed
+  as "not understood" / "not in Spellbook's reply". No network gives
+  "Spellbook: not checked (...)", never an exception.
+- **Capture lane: `estimate-bracket:` form** (the lane's first POST). It
+  runs the shipped request code in the runner and saves the reply bytes
+  plus a sidecar; a refusal is captured the same way.
+- Not covered by a real example: deck tags O and C, the combo flags
+  skipTurns / controlAllOpponents / controlSomeOpponents /
+  massLandDenial / extraTurn (none was set in any captured reply), an
+  unrecognised card name, and a real 429.
+
+New module: `spellbook_bracket.py`. Fixtures:
+`tests/fixtures/spellbook_bracket_2026-12-26.json` (nine replies,
+mechanically trimmed) and `spellbook_bracket_miku_current_2026-12-26.body`
+(one reply byte for byte). Data from Commander Spellbook
+(https://commanderspellbook.com). Details in
+`docs/bracket-rules-2026-12-14.md`.
+
 ### 2026-12-26 — Owner decisions: finished games only, ramp floor 8, ramp exempt from the quadrant flag
 
 - **A/B verdicts score finished games only by default.** The owner

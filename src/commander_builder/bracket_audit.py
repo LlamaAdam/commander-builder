@@ -23,6 +23,11 @@ only, and the report says what it could not check (cards missing from
 the oracle cache, an absent salt cache, a bundled Game Changers list).
 ``online=True`` lets the estimator's context lookups use the network.
 
+SECOND OPINION (2026-12-26, opt-in). ``--spellbook`` asks Commander
+Spellbook's bracket estimator about each deck (``spellbook_bracket``) and
+shows where it and this tool disagree. It is a flag for the owner to look
+at: it never changes ``floor``, ``contradicted`` or any reason line.
+
 The pool re-curation script (``scripts/recurate_bracket_pools.py``,
 decision BR-D3) reuses :func:`audit_deck` so both tools give one deck
 one answer.
@@ -214,6 +219,7 @@ def _estimate(deck_text: str, declared: Optional[int], path: Optional[Path],
 
 def audit_deck(
     path: Path, *, against: Optional[int] = None, online: bool = False,
+    spellbook=None,
 ) -> dict:
     """One deck's finding. Never raises on a readable file; never writes.
 
@@ -225,7 +231,38 @@ def audit_deck(
     ``state`` is ``"contradicted"``, ``"ok"``, ``"untagged"`` or
     ``"unreadable"``; ``estimate_note`` carries the estimator's
     confidence, including its "insufficient signal" state.
+
+    ``spellbook`` (True, or a ``spellbook_bracket.SecondOpinion``) adds
+    ``finding["spellbook"]``: Commander Spellbook's estimate beside this
+    one. It uses the network (one request per deck, cached on disk) and
+    changes no other field.
     """
+    finding = _audit_deck(path, against=against, online=online)
+    if spellbook and finding["state"] != "unreadable":
+        finding["spellbook"] = _second_opinion(finding, spellbook)
+    finding.pop("_signals", None)
+    return finding
+
+
+def _second_opinion(finding: dict, spellbook) -> dict:
+    """Commander Spellbook's estimate beside ``finding``. Never raises."""
+    from .swap_process import plain
+    try:
+        from . import spellbook_bracket as sb
+        from .dck_utils import read_deck_text
+        asker = spellbook if isinstance(spellbook, sb.SecondOpinion) else sb.SecondOpinion()
+        text = read_deck_text(Path(finding["path"]), warn=False)
+        return sb.compare(
+            asker.ask(text), deck_text=text, declared=finding["declared"],
+            floor=finding["floor"], estimate=finding["estimate"],
+            signals=finding.get("_signals"), tool_combos=finding["combo_check"])
+    except Exception as exc:  # noqa: BLE001 - a second opinion must not fail the audit
+        reason = f"internal error ({type(exc).__name__}: {exc})"
+        return {"state": "not_checked", "reason": reason, "agrees": None,
+                "lines": [plain(f"Spellbook: not checked ({reason})")]}
+
+
+def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
     from .dck_utils import read_deck_text
 
     path = Path(path)
@@ -240,6 +277,8 @@ def audit_deck(
         # (``swap_combo_check``): piece count, outcome alone, bracket
         # verdict, label. ``rule_zero_flags`` are its gray_area lines.
         "combo_check": [], "rule_zero_flags": [],
+        # 2026-12-26: Commander Spellbook's estimate, only with --spellbook.
+        "spellbook": None,
     }
     try:
         text = read_deck_text(path, warn=False)
@@ -263,6 +302,7 @@ def audit_deck(
         floor=result["floor"], estimate=result["estimate"],
         confidence=result["confidence"],
         mismatch_level=result.get("mismatch_level"), unchecked=unchecked,
+        _signals=result.get("signals") or {},
     )
     if result.get("mismatch_level") == "low_signal":
         finding["estimate_note"] = (
@@ -318,8 +358,16 @@ def _combo_check(text: str, unchecked: list[str]) -> tuple[list[dict], list[tupl
     return rows, cases
 
 
-def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
-    """Audit every ``*.dck`` directly inside each of ``deck_dirs``."""
+def audit_dir(deck_dirs: list[Path], *, online: bool = False,
+              spellbook=None) -> dict:
+    """Audit every ``*.dck`` directly inside each of ``deck_dirs``.
+
+    ``spellbook`` (True, or a ``spellbook_bracket.SecondOpinion``) adds
+    Commander Spellbook's estimate to every finding; see :func:`audit_deck`.
+    """
+    if spellbook is True:
+        from .spellbook_bracket import SecondOpinion
+        spellbook = SecondOpinion()
     findings: list[dict] = []
     missing_dirs: list[str] = []
     global_unchecked: list[str] = []
@@ -331,7 +379,8 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
                 missing_dirs.append(str(deck_dir))
                 continue
             for path in sorted(deck_dir.glob("*.dck")):
-                findings.append(audit_deck(path, online=online))
+                findings.append(audit_deck(path, online=online,
+                                           spellbook=spellbook))
 
     if online:
         _run()
@@ -373,8 +422,62 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False) -> dict:
         ),
         "unchecked": global_unchecked,
         "decks_with_unchecked": sum(1 for f in findings if f["unchecked"]),
+        "spellbook": _spellbook_summary(findings) if spellbook else None,
         "findings": findings,
     }
+
+
+def _spellbook_summary(findings: list[dict]) -> dict:
+    """Counts for the second-opinion section. ``label`` is the owner's
+    caveat (``brackets.spellbook.status`` in swap_process.yaml)."""
+    from .spellbook_bracket import lag_label, tag_to_bracket
+    asked = [f["spellbook"] for f in findings if f.get("spellbook")]
+    _map, status, problem = tag_to_bracket()
+    return {
+        "label": lag_label(status, _rules.RULES_AS_OF),
+        "source": "Commander Spellbook, https://commanderspellbook.com",
+        "problem": problem,
+        "checked": sum(1 for s in asked if s["state"] == "checked"),
+        "from_cache": sum(1 for s in asked if s.get("from_cache")),
+        "disagree": sum(1 for s in asked if s.get("agrees") is False),
+        "agree": sum(1 for s in asked if s.get("agrees") is True),
+        "not_checked": sum(1 for s in asked if s["state"] == "not_checked"),
+        "not_understood": sum(1 for s in asked if s["state"] == "not_understood"),
+        "rate_limited": any(s.get("rate_limited") for s in asked),
+    }
+
+
+def _spellbook_lines(report: dict) -> list[str]:
+    """The second-opinion section. Plain ASCII punctuation only (the
+    owner's style rule); every line goes through ``swap_process.plain``."""
+    from .swap_process import plain
+    summary = report["spellbook"]
+    lines = [
+        "",
+        f"  Spellbook second opinion ({summary['label']})",
+        "    Commander Spellbook's own bracket estimate, mapped to a bracket "
+        "by swap_process.yaml.",
+        "    A flag to look at only: it changes no floor, verdict or tag above.",
+    ]
+    if summary["problem"]:
+        lines.append(f"    WARNING: {summary['problem']}")
+    for f in report["findings"]:
+        second = f.get("spellbook")
+        if not second:
+            continue
+        lines.append(f"  {f['deck']}")
+        for i, line in enumerate(second["lines"]):
+            lines.append(("    " if i == 0 else "      - ") + line)
+    lines.append(
+        f"  Spellbook: {summary['checked']} checked "
+        f"({summary['from_cache']} from the local cache), "
+        f"{summary['agree']} agree, {summary['disagree']} disagree, "
+        f"{summary['not_checked']} not checked, "
+        f"{summary['not_understood']} not understood")
+    if summary["rate_limited"]:
+        lines.append("  Spellbook: rate limited (HTTP 429). Decks already "
+                     "answered are cached; run again in a few minutes for the rest.")
+    return [plain(line) for line in lines]
 
 
 def format_text(report: dict) -> str:
@@ -431,6 +534,8 @@ def format_text(report: dict) -> str:
             f"only — the rule floors above are name-based and complete); "
             f"--json lists them per deck"
         )
+    if report.get("spellbook"):
+        lines += _spellbook_lines(report)
     return "\n".join(lines)
 
 
@@ -450,9 +555,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--online", action="store_true",
                     help="allow network lookups (default: offline, local "
                          "caches only)")
+    ap.add_argument("--spellbook", action="store_true",
+                    help="second opinion: also ask Commander Spellbook's "
+                         "bracket estimator about each deck and show where "
+                         "it disagrees (network; one request per deck, "
+                         "about 1.5 s apart, answers cached under "
+                         "data/spellbook_bracket/). Unofficial and may lag "
+                         "the 2026-12-14 rules; changes no verdict")
+    ap.add_argument("--spellbook-refresh", action="store_true",
+                    help="with --spellbook: ignore cached answers and ask again")
     args = ap.parse_args(argv)
     dirs = [Path(d) for d in (args.deck_dir or [DECK_DIR])]
-    report = audit_dir(dirs, online=args.online)
+    spellbook = None
+    if args.spellbook or args.spellbook_refresh:
+        from .spellbook_bracket import SecondOpinion
+        spellbook = SecondOpinion(use_cache=not args.spellbook_refresh)
+    report = audit_dir(dirs, online=args.online, spellbook=spellbook)
     print(json.dumps(report, indent=2) if args.json else format_text(report))
     if report["missing_dirs"] and not report["decks_scanned"]:
         return 2
