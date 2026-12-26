@@ -430,3 +430,121 @@ def test_claude_advisor_request_gains_a_key_only_when_opted_in(monkeypatch):
     assert len(json.dumps(payload)) < 3000
     # Without deck text (names only) there are no basic-land counts: skipped.
     assert ac._optional_signals(TROSTANI, set(), None) == {}
+
+
+# --------------------------------------------------------------------------- #
+# Exact mana statistics (hypergeometric) — 2026-12-26
+# --------------------------------------------------------------------------- #
+# The owner's real lists in sims/miku/ with the same captured oracle file.
+
+SIM_DIR = Path(__file__).resolve().parents[1] / "sims" / "miku"
+SIM_CURRENT = SIM_DIR / "[USER] Miku Current [B3].dck"
+SIM_BATCH1 = SIM_DIR / "[USER] Miku Batch1 [B3].dck"
+
+
+@pytest.fixture(scope="module")
+def sim_current() -> dict:
+    return gf.goldfish(SIM_CURRENT.read_text("utf-8"), lookup=LOOKUP)
+
+
+def test_mana_stats_match_a_hand_calculation(sim_current):
+    from math import comb
+
+    m = sim_current["mana_stats"]
+    # The list: 99 cards in the library, 35 of them lands.
+    assert (m["deck_size"], m["land_count"], m["nonland_count"]) == (99, 35, 64)
+    assert (sim_current["deck_size"], sim_current["land_count"]) == (99, 35)
+    hand = {row["lands"]: row["p"] for row in m["opening_hand"]["land_distribution"]}
+    # P(exactly 2 lands in 7) = C(35,2) * C(64,5) / C(99,7)
+    #   = 595 * 7,624,512 / 14,887,031,544 = 0.3047
+    assert comb(35, 2) == 595 and comb(64, 5) == 7_624_512 and comb(99, 7) == 14_887_031_544
+    assert hand[2] == round(595 * 7_624_512 / 14_887_031_544, 4) == 0.3047
+    # P(no land in 7) = C(64,7) / C(99,7) = 621,216,192 / 14,887,031,544 = 0.0417
+    assert hand[0] == round(comb(64, 7) / comb(99, 7), 4) == 0.0417
+    # Mean lands = 7 * 35 / 99 = 245 / 99 = 2.4747
+    assert m["opening_hand"]["mean_lands"] == 2.4747
+    assert sum(hand.values()) == pytest.approx(1.0, abs=5e-4)
+    assert m["opening_hand"]["p_2_to_4_lands"] == pytest.approx(hand[2] + hand[3] + hand[4], abs=2e-4)
+    assert m["opening_hand"]["p_2_to_4_lands"] == 0.7306
+    assert m["opening_hand"]["p_keepable"] == 0.7746
+    # Turn 1 land drop, no mulligan: at least one land in the 8 cards seen
+    #   = 1 - C(64,8) / C(99,8) = 0.9741
+    drops = {row["turn"]: row for row in m["land_drops"]}
+    assert drops[1]["cards_seen"] == 8
+    assert drops[1]["p_every_drop_no_mulligan"] == round(1 - comb(64, 8) / comb(99, 8), 4) == 0.9741
+    # Turn 4: at least 4 lands in 11 cards.
+    tail = sum(comb(35, k) * comb(64, 11 - k) for k in range(4, 12)) / comb(99, 11)
+    assert drops[4]["p_every_drop_no_mulligan"] == round(tail, 4) == 0.5922
+
+
+def test_mana_stats_free_mulligan_only_helps_and_drops_get_harder(sim_current):
+    drops = sim_current["mana_stats"]["land_drops"]
+    assert [row["turn"] for row in drops] == [1, 2, 3, 4]
+    assert [row["p_every_drop_free_mulligan"] for row in drops] == [0.9942, 0.9762, 0.8669, 0.6927]
+    for row in drops:
+        assert row["p_every_drop_free_mulligan"] > row["p_every_drop_no_mulligan"]
+    plain = [row["p_every_drop_no_mulligan"] for row in drops]
+    assert plain == sorted(plain, reverse=True)
+
+
+def test_mana_stats_free_mulligan_formula_by_hand():
+    # A library small enough to enumerate by hand: 12 cards, 6 lands.
+    # Turn 1 drop needs >= 1 land in 8 cards; missing it needs all 8 to be
+    # nonlands, impossible with only 6 nonlands -> probability 1 either way.
+    m = gf.exact_mana_stats(12, 6, [1] * 6)
+    assert m["land_drops"][0]["p_every_drop_no_mulligan"] == 1.0
+    assert m["land_drops"][0]["p_every_drop_free_mulligan"] == 1.0
+    # P(k lands in 7 of 12 with 6 lands): k=1 -> C(6,1)*C(6,6)/C(12,7) = 6/792.
+    hand = {row["lands"]: row["p"] for row in m["opening_hand"]["land_distribution"]}
+    assert hand[0] == 0.0 and hand[1] == round(6 / 792, 4)
+    assert m["opening_hand"]["mean_lands"] == 3.5
+
+
+def test_mana_stats_castable_on_curve_definition(sim_current):
+    m = sim_current["mana_stats"]
+    cards = gf._build(SIM_CURRENT.read_text("utf-8"), LOOKUP, TROSTANI, GW)["cards"]
+    mvs = [c.mv for c in cards if not c.is_land]
+    assert len(mvs) == m["nonland_count"] == 64
+    expected = {row["turn"]: row["lands"] for row in m["expected_lands_in_play"]}
+    # Turn 1: expected lands in play = P(at least one land in 8 cards).
+    assert expected[1] == m["land_drops"][0]["p_every_drop_no_mulligan"]
+    assert [expected[t] for t in (1, 2, 3, 4)] == [0.9741, 1.8787, 2.678, 3.3604]
+    for row in m["castable_on_curve"]:
+        limit = expected[row["turn"]]
+        assert row["share_mv_le_expected_lands"] == round(
+            sum(1 for mv in mvs if mv <= limit) / 64, 4)
+    by_turn = {row["turn"]: row for row in m["castable_on_curve"]}
+    # 2.68 expected lands on turn 3 -> mana value 0 to 2: 25 of the 64.
+    assert sum(1 for mv in mvs if mv <= 2) == 25
+    assert by_turn[3]["share_mv_le_expected_lands"] == round(25 / 64, 4) == 0.3906
+    shares = [row["expected_share_castable"] for row in m["castable_on_curve"]]
+    assert shares == sorted(shares) and 0 < shares[0] < shares[-1] < 1
+
+
+def test_mana_stats_are_exact_not_seeded():
+    text = SIM_BATCH1.read_text("utf-8")
+    a = gf.goldfish(text, lookup=LOOKUP, trials=50, seed=1)
+    b = gf.goldfish(text, lookup=LOOKUP, trials=80, seed=7)
+    assert a["by_turn"] != b["by_turn"]
+    assert a["mana_stats"] == b["mana_stats"]
+    assert a["mana_stats"]["method"] == "exact hypergeometric (no simulation)"
+    assert len(a["mana_stats"]["assumptions"]) == 5
+
+
+def test_mana_stats_too_small_a_library_is_none():
+    assert gf.exact_mana_stats(10, 4, [1] * 6) is None
+    assert gf.exact_mana_stats(99, 100, []) is None
+
+
+def test_cli_prints_mana_stats_in_text_and_json(capsys):
+    args = [str(SIM_CURRENT), "--oracle-json", str(ORACLE), "--cache-only", "--trials", "50"]
+    assert gf.main(args) == 0
+    text = capsys.readouterr().out
+    assert "Mana, exact probabilities (hypergeometric, not simulated): 35 lands in 99 cards" in text
+    assert "mean 2.47 lands;  2 to 4 lands: 73.1%;  2 to 5 (a keep): 77.5%" in text
+    assert "2: 30.5%" in text and "with the free mulligan" in text
+    assert "nonland cards castable on curve, lands only" in text
+    assert gf.main(args + ["--json"]) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["mana_stats"]["opening_hand"]["p_2_to_4_lands"] == 0.7306
+    assert doc["mana_stats"]["land_drops"][3]["p_every_drop_free_mulligan"] == 0.6927

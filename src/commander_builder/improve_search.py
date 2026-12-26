@@ -94,6 +94,7 @@ from typing import Callable, Optional
 
 from .dck_utils import read_deck_text  # tolerant (R4-FU B-02 sweep)
 from .bandit import Arm, UCB1, update_arm
+from .sim_outcomes import outcome_note as _outcome_note
 from .improve import RoundResult
 
 # An arm's mean reward must STRICTLY exceed this to be applied.
@@ -599,7 +600,10 @@ def make_search_round_fn(
                 return None
             # Zero decisive games -> None -> the arm is marked, no
             # reward update (see margin_reward's docstring).
-            return margin_reward(ab.wins_a or 0, ab.wins_b or 0)
+            # Scoring mode in force (default 'credit' = stored wins).
+            from .sim_outcomes import scored_wins
+
+            return margin_reward(*scored_wins(ab))
 
         # --- 4. Run the search, then apply the winners. ----------------
         search = run_swap_search(
@@ -695,7 +699,8 @@ def make_search_round_fn(
                 update_iteration_sim,
                 verdict_provenance,
             )
-            sim_fields = _ab_to_iteration_fields(ab)
+            sim_fields = _ab_to_iteration_fields(
+                ab, old_deck=deck_path, new_deck=out_path)
             # Verdict provenance (2026-09-03, R3 C-09): the search round
             # was one of two verdict writers stamping nothing, so a row
             # scored under a raised --sim-margin was indistinguishable
@@ -716,7 +721,8 @@ def make_search_round_fn(
                     notes=(f"bandit-search round: {applied_adds} adds / "
                            f"{applied_cuts} cuts; verdict sim old="
                            f"{ab.wins_a} new={ab.wins_b} ({ab.games} games, "
-                           f"margin={args.sim_margin})"),
+                           f"margin={args.sim_margin})"
+                           + _outcome_note(ab)),
                     db_path=db_path,
                     **sim_fields,
                 )

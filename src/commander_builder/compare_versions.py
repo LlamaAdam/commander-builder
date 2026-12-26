@@ -177,6 +177,22 @@ class ComparisonReport:
     # ('resolve_survivor_leader'). Label only, so downstream analysis can
     # tell the two report populations apart; no behavior change.
     draw_policy: str = "plain_draw"
+    # Games Forge's own clock stopped ("Stopping slow match as draw"),
+    # 2026-12-26. A subset of ``draws``: log_parser takes the win Forge
+    # names for a clock-stopped game back out of the tally, so such a game
+    # is a draw here and never a head-to-head win. ``clock_named_wins`` is
+    # how many such wins were removed from the old / new deck's count (the
+    # raw Forge tally for a version = its wins + this).
+    clock_draws: int = 0
+    clock_named_wins: dict[str, int] = field(
+        default_factory=lambda: {"old": 0, "new": 0}
+    )
+    # Weak-evidence caution (2026-12-26, sim_evidence.weak_evidence): set
+    # when either list is combo / control flavoured or the swap touches a
+    # combo piece, counterspell or board wipe — Forge's AI plays those
+    # badly, so the delta is weak evidence. Advisory; never used in maths.
+    # None when the deck files could not be read.
+    evidence_caution: Optional[dict] = None
     # Absorbed-set seat balance (round 3). The odd-pod-count note keys off
     # the PLANNED pod list, but the set of pods that actually contributed
     # games can differ from the plan: parallel early-stop cancels queued
@@ -189,6 +205,13 @@ class ComparisonReport:
     h2h_seat_balance: dict[str, int] = field(
         default_factory=lambda: {"old_first": 0, "new_first": 0}
     )
+
+    @property
+    def clock_draw_rate(self) -> Optional[float]:
+        """Clock draws / counted games; None when no game was counted."""
+        if not self.total_games:
+            return None
+        return round(self.clock_draws / self.total_games, 4)
 
     @property
     def winner(self) -> str:
@@ -230,6 +253,8 @@ class ComparisonReport:
         d["margin"] = self.margin
         d["signed_margin"] = self.signed_margin
         d["h2h_decisive"] = self.h2h_decisive
+        # Appended 2026-12-26: share of counted games the clock stopped.
+        d["clock_draw_rate"] = self.clock_draw_rate
         return d
 
     def to_json(self) -> str:
@@ -871,6 +896,8 @@ def compare(
         new_stats=VersionStats(deck_filename=new_deck),
     )
     report.card_diff = diff_decks(old_path, new_path)
+    from .sim_evidence import weak_evidence_for_paths
+    report.evidence_caution = weak_evidence_for_paths(old_path, new_path)
 
     won_turns: dict[str, list[int]] = {"old": [], "new": []}
     lost_turns: dict[str, list[int]] = {"old": [], "new": []}
@@ -998,6 +1025,15 @@ def compare(
             )
         report.total_games += parsed.games_completed
         report.draws += parsed.draws
+        report.clock_draws += parsed.clock_draws
+        for d in parsed.deck_results:
+            taken = parsed.clock_draw_named_wins.get(d.seat, 0)
+            if not taken:
+                continue
+            if d.normalized_name == old_norm:
+                report.clock_named_wins["old"] += taken
+            elif d.normalized_name == new_norm:
+                report.clock_named_wins["new"] += taken
         _aggregate_pod(
             report.old_stats, report.new_stats,
             parsed, ma, old_norm, new_norm,
@@ -1424,6 +1460,16 @@ def _format_summary(report: ComparisonReport) -> str:
     lines.append(f"Old: {report.old_deck}")
     lines.append(f"New: {report.new_deck}")
     lines.append(f"Pods: {len(report.pods)} × {report.games_per_pod} games = {report.total_games} total ({report.draws} draws)")
+    rate = report.clock_draw_rate
+    lines.append(
+        f"Stopped by Forge's clock: {report.clock_draws} of {report.total_games} games"
+        + (f" ({rate * 100:.0f}%)" if rate is not None else "")
+        + " — counted as draws, not wins"
+        + (f" (Forge named a winner in {sum(report.clock_named_wins.values())}: "
+           f"old {report.clock_named_wins['old']}, new {report.clock_named_wins['new']}, "
+           f"the rest filler seats or none)"
+           if report.clock_draws else "")
+    )
     lines.append(
         f"Head-to-head: OLD {report.old_stats.wins} - {report.new_stats.wins} NEW  "
         f"(winner: {report.winner.upper()}, margin {report.margin})"
@@ -1438,6 +1484,8 @@ def _format_summary(report: ComparisonReport) -> str:
         )
         for f in report.pod_failures:
             lines.append(f"!!   pod {f['pod_index']}: {f['reason']}")
+    from .sim_evidence import caution_lines
+    lines.extend(caution_lines(report.evidence_caution))
     lines.append("")
     lines.append("Per-version detail:")
     for label, stats in [("old", report.old_stats), ("new", report.new_stats)]:

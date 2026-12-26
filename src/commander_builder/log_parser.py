@@ -37,6 +37,16 @@ _AI_SPLIT = re.compile(r"\s*Ai\((\d+)\)-")
 _TRAILING_WINS = re.compile(r"^(.*?):\s*(\d+)\s*$", re.DOTALL)
 
 _GAME_END = re.compile(r"^Game Result:.*ended in\s+(\d+)\s*ms", re.IGNORECASE)
+# Forge's per-game clock (``sim -c <seconds>``) stops a slow game with this
+# line. Real 2.0.16 output (tests/fixtures/forge_cut_off_game_2026-12-20.txt)
+# then logs EVERY surviving player as "has won", names one of them in the
+# Game Result line ("... Ai(2)-<deck> has won!") and adds that seat to the
+# Match Result tally. That win is an artifact of the clock, not a result.
+_CLOCK_STOP = re.compile(r"^Stopping slow match as draw\b", re.IGNORECASE)
+_GAME_END_NAMED = re.compile(
+    r"^Game Result:.*ended in\s+\d+\s*ms\.\s*Ai\((\d+)\)-.+?\s+has won!\s*$",
+    re.IGNORECASE,
+)
 
 _UNSUPPORTED = re.compile(r"An unsupported card was requested:\s*(.+)", re.IGNORECASE)
 # AI struggle marker. Two real wordings (2026-12-20):
@@ -103,6 +113,14 @@ class ParsedSim:
     # in confirm_action_cards but NOT here: stderr carries no turn order, so
     # the sum of this dict can be lower than len(confirm_action_cards).
     confirm_action_by_deck: dict[str, int] = field(default_factory=dict)
+    # Games Forge's own clock stopped ("Stopping slow match as draw").
+    # 2026-12-26: such a game is a CLOCK DRAW, never a win. Where Forge
+    # named a "winner" for it anyway, that win is taken back out of
+    # ``deck_results`` (so ``draws`` counts the game) and remembered here
+    # by seat, so nothing is hidden: raw Forge tally for a seat =
+    # deck_results wins + clock_draw_named_wins[seat].
+    clock_draws: int = 0
+    clock_draw_named_wins: dict[int, int] = field(default_factory=dict)
 
     @property
     def avg_game_sec(self) -> float:
@@ -118,9 +136,10 @@ class ParsedSim:
 
     @property
     def draws(self) -> int:
-        """Games that ended with no winner attributed (turn limit, mutual
-        elimination). Inferred from games_completed minus total wins —
-        Forge doesn't print a draw line we can rely on."""
+        """Games that ended with no winner attributed (clock stop, mutual
+        elimination). Inferred from games_completed minus total wins.
+        Includes every clock draw (``clock_draws``), because the win Forge
+        names for a clock-stopped game is removed from ``deck_results``."""
         if not self.deck_results or not self.games_completed:
             return 0
         return max(0, self.games_completed - sum(d.wins for d in self.deck_results))
@@ -186,6 +205,10 @@ def parse(stdout: str) -> ParsedSim:
     # Track the most recent active player from `Phase: Ai(N)-Name ...` lines.
     # When a confirmAction line fires, we attribute it to whoever was active.
     active_normalized: Optional[str] = None
+    # True from a "Stopping slow match as draw" line until the Game Result
+    # line that closes that game. Forge prints the stop line when the clock
+    # fires, i.e. before the stopped game's log and result lines.
+    clock_stop_pending = False
 
     for raw_line in stdout.splitlines():
         line = raw_line.rstrip()
@@ -202,6 +225,10 @@ def parse(stdout: str) -> ParsedSim:
             result.deck_results = _parse_match_payload(result.raw_match_line)
             continue
 
+        if _CLOCK_STOP.match(line):
+            clock_stop_pending = True
+            continue
+
         gm = _GAME_END.search(line)
         if gm:
             result.games_completed += 1
@@ -209,6 +236,15 @@ def parse(stdout: str) -> ParsedSim:
                 result.total_game_ms += int(gm.group(1))
             except ValueError:
                 pass
+            if clock_stop_pending:
+                clock_stop_pending = False
+                result.clock_draws += 1
+                named = _GAME_END_NAMED.match(line)
+                if named:
+                    seat = int(named.group(1))
+                    result.clock_draw_named_wins[seat] = (
+                        result.clock_draw_named_wins.get(seat, 0) + 1
+                    )
             continue
 
         pm = _PHASE.match(line)
@@ -233,6 +269,18 @@ def parse(stdout: str) -> ParsedSim:
                     result.confirm_action_by_deck.get(active_normalized, 0) + 1
                 )
             continue
+
+    # A clock-stopped game is a draw: take the win Forge named for it back
+    # out of the match tally (never below zero — an older Forge build that
+    # did not add the win leaves nothing to remove).
+    removed: dict[int, int] = {}
+    for d in result.deck_results:
+        take = min(d.wins, result.clock_draw_named_wins.get(d.seat, 0))
+        if take:
+            d.wins -= take
+            removed[d.seat] = take
+    if result.deck_results:
+        result.clock_draw_named_wins = removed
 
     # Cross-check: if Match Result reported wins but no Game Result lines
     # showed up (some Forge builds quiet them), back-fill from sum of wins.

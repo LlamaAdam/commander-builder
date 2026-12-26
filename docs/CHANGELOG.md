@@ -6,6 +6,49 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 — Sim accuracy: timeouts and clock draws counted, weak-evidence caution, exact mana stats
+
+- **Timed-out games and Forge clock draws are their own outcome.**
+  `ABResult` / `GauntletResult` gain additive counters (`timeouts`,
+  `timeout_wins_a/b`, `clock_draws`, `clock_draw_wins_a/b`; gauntlet:
+  `timeout_wins/losses`, `timeouts_excluded`, `clock_draw_wins/losses`)
+  and `ABResult.to_dict()` an `outcomes` block with the rates and the
+  wins that were actually played out. They ride in the knowledge-log
+  `sim_report` JSON (no schema change), soak rows, and the CLI summaries
+  (`timeouts: N of M games (x%); Forge clock draws: ...`).
+- **Scoring is unchanged by default.** The operator verdict-scoring
+  policy (timeout → active seat, clock draw → life leader) still
+  produces `wins_a` / `wins_b`. `COMMANDER_BUILDER_NO_RESULT_SCORING`
+  (`credit` default, `no_timeout_wins`, `played_only`) switches what the
+  verdict, margin, win rates and bandit rewards count; every stored
+  `sim_report` also records `verdict_if_played_only` and
+  `verdict_depends_on_no_result_credit`. New module `sim_outcomes`.
+- **Fix: a game Forge's clock stopped is a draw, not a win.** Forge
+  2.0.16 prints "Stopping slow match as draw" BEFORE the stopped game's
+  log, then names one player the winner and adds it to the Match Result
+  (real output: `tests/fixtures/forge_cut_off_game_2026-12-20.txt`).
+  `game_analyzer` dropped the early line and `log_parser` trusted the
+  tally, so the A/B harness and `commander-compare` scored the game as a
+  win for the named seat. `log_parser` now takes that win back out
+  (`clock_draws`, `clock_draw_named_wins`), `game_analyzer` reports the
+  game as a draw (`clock_named_winner_seat` keeps Forge's name), and
+  `commander-compare` prints "Stopped by Forge's clock: N of M games"
+  (`clock_draws`, `clock_draw_rate` in the report, web payload and
+  dashboard). This DOES change numbers for runs with clock-stopped games.
+- **Weak-evidence caution for combo and control** (`sim_evidence`). When
+  either list's primary win route is combo, or it passes `archetype`'s
+  control / stax test, or the swap touches a piece of a game-ending
+  combo, a counterspell or a board wipe, the A/B result carries
+  `evidence_caution` (reasons, flagged cards, the rule, plain text) —
+  Forge's AI plays those poorly, so the delta is not proof. Printed by
+  `commander-compare` and auto-curate, stored in `sim_report`, shown on
+  the dashboard. Advisory only: no win/loss maths reads it.
+- **`commander-goldfish` prints exact mana probabilities** (`mana_stats`,
+  hypergeometric, not simulated): land distribution and mean of the
+  7-card opener, P(2 to 4 lands), P(every land drop through turns 1-4)
+  with and without the free mulligan, expected lands in play, and the
+  share of nonland cards castable on curve. Text and `--json`.
+
 ### 2026-12-22 — Two-card combos need their required piece; swap script
 
 - **A combo that needs an extra piece the deck lacks no longer counts.**

@@ -1003,6 +1003,12 @@ function renderProposeResult(container, body) {
   grid.appendChild(rowEl("Old wins", `${body.old_wins} / ${body.old_games}`));
   grid.appendChild(rowEl("New wins", `${body.new_wins} / ${body.new_games}`));
   grid.appendChild(rowEl("Draws", String(body.draws)));
+  // Games Forge's own clock stopped: a subset of the draws, never wins.
+  if (body.clock_draws != null) {
+    const rate = body.clock_draw_rate != null
+      ? ` (${Math.round(body.clock_draw_rate * 100)}% of games)` : "";
+    grid.appendChild(rowEl("Stopped by Forge's clock", `${body.clock_draws}${rate}`));
+  }
   grid.appendChild(rowEl("Mode", body.mode));
   grid.appendChild(rowEl("Bracket", String(body.bracket)));
   grid.appendChild(rowEl("Cards added", String((body.diff?.added || []).length)));
@@ -1020,6 +1026,17 @@ function renderProposeResult(container, body) {
     ));
   }
   wrap.appendChild(grid);
+
+  // Weak-evidence caution: the deck or the swapped card is combo /
+  // control flavoured, which Forge's AI plays badly. Advisory only.
+  if (body.evidence_caution && body.evidence_caution.weak_evidence
+      && body.evidence_caution.text) {
+    wrap.appendChild(el(
+      "p",
+      { class: "muted", style: "margin-top: 4px; font-size: 12px;" },
+      body.evidence_caution.text,
+    ));
+  }
 
   // Sprint 1C telemetry: list any pods whose intra-pod abort fired,
   // so the user understands why some pods reported < games_per_pod
