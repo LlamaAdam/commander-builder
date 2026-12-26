@@ -191,7 +191,28 @@ def _match_pct_from_evidence(evidence: dict | None) -> int | None:
     return max(1, min(100, round(raw)))
 
 
-def suggested_verdict(old_wins, new_wins) -> dict:
+def suggested_verdict(old_wins, new_wins, *, added_card_use=None) -> dict:
+    """``_suggested_verdict_from_split`` plus the never-cast rule
+    (2026-12-26, ``sim_card_use``): when a card the swap added was never
+    played in the sims, a 'reverted' or 'neutral' suggestion becomes
+    'inconclusive' (the storable label for "not tested"), with
+    ``not_tested: True``, the original label in ``verdict_before`` and the
+    reason leading ``basis``. 'kept' and the numbers are unchanged."""
+    from ..sim_card_use import stored_verdict
+
+    out = _suggested_verdict_from_split(old_wins, new_wins)
+    relabelled = stored_verdict(out["verdict"], added_card_use)
+    if relabelled != out["verdict"]:
+        out = {
+            **out, "verdict_before": out["verdict"], "verdict": relabelled,
+            "not_tested": True,
+            "basis": (f"{added_card_use.get('text')} On the numbers alone it "
+                      f"would be '{out['verdict']}': {out['basis']}"),
+        }
+    return out
+
+
+def _suggested_verdict_from_split(old_wins, new_wins) -> dict:
     """Server-computed verdict suggestion for a web A/B result.
 
     Returns ``{verdict, p_value, decisive, min_decisive, alpha, margin,

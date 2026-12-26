@@ -242,6 +242,10 @@ commander-meta-test "[USER] My Deck [B3].dck" --bracket 3
 # Read-only and offline; prints the reason per deck. Never renames a deck.
 commander-bracket-audit
 commander-bracket-audit --deck-dir sims/miku --json
+# Second opinion: also ask Commander Spellbook's bracket estimator and show
+# where it disagrees. Needs the network; unofficial, may lag the 2026-12-14
+# rules, and changes no verdict.
+commander-bracket-audit --spellbook
 
 # What does the commander's oracle text do, and which cards in the 99 are
 # engine pieces, feeders or traps for it? Offline; lists what it could not read.

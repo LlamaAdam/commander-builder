@@ -193,6 +193,14 @@ class ComparisonReport:
     # badly, so the delta is weak evidence. Advisory; never used in maths.
     # None when the deck files could not be read.
     evidence_caution: Optional[dict] = None
+    # Was each ADDED card actually played by the new list? (2026-12-26,
+    # sim_card_use.) Per added card: games drawn / cast over the logged
+    # games of the counted pods, and ``not_tested`` when a non-land added
+    # card was never cast. Advisory data: wins and margins never read it;
+    # it only relabels a "worse" / "no difference" result as "not tested"
+    # where the result is shown. None when no game log was parsed or the
+    # deck files could not be read (old reports: "not tracked").
+    added_card_use: Optional[dict] = None
     # Absorbed-set seat balance (round 3). The odd-pod-count note keys off
     # the PLANNED pod list, but the set of pods that actually contributed
     # games can differ from the plan: parallel early-stop cancels queued
@@ -707,6 +715,11 @@ def _run_one_pod(
             timeout_salvaged = True
     parsed = parse(stdout)
     ma = analyze(stdout)
+    # What each of the head-to-head pair (always seats 1 and 2) drew /
+    # cast / activated, for the "was the added card played?" check
+    # (sim_card_use; never raises, None when there is no game log).
+    from .sim_card_use import tally_log
+    card_use = {seat: tally_log(stdout, seat) for seat in (1, 2)}
 
     # Failure classification ("no silent failures"). SimResult never
     # raises — it CARRIES the failure in error/returncode/timed_out and
@@ -766,6 +779,7 @@ def _run_one_pod(
         # the per-pod aggregator without re-parsing.
         "_parsed": parsed,
         "_analyzed": ma,
+        "_card_use": card_use,
     }
 
 
@@ -967,6 +981,10 @@ def compare(
     # see cumulative wins after every pod and skip remaining work.
     report.pods_planned = len(pods)
     completed_pods: dict[int, dict] = {}
+    # Running per-card tally of the NEW list over the counted pods
+    # (sim_card_use); a one-slot list so _absorb can rebind it.
+    from .sim_card_use import merge_tallies as _merge_card_use
+    new_use: list = [None]
     use_parallel = parallel and len(pods) > 1
 
     def _absorb(pr: dict) -> None:
@@ -975,6 +993,7 @@ def compare(
         `damages` in place."""
         parsed = pr.pop("_parsed")
         ma = pr.pop("_analyzed")
+        card_use = pr.pop("_card_use", None) or {}
         pr["pod_index"] = pr["pod_index"] + 1   # display is 1-based
         # Seat-order provenance: pr["pod"] already lists the TRUE seat
         # order (pods are flipped in place before dispatch), but make
@@ -1026,6 +1045,10 @@ def compare(
         report.total_games += parsed.games_completed
         report.draws += parsed.draws
         report.clock_draws += parsed.clock_draws
+        if new_deck in pr["pod"]:
+            # Seat of the NEW list in this pod (pods alternate the pair).
+            new_use[0] = _merge_card_use(
+                new_use[0], card_use.get(pr["pod"].index(new_deck) + 1))
         for d in parsed.deck_results:
             taken = parsed.clock_draw_named_wins.get(d.seat, 0)
             if not taken:
@@ -1325,6 +1348,8 @@ def compare(
     for pr in report.pods:
         if not pr["pod_failed"]:
             report.h2h_seat_balance[pr["h2h_seat_order"]] += 1
+    from .sim_card_use import added_card_use_for_paths
+    report.added_card_use = added_card_use_for_paths(new_use[0], old_path, new_path)
     bal_old = report.h2h_seat_balance["old_first"]
     bal_new = report.h2h_seat_balance["new_first"]
     # Planned split under the same parity, for the "differs from plan"
@@ -1486,6 +1511,15 @@ def _format_summary(report: ComparisonReport) -> str:
             lines.append(f"!!   pod {f['pod_index']}: {f['reason']}")
     from .sim_evidence import caution_lines
     lines.extend(caution_lines(report.evidence_caution))
+    # Added card never played: a NEW loss or a tie is "not tested", not a
+    # mark against the card (sim_card_use). The numbers above stand.
+    from .sim_card_use import card_use_lines, is_not_tested
+    use = getattr(report, "added_card_use", None)
+    if is_not_tested(use) and report.winner != "new":
+        lines.append("Read this result as NOT TESTED, not as "
+                     + ("\"the new list is worse\"." if report.winner == "old"
+                        else "\"no difference\"."))
+    lines.extend(card_use_lines(use))
     lines.append("")
     lines.append("Per-version detail:")
     for label, stats in [("old", report.old_stats), ("new", report.new_stats)]:

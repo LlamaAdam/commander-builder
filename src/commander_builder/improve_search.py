@@ -714,6 +714,14 @@ def make_search_round_fn(
                         min_decisive=MIN_DECISIVE_GAMES_FOR_VERDICT,
                     )
                 )
+            # Added card never played -> 'reverted' / 'neutral' is stored
+            # as 'inconclusive' and reported as not tested (sim_card_use).
+            from .sim_card_use import REPORT_KEY as _USE_KEY, stamp_verdict
+
+            verdict = stamp_verdict(sim_fields.get("sim_report"), verdict)
+            card_use = (sim_fields.get("sim_report") or {}).get(_USE_KEY) or {}
+            if card_use.get("not_tested"):
+                print(f"[search] {card_use['text']}", file=sys.stderr, flush=True)
             try:
                 update_iteration_sim(
                     iteration_id=iteration_id,
@@ -722,7 +730,9 @@ def make_search_round_fn(
                            f"{applied_cuts} cuts; verdict sim old="
                            f"{ab.wins_a} new={ab.wins_b} ({ab.games} games, "
                            f"margin={args.sim_margin})"
-                           + _outcome_note(ab)),
+                           + _outcome_note(ab)
+                           + ("; " + card_use["text"]
+                              if card_use.get("not_tested") else "")),
                     db_path=db_path,
                     **sim_fields,
                 )
