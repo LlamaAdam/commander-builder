@@ -87,7 +87,12 @@ ROLE_TAGS = ("ramp", "fixing", "draw", "removal", "wipe", "protection",
 
 #: ``category_floors`` keys -> the role tag each counts.
 FLOOR_CATEGORY_TAG = {"ramp": "ramp", "draw": "draw", "removal": "removal",
-                      "wipes": "wipe", "graveyard_hate": "graveyard_hate"}
+                      "wipes": "wipe", "graveyard_hate": "graveyard_hate",
+                      # Owner decision 2026-12-26: a land floor (35, target
+                      # 37). Counted like the health grade and the build
+                      # shape line count lands: by FRONT face, one per copy;
+                      # a spell-front MDFC land is not a land here.
+                      "lands": "land"}
 
 #: The values the combo check emits; the file must list exactly these.
 OUTCOME_ALONE_VALUES = ("wins", "locks", "loop_no_win")
@@ -496,7 +501,7 @@ SPEC_COVERAGE: dict[str, str] = {
     "1.load_commander": "advisor",
     "2.read_cards": "advisor",            # the checks themselves read oracle data only
     "3.tag_roles": "code:role_tags",      # tags used by steps 4 and 5
-    "4.category_floors": "code:category_floor",
+    "4.category_floors": "code:category_floor",   # incl. the land floor (lands: 35)
     "5.fixing_rock": "code:fixing_rock",
     "5.land_for_spell": "reuse:no_land_for_spell",
     "5.multi_role": "code:multi_role_cut",

@@ -126,9 +126,10 @@ ORACLES: dict[str, dict[str, str]] = {
         "type_line": "Artifact",
     },
 
-    # Big Score — plural-Treasure producer whose DRAW clause must
-    # keep winning the role (draw 70 > treasure-ramp 40). Control
-    # fixture for the round-2 treasure-plural ramp pattern.
+    # Big Score — plural-Treasure producer. Its draw clause used to
+    # win the role (draw 70 > treasure-ramp 40). Since the owner's
+    # decision of 2026-12-26 (looting is not draw: discard one, draw
+    # two, spell gone = no card gained) the Treasures decide: ramp.
     "Big Score": {
         "oracle_text": (
             "As an additional cost to cast this spell, discard a "

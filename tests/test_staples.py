@@ -543,14 +543,18 @@ def test_classify_role_ramp_treasure_plural_dockside():
     assert classify_role(o["oracle_text"], o["type_line"]) == "ramp"
 
 
-def test_classify_role_big_score_draw_clause_still_wins():
-    # Big Score creates two Treasures AND draws two cards; the draw
-    # role (70) must keep outranking the new treasure-ramp match
-    # (40) — the round-2 fix adds ramp-pattern coverage without
-    # reclassifying draw spells.
+def test_classify_role_big_score_is_ramp_since_looting_stopped_counting():
+    # Big Score: "As an additional cost to cast this spell, discard a
+    # card. Draw two cards and create two Treasure tokens." Until
+    # 2026-12-26 the draw clause (70) outranked the treasure-ramp match
+    # (40). The owner then decided that only a card that nets at least
+    # one extra card counts as draw: two drawn, one discarded, the spell
+    # itself gone is no card gained, so the draw clause is skipped and
+    # the two Treasures make it ramp.
     from tests.fixtures.real_oracles import oracle
     o = oracle("Big Score")
-    assert classify_role(o["oracle_text"], o["type_line"]) == "draw"
+    assert "discard a card" in o["oracle_text"]
+    assert classify_role(o["oracle_text"], o["type_line"]) == "ramp"
 
 
 def test_classify_role_finisher():

@@ -15,7 +15,7 @@ from commander_builder.swap_process import (
 )
 
 PACKAGED = swap_process.DEFAULT_SPEC_PATH.read_text(encoding="utf-8")
-UPLOAD_HEADER_LINES = 13  # the provenance header above his text
+UPLOAD_HEADER_LINES = 26  # the provenance header above his text (owner edits are noted in it)
 
 
 def test_packaged_file_is_the_owners_text_below_a_provenance_header():
@@ -31,10 +31,11 @@ def test_packaged_file_loads_with_twelve_steps_in_order():
     assert spec.version == "2026-12-25"
     assert [s.name for s in spec.steps] == list(swap_process.STEP_NAMES)
     assert [s.id for s in spec.steps] == list(range(1, 13))
+    # `lands` (floor 35, target 37) is the owner's edit of 2026-12-26.
     assert spec.targets == {"ramp": 10, "draw": 12, "removal": 10, "wipes": 3,
-                            "graveyard_hate": 1}
+                            "graveyard_hate": 1, "lands": 37}
     assert spec.floors == {"ramp": 8, "draw": 10, "removal": 8, "wipes": 2,
-                           "graveyard_hate": 1}
+                           "graveyard_hate": 1, "lands": 35}
     assert "engine" in spec.role_tags
     assert spec.style == {"em_dash": False, "en_dash": False, "curly_quotes": False}
     assert spec.commander_plus_one_label == "common_reading"

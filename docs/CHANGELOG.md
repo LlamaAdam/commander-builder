@@ -6,6 +6,104 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 - Owner decisions: looting, wider ramp and removal, land floor of 35
+
+The owner answered four questions about his swap process. Each is noted
+as an owner edit in the header of `data/swap_process.yaml`. The first
+three change what the step 3 tags count; they are ONE definition, in the
+shared `staples` role table, so the swap process floors, `classify_role`,
+the deck role counts, the dashboard and `interaction`'s board wipe row
+all move together.
+
+- **1. Looting is not draw.** Only a card that nets at least one extra
+  card counts toward the draw floor (10) and target (12). The looting
+  reading moved from `build_shape` to the new `looting` module and the
+  card-draw patterns are skipped for a card it reads as looting:
+  Faithless Looting, Frantic Search, Careful Study, Thrill of
+  Possibility, Merfolk Looter, Tolarian Winds. Closed with the move: a
+  discard said of the player who draws ("Target player draws two cards,
+  then discards two cards": Dack Fayden, Prismari Command; "Each player
+  draws three cards, then discards three cards at random": Burning
+  Inquiry) and Anvil of Bogardan ("draw step" was counted as a draw it
+  could not read). Still draw, on purpose: Brainstorm (a put-back),
+  Thirst for Knowledge and Compulsive Research (discard "unless"),
+  Wheel of Fortune (a stated seven), "draw that many cards plus one"
+  (Chandra, Flamecaller), a discard you may decline (Ill-Timed
+  Explosion). A looting card keeps its other roles: Prismari Command is
+  removal, Big Score (discard one, draw two, two Treasures) is ramp.
+  The build shape line now reads `draw: 11 (7 looting cards not counted:
+  ...)`; its first number is the floor's own count.
+- **2. Ramp** also counts extra land drops ("play an additional land",
+  "two additional lands", "any number of lands": Exploration, Azusa,
+  Oracle of Mul Daya, Fastbond), mana doublers the table missed
+  ("produces twice / three times as much": Mana Reflection, Nyxbloom
+  Ancient; Doubling Cube; Gauntlet of Power) and untappers of your
+  lands, of all your permanents, or of a land or permanent you choose
+  (Seedborn Muse, Wilderness Reclamation, Dramatic Reversal, Kiora's
+  Follower, Voyaging Satyr, Arbor Elf, Garruk Wildspeaker).
+- **3. Removal** also counts bounce of a permanent that may be an
+  opponent's (Chain of Vapor, Reflector Mage, Venser), library tucks
+  (Condemn, Oust, Unexpectedly Absent; Chaos Warp and Oblation), -1/-1
+  counters on a creature you choose (Skinrender, Contagion Clasp) and
+  pacifying Auras (Pacifism, Arrest, Darksteel Mutation, Imprisoned in
+  the Moon, Kenrith's Transformation, Song of the Dryads). **Board
+  wipes** also count the one-sided shrink of -2/-2 or more (Massacre
+  Wurm, Elesh Norn, Grand Cenobite), one-sided mass bounce and exile
+  (River's Rebuke, Aetherize, Settle the Wreckage), -1/-1 counters on
+  each creature (Black Sun's Zenith, Carnifex Demon), mass removal of
+  artifacts and enchantments (Bane of Progress, Shatterstorm,
+  Tranquility) and Terminus / Hallowed Burial. "Destroy all lands"
+  (Armageddon) is never a wipe.
+- **4. Land floor of 35 (target 37).** `lands` is a category of step 4
+  like the others (`category_floor`): a swap is refused when the card
+  out is a land, the card in is not, and the deck would hold fewer than
+  35 lands. Lands are counted as the health grade and the build shape
+  line count them: by front face, one per copy (`user_guards` now hands
+  the checks one entry per copy; it handed one per line, which read
+  "7 Forest" as one land). A deck already under 35 may still swap land
+  for land and may not get worse, as with every other floor. The older
+  `no_land_for_spell` guard stays and answers first when every guard is
+  on; the floor is the second line (that guard switched off, or a land
+  it cannot read).
+- **Deliberately not counted** (each pinned by a test on the real card).
+  Ramp: "untap all creatures you control" and extra-combat untaps
+  (Aggravated Assault, Hellkite Charger), "untap all artifacts you
+  control" (Unwinding Clock), "untap target artifact" (Voltaic Key),
+  "untap enchanted creature" (Pemmin's Aura, Freed from the Real), "you
+  may tap or untap target permanent" (Pestermite, Derevi), "Untap up to
+  three lands" with no target (Frantic Search, Turnabout), every
+  "doesn't untap". Removal: a target "you control" (Rescue), a spell
+  alone (Reprieve), a land alone (Aven Fogbringer, Uproot), a graveyard
+  card (Noxious Revival), "can't attack" without "or block" (Vow of
+  Duty), "doesn't untap" Auras (Claustrophobia), and "loses all
+  abilities" off an Aura (Oko, Thief of Crowns; Humility). Wipes:
+  one-sided -1/-1 (Cower in Fear, Ethereal Absolution), any -N/-0, "Tap
+  all creatures" (Sleep), "sacrifices the rest" (Cataclysmic Gearhulk).
+- **Measured on the 58 primer decks** (floor count, before -> after).
+  Draw: 20 decks count fewer, mean 11.3 -> 10.6, under the floor of 10:
+  22 -> 23 (Fire Lord Azula 12 -> 7 crosses downward). Ramp: 23 decks
+  count more, mean 15.8 -> 16.6, under 8: 5 -> 5. Removal: 35 decks
+  count more, mean 10.2 -> 11.4, under 8: 17 -> 12 (five cross upward).
+  Wipes: 6 decks count more, mean 2.1 -> 2.3, under 2: 22 -> 21 (one
+  crosses upward). Lands cannot be measured there: that fixture lists
+  each card once, basics included. The five Miku lists: 38, 38, 35, 35
+  and 33 lands; ramp +1 each (Seedborn Muse, or Garruk, Curse Breaker
+  in the target list); draw, removal and wipes unchanged.
+- **The 11 shipped bracket swaps** (`scripts/bracket_downswaps_2026-12-22.csv`).
+  The decks are on the owner's PC, so the counts were not run. What a
+  floor can refuse is a swap that gives a category up: two do, both
+  ramp, exactly as before (Mana Drain -> Counterspell, Phyrexian Altar ->
+  Woe Strider); ramp counts only went up, so neither is newly at risk.
+  None gives up draw, removal, a wipe or a land; the three land swaps
+  are land for land.
+- **Checked against** the new fixture
+  `tests/fixtures/scryfall_owner_decision_pools_2026-12-26.json.gz`
+  (1251 real cards: 20 Scryfall oracle-text searches and 121 named
+  cards, capture lane). Against Scryfall's own tags (the earlier pool):
+  ramp 524 -> 566 of 661, removal 387 -> 426 of 684, wipe 226 -> 254 of
+  347; draw 922 -> 840 of 970 (82 looting cards left out).
+- Tests: `tests/test_owner_decisions.py`.
+
 ### 2026-12-26 - Draw tag: count the card draw it was missing
 
 - **What was wrong.** The draw tag the swap process floors count
