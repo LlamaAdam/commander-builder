@@ -209,10 +209,11 @@ def check_swap(
                   protected_keys={match_key(p) for p in protected},
                   is_land=_two_valued(is_land, unknown_add_may_be_land),
                   combos=combos, guards=guards,
-                  spec=_spec_checker(deck_text, bracket, guards, card_lookup))[0]
+                  spec=_spec_checker(deck_text, bracket, guards, card_lookup, combos))[0]
 
 
-def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup):
+def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup,
+                  combos=None):
     """A ``SpecChecker`` when any swap-process guard is asked for, else
     None. A broken swap process file raises (loud, like user_rules)."""
     if not guards & set(SPEC_GUARDS):
@@ -226,7 +227,8 @@ def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup):
     except Exception:  # noqa: BLE001 - no list: no bracket-forced exemption
         gcs = None
     return SpecChecker(load_swap_process(), section_card_names(deck_text, "Commander"),
-                       bracket=bracket, lookup=card_lookup, game_changers=gcs)
+                       bracket=bracket, lookup=card_lookup, game_changers=gcs,
+                       combos=combos)
 
 
 def _two_valued(is_land: Optional[IsLand], lenient: bool):
@@ -338,7 +340,7 @@ def filter_swaps(
     pairs += list(zip(other_adds[:n], other_cuts[:n]))
 
     names = _deck_names(deck_text)
-    spec = _spec_checker(deck_text, bracket, guards, card_lookup)
+    spec = _spec_checker(deck_text, bracket, guards, card_lookup, combos)
     for add, cut in pairs:
         refusals, notes = _check(names, add, cut, bracket=bracket,
                                  protected_keys=protected_keys, is_land=is_land,

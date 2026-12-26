@@ -31,7 +31,8 @@ Three answers, kept apart on purpose:
 Supported query terms: ``t:``/``type:``, ``o:``/``oracle:`` (word or
 quoted text, ``~`` read as the card's own name), ``kw:``/``keyword:``,
 ``c:``/``color:`` (colour letters), ``mv``/``cmc`` and ``pow``/``tou``
-with ``= < <= > >=``, ``mana=`` (exact mana cost, ``0`` for none),
+with ``= < <= > >=``, ``mana=`` (exact printed mana cost; a card with no
+mana cost, such as a land, matches no ``mana=`` term),
 ``is:permanent``, ``!"Exact Name"``, ``-`` negation, ``or`` and
 parentheses. Anything else raises :class:`Unsupported`.
 
@@ -149,10 +150,18 @@ def _positive_term(tok: str) -> Callable[[dict], bool]:
     if ":" not in low and "=" not in low:
         raise Unsupported(tok)
     if low.startswith("mana="):
+        # Scryfall's ``mana=`` compares the PRINTED cost. A card with no
+        # mana cost at all (every land, Lotus Bloom, Ancestral Vision) has
+        # nothing to compare and never matches, not even ``mana={0}``:
+        # that finds only cards whose cost is printed {0} (Ornithopter,
+        # Memnite, Mox Amber). Until 2026-12-26 an empty cost was read as
+        # {0}, so on the owner's real decks an Island or a Command Tower
+        # filled "Permanent Castable for {C}" and the Hullbreaker Horror +
+        # Sol Ring loop was counted in decks that cannot make it.
         want = tok.split("=", 1)[1].upper()
-        if want in ("0", "{0}"):
-            return lambda c: _mana_cost(c) in ("", "{0}")
-        return lambda c: _mana_cost(c).upper() == want
+        if want.isdigit():
+            want = "{" + want + "}"
+        return lambda c: bool(_mana_cost(c)) and _mana_cost(c).upper() == want
     key, _, raw = tok.partition(":")
     key = key.lower()
     value = _unquote(raw).lower()

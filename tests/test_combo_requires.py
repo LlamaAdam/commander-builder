@@ -104,3 +104,73 @@ def test_bracket_audit_does_not_floor_hash_for_the_missing_piece(tmp_path, monke
         f = bracket_audit.audit_deck(deck)
     assert f["contradicted"]
     assert any("Hullbreaker Horror + Sol Ring floors at 4 (with Ornithopter)" in r for r in f["reasons"])
+
+
+# --------------------------------------------------------------------------- #
+# 2026-12-26: a land is not "castable" (the owner's first real audit run)
+# --------------------------------------------------------------------------- #
+# The run printed "two-card combo Hullbreaker Horror + Sol Ring floors at 4
+# (with Island)", and "(with Command Tower)", "(with Urza's Saga)",
+# "(with Godless Shrine)" for other decks. The tests above passed because
+# none of their decks held a land. The land rows below are real: the
+# 2026-12-25 oracle-names capture (tests/fixtures/
+# oracle_swap_process_2026-12-25.json), where each has "mana_cost": "".
+LANDS_FIXTURE = json.loads((REPO / "tests/fixtures/oracle_swap_process_2026-12-25.json")
+                           .read_text(encoding="utf-8"))["cards"]
+OWNER_RUN_LANDS = ("Island", "Command Tower", "Urza's Saga", "Godless Shrine")
+
+
+def wide_lookup(name):
+    return ORACLE.get(name) or LANDS_FIXTURE.get(name)
+
+
+def test_a_land_never_fills_permanent_castable_for_c():
+    combo = _combo("Hullbreaker Horror", "Sol Ring")
+    for land in OWNER_RUN_LANDS:
+        assert LANDS_FIXTURE[land]["mana_cost"] == "" and "Land" in LANDS_FIXTURE[land]["type_line"]
+    deck = _deck("Hullbreaker Horror", "Sol Ring", "Mind Stone", *OWNER_RUN_LANDS)
+    assert combo_detection.detect_combos_in_deck(deck, [combo], lookup=wide_lookup) == []
+    res = check_requirements(combo, ["Hullbreaker Horror", "Sol Ring", "Mind Stone", *OWNER_RUN_LANDS],
+                             wide_lookup)
+    assert res["state"] == "missing" and res["details"][0]["cards"] == []
+    # With a real {0} permanent beside the lands, that card is the one named.
+    found = combo_detection.detect_combos_in_deck(
+        _deck("Hullbreaker Horror", "Sol Ring", "Island", "Command Tower", "Memnite"),
+        [combo], lookup=wide_lookup)
+    assert found[0]["requires_detail"][0]["cards"] == ["Memnite"]
+
+
+def test_mana_equals_matches_only_a_printed_cost():
+    for q in ("mana={0}", "mana=0"):
+        pred = compile_query(q)
+        assert pred(ORACLE["Ornithopter"]) and pred(ORACLE["Memnite"]) and pred(ORACLE["Mox Amber"])
+        for land in OWNER_RUN_LANDS:
+            assert not pred(LANDS_FIXTURE[land]), (q, land)
+    assert compile_query("mana={1}")(ORACLE["Sol Ring"])
+    assert not compile_query("mana={1}")(LANDS_FIXTURE["Island"])
+
+
+def test_no_shipped_template_is_filled_by_a_card_without_a_mana_cost():
+    """Sweep of every `requires` query in both shipped combo files that
+    names a mana cost or says "castable": over every real oracle row the
+    repo holds with a mana_cost field, no card without a mana cost (the
+    lands) may match. 58 distinct templates on 2026-12-26; the ones this
+    evaluator cannot read stay `unchecked` and are skipped here."""
+    supplement = json.loads((REPO / "data/combos_two_card_supplement.json")
+                            .read_text(encoding="utf-8"))["combos"]
+    templates = {(r.get("name") or "", (r.get("query") or "").strip())
+                 for c in list(SHIPPED) + supplement for r in c.get("requires") or []}
+    rows = {**LANDS_FIXTURE, **ORACLE}
+    costless = [n for n, c in rows.items() if c.get("mana_cost") == ""]
+    assert len(costless) >= 30 and set(OWNER_RUN_LANDS) <= set(costless)
+    checked = 0
+    for name, query in sorted(templates):
+        if "mana=" not in query and "castable" not in name.lower():
+            continue
+        try:
+            pred = compile_query(query)
+        except Unsupported:
+            continue
+        checked += 1
+        assert [n for n in costless if pred(rows[n])] == [], name
+    assert checked >= 3

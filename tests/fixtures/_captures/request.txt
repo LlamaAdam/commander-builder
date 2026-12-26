@@ -1,5 +1,0 @@
-oracle-names: tests/fixtures/_captures/runfix_names.txt
-url: https://api.scryfall.com/cards/search?q=o%3A%2F%28destroy%7Cexile%7Creturn%7Csacrifice%7Cgain+control+of%29s%3F+all+%5B%5E.%5D%2Apermanents%2F&unique=cards&order=name&page=1
-url: https://api.scryfall.com/cards/search?q=o%3A%2F%28destroy%7Cexile%7Creturn%7Csacrifice%7Cgain+control+of%29s%3F+all+%5B%5E.%5D%2Apermanents%2F&unique=cards&order=name&page=2
-url: https://api.scryfall.com/cards/search?q=o%3A%2F%28destroy%7Cexile%7Creturn%7Csacrifice%7Cgain+control+of%29s%3F+all+%5B%5E.%5D%2Apermanents%2F&unique=cards&order=name&page=3
-url: https://api.scryfall.com/cards/search?q=o%3A%2Fchooses%3F+%5B%5E.%5D%2Asacrifices+the+rest%2F&unique=cards&order=name&page=1
