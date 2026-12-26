@@ -86,11 +86,19 @@ def advisor_system_prompt() -> str:
 
     The base prompt's JSON contract is unchanged. The checklist is an
     OPTIONAL extra key (see ``advisor_checklist``).
+
+    2026-12-26: the owner's swap process (``swap_process.advisor_block``:
+    the twelve steps, floors, hard protections, known cases, process
+    rules) follows the user-rules block. Removing that block yields the
+    previous prompt byte for byte (pinned by test). A file that fails
+    validation raises, like the rules file.
     """
     from .advisor_checklist import CHECKLIST_PROMPT
+    from .swap_process import advisor_block as swap_process_block
     from .user_rules import advisor_block
     return (
-        _CLAUDE_ADVISOR_SYSTEM + "\n" + advisor_block() + "\n" + CHECKLIST_PROMPT
+        _CLAUDE_ADVISOR_SYSTEM + "\n" + advisor_block() + "\n"
+        + swap_process_block() + "\n" + CHECKLIST_PROMPT
     )
 
 

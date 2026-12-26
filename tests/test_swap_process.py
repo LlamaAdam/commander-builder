@@ -149,3 +149,36 @@ def test_every_step_is_placed_in_the_coverage_table():
         assert f"6.{check}" in swap_process.SPEC_COVERAGE
     for rule in load_swap_process().protections:
         assert f"5.{swap_process.protection_rule_id(rule)}" in swap_process.SPEC_COVERAGE
+
+
+# --- the prompts -------------------------------------------------------------
+
+def test_advisor_prompt_carries_the_block_and_is_unchanged_without_it():
+    from commander_builder import _advisor_claude as ac
+    from commander_builder.advisor_checklist import CHECKLIST_PROMPT
+    from commander_builder.user_rules import advisor_block as rules_block
+    prompt = ac.advisor_system_prompt()
+    block = swap_process.advisor_block()
+    assert block in prompt
+    assert prompt.index(rules_block()) < prompt.index(block) < prompt.index(CHECKLIST_PROMPT)
+    previous = ac._CLAUDE_ADVISOR_SYSTEM + "\n" + rules_block() + "\n" + CHECKLIST_PROMPT
+    assert prompt.replace(block + "\n", "", 1) == previous
+
+
+def test_judge_prompt_carries_the_block_and_is_unchanged_without_it():
+    from commander_builder import _deck_judge_prompt as jp
+    prompt = jp.judge_system_prompt()
+    block = swap_process.judge_block()
+    assert prompt.endswith(block)
+    assert prompt.replace("\n" + block, "", 1) == jp._base_judge_system_prompt()
+    assert "DECK A" not in block and "[USER]" not in block   # blinding unchanged
+    assert jp.judge_prompt_version() == f"{jp.JUDGE_PROMPT_VERSION}+swap-process-2026-12-25"
+
+
+def test_broken_file_makes_the_advisor_prompt_raise(tmp_path, monkeypatch):
+    from commander_builder import _advisor_claude as ac
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(_broken("floors:  {ramp: 7,", "floors:  {ramp: 70,"), encoding="utf-8")
+    monkeypatch.setenv(swap_process.OVERRIDE_ENV_VAR, str(bad))
+    with pytest.raises(SwapProcessError, match="above its target"):
+        ac.advisor_system_prompt()
