@@ -265,7 +265,7 @@ def test_a_sim_gain_never_overrides_a_guard(tmp_path, monkeypatch):
         params = set(inspect.signature(fn).parameters)
         assert params <= {"deck_text", "add", "cut", "adds", "cuts", "bracket",
                           "protected", "is_land", "combos", "guards",
-                          "unknown_add_may_be_land"}
+                          "unknown_add_may_be_land", "card_lookup"}
 
     src = tmp_path / "[USER] Heliod [B3].dck"
     main = ["Soul Warden", "Sanguine Bond", "Boon Reflection"]
