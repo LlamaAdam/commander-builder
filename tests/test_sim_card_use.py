@@ -20,6 +20,13 @@ Current), which makes the logged deck the new list; and the per-state
 tests pass card names from that real deck straight to ``added_card_use``.
 The one real "activated, never cast" row in the logs is a token (Junk
 Token); no real log shows a card cycled or channelled from hand.
+
+Cards put into play without being cast DO occur in the real logs, on the
+filler seats only: Regal Force (fetched by Natural Order; stock log, seat
+3) and Goblin Chainwhirler / Pashalik Mons / Goblin Dark-Dwellers /
+Goblin Cratermaker (put in by Warren Instigator; patched log, seat 2). The
+in-play tests read those seats. No real log here shows the owner's own
+seat doing it, and none shows a card put into play that then did nothing.
 """
 from __future__ import annotations
 
@@ -80,7 +87,7 @@ def test_tally_reads_the_seat_it_is_asked_for(flow_tally):
     # Farseek was cast, Sungrass Prairie was played as a land.
     assert flow_tally["cards"]["cultivate"] == {
         "name": "Cultivate", "seen": 1, "cast": 0, "drawn": 1,
-        "activations": 0, "land": False}
+        "activations": 0, "land": False, "triggers": 0, "combat": 0}
     assert flow_tally["cards"]["farseek"]["cast"] == 1
     assert flow_tally["cards"]["sungrass prairie"]["land"] is True
     # Seat 2 is a different deck: none of seat 1's cards.
@@ -133,7 +140,8 @@ def test_states_with_draws_logged(flow_tally):
     assert text.startswith("NOT TESTED: the sims never played Cultivate, Halo Fountain.")
     assert "Cultivate: drawn in 1 of 1 logged game and never cast" in text
     assert "Halo Fountain: not drawn in 1 logged game" in text
-    assert "put into play without being cast" in text     # the stated limit
+    # The stated limit.
+    assert "a card put into play by another card that then did none of those" in text
     json.dumps(block)                                     # JSON-ready
 
 
@@ -174,6 +182,86 @@ def test_an_activation_without_a_cast_counts_as_use():
     block = use.added_card_use(tally, ["Junk Token"], lookup=no_card_data)
     assert _state(block, "Junk Token") == use.STATE_USED_NOT_CAST
     assert block["not_tested"] is False
+
+
+# -- put into play without being cast (reanimated, cheated in) --------------
+
+def test_a_card_put_into_play_by_another_card_counts_as_use_stock_log():
+    # Real stock log, seat 3: "cast Natural Order" then "triggered Regal
+    # Force"; Regal Force is later assigned to block. It was never cast.
+    tally = use.tally_log(STOCK, 3)
+    assert tally["cards"]["regal force"] == {
+        "name": "Regal Force", "seen": 0, "cast": 0, "drawn": 0,
+        "activations": 0, "land": False, "triggers": 1, "combat": 1}
+    block = use.added_card_use(tally, ["Regal Force", "Natural Order"],
+                               lookup=no_card_data)
+    entry = use.card_state(block, "Regal Force")
+    assert entry["state"] == use.STATE_USED_NOT_CAST and entry["tested"] is True
+    assert (entry["triggers"], entry["combat"], entry["games_cast"]) == (1, 1, 0)
+    assert entry["text"] == (
+        "Regal Force: never cast in 1 logged game, but an ability of it "
+        "triggered 1 time(s) and it attacked or blocked 1 time(s) (another "
+        "card put it into play), so it was used.")
+    assert _state(block, "Natural Order") == use.STATE_CAST
+    assert block["not_tested"] is False and block["text"] is None
+
+
+def test_a_card_put_into_play_from_hand_is_not_drawn_never_cast():
+    # Real patched log, seat 2: Warren Instigator's trigger puts Goblins
+    # from hand onto the battlefield. They were drawn and never cast, and
+    # before this change read as "drawn, never cast" (not tested).
+    tally = use.tally_log(AI, 2)
+    names = ["Goblin Chainwhirler", "Pashalik Mons", "Goblin Dark-Dwellers",
+             "Goblin Cratermaker"]
+    block = use.added_card_use(tally, names, lookup=no_card_data)
+    assert block["draws_tracked"] is True
+    for name in names:
+        entry = use.card_state(block, name)
+        assert (entry["games_drawn"], entry["games_cast"]) == (1, 0), name
+        assert entry["state"] == use.STATE_USED_NOT_CAST, name
+    # Chainwhirler: its enters trigger, then six attacks. Dark-Dwellers and
+    # Cratermaker never triggered: one attack each is all the log shows.
+    chain = use.card_state(block, "Goblin Chainwhirler")
+    dwellers = use.card_state(block, "Goblin Dark-Dwellers")
+    assert (chain["triggers"], chain["combat"]) == (1, 6)
+    assert (dwellers["triggers"], dwellers["combat"]) == (0, 1)
+    assert block["not_tested"] is False
+
+
+def test_in_play_counts_belong_to_the_seat_that_controlled_the_card():
+    # The same real game read for another seat: Regal Force is seat 3's.
+    assert "regal force" not in use.tally_log(STOCK, 1)["cards"]
+    # A cast card that also triggers and fights stays 'cast'.
+    tally = use.tally_log(AI, 2)
+    row = tally["cards"]["warren instigator"]
+    assert row["cast"] == 1 and row["triggers"] > 0 and row["combat"] > 0
+    block = use.added_card_use(tally, ["Warren Instigator"], lookup=no_card_data)
+    assert _state(block, "Warren Instigator") == use.STATE_CAST
+
+
+def test_tallies_written_before_the_in_play_counters_still_merge_and_read():
+    # A tally row without 'triggers' / 'combat' (the shape before this
+    # change) merges and classifies as before.
+    old_shape = use.tally_log(FLOW, 1)
+    for row in old_shape["cards"].values():
+        del row["triggers"], row["combat"]
+    merged = use.merge_tallies(old_shape, use.tally_log(STOCK, 1))
+    assert merged["games_logged"] == 2
+    block = use.added_card_use(old_shape, ["Cultivate", "Farseek"], lookup=lookup)
+    assert _state(block, "Cultivate") == use.STATE_DRAWN_NEVER_CAST
+    assert _state(block, "Farseek") == use.STATE_CAST
+
+
+def test_not_tested_text_names_a_long_list_once():
+    # Several cards in the same state (stock log: draws unknown): the
+    # names are listed once, not once per sentence.
+    block = use.added_card_use(use.tally_log(STOCK, 1), REVERSE_SPELLS, lookup=lookup)
+    assert block["not_tested_cards"] == REVERSE_SPELLS
+    assert block["text"].startswith(
+        "NOT TESTED: the sims never played " + ", ".join(REVERSE_SPELLS)
+        + ". All of them: never cast in 1 logged game (this Forge build does "
+        "not log draws")
+    assert block["text"].count("Omnipresence") == 1
 
 
 def test_unknown_card_type_is_said_not_guessed(flow_tally):

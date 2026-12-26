@@ -184,6 +184,10 @@ def _isolate_combo_data(tmp_path, monkeypatch):
     monkeypatch.setattr(_cd, "COMBO_DATA_PATH", tmp_path / "_no_combos.json")
     monkeypatch.setattr(_cd, "SHIPPED_COMBO_PATH",
                         tmp_path / "_no_shipped_combos.json")
+    # 2026-12-26: same for the two-card supplement (1,011 more combos).
+    # Tests that want it name it (tests/test_bracket_gaps.py).
+    monkeypatch.setattr(_cd, "SUPPLEMENT_COMBO_PATH",
+                        tmp_path / "_no_combo_supplement.json")
 
 
 @pytest.fixture(autouse=True)

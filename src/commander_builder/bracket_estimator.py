@@ -16,8 +16,9 @@ superseded the 2025-10-21 reading this module used before):
     Two-card combos and multiple extra turns need B4; mass land
     denial needs B5. ``prompts/moxfield_audit_v3.md`` transcribes it.
   * The same prompt's "Auto-Bracket Bumper Heuristic" reference data —
-    the LAND DESTRUCTION/MLD and EXTRA TURNS seed lists reproduced
-    (and since extended) below. NOTE the prompt's "stacking 4+
+    its LAND DESTRUCTION/MLD and EXTRA TURNS lists seeded the two card
+    classes; since 2026-12-26 both are derived from oracle text by
+    ``bracket_card_rules`` (see the comment above ``card_classes``). NOTE the prompt's "stacking 4+
     tutors auto-bumps" rule transcribed a pre-Oct-2025 beta
     restriction that the 2025-10-21 update REPEALED — tutor caps left
     the official bracket rules entirely; the Game Changers list is
@@ -50,7 +51,9 @@ DESIGN — hard bounds first, weighted signals inside them:
      (weights live in ``DEFAULT_WEIGHTS``, one documented dict).
      The rounded score, clamped to ``[floor, 5]``, is the estimate.
 
-Everything is OFFLINE-SAFE: card lists are name-based frozensets, the
+Everything is OFFLINE-SAFE: card lists are name-based (the extra-turn
+and mass-land-denial classes also read the local oracle snapshot of a
+card the bundled list does not hold, cache-only), the
 GC list degrades to its bundled fallback, salt comes from the EDHREC
 disk cache only (never fetched here), and the whole estimator is
 wrapped so it NEVER raises on weird decks (empty, no commander,
@@ -93,47 +96,126 @@ CardLookup = Callable[[str], Optional[dict]]
 # Rule data — name-based card lists, each citing its repo source
 # ---------------------------------------------------------------------------
 
-# Mass land denial. Seed source: prompts/moxfield_audit_v3.md,
-# "Auto-Bracket Bumper Heuristic" -> "LAND DESTRUCTION/MLD" list;
-# extended 2026-08 with the well-known misses (Sunder through Death
-# Cloud below). WotC's bracket guidance prohibits mass land denial in
-# brackets 1-4 (2026-12-14: the new Bracket 4 keeps "no mass land
-# denial"), so ANY of these is a hard B5 floor — see the floors in
-# ``_estimate_bracket_inner``. This is the OFFLINE FALLBACK: the
-# refresh tooling (scripts/refresh_card_lists.py --only mld, backed by
-# _card_list_refresh.mld_names_from_snapshots) diffs it against the
-# local oracle snapshots so a maintainer can fold in new printings.
-_MLD_CARDS = frozenset(c.lower() for c in (
-    # Audit-prompt seed list
-    "Armageddon", "Ravages of War", "Catastrophe", "Cataclysm",
-    "Wildfire", "Obliterate", "Jokulhaups", "Decree of Annihilation",
-    # 2026-08 extension — long-standing MLD staples the seed missed
-    "Sunder", "Fall of the Thran", "Global Ruin", "Impending Disaster",
-    "Keldon Firebombers", "Epicenter", "Burning of Xinye", "Death Cloud",
-))
-
-# Extra-turn spells. Seed source: prompts/moxfield_audit_v3.md "EXTRA
-# TURNS" list; extended 2026-08 with the well-known misses (Alrund's
-# Epiphany through Savor the Moment below). Refresh tooling:
-# scripts/refresh_card_lists.py --only extra-turns, backed by
-# _card_list_refresh.extra_turn_names_from_snapshots ("take(s) an/N
-# extra turn(s)" oracle text over the local snapshot store).
+# Mass land denial and extra-turn cards (2026-12-26). Both classes are
+# DERIVED from oracle text by ``bracket_card_rules`` (named shapes, each
+# tied to WotC's own wording), not kept by hand. Until this date they
+# were two hand-typed lists seeded from prompts/moxfield_audit_v3.md
+# (16 land-denial and 13 extra-turn names); measured against Commander
+# Spellbook's replies on fourteen real decks those lists found 0 of 12
+# land-denial cards and 2 of 5 extra-turn cards.
 #
-# BRACKET READING (2026-12-14 rules): B1-B3 expect "0 - 1 intentional
-# extra turns" — the test is "do you intend to take more than one
-# additional turn?", with "no more than one extra-turn card per deck"
-# as WotC's own heuristic; B4+ allow them. The floor lives in
-# ``_estimate_bracket_inner`` (see the extra-turn floor comment there
-# and ``_EXTRA_TURN_REPEATABLE_ENABLERS`` / ``_EXTRA_TURN_ONESHOT_REBUYS``).
-_EXTRA_TURN_CARDS = frozenset(c.lower() for c in (
-    # Audit-prompt seed list
-    "Time Warp", "Temporal Manipulation", "Walk the Aeons",
-    "Time Stretch", "Nexus of Fate", "Expropriate",
-    # 2026-08 extension — widely-played extra-turn spells the seed missed
-    "Alrund's Epiphany", "Temporal Mastery", "Part the Waterveil",
-    "Capture of Jingzhou", "Temporal Trespass",
-    "Karn's Temporal Sundering", "Savor the Moment",
-))
+# Two sources, same rule:
+#   * ``data/bracket_card_lists.json``: the rule's output over a captured
+#     Scryfall pool (every extra-turn card, Scryfall's whole
+#     mass-land-denial tag, and broad land-text searches), so a machine
+#     with no oracle cache gives the same answer;
+#   * the local oracle snapshot of any deck card NOT in that file, read
+#     cache-only and run through the same rule (a card printed after the
+#     capture). See :func:`card_classes`.
+#
+# BRACKET READING (2026-12-14 rules). Mass land denial is barred in
+# Brackets 1-4, so any counted card is a hard B5 floor. B1-B3 expect
+# "0 - 1 intentional extra turns" with "no more than one extra-turn card
+# per deck" as WotC's own heuristic; B4+ allow them. The floors live in
+# ``_estimate_bracket_inner``.
+_CARD_LISTS_PATH = Path(__file__).parent / "data" / "bracket_card_lists.json"
+#: Shapes that are shown but floor nothing (see bracket_card_rules).
+_NOT_COUNTED_SHAPES = frozenset({
+    "extra_turn_ultimate", "extra_turn_opponent", "land_denial_ultimate",
+})
+
+
+def _load_card_lists() -> dict[str, dict[str, str]]:
+    """``{"extra_turn": {name: shape}, "mass_land_denial": {...}}`` from
+    the bundled file; empty maps when it cannot be read (the estimator
+    must not raise, and the snapshot path below still works)."""
+    try:
+        data = json.loads(_CARD_LISTS_PATH.read_text(encoding="utf-8"))
+        return {key: {str(k).lower(): str(v) for k, v in (data.get(key) or {}).items()}
+                for key in ("extra_turn", "mass_land_denial")}
+    except (OSError, ValueError, AttributeError):
+        return {"extra_turn": {}, "mass_land_denial": {}}
+
+
+_CARD_LISTS = _load_card_lists()
+#: Counted names only. Kept under their old names because
+#: ``card_score`` and ``scripts/refresh_card_lists.py`` read them.
+_MLD_CARDS = frozenset(
+    n for n, shape in _CARD_LISTS["mass_land_denial"].items()
+    if shape not in _NOT_COUNTED_SHAPES)
+_EXTRA_TURN_CARDS = frozenset(
+    n for n, shape in _CARD_LISTS["extra_turn"].items()
+    if shape not in _NOT_COUNTED_SHAPES)
+
+# (snapshot path, mtime) -> {"extra_turn": shape|None, "mass_land_denial": ...}
+_SNAPSHOT_VERDICTS: dict[tuple[str, int], dict[str, Optional[str]]] = {}
+
+
+def _snapshot_shapes(name: str) -> dict[str, Optional[str]]:
+    """Both rules applied to the local oracle snapshot of ``name``.
+    Cache-only (never fetches); an absent or unreadable snapshot reads as
+    "no verdict". Memoised per file and mtime, because the estimator
+    runs once per deck inside pool and steering loops."""
+    empty: dict[str, Optional[str]] = {"extra_turn": None, "mass_land_denial": None}
+    try:
+        from .scryfall_client import _cache_path
+        path = _cache_path(name)
+        key = (str(path), path.stat().st_mtime_ns)
+    except Exception:  # noqa: BLE001 - no snapshot, or no cache dir at all
+        return empty
+    hit = _SNAPSHOT_VERDICTS.get(key)
+    if hit is not None:
+        return hit
+    try:
+        from .bracket_card_rules import extra_turn, mass_land_denial
+        card = json.loads(path.read_text(encoding="utf-8"))
+        turn, land = extra_turn(card), mass_land_denial(card)
+        out = {"extra_turn": turn.shape if turn else None,
+               "mass_land_denial": land.shape if land else None}
+    except Exception:  # noqa: BLE001 - estimator must not raise
+        out = empty
+    if len(_SNAPSHOT_VERDICTS) > 50_000:
+        _SNAPSHOT_VERDICTS.clear()
+    _SNAPSHOT_VERDICTS[key] = out
+    return out
+
+
+def card_classes(names_lc, lookup: Optional[CardLookup] = None) -> dict:
+    """Which of ``names_lc`` are extra-turn or mass-land-denial cards.
+
+    Returns ``{"extra_turn": {name: shape}, "mass_land_denial": {name:
+    shape}}`` holding every card a rule has a verdict on; the shape says
+    whether it counts (``bracket_card_rules.SHAPES``). A name in the
+    bundled list is answered from it; any other name is read from
+    ``lookup`` when one is given, else from the local oracle snapshot.
+    Offline and never raises.
+    """
+    out: dict[str, dict[str, str]] = {"extra_turn": {}, "mass_land_denial": {}}
+    for name in names_lc:
+        key = str(name).split(" // ")[0].strip().lower()
+        shapes: Optional[dict] = None
+        for cls in out:
+            shape = _CARD_LISTS[cls].get(key)
+            if shape is None and key not in _CARD_LISTS["extra_turn"] \
+                    and key not in _CARD_LISTS["mass_land_denial"]:
+                if shapes is None:
+                    shapes = _lookup_shapes(name, lookup) if lookup else _snapshot_shapes(name)
+                shape = shapes.get(cls)
+            if shape:
+                out[cls][str(name)] = shape
+    return out
+
+
+def _lookup_shapes(name: str, lookup: CardLookup) -> dict[str, Optional[str]]:
+    try:
+        from .bracket_card_rules import extra_turn, mass_land_denial
+        card = lookup(name)
+        turn, land = extra_turn(card), mass_land_denial(card)
+        return {"extra_turn": turn.shape if turn else None,
+                "mass_land_denial": land.shape if land else None}
+    except Exception:  # noqa: BLE001 - estimator must not raise
+        return {"extra_turn": None, "mass_land_denial": None}
+
 
 # Recursion / copy pieces that turn a "low quantity" of extra-turn
 # spells into a CHAIN: rebuy the spell from the graveyard or copy it
@@ -368,26 +450,39 @@ def _count_game_changers(names_lc: set[str]) -> tuple[int, list[str]]:
         staples_lc = set(UNIVERSAL_STAPLES_LC)
     except Exception:  # noqa: BLE001
         staples_lc = set()
+    # 2026-12-26: a deck file may spell a double-faced card in full
+    # ("Tergrid, God of Fright // Tergrid's Lantern"); the Game Changers
+    # list holds the front face. Without this the card was not counted
+    # (Commander Spellbook flagged it in a real list; the tool did not).
+    fronts = {n.split(" // ")[0].strip() for n in names_lc}
+    have = set(names_lc) | fronts
     hits = sorted(
         g for g in gc_set
-        if g.lower() in names_lc and g.lower() not in staples_lc
+        if g.lower() in have and g.lower() not in staples_lc
     )
     return len(hits), hits
 
 
 def _detect_game_ending_combos(deck_text: str) -> list[dict]:
-    """Game-ending combos present in the deck, each annotated with its
-    bracket floor. Thin wrapper over combo_detection (offline: cached
-    data/combos.json or the hand-curated fallback)."""
+    """Combos present in the deck that the bracket rules care about, each
+    annotated with its bracket floor: every game-ending combo (a loop or
+    a win) and, since 2026-12-26, every two-card LOCK ("No two-card
+    combos that create a loop, lock, or win"). A lock row carries
+    ``lock_only: True``. Thin wrapper over combo_detection (offline:
+    cached data/combos.json or the shipped top 1,500), which already
+    leaves out a pair whose required extra piece the deck lacks."""
     try:
         from .combo_detection import (
             combo_bracket_floor, detect_combos_in_deck, is_game_ending,
         )
-        found = detect_combos_in_deck(deck_text)
-        return [
-            {**c, "bracket_floor": combo_bracket_floor(c)}
-            for c in found if is_game_ending(c)
-        ]
+        out = []
+        for c in detect_combos_in_deck(deck_text):
+            floor = combo_bracket_floor(c)
+            if is_game_ending(c):
+                out.append({**c, "bracket_floor": floor})
+            elif floor > 1:
+                out.append({**c, "bracket_floor": floor, "lock_only": True})
+        return out
     except Exception:  # noqa: BLE001 — estimator must not raise
         return []
 
@@ -633,8 +728,11 @@ def _estimate_bracket_inner(
     n_two_card_combos = sum(
         1 for c in combos if len(c.get("cards") or []) <= 2
     )
-    mld_hits = sorted(names_set & _MLD_CARDS)
-    extra_turn_hits = sorted(names_set & _EXTRA_TURN_CARDS)
+    classes = card_classes(names)
+    mld_hits = sorted(n for n, shape in classes["mass_land_denial"].items()
+                      if shape not in _NOT_COUNTED_SHAPES)
+    extra_turn_hits = sorted(n for n, shape in classes["extra_turn"].items()
+                             if shape not in _NOT_COUNTED_SHAPES)
     extra_turn_repeatable_hits = sorted(
         names_set & _EXTRA_TURN_REPEATABLE_ENABLERS
     )
@@ -669,11 +767,20 @@ def _estimate_bracket_inner(
         )
         if combo_floor >= _rules.TWO_CARD_COMBO_FLOOR:
             floor = max(floor, combo_floor)
-            reasons.append(
-                f"floor B4: {n_two_card_combos} two-card game-ending "
-                f"combo(s) detected (B1-B3 bar two-card combos outright "
-                f"since {_rules.RULES_AS_OF} — no turn-six allowance)"
-            )
+            n_locks = sum(1 for c in combos if c.get("lock_only"))
+            if n_two_card_combos - n_locks:
+                reasons.append(
+                    f"floor B4: {n_two_card_combos - n_locks} two-card "
+                    f"game-ending combo(s) detected (B1-B3 bar two-card "
+                    f"combos outright since {_rules.RULES_AS_OF} — no "
+                    f"turn-six allowance)"
+                )
+            if n_locks:
+                reasons.append(
+                    f"floor B4: {n_locks} two-card lock combo(s) detected "
+                    f"(B1-B3: \"No two-card combos that create a loop, "
+                    f"lock, or win\")"
+                )
         elif combo_floor >= _rules.MULTI_CARD_COMBO_FLOOR:
             floor = max(floor, combo_floor)
             reasons.append(
@@ -879,6 +986,13 @@ def _estimate_bracket_inner(
             "n_two_card_combos": n_two_card_combos,
             "mld_cards": mld_hits,
             "extra_turn_cards": extra_turn_hits,
+            # 2026-12-26: every card either rule has a verdict on, with
+            # the shape that fired (bracket_card_rules.SHAPES). Includes
+            # the not-counted ones (a planeswalker's last ability, an
+            # extra turn handed to an opponent), which the two lists
+            # above leave out.
+            "mld_shapes": dict(sorted(classes["mass_land_denial"].items())),
+            "extra_turn_shapes": dict(sorted(classes["extra_turn"].items())),
             # Split by repeatability: only the repeatable engines
             # participate in the one-card B4 floor (2026-12-14 rules).
             # "extra_turn_chain_enablers" keeps the pre-split key name

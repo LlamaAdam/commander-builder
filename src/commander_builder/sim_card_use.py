@@ -24,10 +24,12 @@ log ("logged games"; a game killed by the wall timeout prints no log):
 * ``cast``             cast in at least one game (for a land: played —
                        ``flow_report`` records a land drop as the card
                        being used). A real test.
-* ``used_not_cast``    never cast, but one of its abilities went on the
-                       stack at least once (cycling, channel, any ability
-                       activated from hand; also a card that got into play
-                       some other way and was then activated). Counted as
+* ``used_not_cast``    never cast, but the log shows it being used: one
+                       of its abilities was activated (cycling, channel,
+                       anything from hand), or it was IN PLAY without
+                       being cast (reanimated, put onto the battlefield by
+                       another card) and one of its abilities triggered or
+                       it was assigned to attack or block. Counted as
                        used: a real test.
 * ``land``             a land that was never played. Lands are exempt: a
                        land is played, not cast, and is never flagged.
@@ -61,11 +63,39 @@ kept / reverted / neutral already skips it, so nothing counts against the
 card). The sim_report JSON keeps both the original verdict
 (``verdict_before``) and the reported one (``verdict_reported``).
 
-WHAT THE LOGS CANNOT TELL (said in the note text rather than guessed): a
-card put into play without being cast and never activated (reanimated,
-cheated in by another card) leaves no line of its own, so it reads as not
-cast. A card whose type is not in the local card cache and that never
-showed up in a log cannot be recognised as a land.
+WHAT THE LOGS CANNOT TELL (said in the note text rather than guessed).
+Forge prints no line for a card entering the battlefield. A card put into
+play without being cast is therefore only visible through what it does
+afterwards: ``Add To Stack: <player> triggered <card>`` and ``Combat:
+<player> assigned <card> ... to attack|block`` (both in stock output, both
+read by ``flow_report``; real examples in tests/fixtures: Regal Force
+fetched by Natural Order, Goblin Dark-Dwellers and Pashalik Mons put in by
+another Goblin). A card put into play that never triggers, never fights and
+is never activated (a static enchantment, say) still reads as not cast. A
+card whose type is not in the local card cache and that never showed up in
+a log cannot be recognised as a land.
+
+SEARCH PULLS (``commander-improve --strategy bandit`` and
+``--search-budget``). Each pull is one A/B of a single swap, and its reward
+feeds an arm's mean. A pull whose added card was never played, and whose
+own verdict is not 'kept', says nothing about that card: scoring it would
+push the arm's mean down (or, by luck, up) on games the card took no part
+in, and the search would then drop a swap it never tried. Such a pull is
+therefore treated as MISSING: no reward update (``pull_is_missing``). A
+'kept' pull still counts, for the same reason a 'kept' verdict stays: the
+list won anyway. What "missing" does in each search:
+
+* ``--strategy bandit`` (``bandit.run_bandit``): the pull is a transient
+  skip, reason ``added_card_not_tested``. The arm's count and mean do not
+  move and the arm stays in play; the bandit's fairness rule keeps an arm
+  that skips every time to about one pull in ``len(arms)``.
+* ``--search-budget`` (``improve_search.run_swap_search``): as with every
+  other no-signal pull there, the arm is marked dead for the rest of the
+  round (``death_reason`` ``added_card_not_tested``) and cannot be applied.
+
+Either way the pull still spends its budget unit and its Forge games.
+``COMMANDER_BUILDER_NOT_TESTED_PULLS=score`` restores the behaviour before
+2026-12-26 (every completed pull is scored on its margin).
 
 ADDITIVE: the block is a new ``added_card_use`` key in sim_report /
 compare-report JSON. Rows written before this module have no such key and
@@ -78,6 +108,7 @@ numbers and an advisory text; this only relabels the verdict afterwards.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -109,23 +140,29 @@ NOT_TRACKED_TEXT = "added-card use: not tracked for this run"
 RULE_TEXT = (
     "For each card added by the swap, counted over the games that produced "
     "a game log: 'not tested' when a non-land added card was cast in no "
-    "game and none of its abilities was ever activated (drawn and never "
-    "cast, never drawn, or never cast with draws not logged). Lands are "
+    "game, none of its abilities was ever activated or triggered and it "
+    "never attacked or blocked (drawn and never cast, never drawn, or "
+    "never cast with draws not logged). Lands are "
     "exempt. A 'reverted' or 'neutral' verdict on such evidence is "
     "reported as 'not_tested' (stored as 'inconclusive'); 'kept' stays. "
     "Win/loss maths unchanged."
 )
 
 LIMITS_TEXT = (
-    "The log shows casts, land drops and activated abilities only: a card "
-    "put into play without being cast and never activated would read the "
-    "same way."
+    "The log shows casts, land drops, activated and triggered abilities "
+    "and attackers / blockers only: a card put into play by another card "
+    "that then did none of those would read the same way."
 )
 
 
 # --------------------------------------------------------------------------- #
 # Tally: per-card use of ONE deck over the games the harness ran
 # --------------------------------------------------------------------------- #
+
+#: Per-card counters of a tally. ``triggers`` / ``combat`` were added after
+#: the first tallies were written; a row without them reads as 0.
+_COUNT_FIELDS = ("seen", "cast", "drawn", "activations", "triggers", "combat")
+
 
 def tally_log(text: str, seat: int) -> Optional[dict]:
     """Per-card use of the deck in seat ``seat`` (1-based, Forge's
@@ -136,7 +173,12 @@ def tally_log(text: str, seat: int) -> Optional[dict]:
 
         {"games_logged": 1, "games_with_draws": 0,
          "cards": {"farseek": {"name": "Farseek", "seen": 1, "cast": 1,
-                               "drawn": 0, "activations": 0, "land": False}}}
+                               "drawn": 0, "activations": 0, "land": False,
+                               "triggers": 0, "combat": 0}}}
+
+    ``triggers`` / ``combat`` count the times the card was seen IN PLAY
+    under this seat's control (an ability of it triggered; it was assigned
+    to attack or block): ``flow_report``'s ``in_play`` block.
 
     ``drawn`` counts only games whose log carries ``Flow:`` lines (the
     patched build); stock logs cannot say what was drawn. Never raises.
@@ -164,7 +206,15 @@ def tally_log(text: str, seat: int) -> Optional[dict]:
             "drawn": seen if has_flow else 0,
             "activations": int(row.get("activations") or 0),
             "land": bool(row.get("land")),
+            "triggers": 0,
+            "combat": 0,
         }
+    for name, seen_in_play in (report.get("in_play") or {}).items():
+        row = cards.setdefault(str(name).lower(), {
+            "name": str(name), "seen": 0, "cast": 0, "drawn": 0,
+            "activations": 0, "land": False, "triggers": 0, "combat": 0})
+        row["triggers"] = int(seen_in_play.get("triggers") or 0)
+        row["combat"] = int(seen_in_play.get("combat") or 0)
     return {"games_logged": games,
             "games_with_draws": games if has_flow else 0,
             "cards": cards}
@@ -185,7 +235,7 @@ def merge_tallies(first: Optional[dict], second: Optional[dict]) -> Optional[dic
             if have is None:
                 out["cards"][key] = dict(row)
                 continue
-            for field in ("seen", "cast", "drawn", "activations"):
+            for field in _COUNT_FIELDS:
                 have[field] = int(have.get(field) or 0) + int(row.get(field) or 0)
             have["land"] = bool(have.get("land")) or bool(row.get("land"))
     return out
@@ -236,7 +286,7 @@ def _tally_row(tally: dict, name: str) -> Optional[dict]:
         return None
     row = dict(found[0])
     for extra in found[1:]:
-        for field in ("seen", "cast", "drawn", "activations"):
+        for field in _COUNT_FIELDS:
             row[field] = int(row.get(field) or 0) + int(extra.get(field) or 0)
         row["land"] = bool(row.get("land")) or bool(extra.get("land"))
     return row
@@ -255,7 +305,9 @@ def added_card_use(tally: Optional[dict], added: Iterable[str], *,
                                       # carried Flow lines
          "cards": [{"card": "Cultivate", "state": "drawn_never_cast",
                     "games_drawn": 1,  # None when draws are not tracked
-                    "games_cast": 0, "activations": 0, "land": False,
+                    "games_cast": 0, "activations": 0,
+                    "triggers": 0, "combat": 0,   # seen in play, not cast
+                    "land": False,
                     "land_checked": True, "tested": False,
                     "text": "..."}],
          "not_tested": True,
@@ -277,6 +329,8 @@ def added_card_use(tally: Optional[dict], added: Iterable[str], *,
         row = _tally_row(tally, name)
         cast = min(games, int(row["cast"])) if row else 0
         activations = int(row["activations"]) if row else 0
+        triggers = int(row.get("triggers") or 0) if row else 0
+        combat = int(row.get("combat") or 0) if row else 0
         drawn = (min(games, int(row["drawn"])) if row else 0) if draws_tracked else None
         try:
             type_line = _type_line(resolve(name))
@@ -288,7 +342,7 @@ def added_card_use(tally: Optional[dict], added: Iterable[str], *,
             state = STATE_CAST
         elif land:
             state = STATE_LAND
-        elif activations > 0:
+        elif activations > 0 or triggers > 0 or combat > 0:
             state = STATE_USED_NOT_CAST
         elif drawn is None:
             state = STATE_NEVER_CAST
@@ -297,7 +351,8 @@ def added_card_use(tally: Optional[dict], added: Iterable[str], *,
         else:
             state = STATE_NOT_DRAWN
         entry = {"card": name, "state": state, "games_drawn": drawn,
-                 "games_cast": cast, "activations": activations, "land": land,
+                 "games_cast": cast, "activations": activations,
+                 "triggers": triggers, "combat": combat, "land": land,
                  "land_checked": land_checked,
                  "tested": state not in NOT_TESTED_STATES}
         entry["text"] = _card_text(entry, games)
@@ -345,8 +400,17 @@ def _card_text(entry: dict, games: int) -> str:
     if state == STATE_LAND:
         return f"{card}: a land, not played in {_games(games)} (lands are not flagged)."
     if state == STATE_USED_NOT_CAST:
-        return (f"{card}: never cast in {_games(games)}, but an ability of it was "
-                f"activated {entry['activations']} time(s), so it was used.")
+        did: list[str] = []
+        if entry.get("activations"):
+            did.append(f"an ability of it was activated {entry['activations']} time(s)")
+        if entry.get("triggers"):
+            did.append(f"an ability of it triggered {entry['triggers']} time(s)")
+        if entry.get("combat"):
+            did.append(f"it attacked or blocked {entry['combat']} time(s)")
+        how = (" (another card put it into play)"
+               if entry.get("triggers") or entry.get("combat") else "")
+        return (f"{card}: never cast in {_games(games)}, but "
+                + " and ".join(did) + how + ", so it was used.")
     tail = ("" if entry["land_checked"] else
             " (Its card type is not in the local cache; if it is a land, ignore this.)")
     if state == STATE_DRAWN_NEVER_CAST:
@@ -377,10 +441,19 @@ def _block_text(rows: "list[dict]", games: int) -> str:
             parts.append(f"{names}: never cast in {_games(games)} (this Forge "
                          f"build does not log draws, so it may also never "
                          f"have been drawn)")
+    names_all = ", ".join(r["card"] for r in flagged)
+    if (len(parts) == 1 and len(flagged) > 1
+            and flagged[0]["state"] != STATE_DRAWN_NEVER_CAST):
+        # Every flagged card is in the same state, with no per-card count
+        # to pair up: say the names once (a large swap would otherwise
+        # print a long list twice).
+        lead = "All of them" + parts[0][len(names_all):]
+    else:
+        lead = "; ".join(parts)
     return (
         "NOT TESTED: the sims never played "
-        + ", ".join(r["card"] for r in flagged) + ". "
-        + "; ".join(parts)
+        + names_all + ". "
+        + lead
         + ". So this result does not show whether "
         + ("that card is" if len(flagged) == 1 else "those cards are")
         + " good or bad: Forge's AI plays some cards badly or not at all. "
@@ -426,6 +499,49 @@ def stamp_verdict(sim_report: Optional[dict], verdict: str) -> str:
     block["verdict_before"] = verdict
     block["verdict_reported"] = reported_verdict(verdict, block)
     return stored_verdict(verdict, block)
+
+
+#: Environment switch for how a search pull on not-tested evidence is
+#: treated (see "SEARCH PULLS" in the module docstring).
+NOT_TESTED_PULLS_ENV = "COMMANDER_BUILDER_NOT_TESTED_PULLS"
+PULLS_MISSING = "missing"
+PULLS_SCORE = "score"
+PULL_MODES = (PULLS_MISSING, PULLS_SCORE)
+#: The skip / death reason a missing pull is recorded under.
+PULL_SKIP_REASON = "added_card_not_tested"
+
+
+def not_tested_pull_mode(mode: Optional[str] = None) -> str:
+    """``mode`` if given, else the environment variable, else 'missing'.
+    An unknown value raises rather than silently picking one."""
+    raw = mode if mode is not None else os.environ.get(NOT_TESTED_PULLS_ENV, "")
+    raw = (raw or "").strip().lower()
+    if not raw:
+        return PULLS_MISSING
+    if raw not in PULL_MODES:
+        raise ValueError(
+            f"{NOT_TESTED_PULLS_ENV}={raw!r}: expected one of "
+            f"{', '.join(PULL_MODES)}.")
+    return raw
+
+
+def pull_is_missing(block: Optional[dict], verdict: str,
+                    mode: Optional[str] = None) -> bool:
+    """True when a search pull must give NO reward update: an added card
+    was never played (``block['not_tested']``) and the pull's own verdict
+    is not 'kept'. Always False for an untracked pull (no block) and in
+    'score' mode."""
+    return (is_not_tested(block) and verdict != "kept"
+            and not_tested_pull_mode(mode) == PULLS_MISSING)
+
+
+def pull_skip_reason(block: Optional[dict]) -> str:
+    """``added_card_not_tested: <cards>`` for a missing pull (the leading
+    token is what ``bandit.classify_skip_reason`` reads)."""
+    names = ", ".join((block or {}).get("not_tested_cards") or [])
+    return PULL_SKIP_REASON + (f": {names} never played in "
+                               f"{_games(int((block or {}).get('games_logged') or 0))}"
+                               if names else "")
 
 
 def card_use_lines(block: Optional[dict]) -> "list[str]":

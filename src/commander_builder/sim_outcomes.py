@@ -25,7 +25,13 @@ counts into:
   rates, plus the head-to-head split under each scoring mode;
 * ``scored_wins`` — the (wins_a, wins_b) pair the verdict maths should
   use under the chosen scoring mode;
-* ``outcome_lines`` — the plain-text lines the CLIs print.
+* ``outcome_lines`` — the plain-text lines the CLIs print;
+* ``gauntlet_scored`` / ``sum_gauntlet_outcomes`` /
+  ``gauntlet_summary_lines`` — the same for gauntlet results and the soak
+  rows built from them (``scripts/merge_soak.py``,
+  ``scripts/margin_analysis.py``);
+* ``pod_outcome_line`` — the clock-draw / timed-out-pod line of the
+  pod-based CLIs (``commander-match``, ``commander-meta-test``).
 
 The DEFAULT scoring mode is ``played_only`` since 2026-12-26: the owner
 decided that a timed-out game gives nobody a win and that a clock-stopped
@@ -257,3 +263,126 @@ def gauntlet_outcome_breakdown(result: Any) -> dict:
         "timeout_rate": _rate(timeouts, attempted),
         "clock_draw_rate": _rate(clock_draws, attempted),
     }
+
+
+def gauntlet_scored(result: Any, mode: Optional[str] = None) -> "tuple[int, int]":
+    """(wins, losses) of one gauntlet result or soak gauntlet row under the
+    scoring mode: ``scored_wins`` for the gauntlet shape.
+
+    ``credit`` returns the stored pair. The other modes take out the wins
+    and losses credited for timed-out games (and, for ``played_only``, for
+    clock draws). A row written before the counters existed has nothing to
+    take out and comes back unchanged — its credits are unknown, which
+    ``sum_gauntlet_outcomes`` reports as ``rows_untracked``. Never negative.
+    """
+    m = scoring_mode(mode)
+    wins = _get(result, "wins")
+    losses = _get(result, "losses")
+    if m == SCORING_CREDIT:
+        return wins, losses
+    wins -= _get(result, "timeout_wins")
+    losses -= _get(result, "timeout_losses")
+    if m == SCORING_PLAYED_ONLY:
+        wins -= _get(result, "clock_draw_wins")
+        losses -= _get(result, "clock_draw_losses")
+    return max(0, wins), max(0, losses)
+
+
+def _row_tracked(row: Any) -> bool:
+    """True when a result / soak row RECORDS the counters. A soak row
+    written for a failed sim carries the keys with a null value, which is
+    'not recorded', not zero."""
+    if isinstance(row, dict):
+        return row.get("timeouts") is not None
+    return getattr(row, "timeouts", None) is not None
+
+
+#: Summed by ``sum_gauntlet_outcomes`` over the rows that record them.
+GAUNTLET_COUNTERS = ("timeouts", "timeout_wins", "timeout_losses",
+                     "timeouts_excluded", "clock_draws", "clock_draw_wins",
+                     "clock_draw_losses")
+
+
+def sum_gauntlet_outcomes(rows: Any) -> dict:
+    """Timeout / clock-draw totals over many gauntlet results or soak
+    gauntlet rows (``scripts/soak_pool.py``; used by ``merge_soak`` and
+    ``margin_analysis``).
+
+    Rows from before 2026-12-26 carry no counters. They are counted in
+    ``rows_untracked`` / ``games_untracked`` and left OUT of every counter
+    and rate, so the rates describe only the rows that recorded them
+    (unknown is not zero).
+
+    ``attempted`` = ``games`` + ``timeouts_excluded`` of the tracked rows:
+    a hung game nobody could be credited for is not in ``games`` but did
+    happen, so the rates divide by ``attempted``.
+    """
+    out: dict = {"rows_tracked": 0, "rows_untracked": 0, "games": 0,
+                 "games_untracked": 0, "attempted": 0,
+                 "played_wins": 0, "played_losses": 0}
+    out.update({k: 0 for k in GAUNTLET_COUNTERS})
+    for row in rows:
+        if not _row_tracked(row):
+            out["rows_untracked"] += 1
+            out["games_untracked"] += _get(row, "games")
+            continue
+        b = gauntlet_outcome_breakdown(row)
+        out["rows_tracked"] += 1
+        out["games"] += b["games"]
+        out["attempted"] += b["attempted"]
+        out["played_wins"] += b["played_wins"]
+        out["played_losses"] += b["played_losses"]
+        for key in GAUNTLET_COUNTERS:
+            out[key] += b[key]
+    out["timeout_rate"] = _rate(out["timeouts"], out["attempted"])
+    out["clock_draw_rate"] = _rate(out["clock_draws"], out["attempted"])
+    out["no_result_rate"] = _rate(out["timeouts"] + out["clock_draws"],
+                                  out["attempted"])
+    return out
+
+
+def gauntlet_summary_lines(total: dict) -> "list[str]":
+    """Plain-text lines for a ``sum_gauntlet_outcomes`` total. ``[]`` when
+    no row recorded the counters and there is nothing honest to print
+    beyond that fact, which the first line states when rows exist."""
+    tracked, untracked = total["rows_tracked"], total["rows_untracked"]
+    if not tracked:
+        return ([f"timeouts / Forge clock draws: not recorded in these "
+                 f"{untracked} gauntlet row(s) (written before 2026-12-26)"]
+                if untracked else [])
+    att = total["attempted"]
+    lines = [
+        f"timeouts: {total['timeouts']} of {att} games "
+        f"({_pct(total['timeout_rate'])}), of which {total['timeouts_excluded']} "
+        f"could not be credited to a seat and are in no win/loss count; "
+        f"Forge clock draws: {total['clock_draws']} of {att} "
+        f"({_pct(total['clock_draw_rate'])})",
+        f"credited without a played result: timeouts "
+        f"wins={total['timeout_wins']} losses={total['timeout_losses']}, "
+        f"clock draws wins={total['clock_draw_wins']} "
+        f"losses={total['clock_draw_losses']}; played out: "
+        f"wins={total['played_wins']} losses={total['played_losses']}",
+    ]
+    if untracked:
+        lines.append(
+            f"{untracked} older row(s) ({total['games_untracked']} games) "
+            f"carry no counters and are not in these figures")
+    return lines
+
+
+def pod_outcome_line(*, clock_draws: int, games: int, timed_out_pods: int,
+                     failed_pods: int, pods: int) -> str:
+    """The one clock-draw / timeout line for the pod-based CLIs
+    (``commander-match``, ``commander-meta-test``).
+
+    Those run several games per Forge process, so a wall timeout cuts a
+    whole POD short rather than one game: the timeout rate is per pod.
+    ``games`` is the attributed games (failed pods are excluded from it).
+    """
+    return (
+        f"Stopped by Forge's clock: {clock_draws} of {games} games"
+        f" ({_pct(_rate(clock_draws, games))}) — counted as draws, not wins;"
+        f" timed-out pods: {timed_out_pods} of {pods}"
+        f" ({_pct(_rate(timed_out_pods, pods))}) cut short,"
+        f" {failed_pods} failed and excluded"
+    )

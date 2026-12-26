@@ -545,6 +545,10 @@ def run_meta_test(
     # attributed totals from each comparison instead and surface the
     # filler-won remainder explicitly so the arithmetic is transparent.
     games_total = 0
+    # Clock draws and timed-out / failed pods across every comparison
+    # (2026-12-26). compare() already counts a clock-stopped game as a
+    # draw and prints its own line per reference; these are the totals.
+    clock_draws = timed_out_pods = failed_pods = pods_run = 0
     # Aggregate seat-balance tally (round 3). Each compare() below is a
     # single pod (default filler_pairs=1), so compare()'s own odd-pod
     # residual note would fire on EVERY reference — N copies of a warning
@@ -593,6 +597,10 @@ def run_meta_test(
         # total_games counts every ATTRIBUTED game (failed pods already
         # excluded by compare()), including games a filler seat won.
         games_total += cmp_report.total_games
+        clock_draws += getattr(cmp_report, "clock_draws", 0) or 0
+        timed_out_pods += getattr(cmp_report, "timed_out_pods", 0) or 0
+        failed_pods += getattr(cmp_report, "failed_pods", 0) or 0
+        pods_run += len(getattr(cmp_report, "pods", None) or [])
 
     # The ONE aggregate seat-balance line (replaces N per-reference odd-pod
     # notes). Forge keeps seat 1 on the play for every game of an
@@ -630,6 +638,13 @@ def run_meta_test(
             # just the W+L+D subset — a 20-game run reports 20, not 11.
             "total_games": games_total,
             "win_rate": user_w / max(1, user_w + user_l) if (user_w + user_l) else 0.0,
+            # Additive (2026-12-26); a report saved before this has none
+            # of these keys and the text report then prints no line.
+            # clock_draws are INSIDE "draws".
+            "clock_draws": clock_draws,
+            "timed_out_pods": timed_out_pods,
+            "failed_pods": failed_pods,
+            "pods": pods_run,
         },
     )
 
@@ -688,6 +703,12 @@ def format_report_text(report: MetaTestReport) -> str:
         f"over {rec['total_games']} games{filler_note} "
         f"(win rate: {rec['win_rate']:.0%} of decisive)"
     )
+    if "clock_draws" in rec:
+        from .sim_outcomes import pod_outcome_line
+        lines.append(pod_outcome_line(
+            clock_draws=rec["clock_draws"], games=rec["total_games"],
+            timed_out_pods=rec.get("timed_out_pods", 0),
+            failed_pods=rec.get("failed_pods", 0), pods=rec.get("pods", 0)))
     lines.append("")
     decisive = rec["user_wins"] + rec["user_losses"]
     # Verdict language is gated on statistical significance (2026-08-16):

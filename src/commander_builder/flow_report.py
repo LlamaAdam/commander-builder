@@ -12,7 +12,11 @@ Two sources, merged per turn:
   played <card>``, ``Add To Stack: <player> cast|activated <card>``,
   ``Mulligan:`` and ``Game Outcome:`` lines. That is enough for land drops,
   spells per turn, dead turns, commander timing and how the game ended, so
-  the report works with no patched build at all.
+  the report works with no patched build at all. Stock output also shows
+  a card in play that was never cast (put there by another card): ``Add To
+  Stack: <player> triggered <card>`` and ``Combat: <player> assigned <card>
+  (id) ... to attack|block``; those feed the report's ``in_play`` block.
+  It prints no line for a card merely entering the battlefield.
 * The opt-in patched build (see forge-patches/) adds one ``Flow: {json}``
   line per turn with what stock cannot give: hand contents, mana left
   unused, lands held but not played, cards that reached the hand. Sections
@@ -40,6 +44,17 @@ _TURN = re.compile(r"^Turn:\s+Turn\s+(\d+)\s+\((Ai\(\d+\)-.+)\)\s*$")
 _LAND = re.compile(r"^Land:\s+(Ai\(\d+\)-.+?) played (.+?)(?: \(\d+\))?\s*$")
 _STACK = re.compile(
     r"^Add To Stack:\s+(Ai\(\d+\)-.+?) (cast|activated) (.+?)(?: targeting \[.*)?\s*$")
+# Lines that show a card IN PLAY under a player's control without saying how
+# it got there (2026-12-26, for sim_card_use: a card put onto the battlefield
+# by another card is never "cast"). Both are stock Forge output and both name
+# the controlling player: a triggered ability going on the stack, and the
+# creatures a player assigns to attack or block.
+_TRIGGER = re.compile(
+    r"^Add To Stack:\s+(Ai\(\d+\)-.+?) triggered (.+?)(?: targeting \[.*)?\s*$")
+# One Combat entry can span several lines; only the first carries "Combat:".
+_COMBAT = re.compile(
+    r"^(?:Combat:\s+)?(Ai\(\d+\)-.+?) assigned (.+?) to (?:attack|block) ")
+_COMBAT_CARD = re.compile(r"(.+?) \(\d+\)(?:, | and |$)")
 _MULLIGAN = re.compile(
     r"^Mulligan:\s+(Ai\(\d+\)-.+?) has (?:kept a hand of|mulliganed down to) (\d+) cards")
 _OUTCOME = re.compile(r"^Game Outcome:\s+(Ai\(\d+\)-.+?) has (won|lost) because (.+?)\s*$")
@@ -81,6 +96,11 @@ class GameRec:
     # opponents have lost", so counting those lines credited a win to each
     # deck at the table.
     cut_off: bool = False
+    # Cards seen IN PLAY under this player's control on any turn (own or
+    # not): name -> times one of its abilities triggered / times it was
+    # assigned to attack or block. See ``_TRIGGER`` / ``_COMBAT``.
+    triggers: Counter = field(default_factory=Counter)
+    combat: Counter = field(default_factory=Counter)
 
     def ordered(self) -> list[TurnRec]:
         out = [self.turns[k] for k in sorted(self.turns)]
@@ -179,6 +199,17 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
             if m:
                 if m.group(1) == player and current is not None and current.land is None:
                     current.land = m.group(2)
+                continue
+            m = _TRIGGER.match(line)
+            if m:
+                if m.group(1) == player:
+                    game.triggers[m.group(2)] += 1
+                continue
+            m = _COMBAT.match(line)
+            if m:
+                if m.group(1) == player:
+                    for name in _COMBAT_CARD.findall(m.group(2)):
+                        game.combat[name] += 1
                 continue
             m = _STACK.match(line)
             if m:
@@ -359,6 +390,7 @@ def build_report(
     seen_cast: list[dict] = []
     card_rows: dict[str, dict] = {}
     lands_at: dict[int, list[int]] = defaultdict(list)
+    in_play: dict[str, dict] = {}
     for g in games:
         turns = g.ordered()
         mv_seen: dict[int, int] = {}
@@ -394,6 +426,15 @@ def build_report(
         for own, name in g.off_turn_casts:
             ev = events[name]
             ev["cast"] = max(own, 1) if ev["cast"] is None else ev["cast"]
+        for name in set(g.triggers) | set(g.combat):
+            row = in_play.setdefault(name, {"games": 0, "games_not_cast": 0,
+                                            "triggers": 0, "combat": 0})
+            row["games"] += 1
+            # In play in a game where this player neither cast it nor played
+            # it as a land: another card put it there.
+            row["games_not_cast"] += 0 if events.get(name, {}).get("cast") is not None else 1
+            row["triggers"] += g.triggers[name]
+            row["combat"] += g.combat[name]
         seen = sum(1 for e in events.values() if e["seen"] is not None)
         seen_cast.append({"game": list(g.game), "turns": len(turns),
                           "cards_seen": seen if has_flow else None,
@@ -478,6 +519,13 @@ def build_report(
         "commander": {"names": sorted(cmd_names), "games_cast": len(cmd_first),
                       "avg_first_cast_turn": _avg(cmd_first), "first_cast_turns": cmd_first},
         "per_game": seen_cast, "cards": cards,
+        # Cards seen in play under this deck's control (an ability of theirs
+        # triggered, or they attacked / blocked), tokens included. Separate
+        # from ``cards`` on purpose: those rows are about the hand and
+        # casting. ``games_not_cast`` > 0 = put into play by another card.
+        "in_play": {k: in_play[k] for k in sorted(in_play)},
+        "in_play_never_cast": (sorted(n for n in never_cast if n in in_play)
+                               if decklist else None),
         "never_cast": never_cast if decklist else None,
         "drawn_never_cast": drawn_never_cast if decklist else None,
         "ai_markers": dict(markers),
@@ -618,6 +666,10 @@ def render_text(r: dict, max_cards: int = 40) -> str:
         lines += ["", f"In the list but never cast or played in any game ({len(r['never_cast'])}, "
                       "includes cards never drawn):",
                   "  " + (", ".join(r["never_cast"]) or "none")]
+    if r.get("in_play_never_cast"):
+        lines += ["", "Never cast, but seen in play (an ability triggered, or it attacked or "
+                      f"blocked; put there by another card) ({len(r['in_play_never_cast'])}):",
+                  "  " + ", ".join(r["in_play_never_cast"])]
     if r["ai_markers"]:
         lines += ["", "AI struggle markers in these logs (all decks):"]
         lines += [f"  {v:>3}  {k}" for k, v in sorted(r["ai_markers"].items(), key=lambda kv: -kv[1])]

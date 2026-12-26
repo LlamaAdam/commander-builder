@@ -603,7 +603,22 @@ def make_search_round_fn(
             # Scoring mode in force (default 'played_only' since 2026-12-26; 'credit' = stored wins).
             from .sim_outcomes import scored_wins
 
-            return margin_reward(*scored_wins(ab))
+            reward = margin_reward(*scored_wins(ab))
+            # Added card never played in this probe and the probe is not
+            # 'kept' -> no reward update (2026-12-26; "SEARCH PULLS" in
+            # sim_card_use). Like every other no-signal pull here, that
+            # marks the arm dead for the round. A probe result without a
+            # tally (no game log) is untracked and scored as before.
+            from .sim_card_use import added_card_use_for_paths, pull_is_missing
+
+            if reward is not None and pull_is_missing(
+                    added_card_use_for_paths(
+                        getattr(ab, "card_use_b", None), deck_path, probe),
+                    _verdict_from_ab(ab, margin=args.sim_margin)):
+                from .sim_card_use import PULL_SKIP_REASON
+                arm.death_reason = PULL_SKIP_REASON
+                return None
+            return reward
 
         # --- 4. Run the search, then apply the winners. ----------------
         search = run_swap_search(

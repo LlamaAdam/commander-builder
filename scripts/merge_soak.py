@@ -94,6 +94,83 @@ def report(rows: list[dict]) -> dict:
     return tot
 
 
+# No-result counters an A/B soak row carries since 2026-12-26 (written by
+# soak_pool._record from ABResult; see sim_outcomes).
+_AB_OUTCOME_KEYS = ("timeouts", "timeout_wins_a", "timeout_wins_b",
+                    "clock_draws", "clock_draw_wins_a", "clock_draw_wins_b")
+
+
+def no_result_report(rows: list[dict]) -> dict:
+    """Per-source timeout / Forge-clock-draw totals for the gauntlet rows,
+    printed under the row table (2026-12-26).
+
+    Gauntlet rows written since 2026-12-26 carry ``timeouts``,
+    ``timeouts_excluded``, ``clock_draws`` and the credited win/loss
+    counters; ``report`` above counted only rows and games, so a file full
+    of hung games looked the same as a clean one. Rows from before carry
+    no counters: they are counted as "not recorded" and left out of the
+    rates (unknown is not zero). Summed by
+    ``sim_outcomes.sum_gauntlet_outcomes``.
+
+    Also counts the v2 rows whose added cards were never played
+    (``added_card_use``, sim_card_use): tracked / not tested / not tracked.
+
+    Returns ``{"by_source": {source: totals}, "total": totals}`` and
+    prints nothing when the inputs hold no completed gauntlet row.
+    """
+    from commander_builder.sim_outcomes import (
+        gauntlet_summary_lines, sum_gauntlet_outcomes,
+    )
+
+    done = [r for r in rows if _is_gauntlet_row(r)
+            and r.get("status") in ("done", "loop_unattributed")]
+    by_source: dict[str, list[dict]] = defaultdict(list)
+    for r in done:
+        by_source[r["source"]].append(r)
+
+    def _totals(group: list[dict]) -> dict:
+        t = sum_gauntlet_outcomes(group)
+        use = [r.get("added_card_use") for r in group if r.get("role") == "v2"]
+        t["v2_rows"] = len(use)
+        t["v2_rows_card_use_tracked"] = sum(1 for u in use if isinstance(u, dict))
+        t["v2_rows_not_tested"] = sum(
+            1 for u in use if isinstance(u, dict) and u.get("not_tested"))
+        return t
+
+    out = {"by_source": {src: _totals(g) for src, g in sorted(by_source.items())},
+           "total": _totals(done)}
+    if not done:
+        return out
+    print("\nGauntlet rows: games that ended without a played result")
+    print(f"{'source':<28}{'rows':>6}{'no ctr':>7}{'games':>8}{'timeout':>8}"
+          f"{'excl':>6}{'clock':>7}{'t/o %':>7}{'clk %':>7}")
+    print("-" * 84)
+
+    def _pct(rate) -> str:
+        return "n/a" if rate is None else f"{rate * 100:.1f}"
+
+    for label, t in list(out["by_source"].items()) + [("TOTAL", out["total"])]:
+        if label == "TOTAL":
+            print("-" * 84)
+        print(f"{label:<28}{t['rows_tracked']:>6}{t['rows_untracked']:>7}"
+              f"{t['attempted']:>8}{t['timeouts']:>8}{t['timeouts_excluded']:>6}"
+              f"{t['clock_draws']:>7}{_pct(t['timeout_rate']):>7}"
+              f"{_pct(t['clock_draw_rate']):>7}")
+    print("  rows = rows that record the counters; no ctr = older rows "
+          "without them (not in the other columns);")
+    print("  games = counted games plus hung games no seat could be "
+          "credited for (excl), which the rates divide by.")
+    for line in gauntlet_summary_lines(out["total"]):
+        print("  " + line)
+    t = out["total"]
+    if t["v2_rows"]:
+        print(f"  added-card use (v2 rows): {t['v2_rows_card_use_tracked']} of "
+              f"{t['v2_rows']} tracked, {t['v2_rows_not_tested']} NOT TESTED "
+              f"(an added card was never played in that row's games); "
+              f"{t['v2_rows'] - t['v2_rows_card_use_tracked']} not tracked")
+    return out
+
+
 def _is_gauntlet_row(r: dict) -> bool:
     """True for rows written by ``soak_pool._record_gauntlet``.
 
@@ -179,6 +256,8 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
         Iteration, _resolve_db_path, all_iterations, decisive_win_rate,
         record_iteration,
     )
+    from commander_builder.sim_card_use import REPORT_KEY as USE_KEY, stamp_verdict
+    from commander_builder.sim_outcomes import scored_wins
     from commander_builder.web._helpers import _bracket_from_filename
 
     # _resolve_db_path (not a copy of DEFAULT_DB_PATH) so the default DB
@@ -236,10 +315,27 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
         # winner count is wa + wb (games includes filler-won / unresolved-
         # draw games) — same denominator _ab_to_iteration_fields uses, so
         # soak-fold rows stay comparable with every other writer's rows.
-        decisive = wa + wb
-        delta = wb - wa
+        #
+        # 2026-12-26: the pair that is SCORED follows the no-result scoring
+        # mode (sim_outcomes; default 'played_only'), exactly as
+        # _ab_to_iteration_fields does for every other writer. Only rows
+        # that carry the counters (soak rows written since 2026-12-26) can
+        # differ; an older row has no credits recorded and scores on its
+        # stored pair as before. The stored sim_report keeps the credited
+        # wa / wb (the identity hash above reads those) plus the counters.
+        outcome_keys = {k: r[k] for k in _AB_OUTCOME_KEYS if r.get(k) is not None}
+        scored_a, scored_b = scored_wins({"wins_a": wa, "wins_b": wb, **outcome_keys})
+        decisive = scored_a + scored_b
+        delta = scored_b - scored_a
         verdict = ("kept" if delta >= margin
                    else "reverted" if delta <= -margin else "neutral")
+        sim_report = {"wins_a": wa, "wins_b": wb, "games": g, **outcome_keys}
+        # Added card never played in this row's games (sim_card_use): a
+        # 'reverted' / 'neutral' verdict is stored as 'inconclusive', as
+        # every other writer does. Rows without the block are unchanged.
+        if isinstance(r.get(USE_KEY), dict):
+            sim_report[USE_KEY] = dict(r[USE_KEY])
+            verdict = stamp_verdict(sim_report, verdict)
         it = Iteration(
             deck_id=Path(deck_b).stem,
             deck_name=Path(deck_b).stem,
@@ -253,10 +349,10 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
                             # just when it was folded.
                             "ts": r.get("ts"),
                             "games": g},
-            sim_report={"wins_a": wa, "wins_b": wb, "games": g},
+            sim_report=sim_report,
             verdict=verdict,
-            win_rate_old=decisive_win_rate(wa, decisive),
-            win_rate_new=decisive_win_rate(wb, decisive),
+            win_rate_old=decisive_win_rate(scored_a, decisive),
+            win_rate_new=decisive_win_rate(scored_b, decisive),
             margin=delta,
             # 2026-12-20: the stamps the soak row itself carries (soak
             # writers stamp new rows); a row from before that stays
@@ -292,6 +388,7 @@ def main(argv=None) -> int:
         "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     print(f"combined -> {args.out}\n")
     report(rows)
+    no_result_report(rows)
     if args.to_knowledge_log:
         res = fold_to_knowledge_log(rows, args.db_path, args.margin)
         print(f"\nwrote {res['written']} iterations to knowledge_log "

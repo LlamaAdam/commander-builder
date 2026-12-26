@@ -79,15 +79,34 @@ class MatchupReport:
     # the way forge_runner's A/B harness does ('resolve_survivor_leader').
     # Label only, for downstream analysis; no behavior change.
     draw_policy: str = "plain_draw"
+    # Games Forge's own clock stopped (2026-12-26). ``log_parser`` already
+    # counts them as draws, so they are INSIDE ``draws``; this says how
+    # many of the draws were the clock rather than a played-out game.
+    # Additive: a report saved before this field has no such key.
+    clock_draws: int = 0
 
     @property
     def win_rate(self) -> float:
         decisive = self.games_played - self.draws
         return self.user_wins / decisive if decisive > 0 else 0.0
 
+    @property
+    def clock_draw_rate(self) -> Optional[float]:
+        if self.games_played <= 0:
+            return None
+        return round(self.clock_draws / self.games_played, 4)
+
+    @property
+    def timed_out_pod_rate(self) -> Optional[float]:
+        """Share of the pods run that the wall timeout cut short (a pod is
+        one Forge process playing several games)."""
+        return round(self.timed_out_pods / len(self.pods), 4) if self.pods else None
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["win_rate"] = round(self.win_rate, 3)
+        d["clock_draw_rate"] = self.clock_draw_rate
+        d["timed_out_pod_rate"] = self.timed_out_pod_rate
         return d
 
     def to_json(self) -> str:
@@ -282,6 +301,7 @@ def run_matchup(
 
         report.games_played += parsed.games_completed
         report.draws += parsed.draws
+        report.clock_draws += parsed.clock_draws
         report.confirm_action_count += len(parsed.confirm_action_cards)
         report.unsupported_cards.extend(parsed.unsupported_cards)
 
@@ -369,6 +389,13 @@ def _format_summary(report: MatchupReport) -> str:
     lines.append(f"=== Matchup: {report.user_deck} (B{report.bracket}) ===")
     lines.append(f"Record: {report.user_wins}W / {report.user_losses}L / {report.draws}D — "
                  f"win rate {report.win_rate:.1%}")
+    # Always printed, zeros included (2026-12-26): how many games Forge's
+    # clock stopped and how many pods the wall timeout cut short.
+    from .sim_outcomes import pod_outcome_line
+    lines.append(pod_outcome_line(
+        clock_draws=report.clock_draws, games=report.games_played,
+        timed_out_pods=report.timed_out_pods, failed_pods=report.failed_pods,
+        pods=len(report.pods)))
     # Failure telemetry right under the record line — a record built on
     # fewer pods than requested reads very differently.
     if report.failed_pods or report.timed_out_pods:

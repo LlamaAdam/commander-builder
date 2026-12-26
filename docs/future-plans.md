@@ -2386,3 +2386,27 @@ in `forge-patches/README.md`.
   that carry a conclusion.
 - **Re-measure on a new upstream tag.** An upstream AI change can make a
   fix unnecessary or wrong; `sim-ai.yml` is the check.
+
+## Bracket check gaps (2026-12-26) — what is still open
+
+Shipped: extra-turn and mass-land-denial cards derived from oracle text
+(`bracket_card_rules`), a banned-card section in `commander-bracket-audit`
+(`ban_list`), two-card lock combos and "opponent loses the game" combos
+counted in the floor, and `data/combos_two_card_supplement.json`. See
+`docs/bracket-rules-2026-12-14.md`. Open:
+
+- **Whole-pool check on the owner's PC.** The rules were checked against a
+  captured pool of 1,117 cards, not all ~32k. `python
+  scripts/refresh_card_lists.py --only mld` (and `--only extra-turns`)
+  lists every card in the local oracle snapshots the rules match that the
+  bundled list does not hold; read that list once for false positives.
+- **Combos below rank 5,000.** Two-card combos with popularity under 995
+  are still unknown offline; `--spellbook` finds them.
+- **Combos Spellbook labels "Mass Land Denial".** Five two-card combos in
+  the top 1,500 carry that label. Three are also locks and now floor at 4;
+  Mycosynth Lattice + Vandalblast and Enchanted Evening + Aura Thief floor
+  nothing. Flooring them at 5 on Spellbook's label alone was left for the
+  owner to decide.
+- **Ban list age.** The bundled list is dated 2026-12-26; past 45 days the
+  audit says so. A fresh `commander-oracle-refresh --from-bulk` makes it
+  moot (a newer snapshot wins per card).

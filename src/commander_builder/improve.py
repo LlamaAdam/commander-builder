@@ -1055,7 +1055,12 @@ def _log_bandit_pull(
         prior = iterations_for_deck(deck_id, db_path=db_path)
         parent_id = prior[-1].id if prior else None
 
-    sim_fields = _ab_to_iteration_fields(ab)
+    # Naming the two lists makes the shared helper attach the weak-evidence
+    # caution (sim_evidence) and the added-card-use block (sim_card_use),
+    # as it does for the auto-curate and search writers. Until 2026-12-26
+    # this writer passed neither, so a bandit row never carried
+    # ``evidence_caution``.
+    sim_fields = _ab_to_iteration_fields(ab, old_deck=base, new_deck=candidate)
     report = dict(sim_fields.get("sim_report") or {})
     mark_fillers_overridden(report, getattr(args, "sim_fillers", None))  # R4-FU A-13
     report[SIM_REPORT_VERDICT_PARAMS_KEY] = verdict_provenance(
@@ -1067,13 +1072,12 @@ def _log_bandit_pull(
         report[SIM_REPORT_REPLICATION_KEY] = replication
     # Was the pulled card actually played? (sim_card_use.) A logged pull is
     # always 'kept', so this is a note on the row, never a relabel.
-    from .sim_card_use import REPORT_KEY as _USE_KEY
-    from .sim_card_use import added_card_use_for_paths, stamp_verdict
+    from .sim_card_use import stamp_verdict
+    from .sim_evidence import caution_lines
 
-    _use = added_card_use_for_paths(getattr(ab, "card_use_b", None), base, candidate)
-    if _use is not None:
-        report[_USE_KEY] = _use
-        stamp_verdict(report, verdict)
+    stamp_verdict(report, verdict)
+    for line in caution_lines(report.get("evidence_caution")):
+        print(f"[bandit] {line}", file=sys.stderr, flush=True)
 
     adds = list(proposal.applied_adds)
     cuts = list(proposal.applied_cuts)
@@ -1271,6 +1275,19 @@ def _make_swap_evaluator(state: dict, args):
         # Accept through the SAME significance machinery every other
         # verdict path uses (--sim-margin stays a pre-filter inside it).
         verdict = _verdict_from_ab(ab, margin=args.sim_margin)
+        # Added card never played in these games and the pull is not
+        # 'kept' -> the margin says nothing about the card, so the pull is
+        # MISSING: no reward update, arm stays in play (2026-12-26; see
+        # "SEARCH PULLS" in sim_card_use). Before this the raw margin was
+        # booked, so an arm could be scored down on games its card took no
+        # part in. COMMANDER_BUILDER_NOT_TESTED_PULLS=score restores that.
+        from .sim_card_use import (
+            added_card_use_for_paths, pull_is_missing, pull_skip_reason,
+        )
+        pull_use = added_card_use_for_paths(
+            getattr(ab, "card_use_b", None), base, candidate)
+        if pull_is_missing(pull_use, verdict):
+            return _skip(arm, pull_skip_reason(pull_use))
         accepted = verdict == "kept"
         # Structured record of the confirming run, for the logged row's
         # sim_report. None when no confirm was attempted (replication off

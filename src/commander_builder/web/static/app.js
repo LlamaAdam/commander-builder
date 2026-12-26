@@ -1029,23 +1029,59 @@ function renderProposeResult(container, body) {
 
   // Weak-evidence caution: the deck or the swapped card is combo /
   // control flavoured, which Forge's AI plays badly. Advisory only.
-  if (body.evidence_caution && body.evidence_caution.weak_evidence
-      && body.evidence_caution.text) {
+  // When the server could not read card text for the lists it says so
+  // (checked === false), as the CLI does: silence there must not read
+  // as "no caution applies". data-sim-note marks the three notes for the
+  // web smoke (tests/e2e/sim-notes.spec.js).
+  const noteStyle = "margin-top: 4px; font-size: 12px;";
+  const caution = body.evidence_caution;
+  if (caution && caution.weak_evidence && caution.text) {
     wrap.appendChild(el(
       "p",
-      { class: "muted", style: "margin-top: 4px; font-size: 12px;" },
-      body.evidence_caution.text,
+      { class: "muted", style: noteStyle, "data-sim-note": "evidence-caution" },
+      caution.text,
+    ));
+  } else if (caution && caution.checked === false) {
+    wrap.appendChild(el(
+      "p",
+      { class: "muted", style: noteStyle, "data-sim-note": "evidence-caution" },
+      "(combo/control caution not checked: card text for this deck is "
+      + "not in the local cache)",
     ));
   }
 
-  // Added card never played in the sims (sim_card_use): the result says
-  // nothing about that card. Older reports have no such field.
-  if (body.added_card_use && body.added_card_use.not_tested
-      && body.added_card_use.text) {
+  // Was each added card actually played in the sims? (sim_card_use.)
+  // Not tested: the result says nothing about that card. The cards that
+  // WERE played are listed as well, so the note is not only bad news.
+  // A report without the block (older report, or a run that kept no
+  // game log) says "not tracked" rather than nothing.
+  const use = body.added_card_use;
+  if (use && use.tracked) {
+    const cards = Array.isArray(use.cards) ? use.cards : [];
+    if (use.not_tested && use.text) {
+      wrap.appendChild(el(
+        "p",
+        { class: "muted", style: noteStyle, "data-sim-note": "added-card-use" },
+        use.text,
+      ));
+    }
+    // "Played" = cast, played as a land, or used without a cast. An
+    // unplayed land is exempt and not listed either way.
+    const played = cards.filter(
+      (c) => c && c.text && (c.state === "cast" || c.state === "used_not_cast"),
+    );
+    if (played.length > 0) {
+      wrap.appendChild(el(
+        "p",
+        { class: "muted", style: noteStyle, "data-sim-note": "added-card-played" },
+        "Added cards in the sims: " + played.map((c) => c.text).join(" "),
+      ));
+    }
+  } else {
     wrap.appendChild(el(
       "p",
-      { class: "muted", style: "margin-top: 4px; font-size: 12px;" },
-      body.added_card_use.text,
+      { class: "muted", style: noteStyle, "data-sim-note": "added-card-use" },
+      "Added-card use: not tracked for this run.",
     ));
   }
 

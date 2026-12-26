@@ -15,10 +15,12 @@ three things before handing control to Flask:
    tiny local fake, and every non-loopback ``socket.connect`` raises. A
    smoke that accidentally reaches for the internet fails loudly and
    immediately instead of hanging for 20s on a urlopen timeout. NO Forge
-   is involved: the two sim endpoints are never exercised for real — the
-   specs intercept ``/api/propose_swap_async`` + ``/api/sim_job/*`` in
-   the browser and hand back a prepared report (see
-   ``tests/e2e/fixtures.js``).
+   is involved: most specs intercept ``/api/propose_swap_async`` +
+   ``/api/sim_job/*`` in the browser and hand back a prepared report
+   (see ``tests/e2e/fixtures.js``). One spec (``sim-notes.spec.js``)
+   does call the real sim routes; the Forge process behind them is
+   replaced by a replay of real, committed Forge output (see "The real
+   A/B replay" below).
 
 3. **Seed deterministic content.** Five decks plus knowledge-log rows,
    including one deck whose rows deliberately straddle measurement eras
@@ -103,6 +105,108 @@ def _deck_body(stem: str, commander: str, forests: int = 60) -> str:
         f"{cultivates} Cultivate\n"
         + "".join(f"1 {card}\n" for card in extras)
     )
+
+
+# ---------------------------------------------------------------------------
+# The real A/B replay (2026-12-26): one deck whose sim is NOT mocked
+# ---------------------------------------------------------------------------
+#
+# WHY. The other smokes intercept the two sim endpoints in the browser, so
+# they never show whether a real compare result reaches the page. The
+# result panel must show three notes that only real route code produces:
+# the Forge-clock-draw row, the weak-evidence caution (sim_evidence) and
+# the "NOT TESTED" / added-card-use note (sim_card_use). For this one deck
+# the browser talks to the REAL /api/propose_swap_async + /api/sim_job
+# routes, which run the REAL compare(); only the Forge process is replaced,
+# by a runner that replays real Forge output committed under
+# tests/fixtures (provenance header in each file).
+#
+# Everything is real data: the seeded deck is the owner's real "[REF]
+# Trostani Big Token Target" list, the list the spec proposes is his real
+# "Miku Current" list, and card text comes from the committed Scryfall
+# capture for those lists. WHAT IS NOT REAL, said plainly: the replayed
+# games were not played by this pairing (they are single real games of the
+# Miku Current list against other decks), so the win counts mean nothing.
+# The smoke asserts on what is rendered, not on who won.
+
+FIXTURES = REPO / "tests" / "fixtures"
+#: The seeded deck of the un-mocked sim. Keep in sync with fixtures.js.
+REPLAY_DECK = "[USER] Sim Notes [B3]"
+REPLAY_OLD_LIST = FIXTURES / "miku_sim_target_2026-12-20.dck"
+REPLAY_NEW_LIST = FIXTURES / "miku_sim_current_2026-12-20.dck"
+#: Real game, Flow lines on; the Miku Current list sits in seat 1.
+REPLAY_GAME_NEW_FIRST = FIXTURES / "forge_flow_game_2026-12-19.txt"
+#: Real game Forge's own clock stopped ("Stopping slow match as draw").
+REPLAY_GAME_CLOCK_STOP = FIXTURES / "forge_cut_off_game_2026-12-20.txt"
+
+
+REPLAY_FILLERS = ("Filler Muxus 1 [B3]", "Filler Ezuri 1 [B3]")
+
+
+class ReplayRunner:
+    """Stands in for ``ForgeRunner``: returns real, committed Forge output
+    instead of starting a JVM.
+
+    compare() seats the proposed list first in one pod and second in the
+    other. When it is first, the real game in which that list (Miku
+    Current) held seat 1 is replayed; otherwise the real clock-stopped
+    game. One game per pod, whatever was asked for.
+    """
+
+    def run(self, deck_filenames, num_games=1, **_kwargs):
+        from commander_builder.forge_runner import SimResult
+
+        proposed_first = "_proposed_" in str(deck_filenames[0])
+        log = REPLAY_GAME_NEW_FIRST if proposed_first else REPLAY_GAME_CLOCK_STOP
+        return SimResult(cmd=["replay", log.name], returncode=0, duration_sec=0.1,
+                         stdout=log.read_text(encoding="utf-8"), stderr="",
+                         timed_out=False, error=None)
+
+
+def _install_real_sim_replay(deck_dir: Path, state: Path) -> None:
+    """Seed the replay deck and point the sim route's Forge at the replay.
+
+    Card text for the weak-evidence and added-card-use notes comes from
+    the committed Scryfall capture of the two lists (both modules read
+    the local card cache by default, which is empty here).
+    """
+    from commander_builder import compare_versions, forge_runner, run_match
+    from commander_builder import sim_card_use, sim_evidence
+    from commander_builder.dck_meta import rewrite_name
+
+    old_text = REPLAY_OLD_LIST.read_text(encoding="utf-8")
+    (deck_dir / f"{REPLAY_DECK}.dck").write_text(
+        rewrite_name(old_text, REPLAY_DECK), encoding="utf-8")
+    # compare() needs two opponent decks on disk to fill the pod. The
+    # names are the two filler seats of the replayed games; the files are
+    # placeholders (those lists are not in the repo) and are never played,
+    # because no Forge runs. No [USER] prefix, so the sidebar hides them.
+    for filler in REPLAY_FILLERS:
+        (deck_dir / f"{filler}.dck").write_text(
+            _deck_body(filler, "Test Cmdr"), encoding="utf-8")
+    # The list the spec pastes into the propose box.
+    (state / "sim-notes-proposed.dck.txt").write_text(
+        REPLAY_NEW_LIST.read_text(encoding="utf-8"), encoding="utf-8")
+
+    cards = {k.lower(): v for k, v in json.loads(
+        (FIXTURES / "oracle_miku_lists_2026-12-20.json").read_text(
+            encoding="utf-8"))["cards"].items()}
+    for name, card in list(cards.items()):
+        cards.setdefault(name.split(" // ")[0], card)
+
+    def _real_card(name):
+        return cards.get(str(name).lower())
+
+    sim_evidence._default_lookup = _real_card
+    sim_card_use._default_lookup = _real_card
+    forge_runner.ForgeRunner.locate = classmethod(lambda cls, *a, **kw: ReplayRunner())
+    # compare()'s no-pool fallback lists opponents from run_match.DECK_DIR
+    # (the vendored Forge dir), not from the server's deck dir; point it
+    # here, as the pytest fixtures do.
+    run_match.DECK_DIR = deck_dir
+    # Two pods on every host (the default scales with the CPU count), so
+    # the page shows the same numbers on a laptop and on the CI runner.
+    compare_versions.auto_filler_pairs = lambda: 2
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +477,7 @@ def main() -> int:
     os.environ["COMMANDER_BUILDER_CONFIG"] = str(config_home / "config.json")
 
     _install_offline_stubs()
+    _install_real_sim_replay(deck_dir, state)
     _seed_knowledge_log(db_path)
     _write_sim_fixtures(state / "sim-fixtures.json")
     _block_outbound_network()

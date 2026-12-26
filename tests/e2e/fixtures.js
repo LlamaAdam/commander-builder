@@ -25,7 +25,22 @@ const DECKS = {
   eraPure: "[USER] Era Pure [B3]",
   // [B3] deck with Gaea's Cradle (Permanent Fast Mana) + Rhystic Study.
   fastMana: "[USER] Smoke Cradle [B3]",
+  // The one deck whose A/B sim is NOT mocked: the server replays real
+  // Forge output for it (server.py, "The real A/B replay").
+  simNotes: "[USER] Sim Notes [B3]",
 };
+
+/**
+ * The real list sim-notes.spec.js proposes for DECKS.simNotes, written
+ * by the fixture server at boot (a copy of a committed real deck list).
+ */
+function proposedSimNotesList() {
+  const p = path.join(STATE_DIR, "sim-notes-proposed.dck.txt");
+  if (!fs.existsSync(p)) {
+    throw new Error(`missing ${p} — the e2e fixture server writes it at boot`);
+  }
+  return fs.readFileSync(p, "utf-8");
+}
 
 /**
  * The prepared /api/propose_swap reports, written at server boot with a
@@ -134,6 +149,7 @@ module.exports = {
   gotoApp,
   mockSim,
   openEditor,
+  proposedSimNotesList,
   runMockedSim,
   selectDeck,
   simFixtures,

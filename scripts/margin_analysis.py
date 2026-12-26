@@ -63,6 +63,10 @@ from typing import Optional
 # Make the package importable when run as a loose script.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from commander_builder.sim_outcomes import (  # noqa: E402
+    gauntlet_scored, gauntlet_summary_lines, scoring_mode, sum_gauntlet_outcomes,
+)
+
 DEFAULT_INBOX = r"C:\Users\pilot\soak_inbox"
 NEUTRAL_BAND = 0.05  # |margin| <= this -> "neutral"
 
@@ -242,8 +246,13 @@ def aggregate_gauntlet(rows: list[dict], min_games: int = 0) -> dict[str, Gauntl
         p = pairs.get(key)
         if p is None:
             p = pairs[key] = GauntletPair(pair_base=key)
-        w = int(r.get("wins", 0) or 0)
-        l = int(r.get("losses", 0) or 0)
+        # 2026-12-26: wins / losses under the no-result scoring mode
+        # (sim_outcomes; default 'played_only': a timed-out or
+        # clock-stopped game is nobody's win). Only rows that carry the
+        # counters can differ; an older row has no credits recorded and
+        # counts as stored. COMMANDER_BUILDER_NO_RESULT_SCORING=credit
+        # restores the stored pair for every row.
+        w, l = gauntlet_scored(r)
         g = int(r.get("games", 0) or 0)
         p.rows += 1
         if role == "base":
@@ -255,6 +264,31 @@ def aggregate_gauntlet(rows: list[dict], min_games: int = 0) -> dict[str, Gauntl
             p.v2_l += l
             p.v2_g += g
     return pairs
+
+
+def gauntlet_no_result_summary(rows: list[dict], min_games: int = 0) -> dict:
+    """Timeout / Forge-clock-draw totals of the gauntlet rows the analysis
+    used (same ``min_games`` filter as ``aggregate_gauntlet``), split by
+    role, plus how the margins were scored (2026-12-26).
+
+    ``rows_tracked`` == 0 means no row carries the counters (all written
+    before 2026-12-26): the caller then leaves the key out of the report,
+    so a report over old rows is byte-identical to what it was.
+    """
+    used = [r for r in rows
+            if int(r.get("games", 0) or 0) >= min_games
+            and r.get("pair_base") and r.get("role") in ("base", "v2")]
+    out = sum_gauntlet_outcomes(used)
+    out["scoring"] = scoring_mode()
+    out["by_role"] = {role: sum_gauntlet_outcomes(
+        [r for r in used if r.get("role") == role]) for role in ("base", "v2")}
+    use = [r.get("added_card_use") for r in used if r.get("role") == "v2"]
+    out["v2_rows"] = len(use)
+    out["v2_rows_card_use_tracked"] = sum(1 for u in use if isinstance(u, dict))
+    out["v2_rows_not_tested"] = sum(
+        1 for u in use if isinstance(u, dict) and u.get("not_tested"))
+    out["lines"] = gauntlet_summary_lines(out)
+    return out
 
 
 def build_gauntlet_samples(
@@ -1030,6 +1064,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     if stamps["notes"]:
         report["row_stamps"] = stamps
 
+    # 2026-12-26. Timeouts and Forge clock draws of the gauntlet rows.
+    # The key is added ONLY when a row carries the counters, so a report
+    # over older rows stays byte-identical.
+    no_result = (gauntlet_no_result_summary(rows, args.min_games)
+                 if args.mode == "gauntlet" else None)
+    if no_result is not None and no_result["rows_tracked"]:
+        report["no_result_games"] = no_result
+    else:
+        no_result = None
+
     if args.json:
         print(json.dumps(report, indent=2))
         return 0
@@ -1045,6 +1089,19 @@ def main(argv: Optional[list[str]] = None) -> int:
           f"(>0 = curation helps; {margin_desc})")
     for note in stamps["notes"]:
         print(f"  NOTE: {note}")
+    if no_result is not None:
+        for line in no_result["lines"]:
+            print(f"  {line}")
+        print(f"  margins score those games as: {no_result['scoring']} "
+              f"(COMMANDER_BUILDER_NO_RESULT_SCORING; played_only = a "
+              f"timed-out or clock-stopped game is nobody's win)")
+        if no_result["v2_rows"]:
+            print(f"  added-card use (v2 rows): "
+                  f"{no_result['v2_rows_card_use_tracked']} of "
+                  f"{no_result['v2_rows']} tracked, "
+                  f"{no_result['v2_rows_not_tested']} NOT TESTED (an added "
+                  f"card was never played in that row's games; the margin "
+                  f"still counts those rows)")
     v = report["verdicts"]
     print(f"  per-deck verdicts: kept={v['kept']}  "
           f"reverted={v['reverted']}  neutral={v['neutral']}")

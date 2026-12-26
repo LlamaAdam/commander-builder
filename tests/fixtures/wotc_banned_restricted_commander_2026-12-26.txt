@@ -1,0 +1,59 @@
+<!--
+Provenance: VERBATIM segment of https://magic.wizards.com/en/banned-restricted-list
+fetched 2026-12-26 via the CI capture lane (capture lane run 51911507266 (request commit 6d637e5), capture-out commit 39f8c1a, fetched 2026-12-26; capture page_f47ae244; HTTP 200,
+223,740 bytes, User-Agent "commander-builder/0.2"). WotC's official
+Banned and Restricted page. Kept byte-for-byte: the Commander section, from
+its heading to the end of its article element. Every other format's section
+is omitted.
+-->
+<h3>Commander Banned Cards</h3><p>The following cards are banned from the format:</p>
+
+<ul>
+<li>25 cards with the Card Type “Conspiracy." Click here for list.</li>
+<li>9 cards that reference "playing for ante." Click here for list.</li>
+<li>Cards whose art, text, name, or combination thereof that are racially or culturally offensive are banned in all formats. This list is a work in progress. Click here for the list.</li>
+<li>Lutri, the Spellchaser - only banned as a companion. Click here for more details.</li>
+</ul>
+
+<ul>
+<li>Ancestral Recall</li>
+<li>Balance</li>
+<li>Black Lotus</li>
+<li>Channel</li>
+<li>Chaos Orb</li>
+<li>Dockside Extortionist</li>
+<li>Emrakul, the Aeons Torn</li>
+<li>Erayo, Soratami Ascendant</li>
+<li>Falling Star</li>
+<li>Fastbond</li>
+<li>Flash</li>
+<li>Golos, Tireless Pilgrim</li>
+<li>Hullbreacher</li>
+<li>Iona, Shield of Emeria</li>
+<li>Jeweled Lotus</li>
+<li>Karakas</li>
+<li>Leovold, Emissary of Trest</li>
+<li>Library of Alexandria</li>
+<li>Limited Resources</li>
+<li>Mana Crypt</li>
+<li>Mox Emerald</li>
+<li>Mox Jet</li>
+<li>Mox Pearl</li>
+<li>Mox Ruby</li>
+<li>Mox Sapphire</li>
+<li>Nadu, Winged Wisdom</li>
+<li>Paradox Engine</li>
+<li>Primeval Titan</li>
+<li>Prophet of Kruphix</li>
+<li>Recurring Nightmare</li>
+<li>Rofellos, Llanowar Emissary</li>
+<li>Shahrazad</li>
+<li>Sundering Titan</li>
+<li>Time Vault</li>
+<li>Time Walk</li>
+<li>Tinker</li>
+<li>Tolarian Academy</li>
+<li>Trade Secrets</li>
+<li>Upheaval</li>
+<li>Yawgmoth's Bargain</li>
+</ul></div>

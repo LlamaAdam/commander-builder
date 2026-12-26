@@ -44,6 +44,13 @@ on:
       - "src/commander_builder/knowledge_log.py"
       - "src/commander_builder/bracket_estimator.py"
       - "src/commander_builder/dck_meta.py"
+      # ...the modules behind the un-mocked A/B of sim-notes.spec.js
+      # (2026-12-26): its result panel is built by these...
+      - "src/commander_builder/compare_versions.py"
+      - "src/commander_builder/flow_report.py"
+      - "src/commander_builder/sim_card_use.py"
+      - "src/commander_builder/sim_evidence.py"
+      - "src/commander_builder/sim_outcomes.py"
       # ...and the tooling that tests it (so a change to the harness is
       # validated by the harness before it lands).
       - "tests/e2e/**"
