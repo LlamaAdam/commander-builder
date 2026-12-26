@@ -1,8 +1,7 @@
-estimate-bracket: tests/fixtures/win_routes_corpus.json#Atraxa Infect
-estimate-bracket: tests/fixtures/win_routes_corpus.json#Hearthhull, Land Shuffle
-estimate-bracket: tests/fixtures/win_routes_corpus.json#World Shaper
-estimate-bracket: tests/fixtures/win_routes_corpus.json#Rograkh Silas Storm
-estimate-bracket: tests/fixtures/win_routes_corpus.json#Yuriko
-estimate-bracket: tests/fixtures/win_routes_corpus.json#Cocaine Bear
-estimate-bracket: sims/miku/[USER] Miku Current [B3].dck
-url: https://backend.commanderspellbook.com/schema/?format=json
+estimate-bracket: tests/fixtures/win_routes_corpus.json#Sisay, Onion Queen
+estimate-bracket: tests/fixtures/win_routes_corpus.json#All Free EDH Sac Outlets
+estimate-bracket: tests/fixtures/win_routes_corpus.json#Turtle Power
+estimate-bracket: tests/fixtures/win_routes_corpus.json#Blight Curse
+estimate-bracket: tests/fixtures/win_routes_corpus.json#Silverquill Influence
+estimate-bracket: tests/fixtures/win_routes_corpus.json#Light-Paws
+estimate-bracket: tests/fixtures/e2e_walkthrough_green.dck
