@@ -303,7 +303,7 @@ def test_two_extra_turn_cards_with_repeatable_engine_floor_4():
 
 
 @pytest.mark.parametrize("engine", [
-    "Reiterate", "Mirari", "Mystic Sanctuary", "Timetwister",
+    "Reiterate", "Mirari", "Timetwister",
     "Underworld Breach", "Past in Flames",
 ])
 def test_single_extra_turn_card_with_repeatable_engine_floors_4(engine):
@@ -329,7 +329,6 @@ def test_single_extra_turn_card_alone_never_floors():
 @pytest.mark.parametrize("engine", [
     "Reiterate",          # buyback — returns to hand every cast
     "Mirari",             # permanent copy engine
-    "Mystic Sanctuary",   # fetchable recurring rebuy land
     "Timetwister",        # mass rebuy
     "Underworld Breach",  # mass escape rebuy
     "Past in Flames",     # mass flashback rebuy

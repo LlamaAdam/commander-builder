@@ -86,6 +86,15 @@ Commander Spellbook's flags are wider: the 25 tagged cards the rule does
 not count are listed with a reason each in
 `tests/test_bracket_gaps.py::TAG_ONLY`.
 
+Also not land denial (2026-12-26, after the owner's first run floored
+Eldrazi decks at Bracket 5): "all permanents" narrowed to permanents a
+land is not. All Is Dust ("that are one or more colors"; lands are
+colourless), Ravnica at War ("multicolored"), Season of Gathering ("of the
+chosen type", artifact or enchantment), Cataclysmic Gearhulk and Ajani,
+Nacatl Avenger ("from among the nonland permanents"). Mystic Sanctuary
+beside one extra-turn card is a one-shot rebuy (one card back when the
+land enters), not a repeatable engine.
+
 **Two-card combos: "a loop, lock, or win"** (2026-12-26). The rule's full
 sentence is "No two-card combos that create a loop, lock, or win". A
 two-card combo whose Spellbook result is a Lock (Glacial Chasm + Icetill
@@ -198,6 +207,8 @@ mixes stamps:
 commander-bracket-audit                      # the Forge deck directory
 commander-bracket-audit --deck-dir sims/miku # any folder of .dck files
 commander bracket-audit --json
+commander-bracket-audit --mine               # only "[USER] ..." decks, no __tier3_ variants
+commander-bracket-audit --step10             # print every swap-process step-10 line
 ```
 
 Read-only. It lists every deck whose `[B<n>]` tag a countable rule
@@ -243,12 +254,17 @@ It is labelled "unofficial; may lag the rules of 2026-12-14" (the owner's
 `status: unofficial_may_lag_rules`) and it is a flag to look at only: the
 floor, the listed decks and the reasons are identical with and without it.
 
-Politeness: one request per deck, 1.5 s apart (Spellbook's guideline is
+Politeness: one request per deck, 3 s apart (Spellbook's guideline is
 at most 80 a minute), answers cached for 7 days under
 `data/spellbook_bracket/` keyed by the deck's card set, so a second run
-sends nothing for unchanged decks. On HTTP 429, or when the first request
-gets no answer at all, the run stops asking, says
-so, and the decks already answered stay cached. With no network every
+sends nothing for unchanged decks. On HTTP 429 the run waits (the reply's
+`Retry-After` time when it gives one, otherwise 60 s), says so in one line
+on stderr and asks about the same deck again; only after three 429s in a
+row does it stop asking, and the decks already answered stay cached. When
+a request gets no answer at all (no network) it stops asking at once. One
+progress line goes to stderr every 25 decks. (Changed 2026-12-26: the
+owner's first run over 511 decks got a 429 after about 190 requests at
+1.5 s and lost its last 280 decks, because the first 429 ended the run.) With no network every
 deck reads "Spellbook: not checked (...)" and the rest of the audit is
 unaffected.
 

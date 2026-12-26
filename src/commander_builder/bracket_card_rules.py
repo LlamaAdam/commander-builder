@@ -53,6 +53,12 @@ WHAT IS DELIBERATELY NOT MASS LAND DENIAL HERE (each is a test):
     description given" and put it on the Game Changers list instead;
   * a choice that need not be a land ("sacrifices a creature or land",
     "sacrifices half the permanents they control of their choice");
+  * "all permanents" narrowed to permanents a land is not (added
+    2026-12-26 after the owner's first real run floored Eldrazi decks at
+    Bracket 5): All Is Dust ("that are one or more colors"; lands are
+    colourless), Ravnica at War ("multicolored"), Season of Gathering
+    ("of the chosen type", artifact or enchantment), Cataclysmic Gearhulk
+    and Ajani, Nacatl Avenger ("from among the nonland permanents");
   * effects on lands YOU control only, and lands that are replaced
     ("search their library for a basic land": "without replacing them").
 
@@ -62,6 +68,13 @@ real Scryfall card objects captured 2026-12-26 through the capture lane
 card whose text mentions an extra turn (62), every card Scryfall's
 community tags call ``extra-turn`` (59) or ``mass-land-denial`` (117),
 and 890 more cards from broad land-text searches as the negative pool.
+A second pool, captured the same day after the owner's first run
+(``tests/fixtures/scryfall_all_permanents_pool_2026-12-26.json.gz``),
+holds what the first one lacked: every card that removes "all ...
+permanents" (71) and every "chooses ... sacrifices the rest" card (18).
+The first pool's searches all named a land word, so a card that says only
+"permanents" was never in it and the shape for it was never tested
+against a card it should NOT match.
 Scryfall's tags and Commander Spellbook's flags are a reference, not the
 rule: where they are wider than the official wording the difference is
 listed card by card in that fixture's test.
@@ -185,10 +198,63 @@ def extra_turn(card: Optional[dict]) -> Optional[Verdict]:
 # --------------------------------------------------------------------------- #
 _TYPE = r"(?:plains|islands|swamps|mountains|forests)"
 _FOUR_UP = r"(?:four|five|six|seven|eight|nine|ten|x|[4-9]|\d\d)"
-#: An object list that takes in lands: the word "lands" (never
-#: "nonland"), or bare "permanents" ("destroy all permanents").
-_HAS_LANDS = re.compile(r"(?<!non)\blands\b|(?<!nonland )(?<!nontoken )\bpermanents\b")
+#: The word "lands" in an object list ("nonland" has no word break before
+#: "land", so it never matches).
+_LANDS_WORD = re.compile(r"\blands\b")
 _SELF_ONLY = re.compile(r"\b(?:lands|permanents) you (?:control|own)\b")
+#: "all ... permanents" takes in the lands only when nothing narrows it to
+#: permanents a land is not. Read from the real cards the owner's first
+#: audit run was wrong about (2026-12-26), each a negative test:
+#:   words BEFORE "permanents" must all be from this short list. A colour
+#:   ("destroy all white permanents": Anarchy), "multicolored" (Ravnica at
+#:   War), "nonland", "nontoken" (Thieves' Auction, a redistribution) and
+#:   "but that many" (Choice of Damnations) are not on it; lands are
+#:   colourless.
+_KEEPS_LANDS_BEFORE = re.compile(
+    r"^(?:(?:other|nonartifact|noncreature|nonenchantment|nonplaneswalker) )*$")
+#:   words AFTER "permanents" must not narrow it either: "that are one or
+#:   more colors" (All Is Dust), "of the chosen type" (Season of Gathering:
+#:   artifact or enchantment), "of the color of your choice" (Wash Out),
+#:   "named ..." (Wirefly Hive), "with that name / that spell's mana value"
+#:   (Eye of Singularity, Celestial Kirin), "attached to creatures" (End
+#:   Hostilities).
+_NARROWED_AFTER = re.compile(
+    r"^ (?:(?:they|you|that player|target \w+|your opponents) controls? )?"
+    r"(?:that are\b|that's\b|that aren't\b|of the\b|of that\b|named\b|"
+    r"with\b|attached\b)")
+#: "of the chosen type" does take lands when land is one of the choices.
+_CHOSEN_TYPE = re.compile(r"^ of (?:the chosen|that) type\b")
+_LAND_IS_A_CHOICE = re.compile(r"\bchooses? [^.\n]*\bland\b")
+#: Urza's Sylex ("Each player chooses six lands they control. Destroy all
+#: other permanents"): every player keeps six lands, the same as Planetary
+#: Annihilation below, and Scryfall does not tag either.
+_KEEPS_SIX_LANDS = re.compile(
+    r"chooses (?:six|seven|eight|nine|ten) lands they control\. $")
+
+
+def _object_list_takes_lands(what: str, text: str) -> bool:
+    """Does the object list after "destroy all" (``what``, one sentence)
+    take in lands in general? ``text`` is the whole card, for a chosen
+    type."""
+    if _SELF_ONLY.search(what):
+        return False
+    if _LANDS_WORD.search(what):
+        return True
+    for m in re.finditer(r"\bpermanents\b", what):
+        # The words of this list item only: back to the last "," / "and".
+        before = re.split(r",\s*|\band\b\s*|\bor\b\s*|\ball\b\s*", what[:m.start()])[-1]
+        after = what[m.end():]
+        if not _KEEPS_LANDS_BEFORE.match(before):
+            continue
+        if _CHOSEN_TYPE.match(after):
+            if _LAND_IS_A_CHOICE.search(text):
+                return True
+            continue
+        if _NARROWED_AFTER.match(after):
+            continue
+        return True
+    return False
+
 
 # [^.\n] keeps every shape inside one sentence.
 _ALL_OBJECTS = re.compile(
@@ -213,11 +279,15 @@ _MANY = tuple(re.compile(p) for p in (
     # Thoughts of Ruin
     r"each (?:player|opponent) sacrifices a land [^.\n]*for each\b",
     # Cataclysm, Global Ruin, Balance, Limited Resources (keeps five),
-    # Razia's Purification. NOT Planetary Annihilation ("chooses six
+    # Razia's Purification. "From among the NONLAND permanents they
+    # control" (Cataclysmic Gearhulk, Mythos of Snapdax, Ajani, Nacatl
+    # Avenger's -4) touches no land and does not match: "nonland" has no
+    # word break before "land", and "permanents" must not follow
+    # "nonland ". NOT Planetary Annihilation ("chooses six
     # lands"): it leaves every player six lands, WotC printed it in a
     # preconstructed deck (World Shaper, 2025) and Scryfall does not tag it.
     r"each (?:player|opponent) chooses (?!(?:six|seven|eight|nine|ten) lands)"
-    r"[^.\n]*(?<!non)\b(?:lands?|permanents)\b"
+    r"[^.\n]*(?:\blands?\b|(?<!nonland )\bpermanents\b)"
     r"[^.\n]*sacrifices the rest",
     # Burning of Xinye, Avalanche, Rumbling Crescendo
     r"\bdestroys? (?:up to )?" + _FOUR_UP + r" (?:target )?(?:\w+ )?lands\b",
@@ -240,8 +310,11 @@ _RECURRING = tuple(re.compile(p) for p in (
 _TAPPED = tuple(re.compile(p) for p in (
     # Back to Basics, Rising Waters, Hokori, Choke, Mist of Stagnation.
     # "Nonland permanents don't untap" (Embargo) does not match.
-    r"(?<!nonland )(?<!snow )\b(?:lands|permanents|" + _TYPE + r") don't untap during "
+    r"(?<!nonland )(?<!snow )\b(?:lands|" + _TYPE + r") don't untap during "
     r"their controllers' untap steps",
+    # Mist of Stagnation: bare "Permanents don't untap", at the start of a
+    # sentence, so no qualifier in front can narrow it away from lands.
+    r"(?m)(?:^|(?<=\. ))permanents don't untap during their controllers' untap steps",
     # Winter Orb, Winter Moon, Static Orb
     r"can't untap more than (?:one|two) (?:nonbasic )?(?:lands?|permanents) during "
     r"their untap steps",
@@ -291,7 +364,9 @@ def _land_denial_matches(text: str):
         if spared and re.search(r"\blands\b", spared.group(0)):
             continue
         what = _EXCEPT.sub("", m.group("what"))
-        if _HAS_LANDS.search(what) and not _SELF_ONLY.search(what):
+        if _KEEPS_SIX_LANDS.search(text[:m.start()]):
+            continue
+        if _object_list_takes_lands(what, text):
             yield "removes_all_lands", m
     for pattern in _ONE_OFFS_ALL:
         for m in pattern.finditer(text):

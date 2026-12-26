@@ -336,14 +336,98 @@ def test_second_opinion_pauses_between_requests_only(tmp_path):
     assert naps == [sb.REQUEST_SLEEP_SEC, sb.REQUEST_SLEEP_SEC]
 
 
-def test_second_opinion_stops_after_a_rate_limit(tmp_path):
+# NO REAL 429 REPLY EXISTS AS A FIXTURE. The owner's run got HTTP 429 from
+# Commander Spellbook after about 190 requests, but nothing of that reply
+# was saved, and the capture lane has never been rate limited. So the
+# tests below invent no response body: the module's own transport seam
+# (the ``opener`` callable) returns status 429 with an EMPTY body, and with
+# or without a ``Retry-After`` header (a standard HTTP header, RFC 9110;
+# whether Spellbook sends one is not known). Only the control flow is
+# tested: wait, same deck again, give up after a few in a row.
+class RateLimitedThen:
+    """An opener that answers 429 ``n`` times, then from the capture."""
+
+    def __init__(self, n: int, headers: dict | None = None):
+        self.n, self.headers, self.good = n, headers or {}, Recorded()
+        self.decks: list[str] = []
+
+    def __call__(self, url, body, headers):
+        sent = json.loads(body)
+        self.decks.append(sent["commanders"][0]["card"] if sent["commanders"] else "?")
+        if self.n > 0:
+            self.n -= 1
+            return 429, self.headers, b""
+        return self.good(url, body, headers)
+
+
+def test_a_rate_limit_is_waited_out_and_the_same_deck_asked_again(tmp_path, capsys):
+    naps: list[float] = []
+    opener = RateLimitedThen(1)
+    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=naps.append)
+    first = asker.ask(_deck_text("miku"))
+    second = asker.ask(_deck_text("yuriko"))
+    assert first["state"] == "checked" and second["state"] == "checked"
+    # Same deck twice (the 429, then the retry), then the next deck.
+    assert opener.decks[0] == opener.decks[1] != opener.decks[2]
+    # 60 s for the 429 (no Retry-After), then the ordinary pauses.
+    assert naps == [sb.RATE_LIMIT_WAIT_SEC, sb.REQUEST_SLEEP_SEC, sb.REQUEST_SLEEP_SEC]
+    assert (sb.RATE_LIMIT_WAIT_SEC, sb.REQUEST_SLEEP_SEC) == (60.0, 3.0)
+    assert not asker.rate_limited and asker.rate_limit_waits == 1
+    err = capsys.readouterr().err.splitlines()
+    assert err == ["Spellbook: rate limited (HTTP 429) after 1 request(s); waiting 60 s, "
+                   "then asking about the same deck again"]
+
+
+def test_retry_after_header_sets_the_wait(tmp_path, capsys):
+    naps: list[float] = []
+    opener = RateLimitedThen(1, headers={"Retry-After": "17"})
+    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=naps.append)
+    assert asker.ask(_deck_text("miku"))["state"] == "checked"
+    assert naps[0] == 17.0
+    assert "waiting 17 s" in capsys.readouterr().err
+    # The header's two legal forms, and junk.
+    assert sb.retry_after_seconds("120", 0.0) == 120.0
+    assert sb.retry_after_seconds("Sat, 26 Dec 2026 12:00:30 GMT", 1798286400.0) == 30.0
+    assert sb.retry_after_seconds("soon", 0.0) is None and sb.retry_after_seconds(None, 0.0) is None
+
+
+def test_second_opinion_gives_up_after_three_rate_limits_in_a_row(tmp_path, capsys):
     opener = Recorded(status=429)
-    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=lambda s: None)
+    naps: list[float] = []
+    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=naps.append)
     first = asker.ask(_deck_text("miku"))
     second = asker.ask(_deck_text("yuriko"))
     assert first["rate_limited"] and second["rate_limited"]
     assert "skipped" in second["reason"]
-    assert len(opener.calls) == 1
+    assert len(opener.calls) == sb.RATE_LIMIT_GIVE_UP_AFTER == 3
+    assert naps.count(sb.RATE_LIMIT_WAIT_SEC) == 2
+    assert "3 times in a row; giving up" in capsys.readouterr().err
+
+
+def test_a_good_reply_between_rate_limits_resets_the_count(tmp_path):
+    class Alternating(RateLimitedThen):
+        def __call__(self, url, body, headers):
+            self.n = 1 if len(self.decks) % 2 == 0 else 0  # 429, good, 429, good ...
+            return super().__call__(url, body, headers)
+    opener = Alternating(0)
+    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=lambda s: None)
+    for which in ("miku", "yuriko", "atraxa", "rograkh"):
+        assert asker.ask(_deck_text(which))["state"] == "checked", which
+    assert asker.rate_limit_waits == 4 and not asker.rate_limited
+
+
+def test_cache_hits_stay_free_and_progress_is_printed(tmp_path, capsys):
+    naps: list[float] = []
+    opener = Recorded()
+    asker = sb.SecondOpinion(opener=opener, cache_dir=tmp_path, sleep=naps.append,
+                             progress_every=2, total=5)
+    for which in ("miku", "yuriko", "miku", "miku", "yuriko"):
+        asker.ask(_deck_text(which))
+    assert len(opener.calls) == 2 and naps == [sb.REQUEST_SLEEP_SEC]
+    assert capsys.readouterr().err.splitlines() == [
+        "Spellbook: 2 of 5 decks done (2 request(s) sent, 0 from the cache)",
+        "Spellbook: 4 of 5 decks done (2 request(s) sent, 2 from the cache)"]
+    assert sb.PROGRESS_EVERY == 25
 
 
 def test_second_opinion_stops_after_a_dead_connection_but_serves_the_cache(tmp_path):
@@ -562,7 +646,8 @@ def test_audit_survives_no_network_and_rate_limits(deck_dir, tmp_path):
         ba.format_text(report)
     limited = Recorded(status=429)
     report = ba.audit_dir([deck_dir], spellbook=_asker(tmp_path, limited))
-    assert len(limited.calls) == 1, "one 429 stops the run's requests"
+    assert len(limited.calls) == sb.RATE_LIMIT_GIVE_UP_AFTER, \
+        "three 429s in a row stop the run's requests"
     assert report["spellbook"]["rate_limited"] is True
     assert "rate limited (HTTP 429)" in ba.format_text(report)
 

@@ -50,6 +50,16 @@ multi_role_cut, engine_cut) are not applied to such a cut, so they can
 never refuse the swap that makes a deck legal; the category floor still
 is (pick a replacement of the same role). A note says so.
 
+The same holds, since 2026-12-26, for a cut that removes one piece of a
+two-card combo the deck's bracket forbids. The owner's first real run of
+``scripts/apply_bracket_swaps.py`` refused Hellkite Charger -> Thundermaw
+Hellkite in his Bracket 3 Ur-Dragon deck ("never cut an engine piece")
+although the cut exists to break Old Gnawbone + Hellkite Charger, and the
+same for Phyrexian Altar (Gravecrawler + Phyrexian Altar). The combo must
+be detected in the deck before the cut (the detection the bracket floor
+uses, including Spellbook's required extra piece) and be gone after the
+swap. The note names the combo and says the other piece could go instead.
+
 STYLE. Every reason and note goes through ``swap_process.plain``.
 """
 from __future__ import annotations
@@ -264,7 +274,8 @@ class SpecChecker:
 
     def __init__(self, spec: SwapProcess, commanders: Iterable[str], *,
                  bracket: Optional[int] = None, lookup: Optional[Lookup] = None,
-                 game_changers: Optional[Iterable[str]] = None):
+                 game_changers: Optional[Iterable[str]] = None,
+                 combos: Optional[list[dict]] = None):
         from . import commander_reading as cr
         self.spec = spec
         self.bracket = bracket
@@ -294,6 +305,9 @@ class SpecChecker:
         self.engine_rule = any(protection_rule_id(r) == "engine" for r in spec.protections)
         self.legend_trap = "legend_rule_on_copy_effects" in spec.trap_checks
         self._gc = {match_key(g) for g in game_changers} if game_changers is not None else None
+        #: Combo rows for the forbidden-combo exemption; None = the
+        #: detector's own offline data.
+        self._combos = combos
 
     # -- card facts ----------------------------------------------------------
     def card(self, name: str) -> Optional[dict]:
@@ -349,6 +363,36 @@ class SpecChecker:
         have = [n for n in names if match_key(n) in self._gc]
         return bool(bracket_rules.game_changer_violations(self.bracket, have))
 
+    def _forbidden_two_card_combos(self, names: list[str]) -> dict[frozenset, dict]:
+        """Two-card combos in ``names`` that ``self.bracket`` bars, keyed
+        by their lowercased card pair. Same detection as the bracket
+        floor (``combo_detection``), with this checker's card lookup for
+        Spellbook's required extra piece. Never raises."""
+        if self.bracket is None:
+            return {}
+        try:
+            from .combo_detection import combo_bracket_floor, detect_combos_in_deck
+            text = "[Main]\n" + "\n".join(f"1 {n}" for n in names) + "\n"
+            out: dict[frozenset, dict] = {}
+            for combo in detect_combos_in_deck(text, self._combos, lookup=self.card):
+                cards = combo.get("cards") or []
+                if len(cards) == 2 and combo_bracket_floor(combo) > self.bracket:
+                    out.setdefault(frozenset(match_key(c) for c in cards), combo)
+            return out
+        except Exception:  # noqa: BLE001 - no combo data: no exemption
+            return {}
+
+    def _combo_forced(self, names: list[str], after: list[str], cut: str) -> list[dict]:
+        """The forbidden two-card combos this cut breaks: present before
+        the cut, holding ``cut``, and gone after the swap."""
+        key = match_key(cut)
+        before = {pair: c for pair, c in self._forbidden_two_card_combos(names).items()
+                  if key in pair}
+        if not before:
+            return []
+        still = self._forbidden_two_card_combos(after)
+        return [c for pair, c in before.items() if pair not in still]
+
     # -- the checks ----------------------------------------------------------
     def check(self, names: list[str], add: str, cut: str,
               guards: Iterable[str] = CODE_ENFORCED) -> tuple[list, list[NotChecked]]:
@@ -379,6 +423,28 @@ class SpecChecker:
             note("bracket_forced", f"{cut} leaves to bring the deck within Bracket "
                  f"{self.bracket}; fixing_rock, multi_role_cut and engine_cut are not "
                  f"applied to this cut")
+        else:
+            broken = self._combo_forced(names, after, cut)
+            if broken:
+                forced = True
+                parts = []
+                for combo in broken:
+                    cards = list(combo.get("cards") or [])
+                    other = next((c for c in cards if match_key(c) != key), "the other piece")
+                    # Never suggest cutting Sol Ring (the owner's rule) or any
+                    # other universal staple: there the note names no
+                    # alternative cut.
+                    from .staples import is_universal_staple
+                    if is_universal_staple(other):
+                        parts.append(" + ".join(cards))
+                    else:
+                        parts.append(f"{' + '.join(cards)} (cutting {other} instead "
+                                     f"would break it too)")
+                note("bracket_forced",
+                     f"{cut} leaves to break the two-card combo "
+                     f"{'; '.join(parts)}, which Bracket {self.bracket} does not allow; "
+                     f"fixing_rock, multi_role_cut and engine_cut are not applied to "
+                     f"this cut")
 
         if "category_floor" in guards:
             if cut_tags is None:

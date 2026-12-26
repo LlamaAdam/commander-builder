@@ -36,8 +36,20 @@ from .combo_detection import USER_AGENT
 
 ESTIMATE_URL = "https://backend.commanderspellbook.com/estimate-bracket"
 REQUEST_TIMEOUT_SEC = 60
-#: Pause between two requests (the audit sends one per deck).
-REQUEST_SLEEP_SEC = 1.5
+#: Pause between two requests (the audit sends one per deck). Raised from
+#: 1.5 s on 2026-12-26: the owner's first run over 511 decks was answered
+#: HTTP 429 after about 190 requests at 1.5 s.
+REQUEST_SLEEP_SEC = 3.0
+#: On an HTTP 429 with no usable ``Retry-After`` header, wait this long
+#: before asking about the same deck again.
+RATE_LIMIT_WAIT_SEC = 60.0
+#: A ``Retry-After`` longer than this is not waited out; the run gives up.
+RATE_LIMIT_MAX_WAIT_SEC = 900.0
+#: Give up (answer the rest from the cache only) after this many HTTP 429
+#: replies in a row with no good reply in between.
+RATE_LIMIT_GIVE_UP_AFTER = 3
+#: Print one progress line to stderr per this many decks asked.
+PROGRESS_EVERY = 25
 
 # (url, body bytes, headers) -> (status, response headers, body bytes).
 # HTTP error statuses are RETURNED, not raised; only a transport failure
@@ -313,6 +325,24 @@ def _cache_read(key: str, cache_dir: Path, max_age_days: float,
         return None
 
 
+def retry_after_seconds(value, now_unix: float) -> Optional[float]:
+    """Seconds to wait from a ``Retry-After`` header value: a number of
+    seconds, or an HTTP date (RFC 9110 allows both). None when the header
+    is absent or unreadable."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        return max(0.0, float(text))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        return max(0.0, parsedate_to_datetime(text).timestamp() - now_unix)
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
 def estimate_deck(deck_text: str, *, opener: Optional[Opener] = None,
                   cache_dir: Optional[Path] = None, use_cache: bool = True,
                   max_age_days: float = CACHE_MAX_AGE_DAYS,
@@ -352,7 +382,8 @@ def estimate_deck(deck_text: str, *, opener: Optional[Opener] = None,
                     "Commander Spellbook is rate limiting (HTTP 429)"
                     + (f", retry after {wait} s" if wait else "")
                     + "; wait a few minutes and run again",
-                    deck_key=key, rate_limited=True)
+                    deck_key=key, rate_limited=True,
+                    retry_after=retry_after_seconds(wait, now()))
             if status != 200:
                 head = reply["body"][:160].decode("utf-8", "replace").strip()
                 return _not_checked(
@@ -578,23 +609,56 @@ def compare(result: dict, *, deck_text: str, declared: Optional[int],
 class SecondOpinion:
     """Asks Spellbook once per deck across one audit run.
 
-    Holds the politeness state: a pause before every request after the
-    first (cache hits cost no pause), and after one HTTP 429 or one
-    request that got no answer at all, no further request is sent: the
-    remaining decks are answered from the cache or reported "not checked".
+    Holds the politeness state:
+
+    * a pause before every request after the first (cache hits cost no
+      pause and no request);
+    * on an HTTP 429, wait (the ``Retry-After`` header when it gives a
+      usable time, otherwise :data:`RATE_LIMIT_WAIT_SEC`), say so in one
+      line on stderr, and ask about the SAME deck again. Only after
+      :data:`RATE_LIMIT_GIVE_UP_AFTER` 429s in a row is no further request
+      sent; the remaining decks are then answered from the cache or
+      reported "not checked". (Until 2026-12-26 the first 429 ended the
+      run: the owner's 511-deck run lost its last 280 decks that way.)
+    * after one request that got no answer at all (no network), no
+      further request is sent either;
+    * one progress line on stderr per :data:`PROGRESS_EVERY` decks, so a
+      run of several hundred decks does not look hung. ``total`` (set by
+      the audit) is shown when known.
     """
 
     def __init__(self, *, opener: Optional[Opener] = None,
                  cache_dir: Optional[Path] = None, use_cache: bool = True,
                  pause: Optional[float] = None,
-                 sleep: Optional[Callable[[float], None]] = None) -> None:
+                 sleep: Optional[Callable[[float], None]] = None,
+                 rate_limit_wait: Optional[float] = None,
+                 give_up_after: Optional[int] = None,
+                 progress_every: Optional[int] = None,
+                 total: Optional[int] = None) -> None:
         self.cache_dir, self.use_cache = cache_dir, use_cache
         self.pause = REQUEST_SLEEP_SEC if pause is None else pause
+        self.rate_limit_wait = (RATE_LIMIT_WAIT_SEC if rate_limit_wait is None
+                                else rate_limit_wait)
+        self.give_up_after = (RATE_LIMIT_GIVE_UP_AFTER if give_up_after is None
+                              else max(1, give_up_after))
+        self.progress_every = PROGRESS_EVERY if progress_every is None else progress_every
+        self.total = total
         self._sleep = sleep or time.sleep
         self.requests_sent = 0
+        self.decks_asked = 0
+        self.from_cache = 0
+        self.rate_limit_waits = 0
         self.rate_limited = False
+        self._in_a_row = 0
         self._skip_reason = ""
         self._inner = opener or _urllib_opener
+
+    def _say(self, line: str) -> None:
+        from .swap_process import plain
+        try:
+            print(plain(line), file=sys.stderr, flush=True)
+        except Exception:  # noqa: BLE001 - a closed stderr must not stop the audit
+            pass
 
     def _opener(self, url: str, body: bytes, headers: dict):
         if self.requests_sent:
@@ -602,19 +666,48 @@ class SecondOpinion:
         self.requests_sent += 1
         return self._inner(url, body, headers)
 
+    def _ask_once(self, deck_text: str) -> dict:
+        return estimate_deck(deck_text, opener=self._opener,
+                             cache_dir=self.cache_dir, use_cache=self.use_cache,
+                             skip_reason=self._skip_reason)
+
     def ask(self, deck_text: str) -> dict:
-        result = estimate_deck(deck_text, opener=self._opener,
-                               cache_dir=self.cache_dir, use_cache=self.use_cache,
-                               skip_reason=self._skip_reason)
+        result = self._ask_once(deck_text)
+        while result.get("rate_limited") and not result.get("skipped"):
+            self._in_a_row += 1
+            wait = result.get("retry_after")
+            if wait is None or wait <= 0:
+                wait = self.rate_limit_wait
+            if self._in_a_row >= self.give_up_after or wait > RATE_LIMIT_MAX_WAIT_SEC:
+                self.rate_limited = True
+                self._skip_reason = (
+                    "skipped: Commander Spellbook rate limited an earlier deck in "
+                    "this run; run again later (decks already answered are cached)")
+                why = (f"{self._in_a_row} times in a row" if self._in_a_row >= self.give_up_after
+                       else f"and asks for a wait of {wait:.0f} s")
+                self._say(f"Spellbook: rate limited (HTTP 429) {why}; giving up, the "
+                          f"remaining decks are answered from the cache only")
+                break
+            self.rate_limit_waits += 1
+            self._say(f"Spellbook: rate limited (HTTP 429) after {self.requests_sent} "
+                      f"request(s); waiting {wait:.0f} s, then asking about the same "
+                      f"deck again")
+            self._sleep(wait)
+            result = self._ask_once(deck_text)
         if result.get("skipped"):
             result["rate_limited"] = self.rate_limited
-        elif result.get("rate_limited"):
-            self.rate_limited = True
-            self._skip_reason = ("skipped: Commander Spellbook rate limited an "
-                                 "earlier deck in this run; run again in a few minutes")
         elif result.get("unreachable"):
             self._skip_reason = ("skipped: Commander Spellbook could not be "
                                  "reached for an earlier deck in this run")
+        elif not result.get("rate_limited") and not result.get("from_cache"):
+            self._in_a_row = 0  # any other answer from the server ends the streak
+        self.decks_asked += 1
+        if result.get("from_cache"):
+            self.from_cache += 1
+        if self.progress_every and self.decks_asked % self.progress_every == 0:
+            of = f" of {self.total}" if self.total else ""
+            self._say(f"Spellbook: {self.decks_asked}{of} decks done "
+                      f"({self.requests_sent} request(s) sent, {self.from_cache} from the cache)")
         return result
 
 

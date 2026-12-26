@@ -120,6 +120,9 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
         return []
     reasons: list[str] = []
 
+    # Names are joined with "; ": a card name can hold a comma, and the
+    # owner's first run read "4 Game Changers ... (Ad Nauseam, Demonic
+    # Consultation, Narset, Parter of Veils, Thassa's Oracle)" as five.
     gcs = list(signals.get("game_changers") or [])
     fast = list(signals.get("permanent_fast_mana") or [])
     cap = rule.max_game_changers
@@ -127,24 +130,24 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
         if cap == 0:
             reasons.append(
                 f"{len(gcs)} Game Changer{'s' if len(gcs) != 1 else ''} "
-                f"({', '.join(gcs)}) — Bracket {declared} allows none"
+                f"({'; '.join(gcs)}) - Bracket {declared} allows none"
             )
         else:
             reasons.append(
                 f"{len(gcs)} Game Changers exceeds Bracket {declared}'s "
-                f"{_word(cap)} ({', '.join(gcs)})"
+                f"{_word(cap)} ({'; '.join(gcs)})"
             )
     fast_cap = rule.max_permanent_fast_mana
     if fast_cap == 0 and cap:
         reasons.extend(
-            f"{card} is {_rules.PERMANENT_FAST_MANA} — not allowed in "
+            f"{card} is {_rules.PERMANENT_FAST_MANA} - not allowed in "
             f"Bracket {declared}" for card in fast
         )
     elif fast_cap and len(fast) > fast_cap:
         reasons.append(
             f"{len(fast)} {_rules.PERMANENT_FAST_MANA} Game Changers "
             f"exceeds Bracket {declared}'s {_word(fast_cap)} "
-            f"({', '.join(fast)})"
+            f"({'; '.join(fast)})"
         )
 
     from .bracket_estimator import _detect_game_ending_combos
@@ -179,21 +182,63 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
     if not rule.multiple_extra_turns:
         if len(turns) >= 2:
             reasons.append(
-                f"{len(turns)} extra-turn cards ({', '.join(turns)}) — "
+                f"{len(turns)} extra-turn cards ({'; '.join(turns)}) - "
                 f"Bracket {declared} expects at most one"
             )
         elif turns and engines:
             reasons.append(
                 f"1 extra-turn card ({turns[0]}) with a repeatable "
-                f"recursion engine ({', '.join(engines[:3])}) — built to "
+                f"recursion engine ({'; '.join(engines[:3])}) - built to "
                 f"take more than one extra turn"
             )
     if signals.get("mld_cards") and not rule.mass_land_denial:
         reasons.append(
             f"mass land denial ({'; '.join(_with_why(signals, 'mld_cards', 'mld_shapes', name))}) "
-            f"— only Bracket 5 allows it"
+            f"- only Bracket 5 allows it"
         )
-    return reasons
+    return _dedupe([_plain(r) for r in reasons])
+
+
+def _plain(text: str) -> str:
+    """The owner's style rule (no em dash, en dash or curly quotes)."""
+    from .swap_process import plain
+    return plain(text)
+
+
+def _dedupe(lines: list[str]) -> list[str]:
+    return list(dict.fromkeys(lines))
+
+
+def _refresh_command() -> str:
+    from .game_changers import REFRESH_COMMAND
+    return REFRESH_COMMAND
+
+
+def is_owner_deck(filename: str) -> bool:
+    """``--mine``: the owner's own decks. File names starting ``[USER]``,
+    without the generated ``__tier3_*`` variants the pipeline writes
+    beside them."""
+    name = Path(filename).name
+    return name.startswith("[USER]") and "__tier3_" not in name
+
+
+def step10_adds_something(row: dict, reasons: list[str]) -> bool:
+    """Is a step-10 row worth its own line under a listed deck?
+
+    The reasons above it already name every combo that floors the deck,
+    so by default a row is printed only when it says something they do
+    not: its label is ``common_reading`` or ``gray_area`` (a reading, not
+    the official text), or it is a two-card combo no reason names.
+    ``--step10`` prints every row; ``--json`` always carries all of them.
+    """
+    if row.get("verdict_label") in ("common_reading", "gray_area"):
+        return True
+    cards = row.get("cards") or []
+    if len(cards) != 2:
+        return False
+    pair = " + ".join(cards).lower()
+    flipped = " + ".join(reversed(cards)).lower()
+    return not any(pair in r.lower() or flipped in r.lower() for r in reasons)
 
 
 def _with_why(signals: dict, cards_key: str, shapes_key: str, name) -> list[str]:
@@ -267,8 +312,8 @@ def _estimate(deck_text: str, declared: Optional[int], path: Optional[Path],
         where = "Scryfall" if online else "the local oracle cache"
         unchecked.append(
             f"curve: {len(missing)} card(s) not in {where}"
-            + (" — average mana value unavailable" if avg_cmc is None
-               else " — average mana value is partial")
+            + (" - average mana value unavailable" if avg_cmc is None
+               else " - average mana value is partial")
         )
     if (result.get("signals") or {}).get("salt_count") is None:
         unchecked.append("salt: no local EDHREC salt cache")
@@ -357,9 +402,11 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         f"{' + '.join(c.get('cards') or [])}: needs "
         + "; ".join(f"{d['name']}" + (f" x{d['need']}" if d.get("need", 1) > 1 else "")
                     for d in c.get("requires_detail") or [] if d.get("state") == "missing")
-        + " — none in the deck"
+        + " - none in the deck"
         for c in combos_missing_a_piece(text)
     ]
+    finding["combos_not_counted"] = _dedupe(
+        [_plain(c) for c in finding["combos_not_counted"]])
     finding["ban_check"] = _ban_check(text, online)
     finding["banned"] = [b["card"] for b in finding["ban_check"]["banned"]]
     finding["not_counted"] = not_counted_notes(text, result.get("signals") or {})
@@ -374,7 +421,7 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
     )
     if result.get("mismatch_level") == "low_signal":
         finding["estimate_note"] = (
-            f"estimates B{result['estimate']}? — insufficient signal "
+            f"estimates B{result['estimate']}? - insufficient signal "
             f"(low confidence)"
         )
     else:
@@ -402,7 +449,7 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         # (a rule added to the estimator but not here), fall back to the
         # estimator's own floor lines rather than list a deck silently.
         finding["reasons"] = reasons or [
-            r for r in result["reasons"] if r.startswith("floor")
+            _plain(r) for r in result["reasons"] if r.startswith("floor")
         ]
         finding["reasons"] += [line for floor, line in case_lines if floor > declared]
         finding["contradicted"] = True
@@ -427,8 +474,12 @@ def _combo_check(text: str, unchecked: list[str]) -> tuple[list[dict], list[tupl
 
 
 def audit_dir(deck_dirs: list[Path], *, online: bool = False,
-              spellbook=None) -> dict:
+              spellbook=None, mine: bool = False) -> dict:
     """Audit every ``*.dck`` directly inside each of ``deck_dirs``.
+
+    ``mine`` audits only the owner's decks (:func:`is_owner_deck`); the
+    others are not read at all (and, with ``spellbook``, not asked about)
+    and are counted in ``hidden_not_mine``.
 
     ``spellbook`` (True, or a ``spellbook_bracket.SecondOpinion``) adds
     Commander Spellbook's estimate to every finding; see :func:`audit_deck`.
@@ -439,16 +490,28 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
     findings: list[dict] = []
     missing_dirs: list[str] = []
     global_unchecked: list[str] = []
+    hidden = [0]
+
+    def _wanted(deck_dir: Path) -> list[Path]:
+        paths = sorted(deck_dir.glob("*.dck"))
+        if not mine:
+            return paths
+        keep = [p for p in paths if is_owner_deck(p.name)]
+        hidden[0] += len(paths) - len(keep)
+        return keep
 
     def _run() -> None:
+        todo: list[Path] = []
         for deck_dir in deck_dirs:
             deck_dir = Path(deck_dir)
             if not deck_dir.is_dir():
                 missing_dirs.append(str(deck_dir))
                 continue
-            for path in sorted(deck_dir.glob("*.dck")):
-                findings.append(audit_deck(path, online=online,
-                                           spellbook=spellbook))
+            todo.extend(_wanted(deck_dir))
+        if spellbook is not None and getattr(spellbook, "total", 0) is None:
+            spellbook.total = len(todo)  # for the progress line of a long run
+        for path in todo:
+            findings.append(audit_deck(path, online=online, spellbook=spellbook))
 
     if online:
         _run()
@@ -456,8 +519,9 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         with offline_game_changers() as bundled:
             if bundled:
                 global_unchecked.append(
-                    "Game Changers: no trusted local cache — the bundled "
-                    "list was used"
+                    "Game Changers: no trusted local cache - the bundled "
+                    "list was used (to refresh it, with internet:  "
+                    + _refresh_command() + ")"
                 )
             _run()
     tagged = [f for f in findings if f["declared"] is not None]
@@ -465,6 +529,8 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
     return {
         "rules_as_of": _rules.RULES_AS_OF,
         "online": online,
+        "mine": mine,
+        "hidden_not_mine": hidden[0],
         "deck_dirs": [str(d) for d in deck_dirs],
         "missing_dirs": missing_dirs,
         "decks_scanned": len(findings),
@@ -577,9 +643,13 @@ def _banned_lines(report: dict) -> list[str]:
     return [plain(line) for line in lines]
 
 
-def format_text(report: dict) -> str:
+def format_text(report: dict, *, step10: bool = False) -> str:
+    """The report as text. ``step10`` prints every step-10 row under a
+    listed deck; by default only the rows that add something to the
+    reasons above them (:func:`step10_adds_something`)."""
+    step10_hidden = 0
     lines = [
-        f"Bracket audit — decks whose [B<n>] tag the rules of "
+        f"Bracket audit - decks whose [B<n>] tag the rules of "
         f"{report['rules_as_of']} contradict",
         f"  mode: {'online' if report['online'] else 'offline (local caches only)'}"
         f"   read-only: nothing is written, renamed or retagged",
@@ -587,6 +657,11 @@ def format_text(report: dict) -> str:
         f"{report['decks_tagged']} tagged, {report['untagged']} untagged, "
         f"{report['unreadable']} unreadable",
     ]
+    if report.get("mine"):
+        lines.append(
+            f"  --mine: only decks whose file name starts [USER] (generated "
+            f"__tier3_ variants left out); {report.get('hidden_not_mine', 0)} "
+            f"other deck(s) hidden")
     for d in report["missing_dirs"]:
         lines.append(f"  WARNING: deck directory not found: {d}")
     lines.append("")
@@ -603,8 +678,15 @@ def format_text(report: dict) -> str:
         lines.extend(f"      (not checked: {u})" for u in f["unchecked"])
         lines.extend(f"      (not counted: {c})" for c in f.get("combos_not_counted") or [])
         lines.extend(f"      (not counted: {c})" for c in f.get("not_counted") or [])
-        lines.extend(f"      step 10: {r['line']}" for r in f.get("combo_check") or []
-                     if r["bracket_floor"] > 1)
+        seen_lines: set[str] = set()
+        for r in f.get("combo_check") or []:
+            if r["bracket_floor"] <= 1 or r["line"] in seen_lines:
+                continue
+            seen_lines.add(r["line"])
+            if step10 or step10_adds_something(r, f["reasons"]):
+                lines.append(f"      step 10: {r['line']}")
+            else:
+                step10_hidden += 1
     lines += _banned_lines(report)
     flagged = [f for f in report["findings"] if f.get("rule_zero_flags")]
     if flagged:
@@ -625,18 +707,22 @@ def format_text(report: dict) -> str:
         f"insufficient signal: {report['insufficient_signal']}   "
         f"with a banned card: {len(report.get('with_banned_cards') or [])}",
     ]
+    if step10_hidden:
+        lines.append(
+            f"  step 10: {step10_hidden} line(s) that only repeat a reason "
+            f"above are not shown; --step10 prints them")
     for u in report["unchecked"]:
         lines.append(f"  not checked: {u}")
     if report["decks_with_unchecked"]:
         lines.append(
             f"  not checked: {report['decks_with_unchecked']} deck(s) had "
             f"cards missing from the local caches (curve / salt signals "
-            f"only — the rule floors above are name-based and complete); "
+            f"only - the rule floors above are name-based and complete); "
             f"--json lists them per deck"
         )
     if report.get("spellbook"):
         lines += _spellbook_lines(report)
-    return "\n".join(lines)
+    return "\n".join(_plain(line) for line in lines)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -659,19 +745,29 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="second opinion: also ask Commander Spellbook's "
                          "bracket estimator about each deck and show where "
                          "it disagrees (network; one request per deck, "
-                         "about 1.5 s apart, answers cached under "
+                         "about 3 s apart, a rate limit is waited out, "
+                         "progress on stderr, answers cached under "
                          "data/spellbook_bracket/). Unofficial and may lag "
                          "the 2026-12-14 rules; changes no verdict")
     ap.add_argument("--spellbook-refresh", action="store_true",
                     help="with --spellbook: ignore cached answers and ask again")
+    ap.add_argument("--mine", action="store_true",
+                    help="only the owner's decks: file names starting [USER], "
+                         "without the generated __tier3_ variants; the summary "
+                         "says how many other decks were hidden")
+    ap.add_argument("--step10", action="store_true",
+                    help="print every swap-process step-10 line under a listed "
+                         "deck (default: only the lines that add something to "
+                         "the reasons above them)")
     args = ap.parse_args(argv)
     dirs = [Path(d) for d in (args.deck_dir or [DECK_DIR])]
     spellbook = None
     if args.spellbook or args.spellbook_refresh:
         from .spellbook_bracket import SecondOpinion
         spellbook = SecondOpinion(use_cache=not args.spellbook_refresh)
-    report = audit_dir(dirs, online=args.online, spellbook=spellbook)
-    print(json.dumps(report, indent=2) if args.json else format_text(report))
+    report = audit_dir(dirs, online=args.online, spellbook=spellbook, mine=args.mine)
+    print(json.dumps(report, indent=2) if args.json
+          else format_text(report, step10=args.step10))
     if report["missing_dirs"] and not report["decks_scanned"]:
         return 2
     return 0

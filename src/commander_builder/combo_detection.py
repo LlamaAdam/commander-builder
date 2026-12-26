@@ -182,10 +182,21 @@ def _split_by_requirements(deck_text: str, combos: list[dict] | None,
     resolver = lookup or _cached_scryfall
     counted: list[dict] = []
     not_counted: list[dict] = []
+    seen_rows: set[tuple] = set()
     for combo in pool:
         cards = combo.get("cards") or []
         if len(cards) < 2 or not all(c.lower() in have for c in cards):
             continue
+        # 2026-12-26: Spellbook lists some combos as two variants that are
+        # identical in every field kept here (four card sets in the
+        # 2026-12-22 top-1,500 capture, e.g. Springheart Nantuko + Lotus
+        # Cobra), and the audit printed each twice. One row per distinct
+        # (cards, result, required pieces).
+        row_key = (frozenset(c.lower() for c in cards), str(combo.get("produces") or ""),
+                   json.dumps(combo.get("requires") or [], sort_keys=True))
+        if row_key in seen_rows:
+            continue
+        seen_rows.add(row_key)
         if not combo.get("requires"):
             counted.append(combo)
             continue

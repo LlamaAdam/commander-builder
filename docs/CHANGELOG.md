@@ -6,6 +6,36 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 - Fixes from the owner's first real audit run (511 decks)
+
+- **A land never fills "Permanent Castable for {C}".** `combo_requires`
+  read a card with no mana cost as cost {0}, so an Island, Command Tower,
+  Urza's Saga or Godless Shrine completed Hullbreaker Horror + Sol Ring.
+  `mana=` now matches a printed cost only.
+- **"All permanents" is not always land denial.** All Is Dust, Ravnica at
+  War, Season of Gathering, Cataclysmic Gearhulk and Ajani, Nacatl Pariah
+  were read as mass land denial and floored decks at Bracket 5. The shape
+  now needs the object list to take in lands; a colour, "nonland", a
+  chosen type, a name or a mana value narrows it away. A second real pool
+  (89 cards) pins it. The bundled lists (95 land denial, 51 extra turn)
+  were re-read card by card and are unchanged.
+- **A cut that breaks a forbidden two-card combo passes the engine rule.**
+  `swap_process_guards` exempts it from fixing_rock / multi_role_cut /
+  engine_cut, as it already did for a Game Changer cut. Category floors
+  still apply; the note names the combo and the other piece.
+- **`--spellbook` waits out a rate limit** (Retry-After or 60 s, same deck
+  again, gives up after three in a row), pauses 3 s between requests and
+  prints progress to stderr every 25 decks.
+- **Audit text**: `--mine` (only `[USER]` decks, no `__tier3_` variants),
+  step-10 lines only when they add to the reasons (`--step10` prints all),
+  card lists joined with `; `, plain punctuation, and the bundled Game
+  Changers warning names the command to run
+  (`python -m commander_builder.game_changers --refresh`).
+- **Mystic Sanctuary is a one-shot rebuy**, not a repeatable engine: one
+  extra-turn card beside it no longer floors a deck at Bracket 4.
+- A combo Spellbook lists twice is one row; a piece count says what the
+  pieces beyond the named cards are.
+
 ### 2026-12-26 — Sim reporting gaps closed (no-result games, weak evidence, never-played cards)
 
 The three sim-accuracy changes of this date each listed what they left
