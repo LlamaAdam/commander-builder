@@ -6,6 +6,52 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-26 — Never-cast added cards: the swap is marked "not tested"
+
+Owner decision: "a swap whose new card was drawn but never cast gets
+marked 'not tested'". Forge's AI plays some cards badly or never casts
+them, so a swap could look worse or no different only because the new
+card was never played.
+
+- **New module `sim_card_use`.** For each card a swap adds, it records
+  how many logged games the new list drew it and cast it. The numbers
+  come from `flow_report` (no second log parser), run on the game output
+  the A/B harness already holds: `run_ab_simulation` /
+  `run_ab_parallel` tally the new list's seat (`ABResult.card_use_b`,
+  working data, not serialised) and `commander-compare` does the same per
+  pod.
+- **The rule.** An added non-land card that was cast in no logged game
+  and never had an ability activated makes the evidence `not_tested`.
+  States per card: `cast`, `used_not_cast` (an ability was activated:
+  cycling, channel, anything from hand), `land` (exempt: lands are played,
+  not cast; a played land counts as used), `drawn_never_cast`,
+  `not_drawn`, and `never_cast` (stock Forge does not log draws, so it is
+  one of the previous two; only the patched Flow build can tell them
+  apart). A game killed by the wall timeout prints no log and is not a
+  logged game.
+- **Verdict.** Wins, win rates, margins and the significance test are
+  unchanged. A `reverted` or `neutral` verdict on not-tested evidence is
+  reported as "not tested"; `kept` stays, with the note. The knowledge
+  log's `verdict` column only accepts its five existing labels, so such
+  a row stores `inconclusive` (which every kept / reverted / neutral
+  tally already skips) and keeps the label the maths gave in
+  `sim_report.added_card_use.verdict_before`. **Verdicts on new runs can
+  differ from before for this reason.**
+- **Where it shows.** `sim_report.added_card_use` (additive JSON; rows
+  without it read as "not tracked"), the auto-curate CLI summary and
+  `[sim]` stderr lines, the row's `verdict_notes`, `commander-improve`
+  search and replication rows, `commander-iterate` (analyst reasoning;
+  lessons dropped), the `commander-compare` summary and report JSON, the
+  web compare payload (`added_card_use`, and `suggested_verdict` turns
+  reverted / neutral into inconclusive with the reason), and the swap
+  ledger (`sim_verdict` = `not_tested` on the rows whose own `card_in`
+  was never played, reason in `sim_source`).
+- **Not covered.** A card put into play without being cast and never
+  activated reads as not cast (the log has no line for it); the note
+  says so. Bandit pull rewards still use the raw margin. Gauntlet runs
+  are not tracked. A never-seen card whose type is not in the local card
+  cache cannot be recognised as a land; the note says so.
+
 ### 2026-12-26 — Owner decisions: finished games only, ramp floor 8, ramp exempt from the quadrant flag
 
 - **A/B verdicts score finished games only by default.** The owner

@@ -577,6 +577,11 @@ def _execute_swap(
         # Weak-evidence caution for combo / control decks and cards
         # (sim_evidence): advisory text + machine-readable reasons.
         "evidence_caution": getattr(report, "evidence_caution", None),
+        # Was each added card actually played? (sim_card_use.) None for a
+        # run with no parsed game log; the browser shows the text and the
+        # suggestion below turns "reverted" / "neutral" into
+        # "inconclusive" when an added card was never cast.
+        "added_card_use": getattr(report, "added_card_use", None),
         "margin": report.margin,
         "total_games": report.total_games,
         "timestamp": report.timestamp,
@@ -589,6 +594,7 @@ def _execute_swap(
         # rather than being re-implemented in JavaScript.
         "suggested_verdict": suggested_verdict(
             report.old_stats.wins, report.new_stats.wins,
+            added_card_use=getattr(report, "added_card_use", None),
         ),
         # Sprint 1B telemetry: tell the UI when adaptive early-stop cut the
         # run short so the user knows the verdict is robust despite fewer

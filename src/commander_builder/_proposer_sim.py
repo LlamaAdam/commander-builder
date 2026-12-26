@@ -211,6 +211,18 @@ def _ab_to_iteration_fields(ab_result, *, old_deck=None, new_deck=None) -> dict:
             caution = weak_evidence_for_paths(old_deck, new_deck)
             if caution is not None:
                 fields["sim_report"]["evidence_caution"] = caution
+        # Was each ADDED card actually played? (sim_card_use, 2026-12-26.)
+        # Additive key; absent when the run kept no game log or the lists
+        # are not named, and then the row reads as "not tracked". It does
+        # not change any field computed below; the caller relabels the
+        # verdict with ``sim_card_use.stamp_verdict``.
+        if old_deck is not None and new_deck is not None:
+            from .sim_card_use import REPORT_KEY, added_card_use_for_paths
+
+            use = added_card_use_for_paths(
+                getattr(ab_result, "card_use_b", None), old_deck, new_deck)
+            if use is not None:
+                fields["sim_report"][REPORT_KEY] = use
     # One margin convention (2026-09-03, R3 C-14): the shared helper
     # returns None when no game was decisive, and the key is then
     # OMITTED (the column stays NULL) exactly like the win-rate keys.
@@ -533,6 +545,21 @@ def _run_sim_and_record(
 
     for line in _caution_lines(caution):
         print(f"[sim] {line}", file=sys.stderr, flush=True)
+    # Added card never played -> a 'reverted' / 'neutral' verdict is
+    # reported as 'not_tested' and stored as 'inconclusive' (the verdict
+    # column's vocabulary is closed); 'kept' stays. sim_card_use has the
+    # rule. Numbers are untouched; the verdict the maths gave is kept in
+    # the block as ``verdict_before``.
+    from .sim_card_use import REPORT_KEY as _USE_KEY
+    from .sim_card_use import card_use_lines as _use_lines
+    from .sim_card_use import stamp_verdict as _stamp_verdict
+
+    verdict = _stamp_verdict(sim_fields.get("sim_report"), verdict)
+    card_use = (sim_fields.get("sim_report") or {}).get(_USE_KEY)
+    if isinstance(sim_payload, dict) and card_use is not None:
+        sim_payload[_USE_KEY] = card_use
+    for line in _use_lines(card_use):
+        print(f"[sim] {line}", file=sys.stderr, flush=True)
     # Verdict provenance (2026-08-20, R2-P06): stamp the exact
     # parameters this verdict was computed under into the row's
     # sim_report, so it is auditable without knowing which code
@@ -601,6 +628,8 @@ def _run_sim_and_record(
             note += "; " + "; ".join(extra)
         if caution and caution.get("weak_evidence"):
             note += "; " + caution["text"]
+        if card_use and card_use.get("not_tested"):
+            note += "; " + card_use["text"]
     elif status == "skipped":
         note = f"A/B sim skipped: {ab_result.error or 'unknown reason'}"
     elif status == "failed":

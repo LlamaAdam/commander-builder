@@ -861,8 +861,21 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
 
                 for line in caution_lines(sim_result_payload.get("evidence_caution")):
                     print(f"  {line}")
+                from .sim_card_use import REPORT_KEY, card_use_lines
+
+                card_use = sim_result_payload.get(REPORT_KEY)
+                for line in card_use_lines(card_use):
+                    print(f"  {line}")
                 if sim_verdict:
-                    print(f"  verdict: {sim_verdict}")
+                    shown = (card_use or {}).get("verdict_reported") or sim_verdict
+                    if shown != sim_verdict:
+                        # Added card never played (sim_card_use): the log
+                        # stores 'inconclusive'; say what it means here.
+                        print(f"  verdict: not tested (stored as {sim_verdict}; "
+                              f"the maths alone said "
+                              f"{card_use.get('verdict_before')})")
+                    else:
+                        print(f"  verdict: {sim_verdict}")
     return 0
 
 

@@ -140,11 +140,19 @@ class ABResult:
     clock_draw_wins_b: int = 0
     # Label for the timeout scoring behind wins_a/wins_b, like draw_policy.
     timeout_policy: str = "credit_active_seat"
+    # Per-card use of deck B (the NEW list) over the games that printed a
+    # game log (2026-12-26, see sim_card_use): which cards it drew, cast
+    # and activated. Working data for the "was the added card ever
+    # played?" check. NOT serialised by to_dict (it holds a row per card
+    # of the deck); writers that know the two lists store the small
+    # ``added_card_use`` block built from it instead.
+    card_use_b: Optional[dict] = None
 
     def to_dict(self) -> dict:
         from .sim_outcomes import outcome_breakdown
 
         d = asdict(self)
+        d.pop("card_use_b", None)
         # Derived view (rates, played-out wins, the pair the verdict uses);
         # recomputable from the fields above, stored for readers of the
         # knowledge-log sim_report blob and the dashboard.
@@ -183,6 +191,8 @@ def run_ab_simulation(
     # time. (Both are local imports, so cost is one-time per call.)
     from .log_parser import parse as _parse_sim
     from .game_analyzer import analyze as _analyze_match
+    from .sim_card_use import merge_tallies as _merge_card_use
+    from .sim_card_use import tally_log as _tally_card_use
     # Lazy too — forge_runner re-exports this module, so a module-level
     # import here would be circular (see module docstring).
     from .forge_runner import ForgeRunner
@@ -320,6 +330,12 @@ def run_ab_simulation(
 
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
+
+        # What the NEW list drew / cast / activated this game, by SEAT for
+        # the same reason as the wins (sim_card_use; never raises, None
+        # when the output holds no game log).
+        result.card_use_b = _merge_card_use(
+            result.card_use_b, _tally_card_use(sim.stdout, seat_b))
 
         # Forge's own clock stopped this game ("Stopping slow match as
         # draw"). Counted as its own outcome. log_parser has already taken
@@ -1391,6 +1407,8 @@ def run_ab_parallel(
         release_profile_pool(locks)
 
     # --- aggregate the chunks back into one ABResult -----------------------
+    from .sim_card_use import merge_tallies as _merge_card_use
+
     a_turn_weight = b_turn_weight = 0.0
     statuses: list[str] = []
     errors: list[str] = []
@@ -1409,6 +1427,8 @@ def run_ab_parallel(
         result.clock_draws += res.clock_draws
         result.clock_draw_wins_a += res.clock_draw_wins_a
         result.clock_draw_wins_b += res.clock_draw_wins_b
+        result.card_use_b = _merge_card_use(
+            result.card_use_b, getattr(res, "card_use_b", None))
         result.seat_orders.extend(res.seat_orders)
         result.turn_samples_a += res.turn_samples_a
         result.turn_samples_b += res.turn_samples_b

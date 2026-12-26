@@ -228,6 +228,30 @@ def _covers(row: Row, added_keys: set[str], removed_keys: set[str]) -> bool:
             and match_key(row["card_out"]) in removed_keys)
 
 
+def _not_tested_view(row: Row, cells: dict[str, str], source: str,
+                     block: object, maths_verdict: str) -> tuple[dict[str, str], str]:
+    """Cells and source for ONE row, given the run's ``added_card_use``
+    block (``sim_card_use``; None for a run that did not track it).
+
+    2026-12-26. When the row's own ``card_in`` was never played in the
+    sims (drawn and never cast, never drawn, or never cast with draws not
+    logged), the sim says nothing about that card: a 'reverted' /
+    'neutral' verdict is written as ``not_tested`` and the source says
+    why. A 'kept' verdict stays, with the note. Win rates and margin are
+    the run's numbers, unchanged. A run with no block writes the row
+    exactly as before."""
+    from .sim_card_use import VERDICT_NOT_TESTED, card_state, reported_verdict
+
+    entry = card_state(block if isinstance(block, dict) else None, row["card_in"])
+    if not entry or entry.get("tested", True):
+        return cells, source
+    out = dict(cells)
+    shown = reported_verdict(maths_verdict, {"not_tested": True})
+    if shown == VERDICT_NOT_TESTED:
+        out["sim_verdict"] = VERDICT_NOT_TESTED
+    return out, f"{source}; not tested: {entry.get('text')}"
+
+
 def _write_sim(row: Row, cells: dict[str, str], source: str, overwrite: bool) -> int:
     # All four cells move together with their source: a row must never
     # show one run's win rates beside another run's verdict.
@@ -272,6 +296,12 @@ def fill_sim_from_iterations(rows: list[Row], iterations: Iterable,
                 "sim_verdict": it.verdict,
             }
             source = f"knowledge_log iteration {it.id}; {_batch_note(n)}"
+            block = (it.sim_report or {}).get("added_card_use") \
+                if isinstance(it.sim_report, dict) else None
+            # The log stores 'inconclusive' for a relabelled verdict and
+            # keeps what the maths said in the block.
+            maths = (block or {}).get("verdict_before") or it.verdict
+            cells, source = _not_tested_view(row, cells, source, block, maths)
             changed += _write_sim(row, cells, source, overwrite)
             break
     return changed
@@ -326,8 +356,15 @@ def fill_sim_from_report(rows: list[Row], report: dict, *,
     # had built its report from bare names.
     added_keys = {match_key(_strip_qty(a)) for a in added}
     removed_keys = {match_key(_strip_qty(r)) for r in removed}
-    return sum(_write_sim(row, cells, source, True)
-               for row in rows if _covers(row, added_keys, removed_keys))
+    block = report.get("added_card_use")
+    changed = 0
+    for row in rows:
+        if not _covers(row, added_keys, removed_keys):
+            continue
+        row_cells, row_source = _not_tested_view(
+            row, cells, source, block, cells["sim_verdict"])
+        changed += _write_sim(row, row_cells, row_source, True)
+    return changed
 
 
 # --------------------------------------------------------------------------- #

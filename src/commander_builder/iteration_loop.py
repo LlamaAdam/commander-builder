@@ -344,6 +344,21 @@ def run_one_iteration(
             rule=(f"analyst.{verdict.source}: binomial_two_sided_p < alpha "
                   f"over >= min_decisive decisive"),
         )
+        # Added card never played in the sims (sim_card_use, 2026-12-26):
+        # a 'reverted' / 'neutral' label is stored as 'inconclusive' (the
+        # verdict column's vocabulary is closed) and said to be "not
+        # tested"; the label the maths gave stays in the report block.
+        # Its lessons are dropped: they would be lessons about a card
+        # the pilot never played. Numbers below are unchanged.
+        from .sim_card_use import REPORT_KEY as _USE_KEY, stamp_verdict
+        _stored = stamp_verdict(sim_report_row, verdict.label)
+        if _stored != verdict.label:
+            verdict.reasoning = (
+                f"{sim_report_row[_USE_KEY]['text']} On the numbers alone the "
+                f"verdict was '{verdict.label}': {verdict.reasoning}"
+            )
+            verdict.label = _stored
+            verdict.lessons = []
         # Draws AND filler wins are excluded from the denominator. If
         # every attributed game drew or went to a filler there is no
         # head-to-head sample — record NULL win rates rather than a fake

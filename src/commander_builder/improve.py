@@ -492,12 +492,24 @@ def _default_replicate_fn(
                       "decisive": None, "margin": None}
     else:
         verdict = _verdict_from_ab(ab, margin=args.sim_margin)
+        # Added card never played in run 2 -> a 'reverted' / 'neutral'
+        # second verdict is stored as 'inconclusive' and said to be "not
+        # tested" (sim_card_use, 2026-12-26). 'kept' is unaffected.
+        from .sim_card_use import added_card_use_for_paths, stored_verdict
+
+        card_use = added_card_use_for_paths(
+            getattr(ab, "card_use_b", None), base_path, candidate_path)
+        maths_verdict = verdict
+        verdict = stored_verdict(verdict, card_use)
         wins_a = getattr(ab, "wins_a", None)
         wins_b = getattr(ab, "wins_b", None)
         margin = (wins_b - wins_a) if (wins_a is not None
                                        and wins_b is not None) else None
         split = (f"old={wins_a} new={wins_b} over "
                  f"{getattr(ab, 'games', 0)} games" + _outcome_note(ab))
+        if verdict != maths_verdict:
+            split += (f"; not tested, the maths alone said {maths_verdict}: "
+                      + card_use["text"])
         if verdict == "kept":
             rep = Replication(
                 verdict=verdict, confirmed=True, margin=margin,
@@ -525,6 +537,12 @@ def _default_replicate_fn(
             "margin": margin,
             "status": getattr(ab, "status", None),
         }
+        if card_use is not None:
+            from .sim_card_use import REPORT_KEY, reported_verdict
+
+            run2[REPORT_KEY] = {
+                **card_use, "verdict_before": maths_verdict,
+                "verdict_reported": reported_verdict(maths_verdict, card_use)}
     # No per-run copy of the provenance: both runs were scored with the
     # same args, and the row carries one authoritative
     # SIM_REPORT_VERDICT_PARAMS_KEY below. Two copies could drift.
@@ -1047,6 +1065,15 @@ def _log_bandit_pull(
     )
     if replication is not None:
         report[SIM_REPORT_REPLICATION_KEY] = replication
+    # Was the pulled card actually played? (sim_card_use.) A logged pull is
+    # always 'kept', so this is a note on the row, never a relabel.
+    from .sim_card_use import REPORT_KEY as _USE_KEY
+    from .sim_card_use import added_card_use_for_paths, stamp_verdict
+
+    _use = added_card_use_for_paths(getattr(ab, "card_use_b", None), base, candidate)
+    if _use is not None:
+        report[_USE_KEY] = _use
+        stamp_verdict(report, verdict)
 
     adds = list(proposal.applied_adds)
     cuts = list(proposal.applied_cuts)

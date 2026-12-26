@@ -1038,6 +1038,17 @@ function renderProposeResult(container, body) {
     ));
   }
 
+  // Added card never played in the sims (sim_card_use): the result says
+  // nothing about that card. Older reports have no such field.
+  if (body.added_card_use && body.added_card_use.not_tested
+      && body.added_card_use.text) {
+    wrap.appendChild(el(
+      "p",
+      { class: "muted", style: "margin-top: 4px; font-size: 12px;" },
+      body.added_card_use.text,
+    ));
+  }
+
   // Sprint 1C telemetry: list any pods whose intra-pod abort fired,
   // so the user understands why some pods reported < games_per_pod
   // games. This is informational — the verdict is unaffected.
