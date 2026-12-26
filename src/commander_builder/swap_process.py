@@ -71,7 +71,7 @@ STEP_KEYS: dict[str, frozenset[str]] = {
     "value_math": frozenset({"units", "board_states", "also_record",
                              "draw_odds_reference_99_cards_12_seen_by_t5",
                              "doubler_vs_payoff"}),
-    "quadrant_theory": frozenset({"quadrants", "prefer", "flag_if",
+    "quadrant_theory": frozenset({"quadrants", "prefer", "flag_if", "flag_exempt_tags",
                                   "dead_in_hand_test", "prefer_floor_over_ceiling"}),
     "data_filter": frozenset({"source", "metric", "pages", "use_as", "never",
                               "flag_low_sample", "new_card_no_data"}),

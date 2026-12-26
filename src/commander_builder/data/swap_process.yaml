@@ -3,6 +3,9 @@
 # verbatim below this header. The text of every step is his; edit it
 # here (or point COMMANDER_BUILDER_SWAP_PROCESS at your own copy) and
 # the advisor prompt, the deck judge prompt and the checks pick it up.
+# Owner edits 2026-12-26 (his answers, after the EDHREC card-frequency
+# data and the quadrant-theory articles): ramp floor 7 -> 8; ramp and
+# fixing cards are exempt from the quadrant "<= 1 of 4" flag.
 # Loader + validation: commander_builder/swap_process.py.
 # Which items run in code and which reach only the advisor prompt:
 # commander_builder/swap_process.py (SPEC_COVERAGE) and
@@ -33,7 +36,7 @@ swap_process:
     - id: 4
       name: category_floors
       targets: {ramp: 10, draw: 12, removal: 10, wipes: 3, graveyard_hate: 1}
-      floors:  {ramp: 7, draw: 10, removal: 8, wipes: 2, graveyard_hate: 1}
+      floors:  {ramp: 8, draw: 10, removal: 8, wipes: 2, graveyard_hate: 1}
       lands: agreed_count_per_deck
       reject_if: cut_drops_category_below_floor
     - id: 5
@@ -70,6 +73,7 @@ swap_process:
       quadrants: [developing, ahead, parity, behind]
       prefer: ">= 3 of 4"
       flag_if: "<= 1 of 4"   # situational
+      flag_exempt_tags: [ramp, fixing]   # rarely good outside developing; do not flag
       dead_in_hand_test: true
       prefer_floor_over_ceiling: true
     - id: 9

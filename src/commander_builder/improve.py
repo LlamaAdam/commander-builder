@@ -1237,7 +1237,7 @@ def _make_swap_evaluator(state: dict, args):
             err = getattr(ab, "error", None)
             return _skip(arm, f"sim_{status or 'unknown'}"
                               + (f": {err}" if err else ""))
-        # Scoring mode in force (default 'credit' = stored wins, unchanged).
+        # Scoring mode in force (default 'played_only' since 2026-12-26; 'credit' = stored wins).
         reward = _signed_margin_reward(*_scored_wins(ab))
         if reward is None:
             return _skip(arm, "zero_decisive_games")
