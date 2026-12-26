@@ -88,6 +88,7 @@ from typing import Callable, Optional
 
 from .filler_policy import mark_fillers_overridden, print_filler_override_note
 from .forge_runner import VENDOR_FORGE
+from .sim_outcomes import outcome_note as _outcome_note, scored_wins as _scored_wins
 from .intent import (
     Intent,
     intent_protect_cards,
@@ -496,7 +497,7 @@ def _default_replicate_fn(
         margin = (wins_b - wins_a) if (wins_a is not None
                                        and wins_b is not None) else None
         split = (f"old={wins_a} new={wins_b} over "
-                 f"{getattr(ab, 'games', 0)} games")
+                 f"{getattr(ab, 'games', 0)} games" + _outcome_note(ab))
         if verdict == "kept":
             rep = Replication(
                 verdict=verdict, confirmed=True, margin=margin,
@@ -1096,6 +1097,7 @@ def _log_bandit_pull(
             f"new won {getattr(ab, 'wins_b', None)} over "
             f"{getattr(ab, 'games', 0)} games "
             f"(margin={args.sim_margin})"
+            + _outcome_note(ab)
             + ("; replication_confirmed"
                if replication is not None and replication.get("confirmed")
                else "")
@@ -1235,7 +1237,8 @@ def _make_swap_evaluator(state: dict, args):
             err = getattr(ab, "error", None)
             return _skip(arm, f"sim_{status or 'unknown'}"
                               + (f": {err}" if err else ""))
-        reward = _signed_margin_reward(ab.wins_a or 0, ab.wins_b or 0)
+        # Scoring mode in force (default 'credit' = stored wins, unchanged).
+        reward = _signed_margin_reward(*_scored_wins(ab))
         if reward is None:
             return _skip(arm, "zero_decisive_games")
         # Accept through the SAME significance machinery every other

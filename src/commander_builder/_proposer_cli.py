@@ -853,6 +853,14 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
                       f"({games} games)")
                 if avg_a or avg_b:
                     print(f"  avg-turns-to-win: old={avg_a}, new={avg_b}")
+                from .sim_outcomes import outcome_lines
+
+                for line in outcome_lines(sim_result_payload):
+                    print(f"  {line}")
+                from .sim_evidence import caution_lines
+
+                for line in caution_lines(sim_result_payload.get("evidence_caution")):
+                    print(f"  {line}")
                 if sim_verdict:
                     print(f"  verdict: {sim_verdict}")
     return 0

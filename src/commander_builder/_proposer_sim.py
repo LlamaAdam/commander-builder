@@ -104,7 +104,8 @@ def min_sim_games_for_verdict() -> int:
 
 def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
                      min_decisive: int = MIN_DECISIVE_GAMES_FOR_VERDICT,
-                     alpha: float = VERDICT_ALPHA) -> str:
+                     alpha: float = VERDICT_ALPHA,
+                     scoring: Optional[str] = None) -> str:
     """Map an ``ABResult`` to a verdict label.
 
     Returns one of 'kept' / 'reverted' / 'neutral' / 'inconclusive' / 'pending':
@@ -136,14 +137,21 @@ def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
     callers (--sim-margin) that want a LARGER minimum effect than
     significance alone demands; at its default of 1 it is a no-op
     relative to the test.
+
+    2026-12-26 -- ``scoring`` picks how timed-out games and Forge clock
+    draws are scored (``sim_outcomes.scored_wins``). None reads the
+    ``COMMANDER_BUILDER_NO_RESULT_SCORING`` setting, whose default
+    ('credit') is the operator policy: those games count as wins for the
+    credited seat, exactly as before. 'played_only' counts only wins that
+    were actually played out.
     """
     from .analyst import binomial_two_sided_p
+    from .sim_outcomes import scored_wins
 
     status = getattr(ab_result, "status", None)
     if status != "done":
         return "pending"
-    wins_a = ab_result.wins_a or 0
-    wins_b = ab_result.wins_b or 0
+    wins_a, wins_b = scored_wins(ab_result, scoring)
     decisive = wins_a + wins_b
     if decisive < min_decisive:
         return "inconclusive"
@@ -155,7 +163,7 @@ def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
     return "kept" if delta > 0 else "reverted"
 
 
-def _ab_to_iteration_fields(ab_result) -> dict:
+def _ab_to_iteration_fields(ab_result, *, old_deck=None, new_deck=None) -> dict:
     """Extract win_rate_old / win_rate_new / margin / sim_report from
     an ABResult into the shape ``update_iteration_sim`` expects.
 
@@ -176,12 +184,33 @@ def _ab_to_iteration_fields(ab_result) -> dict:
     ``knowledge_log.decisive_margin``).
     """
     from .knowledge_log import decisive_margin, decisive_win_rate
+    from .sim_outcomes import SCORING_PLAYED_ONLY, scored_wins
 
     fields: dict = {
         "sim_report": ab_result.to_dict() if hasattr(ab_result, "to_dict") else None,
     }
-    wins_a = getattr(ab_result, "wins_a", 0) or 0
-    wins_b = getattr(ab_result, "wins_b", 0) or 0
+    # 2026-12-26: the pair comes from the scoring mode in force (default
+    # 'credit' = stored wins_a/wins_b, unchanged). The sim_report also
+    # records what the verdict would be if only played-out wins counted,
+    # so a verdict that rests on timeout / clock-draw credits is visible
+    # in the stored row whichever mode wrote it.
+    wins_a, wins_b = scored_wins(ab_result)
+    if isinstance(fields["sim_report"], dict):
+        played = _verdict_from_ab(ab_result, scoring=SCORING_PLAYED_ONLY)
+        fields["sim_report"]["verdict_if_played_only"] = played
+        fields["sim_report"]["verdict_depends_on_no_result_credit"] = (
+            played != _verdict_from_ab(ab_result)
+        )
+        # Weak-evidence caution (sim_evidence): when the caller names the
+        # two deck files, record whether the deck or the swapped cards are
+        # combo / control flavoured. Advisory; no effect on the fields
+        # computed below.
+        if old_deck is not None:
+            from .sim_evidence import weak_evidence_for_paths
+
+            caution = weak_evidence_for_paths(old_deck, new_deck)
+            if caution is not None:
+                fields["sim_report"]["evidence_caution"] = caution
     # One margin convention (2026-09-03, R3 C-14): the shared helper
     # returns None when no game was decisive, and the key is then
     # OMITTED (the column stays NULL) exactly like the win-rate keys.
@@ -495,7 +524,15 @@ def _run_sim_and_record(
 
     sim_payload = ab_result.to_dict()
     verdict = _verdict_from_ab(ab_result, margin=args.sim_margin)
-    sim_fields = _ab_to_iteration_fields(ab_result)
+    sim_fields = _ab_to_iteration_fields(
+        ab_result, old_deck=args.deck_path, new_deck=out_path)
+    caution = (sim_fields.get("sim_report") or {}).get("evidence_caution")
+    if isinstance(sim_payload, dict) and caution is not None:
+        sim_payload["evidence_caution"] = caution
+    from .sim_evidence import caution_lines as _caution_lines
+
+    for line in _caution_lines(caution):
+        print(f"[sim] {line}", file=sys.stderr, flush=True)
     # Verdict provenance (2026-08-20, R2-P06): stamp the exact
     # parameters this verdict was computed under into the row's
     # sim_report, so it is auditable without knowing which code
@@ -532,7 +569,11 @@ def _run_sim_and_record(
     # channel as the pre-sim warning, for the same three-invocation-mode
     # reasons.
     if ab_result.status == "done":
-        actual_decisive = (ab_result.wins_a or 0) + (ab_result.wins_b or 0)
+        from .sim_outcomes import outcome_lines, scored_wins
+
+        for line in outcome_lines(ab_result):
+            print(f"[sim] {line}", file=sys.stderr, flush=True)
+        actual_decisive = sum(scored_wins(ab_result))
         if actual_decisive < MIN_DECISIVE_GAMES_FOR_VERDICT:
             print(
                 f"[sim] got {actual_decisive} decisive of "
@@ -553,6 +594,13 @@ def _run_sim_and_record(
             f"{ab_result.wins_b}, neutral={max(0, ab_result.games - ab_result.wins_a - ab_result.wins_b)} "
             f"({ab_result.games} games, margin={args.sim_margin})"
         )
+        from .sim_outcomes import outcome_lines as _outcome_lines
+
+        extra = _outcome_lines(ab_result)
+        if extra:
+            note += "; " + "; ".join(extra)
+        if caution and caution.get("weak_evidence"):
+            note += "; " + caution["text"]
     elif status == "skipped":
         note = f"A/B sim skipped: {ab_result.error or 'unknown reason'}"
     elif status == "failed":

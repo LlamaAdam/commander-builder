@@ -124,9 +124,32 @@ class ABResult:
     # instead — the label lets downstream analysis tell the two apart.
     # Label only; no behavior change.
     draw_policy: str = "resolve_survivor_leader"
+    # No-result accounting (2026-12-26, see sim_outcomes). ADDITIVE: wins_a
+    # / wins_b keep their policy meaning (they still include the credits
+    # below); these say how many of them nobody actually played out.
+    #   timeouts            games killed by the per-game wall timeout
+    #   timeout_wins_a/b    of those, credited to that deck (policy point 2)
+    #   clock_draws         games Forge's own clock stopped
+    #   clock_draw_wins_a/b of those, credited to that deck as the life
+    #                       leader (policy point 1)
+    timeouts: int = 0
+    timeout_wins_a: int = 0
+    timeout_wins_b: int = 0
+    clock_draws: int = 0
+    clock_draw_wins_a: int = 0
+    clock_draw_wins_b: int = 0
+    # Label for the timeout scoring behind wins_a/wins_b, like draw_policy.
+    timeout_policy: str = "credit_active_seat"
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        from .sim_outcomes import outcome_breakdown
+
+        d = asdict(self)
+        # Derived view (rates, played-out wins, the pair the verdict uses);
+        # recomputable from the fields above, stored for readers of the
+        # knowledge-log sim_report blob and the dashboard.
+        d["outcomes"] = outcome_breakdown(self)
+        return d
 
 
 def run_ab_simulation(
@@ -250,11 +273,15 @@ def run_ab_simulation(
         # loop are kept. The subprocess is dead, so we can't continue — return.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
+            # Counted as its own outcome whoever (if anyone) is credited.
+            result.timeouts += 1
             if active_seat == seat_a:
                 result.wins_a += 1
+                result.timeout_wins_a += 1
                 note = f"loop at game {i + 1} credited to active seat {active_seat}"
             elif active_seat == seat_b:
                 result.wins_b += 1
+                result.timeout_wins_b += 1
                 note = f"loop at game {i + 1} credited to active seat {active_seat}"
             elif active_seat is not None:
                 note = (
@@ -294,6 +321,13 @@ def run_ab_simulation(
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
 
+        # Forge's own clock stopped this game ("Stopping slow match as
+        # draw"). Counted as its own outcome. log_parser has already taken
+        # the win Forge names for such a game out of deck_results, and
+        # game_analyzer reports it as a draw, so the only way it can still
+        # reach wins_a/wins_b is the life-leader policy below.
+        result.clock_draws += parsed.clock_draws
+
         # Attribute wins by SEAT (see seat_a/seat_b above). log_parser's
         # deck_results carry the decisive per-seat wins.
         for d in parsed.deck_results:
@@ -313,8 +347,10 @@ def run_ab_simulation(
                 continue
             if g.resolved_winner_seat == seat_a:
                 result.wins_a += 1
+                result.clock_draw_wins_a += 1
             elif g.resolved_winner_seat == seat_b:
                 result.wins_b += 1
+                result.clock_draw_wins_b += 1
 
         # Per-game turn stats — also seat-based for the same reason. Tally
         # only the games each deck actually won so avg_turns_a reflects "how
@@ -384,6 +420,26 @@ class GauntletResult:
     # resolves turn-cap draws to the surviving life leader ('draws' here
     # only counts games with NO resolvable leader). Label only.
     draw_policy: str = "resolve_survivor_leader"
+    # No-result accounting (2026-12-26, see sim_outcomes). ADDITIVE: wins /
+    # losses / draws keep their meaning; these say how many of them were a
+    # timeout or a Forge clock draw rather than a played-out result.
+    #   timeouts           games killed by the per-game wall timeout
+    #   timeout_wins/losses of those, credited to the test seat / a
+    #                      gauntlet seat (the active seat)
+    #   timeouts_excluded  of those, not attributable to a seat and left
+    #                      OUT of ``games`` (status loop_unattributed)
+    #   clock_draws        games Forge's own clock stopped
+    #   clock_draw_wins/losses of those, credited to the test seat / a
+    #                      gauntlet seat as the life leader (the rest are
+    #                      in ``draws``)
+    timeouts: int = 0
+    timeout_wins: int = 0
+    timeout_losses: int = 0
+    timeouts_excluded: int = 0
+    clock_draws: int = 0
+    clock_draw_wins: int = 0
+    clock_draw_losses: int = 0
+    timeout_policy: str = "credit_active_seat"
 
 
 def run_gauntlet_simulation(
@@ -476,7 +532,9 @@ def run_gauntlet_simulation(
         # dead either way, so we stop the batch here with what we have.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
+            result.timeouts += 1
             if active_seat is None:
+                result.timeouts_excluded += 1
                 result.games = i
                 result.status = _AB_STATUS_LOOP_UNATTRIBUTED
                 result.error = (
@@ -487,8 +545,10 @@ def run_gauntlet_simulation(
             else:
                 if active_seat == test_seat:
                     result.wins += 1
+                    result.timeout_wins += 1
                 else:
                     result.losses += 1
+                    result.timeout_losses += 1
                 result.games = i + 1
                 result.status = _AB_STATUS_DONE
                 result.error = (
@@ -514,6 +574,9 @@ def run_gauntlet_simulation(
         # in a 1-game sim). Attribute by SEAT, never by name.
         resolved_seat = None
         end_turn = None
+        clock_draw = parsed.clock_draws > 0
+        if clock_draw:
+            result.clock_draws += 1
         for d in parsed.deck_results:
             if d.wins:
                 resolved_seat = d.seat
@@ -533,10 +596,14 @@ def run_gauntlet_simulation(
 
         if resolved_seat == test_seat:
             result.wins += 1
+            if clock_draw:
+                result.clock_draw_wins += 1
             if end_turn is not None:
                 win_turns.append(end_turn)
         elif resolved_seat is not None:
             result.losses += 1
+            if clock_draw:
+                result.clock_draw_losses += 1
         else:
             result.draws += 1
 
@@ -1336,6 +1403,12 @@ def run_ab_parallel(
         result.wins_a += res.wins_a
         result.wins_b += res.wins_b
         result.games += res.games
+        result.timeouts += res.timeouts
+        result.timeout_wins_a += res.timeout_wins_a
+        result.timeout_wins_b += res.timeout_wins_b
+        result.clock_draws += res.clock_draws
+        result.clock_draw_wins_a += res.clock_draw_wins_a
+        result.clock_draw_wins_b += res.clock_draw_wins_b
         result.seat_orders.extend(res.seat_orders)
         result.turn_samples_a += res.turn_samples_a
         result.turn_samples_b += res.turn_samples_b
