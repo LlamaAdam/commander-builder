@@ -725,8 +725,7 @@ def test_no_swap_of_the_second_list_loses_a_floor_category_but_ramp():
     first list. Its rows name cards the first list did not (Sylvan Tutor,
     Fraying Sanity, Innkeeper's Talent, Branching Evolution); their rows
     are in ``fixtures/oracle_three_card_2026-12-27.json``, the capture
-    made for that list. Three swaps give up ramp (Mana Drain twice,
-    Phyrexian Altar once: the same two swaps the first list has); none
+    made for that list. Two swaps give up ramp (Mana Drain twice); none
     gives up draw, removal, a wipe, graveyard hate or a land."""
     second = _js("oracle_three_card_2026-12-27.json")["cards"]
 
@@ -735,7 +734,7 @@ def test_no_swap_of_the_second_list_loses_a_floor_category_but_ramp():
 
     rows = list(csv.DictReader(
         (REPO / "scripts/bracket_downswaps_2026-12-27.csv").open(encoding="utf-8")))
-    assert len(rows) == 11
+    assert len(rows) == 10
     floor_tags = set(swap_process.FLOOR_CATEGORY_TAG.values())
     gives_up = []
     for row in rows:
@@ -747,9 +746,7 @@ def test_no_swap_of_the_second_list_loses_a_floor_category_but_ramp():
             gives_up.append((row["deck"], row["card_out"], row["card_in"], lost))
         assert row["card_out"] != "Sol Ring"
     assert gives_up == [
-        ("[USER] First Sliver Fun v2 [B3].dck", "Mana Drain", "Counterspell", {"ramp"}),
-        ("[USER] Sep EDHREC Deck CHanges v2 [B3].dck", "Phyrexian Altar", "Woe Strider",
-         {"ramp"}),
+        ("[USER] First Sliver Fun v2 [B3].dck", "Mana Drain", "Arcane Denial", {"ramp"}),
         ("[USER] Mothy [B3].dck", "Mana Drain", "Counterspell", {"ramp"}),
     ]
     # The two land swaps are land for land.

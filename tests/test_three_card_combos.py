@@ -45,6 +45,9 @@ def _cards(name):
 
 
 THREE = _cards("oracle_three_card_2026-12-27.json")
+# Two replacements changed after the owner's dry run refused the first picks
+# (already in his decks): their rows are a second capture, kept whole.
+THREE = {**THREE, **_cards("oracle_swap_fix_2026-12-27.json")}
 RUN = _cards("oracle_audit_run_2026-12-26.json")
 REQUIRES = _cards("oracle_combo_requires_2026-12-22.json")
 TOP = json.loads((REPO / "data/combos_top1500.json").read_text("utf-8"))["combos"]
@@ -315,15 +318,15 @@ def test_second_swap_list_holds_the_rows_the_owner_asked_for():
     assert got == {
         "[USER] BlackPanther v2 [B3].dck": [("Gaea's Cradle", "Gavony Township")],
         "[USER] Celestial Tribunal v2 [B3].dck": [("Mox Amber", "Mind Stone")],
-        "[USER] First Sliver Fun v2 [B3].dck": [("Mana Drain", "Counterspell")],
+        "[USER] First Sliver Fun v2 [B3].dck": [("Mana Drain", "Arcane Denial")],
         "[USER] Jodah POP v2 [B3].dck": [("Mystical Tutor", "Sylvan Tutor")],
-        "[USER] Sep EDHREC Deck CHanges v2 [B3].dck": [("Phyrexian Altar", "Woe Strider")],
         "[USER] Mothy [B3].dck": [
             ("Gemstone Caverns", "Swamp"), ("Mana Vault", "Mind Stone"),
             ("Mana Drain", "Counterspell"), ("Bloodchief Ascension", "Fraying Sanity")],
-        "[USER] The Wise Mothman POP [B3].dck": [("Innkeeper's Talent", "Branching Evolution")],
+        "[USER] The Wise Mothman POP [B3].dck": [
+            ("Innkeeper's Talent", "Ozolith, the Shattered Spire")],
         "[USER] The Wise Mothman POP v2 [B3].dck": [
-            ("Innkeeper's Talent", "Branching Evolution")],
+            ("Innkeeper's Talent", "Ozolith, the Shattered Spire")],
     }
     for row in _rows():
         assert swap_process.breaks_style(",".join(row.values())) == [], row
@@ -352,9 +355,9 @@ def test_every_replacement_is_legal_in_colour_and_no_game_changer():
         identity = set(THREE[commander]["color_identity"])
         assert set(add["color_identity"]) <= identity, (row, identity)
         checked_colour += 1
-    assert checked_colour == 10
+    assert checked_colour == 9
     assert THREE["The Wise Mothman"]["color_identity"] == ["B", "G", "U"]
-    assert THREE["Branching Evolution"]["color_identity"] == ["G"]
+    assert THREE["Ozolith, the Shattered Spire"]["color_identity"] == ["G"]
     # Jodah, Archmage Eternal is five colours too, whichever Jodah it is.
     assert len(THREE["Jodah, Archmage Eternal"]["color_identity"]) == 5
 
@@ -373,7 +376,7 @@ def test_each_cut_is_a_game_changer_or_a_piece_of_a_two_card_combo():
         "Gaea's Cradle": "game changer", "Mox Amber": "game changer",
         "Mana Drain": "game changer", "Mystical Tutor": "game changer",
         "Gemstone Caverns": "game changer", "Mana Vault": "game changer",
-        "Phyrexian Altar": "combo piece", "Bloodchief Ascension": "combo piece",
+        "Bloodchief Ascension": "combo piece",
         "Innkeeper's Talent": "combo piece",
     }
     assert all(THREE[c]["game_changer"] is (kind == "game changer") for c, kind in why.items())
