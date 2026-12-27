@@ -39,7 +39,7 @@ def test_shipped_swap_list_never_cuts_sol_ring():
     lists = sorted((REPO / "scripts").glob("bracket_downswaps_*.csv"))
     assert [p.name for p in lists] == ["bracket_downswaps_2026-12-22.csv",
                                        "bracket_downswaps_2026-12-27.csv"]
-    for path, decks, rows in zip(lists, (8, 8), (11, 11)):
+    for path, decks, rows in zip(lists, (8, 7), (11, 10)):
         swaps = mod.read_swaps(path)
         outs = {o for pairs in swaps.values() for o, _ in pairs}
         assert "Sol Ring" not in outs, path.name

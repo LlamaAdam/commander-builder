@@ -193,9 +193,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.apply:
             shutil.copy2(path, path.with_name(path.name + ".bak"))
             path.write_text(new_text, encoding="utf-8")
-            written += 1
+        written += 1
     verb = "wrote" if args.apply else "would write"
-    print(f"\n{verb} {written if args.apply else '(dry run)'} deck(s); "
+    print(f"\n{verb} {written} deck(s){'' if args.apply else ' (dry run, nothing written)'}; "
           f"refused {refused}; still above their bracket after swaps: {still_over}")
     return 0
 
