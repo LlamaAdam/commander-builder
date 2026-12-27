@@ -159,6 +159,7 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
         )
 
     from .bracket_estimator import _detect_game_ending_combos
+    from .combo_detection import combo_piece_count
     for combo in _detect_game_ending_combos(deck_text):
         cards = [name(c) for c in combo.get("cards") or []]
         floor = int(combo.get("bracket_floor") or 1)
@@ -173,14 +174,17 @@ def rule_reasons(deck_text: str, declared: int, estimate: dict) -> list[str]:
             have = ", ".join(c for d in combo.get("requires_detail") or []
                              for c in d.get("cards") or [])
             needs = f" (with {have})"
-        if len(cards) <= 2:
+        pieces = combo_piece_count(combo)
+        if pieces <= 2:
             kind = "two-card lock combo" if combo.get("lock_only") else "two-card combo"
             reasons.append(
                 f"{kind} {' + '.join(cards)} floors at {floor}{needs}"
             )
         else:
+            # 2026-12-27: two names plus a required third card count as a
+            # three-card line (``combo_detection.combo_piece_count``).
             reasons.append(
-                f"{len(cards)}-card game-ending combo {' + '.join(cards)} "
+                f"{pieces}-card game-ending combo {' + '.join(cards)}{needs} "
                 f"floors at {floor} (repo heuristic, not a WotC rule)"
             )
 
@@ -423,8 +427,11 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
     finding["banned"] = [b["card"] for b in finding["ban_check"]["banned"]]
     finding["not_counted"] = not_counted_notes(text, result.get("signals") or {})
     finding["combo_check"], case_lines = _combo_check(text, unchecked)
-    finding["rule_zero_flags"] = [r["line"] for r in finding["combo_check"]
-                                  if r["verdict_label"] == "gray_area"]
+    # 2026-12-27: also the combos that need a third card and so are not
+    # counted as two-card combos (``swap_combo_check.not_two_card_flag``).
+    finding["rule_zero_flags"] = _dedupe(
+        [r["line"] for r in finding["combo_check"] if r["verdict_label"] == "gray_area"]
+        + [r["flag"] for r in finding["combo_check"] if r.get("flag")])
     finding.update(
         floor=result["floor"], estimate=result["estimate"],
         confidence=result["confidence"],
@@ -437,10 +444,17 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
             f"(low confidence)"
         )
     else:
-        finding["estimate_note"] = (
+        # 2026-12-27: an estimate above the rules floor is the weighted
+        # heuristics talking, so the line names the three largest ("fits
+        # B3 (estimates B5 (high confidence))" told the owner nothing).
+        why = result.get("above_floor") or []
+        finding["estimate_note"] = _plain(
             f"estimates B{result['estimate']} "
-            f"({result['confidence']} confidence)"
+            f"({result['confidence']} confidence"
+            + (f"; heuristic, above the rules floor on {'; '.join(why[:3])}"
+               if why else "") + ")"
         )
+        finding["estimate_why"] = why
     if declared is None:
         finding["state"] = "untagged"
         return finding
@@ -762,7 +776,8 @@ def format_text(report: dict, *, step10: bool = False,
     lines += _banned_lines(report)
     flagged = [f for f in report["findings"] if f.get("rule_zero_flags")]
     if flagged:
-        lines += ["", "  Rule zero flags (swap process step 10, label gray_area):"]
+        lines += ["", "  Rule zero flags (swap process step 10: gray_area cases, and combos "
+                      "that need a third card and so set no two-card floor):"]
         for f in flagged:
             lines.append(f"  {f['deck']}")
             lines.extend(f"      - {line}" for line in f["rule_zero_flags"])

@@ -173,7 +173,7 @@ def deck_cells(names: list[str], bracket: int, combos: Optional[list],
     deck = "[Main]\n" + "\n".join(f"1 {n}" for n in names) + "\n"
     found = [
         c for c in combo_detection.detect_combos_in_deck(deck, combos)
-        if len(c.get("cards") or []) == 2
+        if combo_detection.is_two_card_combo(c)
         and combo_detection.combo_bracket_floor(c) > bracket
     ]
     if found:

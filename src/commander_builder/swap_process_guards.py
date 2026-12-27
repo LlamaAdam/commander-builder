@@ -67,6 +67,12 @@ be detected in the deck before the cut (the detection the bracket floor
 uses, including Spellbook's required extra piece) and be gone after the
 swap. The note names the combo and says the other piece could go instead.
 
+"Two-card" means two cards in all (2026-12-27, tool reading, owner not yet asked): a pair
+that needs a third card from the deck (Hullbreaker Horror + Sol Ring with
+The Underworld Cookbook) is a three-card combo
+(``combo_detection.combo_piece_count``). Bracket 3 does not forbid it, so
+cutting one of its pieces is an ordinary cut and the engine rule applies.
+
 STYLE. Every reason and note goes through ``swap_process.plain``.
 """
 from __future__ import annotations
@@ -380,12 +386,13 @@ class SpecChecker:
         if self.bracket is None:
             return {}
         try:
-            from .combo_detection import combo_bracket_floor, detect_combos_in_deck
+            from .combo_detection import (
+                combo_bracket_floor, detect_combos_in_deck, is_two_card_combo)
             text = "[Main]\n" + "\n".join(f"1 {n}" for n in names) + "\n"
             out: dict[frozenset, dict] = {}
             for combo in detect_combos_in_deck(text, self._combos, lookup=self.card):
                 cards = combo.get("cards") or []
-                if len(cards) == 2 and combo_bracket_floor(combo) > self.bracket:
+                if is_two_card_combo(combo) and combo_bracket_floor(combo) > self.bracket:
                     out.setdefault(frozenset(match_key(c) for c in cards), combo)
             return out
         except Exception:  # noqa: BLE001 - no combo data: no exemption

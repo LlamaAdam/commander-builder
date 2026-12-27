@@ -6,6 +6,59 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-27 - Three-card loops are not two-card combos; second swap list
+
+The owner's audit run floored `[USER] Hash [B3]` at Bracket 4 for the
+"two-card combo Hullbreaker Horror + Sol Ring (with The Underworld
+Cookbook)" while its own step 10 line said "3 pieces" and "loop_no_win".
+His decision: a combo that needs a third card from the deck is a
+three-card combo.
+
+- **The rule.** `combo_detection.combo_piece_count` counts the named cards
+  plus every required card (Spellbook `requires`). Only two pieces in all
+  is a "two-card combo" (`is_two_card_combo`); `combo_bracket_floor` reads
+  that count. A game state (`prerequisites`: mana, a permanent in play) is
+  not a piece. A required card that could not be checked still counts.
+  Written up, with the boundary, in `docs/bracket-rules-2026-12-14.md`.
+- **What changes.** 130 of the top 1,500 combos and 233 of the 1,011
+  supplement combos go from floor 4 to floor 3 (the repo's heuristic for
+  3+ card game-ending lines): 270 loops that do not win alone, 93 that
+  win. 1,383 two-card combos still floor at 4 (Gravecrawler + Phyrexian
+  Altar, Bloodchief Ascension + Mindcrank, Old Gnawbone + Hellkite
+  Charger).
+- **Still said.** The audit lists such a combo under "Rule zero flags":
+  `three-card loop, not counted as a two-card combo: Hullbreaker Horror +
+  Sol Ring with The Underworld Cookbook (loop, does not win alone)`. One
+  that wins by itself reads `THREE-CARD WIN, not counted as a two-card
+  combo: ... (wins by itself; the rule names two-card combos only, tell
+  the table)`. `scripts/apply_bracket_swaps.py` prints the flags after a
+  swap as `rule zero: ...`. Each step 10 row carries `not_two_card` and
+  `flag` in `--json`.
+- **Guards.** `swap_process_guards` (the bracket-forced exemption),
+  `user_guards` (the new-combo refusal) and the swap ledger's combo cell
+  use the same count: no forced cut and no refusal for a three-card
+  combo. Sol Ring is still never suggested as a cut.
+- **The estimate line.** "fits B3 (estimates B5 (high confidence))": the
+  estimate is a weighted heuristic above the rules floor, and "high" was
+  printed whenever any rule set a floor. Now a rule gives "high" only when
+  the estimate is the floor; above it, three agreeing heuristics are
+  needed, and the line names the three largest (`heuristic, above the
+  rules floor on +1.2 3 Game Changer(s); +1.0 4 tutors; +1.0 combo
+  archetype`). `estimate_bracket` returns them as `above_floor`; the audit
+  finding as `estimate_why`. No weight and no estimate changed.
+- **Second swap list.** `scripts/bracket_downswaps_2026-12-27.csv`: 11
+  swaps in 8 sibling decks of the first list. Checked against real card
+  rows: every card coming in is Commander-legal, not banned, not a Game
+  Changer, and inside the colour identity of the commander the file name
+  points at. NOT checked against the owner's lists (they are on his PC):
+  the dry run refuses a row whose card out is missing or whose card in is
+  already there, and re-audits each deck. Fraying Sanity (in for
+  Bloodchief Ascension) is itself half of eight two-card mill combos in
+  the shipped lists (Traumatize, Maddening Cacophony, Fleet Swallower,
+  ...); the dry run says "still above B3" if the deck holds one.
+- Card data: `tests/fixtures/oracle_three_card_2026-12-27.json`, 32 cards
+  through the capture lane. Tests: `tests/test_three_card_combos.py`.
+
 ### 2026-12-26 - Owner decisions: looting, wider ramp and removal, land floor of 35
 
 The owner answered four questions about his swap process. Each is noted

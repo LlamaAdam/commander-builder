@@ -108,6 +108,65 @@ holds the 1,011 two-card loop / lock / win combos of Spellbook's top 5,000
 that the top-1,500 file lacks. Pairs below rank 5,000 are still unknown to
 the tool; `--spellbook` is the check for those.
 
+**A combo that needs a third card is not a two-card combo** (2026-12-27,
+tool reading that follows the owner's stated view; not yet confirmed by him). Commander Spellbook lists some combos by two names plus a
+required extra card, described by a template: Hullbreaker Horror + Sol Ring
+needs a "Permanent Castable for {C}" (in the owner's Hash decks, The
+Underworld Cookbook). The audit printed "3 pieces" for it and floored the
+deck at Bracket 4 as a "two-card combo" all the same. It no longer does.
+
+- **The count.** A combo's pieces are its named cards plus the quantity of
+  every required card (`combo_detection.combo_piece_count`). Only a combo
+  of two pieces in all is a "two-card combo".
+- **What counts as a piece.** A Spellbook `requires` row: a template for a
+  card the deck must hold ("Persist Creature", "Card That Gives
+  Indestructible", "Creature with MV=0 and toughness=0" x2). All 363
+  two-name combos that carry one, in the two shipped lists, describe a
+  kind of card.
+- **What does not.** Spellbook's `prerequisites` text: a state of the game
+  (mana available, a permanent already in play, the commander on the
+  battlefield). 248 two-card combos carry only that and still floor at
+  Bracket 4.
+- **A required card that could not be checked** (Spellbook gives no query
+  for "Haste Enabler", or a deck card is not in the local oracle cache)
+  still counts as a piece. Either the deck holds it and the combo is three
+  cards, or it does not and there is no combo. Before, such a pair floored
+  at Bracket 4 as the cautious reading; now it is flagged, not floored.
+- **A required card the deck verifiably lacks**: as before, the combo is
+  not in the deck at all ("Combos not counted").
+- **What a three-card combo does.** No Bracket 4 floor. If it is
+  game-ending it takes the repo's own floor of 3 for 3+ card lines (a
+  heuristic, see the table below), so it still lists a deck tagged B1 or
+  B2. The swap process guards follow the same count: cutting a piece of it
+  is not a "bracket forced" cut (the engine rule applies again), and
+  adding its last piece is not refused as a new two-card combo.
+- **It is still said.** The audit prints it under "Rule zero flags":
+  `three-card loop, not counted as a two-card combo: Hullbreaker Horror +
+  Sol Ring with The Underworld Cookbook (loop, does not win alone)`.
+- **A three-card combo that wins by itself** (Mikaeus, the Unhallowed +
+  Goblin Bombardment with a persist creature) is treated the same, because
+  the WotC sentence says "two-card" and gives no rule for a longer line.
+  Its flag is louder: `THREE-CARD WIN, not counted as a two-card combo:
+  ... (wins by itself; the rule names two-card combos only, tell the
+  table)`. This is the repo's reading, labelled `common_reading`, not
+  official text.
+
+Counts: 130 of the 1,500 combos in `data/combos_top1500.json` and 233 of
+the 1,011 in `data/combos_two_card_supplement.json` move from floor 4 to
+floor 3 (270 loops that do not win alone, 93 that win, no lock). 1,383
+two-card combos still floor at 4.
+
+**The estimate line** (2026-12-27). "estimates B5 (high confidence)" could
+be printed for a deck that breaks no rule. The estimate is a weighted
+heuristic on top of the rules floor; "high" was given whenever any rule
+set a floor (one Game Changer is enough), whatever lifted the estimate
+above it. Now a fired rule gives "high" only when the estimate IS the
+floor; above the floor it takes three agreeing heuristics, and the line
+names the three largest: `estimates B5 (high confidence; heuristic, above
+the rules floor on +1.2 3 Game Changer(s); +1.0 4 tutors; +1.0 combo
+archetype)`. None of these is a bracket rule. Bracket 5 as an estimate
+means "plays like the top of the range", not "breaks a Bracket 4 rule".
+
 **Banned cards** (2026-12-26). `commander-bracket-audit` now checks every
 deck against the Commander ban list and prints the hits under their own
 heading, with the list's date. A banned card does not move the bracket
@@ -128,8 +187,8 @@ days the report says the list may have missed an announcement.
 | any Game Changer | B3 |
 | any Permanent Fast Mana Game Changer, or 4–6 Game Changers | B4 |
 | 7+ Game Changers, or 4+ Permanent Fast Mana | B5 |
-| a game-ending two-card combo, or a two-card lock | B4 |
-| a game-ending 3+-card combo | B3 — **repo heuristic, not a WotC rule**; the announcement bars only two-card combos and says nothing about longer lines, so the floor used since the 2025-10-21 rules is kept unchanged |
+| a game-ending two-card combo, or a two-card lock (two cards in all: no required third card) | B4 |
+| a game-ending 3+-card combo (named cards plus required cards) | B3 — **repo heuristic, not a WotC rule**; the announcement bars only two-card combos and says nothing about longer lines, so the floor used since the 2025-10-21 rules is kept unchanged |
 | 2+ extra-turn cards, or 1 + a repeatable engine | B4 |
 | mass land denial | B5 (it was B4: the new Bracket 4 keeps "no mass land denial") |
 | a banned card | no floor: listed on its own ("Banned in Commander") |

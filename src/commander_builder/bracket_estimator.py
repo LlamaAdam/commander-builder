@@ -713,6 +713,27 @@ def estimate_bracket(
         }
 
 
+def _above_floor(estimate: int, floor: int, reasons: list[str]) -> list[str]:
+    """The weighted reasons ("+1.2: 3 Game Changer(s) ...") behind an
+    estimate that sits above the rules floor, largest contribution first,
+    each cut at its first bracket or dash so a report line stays short."""
+    if estimate <= floor:
+        return []
+    scored = []
+    for r in reasons:
+        head, sep, text = r.partition(": ")
+        if not sep or not head.startswith("+"):
+            continue
+        try:
+            pts = float(head)
+        except ValueError:
+            continue
+        short = text.split(" (")[0].split(" — ")[0].strip()
+        scored.append((pts, f"{head} {short}"))
+    scored.sort(key=lambda t: -t[0])
+    return [text for _pts, text in scored]
+
+
 def _estimate_bracket_inner(
     deck_text: str,
     declared: Optional[int],
@@ -733,9 +754,10 @@ def _estimate_bracket_inner(
     # --- signal collection --------------------------------------------------
     n_gc, gc_names = _count_game_changers(names_set)
     combos = _detect_game_ending_combos(deck_text)
-    n_two_card_combos = sum(
-        1 for c in combos if len(c.get("cards") or []) <= 2
-    )
+    # 2026-12-27: "two-card" counts pieces, so two named cards plus a
+    # required third card are not in this number (combo_piece_count).
+    from .combo_detection import is_two_card_combo
+    n_two_card_combos = sum(1 for c in combos if is_two_card_combo(c))
     classes = card_classes(names)
     mld_hits = sorted(n for n, shape in classes["mass_land_denial"].items()
                       if shape not in _NOT_COUNTED_SHAPES)
@@ -954,7 +976,14 @@ def _estimate_bracket_inner(
     # independent weighted signals agree. "low": the list is too small
     # to mean anything (< 20 cards — partial paste / all-lands stub)
     # or nothing fired at all. Else "medium".
-    if floor > 1 or fired >= 3:
+    #
+    # 2026-12-27: a fired rule vouches for the FLOOR, not for an estimate
+    # the weighted signals put above it. The owner's audit printed "fits
+    # B3 (estimates B5 (high confidence))" for decks with no broken rule:
+    # one Game Changer set floor 3, and that alone read "high" whatever
+    # the heuristics added on top. Above the floor, "high" now needs the
+    # 3+ agreeing signals like any other estimate.
+    if (floor > 1 and estimate == floor) or fired >= 3:
         confidence = "high"
     elif len(names) < 20 or fired == 0:
         confidence = "low"
@@ -984,6 +1013,9 @@ def _estimate_bracket_inner(
         "floor": floor,
         "confidence": confidence,
         "reasons": reasons,
+        # 2026-12-27: what put the estimate above the rules floor, largest
+        # first (empty when the floor alone sets it). Heuristics, no rule.
+        "above_floor": _above_floor(estimate, floor, reasons),
         "signals": {
             "n_game_changers": n_gc,
             "game_changers": gc_names,

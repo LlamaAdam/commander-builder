@@ -36,9 +36,14 @@ def test_refuses_missing_out_and_duplicate_in():
 
 def test_shipped_swap_list_never_cuts_sol_ring():
     mod = _script()
-    swaps = mod.read_swaps(REPO / "scripts" / "bracket_downswaps_2026-12-22.csv")
-    outs = {o for pairs in swaps.values() for o, _ in pairs}
-    assert "Sol Ring" not in outs and len(swaps) == 8
+    lists = sorted((REPO / "scripts").glob("bracket_downswaps_*.csv"))
+    assert [p.name for p in lists] == ["bracket_downswaps_2026-12-22.csv",
+                                       "bracket_downswaps_2026-12-27.csv"]
+    for path, decks, rows in zip(lists, (8, 8), (11, 11)):
+        swaps = mod.read_swaps(path)
+        outs = {o for pairs in swaps.values() for o, _ in pairs}
+        assert "Sol Ring" not in outs, path.name
+        assert len(swaps) == decks and sum(map(len, swaps.values())) == rows, path.name
 
 
 def test_dry_run_then_apply(tmp_path, capsys):

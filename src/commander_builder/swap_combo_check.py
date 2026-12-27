@@ -23,8 +23,10 @@ rows from code the repo already has, and adds the owner's ``known_cases``:
                      file's ``commander_plus_one_card.label``
                      (common_reading: "NOT official text; Spellbook
                      method");
-                  3. the two-card reading rests on a required extra piece
-                     (Spellbook ``requires``) -> common_reading;
+                  3. two named cards plus a required extra piece
+                     (Spellbook ``requires``) that would floor the deck
+                     if it were a two-card combo -> common_reading (the
+                     piece count rests on Spellbook's data);
                   4. otherwise official_text (WotC's own words: "no
                      two-card combos that create a loop, lock, or win";
                      a 3+ card combo is outside that sentence, and the
@@ -34,6 +36,13 @@ KNOWN CASES THAT ARE NOT IN SPELLBOOK'S TOP 1,500 (Homer, the Hermit +
 Hedge Shredder) become rows of their own when every card is in the deck,
 with the outcome, label and bracket the owner wrote. A known case's
 ``becomes_win_with`` cards that the deck holds are listed on the row.
+
+THREE-CARD LOOPS (2026-12-27, owner decision). Two named cards plus a
+required third card are a three-card combo
+(``combo_detection.combo_piece_count``), which the WotC sentence about
+two-card combos does not reach: the row sets no Bracket 4 floor. It
+carries ``not_two_card: True`` and a ``flag`` sentence the audit prints
+under its rule zero flags, louder when the combo wins by itself.
 
 Every line goes through ``swap_process.plain`` (no em / en dashes, no
 curly quotes). Core module: no web imports, no network.
@@ -92,12 +101,46 @@ def _required_pieces_text(combo: dict, named: int) -> str:
     return f" (the {named} named cards plus {'; '.join(parts)})"
 
 
+_NUMBER = {3: "three", 4: "four", 5: "five", 6: "six"}
+
+
+def not_two_card_flag(combo: dict, outcome: str) -> str:
+    """The rule zero sentence for two named cards that need a third card:
+    ``three-card loop, not counted as a two-card combo: A + B with C
+    (loop, does not win alone)``. Upper case and a request to tell the
+    table when the combo wins by itself."""
+    from .combo_detection import combo_piece_count
+    pieces = combo_piece_count(combo)
+    count = _NUMBER.get(pieces, str(pieces))
+    detail = {d.get("name"): d for d in combo.get("requires_detail") or []}
+    extra = []
+    for req in combo.get("requires") or []:
+        name = str(req.get("name") or "?")
+        qty = int(req.get("quantity") or 1)
+        found = detail.get(req.get("name")) or {}
+        if found.get("state") == "met" and found.get("cards"):
+            extra.append(", ".join(found["cards"]))
+        else:
+            extra.append(f"{name}{f' x{qty}' if qty > 1 else ''} (not checked in this deck)")
+    pair = " + ".join(combo.get("cards") or [])
+    with_ = " and ".join(extra)
+    if outcome == "wins":
+        return plain(f"{count.upper()}-CARD WIN, not counted as a two-card combo: {pair} "
+                     f"with {with_} (wins by itself; the rule names two-card combos "
+                     f"only, tell the table)")
+    kind = "lock" if outcome == "locks" else "loop"
+    tail = "a lock, not a win" if outcome == "locks" else "loop, does not win alone"
+    return plain(f"{count}-card {kind}, not counted as a two-card combo: {pair} "
+                 f"with {with_} ({tail})")
+
+
 def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
                  combos: Optional[list] = None,
                  lookup: Optional[Lookup] = None) -> list[dict]:
     """One row per combo in ``deck_text`` (commander + main)."""
     from . import bracket_rules
-    from .combo_detection import combo_bracket_floor, detect_combos_in_deck
+    from .combo_detection import (
+        combo_bracket_floor, creates_lock, detect_combos_in_deck, is_game_ending)
     from .dck_utils import section_card_names
     from .deck_library_analyzer import iter_deck_cards
     from .swap_process import load_swap_process
@@ -110,7 +153,7 @@ def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
 
     def row(cards: list[str], produces: str, pieces: int, outcome: str, floor: int,
             label: str, source: str, requires_state: str = "", case=None,
-            extra: str = "") -> dict:
+            extra: str = "", flag: str = "") -> dict:
         wins_with = [c for c in (case.becomes_win_with if case else ()) if _key(c) in have]
         verdict = _bracket_verdict(floor, pieces, bracket_rules.RULES_AS_OF)
         # ``extra`` says what the pieces beyond the named cards are. Without
@@ -128,6 +171,8 @@ def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
                 "commander_piece": any(_key(c) in commanders for c in cards),
                 "requires_state": requires_state, "source": source,
                 "known_case": bool(case), "becomes_win_with_in_deck": wins_with,
+                # 2026-12-27: two named cards plus a required third card.
+                "not_two_card": bool(flag), "flag": flag,
                 "line": plain(line)}
 
     for combo in detect_combos_in_deck(deck_text, combos, lookup=lookup):
@@ -138,20 +183,25 @@ def combo_report(deck_text: str, *, spec: Optional[SwapProcess] = None,
         pieces = len(cards) + required
         case = cases.get(keyset)
         floor = combo_bracket_floor(combo)
+        # Two names that would be a barred two-card combo (a loop, lock or
+        # win) if Spellbook did not require a third card for them.
+        needs_third = bool(required and len(cards) <= 2
+                           and (is_game_ending(combo) or creates_lock(combo)))
         if case and case.bracket:
             floor = max(floor, case.bracket)
         if case and case.label:
             label = case.label
         elif len(cards) == 2 and any(_key(c) in commanders for c in cards):
             label = spec.commander_plus_one_label
-        elif required and len(cards) == 2 and floor >= bracket_rules.TWO_CARD_COMBO_FLOOR:
+        elif needs_third:
             label = "common_reading"
         else:
             label = "official_text"
         outcome = case.outcome_alone if case and case.outcome_alone else outcome_alone(combo)
         rows.append(row(cards, str(combo.get("produces") or ""), pieces, outcome, floor,
                         label, "spellbook", str(combo.get("requires_state") or ""), case,
-                        extra=_required_pieces_text(combo, len(cards))))
+                        extra=_required_pieces_text(combo, len(cards)),
+                        flag=not_two_card_flag(combo, outcome) if needs_third else ""))
 
     for keyset, case in cases.items():
         if keyset in seen or not keyset <= have:

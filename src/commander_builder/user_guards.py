@@ -172,12 +172,13 @@ def _forbidden_combos(names: list[str], bracket: int, combos) -> dict[frozenset,
     """Game-ending two-card combos in ``names`` that ``bracket`` bars,
     keyed by their card set. The floor comes from ``combo_detection``
     (and through it ``bracket_rules``) — not from a number written here."""
-    from .combo_detection import combo_bracket_floor, detect_combos_in_deck
+    from .combo_detection import (
+        combo_bracket_floor, detect_combos_in_deck, is_two_card_combo)
     found = detect_combos_in_deck(_names_as_deck(names), combos)
     out: dict[frozenset, dict] = {}
     for combo in found:
         cards = combo.get("cards") or []
-        if len(cards) == 2 and combo_bracket_floor(combo) > bracket:
+        if is_two_card_combo(combo) and combo_bracket_floor(combo) > bracket:
             out[frozenset(c.lower() for c in cards)] = combo
     return out
 

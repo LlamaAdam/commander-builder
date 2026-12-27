@@ -13,3 +13,5 @@ Consumed 2026-12-26 (build shape lines): an `oracle-names:` list of 30 looting, 
 Consumed 2026-12-26 (draw tag): one request of 30 Scryfall searches (`f:commander otag:<tag>` ordered by EDHREC rank, first pages, and `f:commander o:draw -otag:draw -otag:card-advantage` whole), capture-out commit f814c8c, trimmed into `tests/fixtures/scryfall_role_tag_pools_2026-12-26.json.gz`.
 
 Consumed 2026-12-26 (owner decisions: looting, ramp, removal, wipes): one request of 23 Scryfall oracle-text searches (20 came back, 21 pages; for three no page came back) and an `oracle-names:` list of 233 cards (231 found), request commit f17b00c, capture-out commit ed9f501, trimmed into `tests/fixtures/scryfall_owner_decision_pools_2026-12-26.json.gz`.
+
+Consumed 2026-12-27 (three-card loops, second swap list): an `oracle-names:` list of 32 cards (32 found), request commit 2b6c851, capture-out commit c5b4824, kept whole as `tests/fixtures/oracle_three_card_2026-12-27.json`.

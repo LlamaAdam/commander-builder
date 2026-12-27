@@ -725,7 +725,10 @@ def test_the_required_extra_piece_rule_still_decides(real_combos):
     with_piece = without + "1 H.M.S. Bounty, Unlikely Timeship\n"
     found = cd.detect_combos_in_deck(with_piece, [combo], lookup=cards.get)
     assert [f["requires_state"] for f in found] == ["met"]
-    assert cd.combo_bracket_floor(found[0]) == 4
+    # 2026-12-27: with the Spacecraft it is a three-card combo, which the
+    # two-card sentence does not reach (repo heuristic floor 3).
+    assert cd.combo_piece_count(found[0]) == 3
+    assert cd.combo_bracket_floor(found[0]) == 3
 
 
 def test_supplement_holds_the_two_card_combos_the_cut_off_hid():
@@ -734,7 +737,12 @@ def test_supplement_holds_the_two_card_combos_the_cut_off_hid():
     assert data["count"] == len(rows) == 1011
     have = {frozenset(c["cards"]) for c in shipped}
     assert all(len(c["cards"]) == 2 and frozenset(c["cards"]) not in have for c in rows)
-    assert all(cd.combo_bracket_floor(c) == 4 for c in rows)
+    # 2026-12-27: the 233 rows that need a third card (Spellbook
+    # ``requires``) are three-card combos and set no two-card floor.
+    third = [c for c in rows if c.get("requires")]
+    assert len(third) == 233 and all(cd.combo_piece_count(c) >= 3 for c in third)
+    assert all(cd.combo_bracket_floor(c) == 4 for c in rows if not c.get("requires"))
+    assert {cd.combo_bracket_floor(c) for c in third} <= {1, 3}
     assert all(set(c) <= {"cards", "produces", "popularity", "identity", "requires",
                           "prerequisites"} for c in rows)
     assert "Commander Spellbook" in data["_provenance"]["attribution"]

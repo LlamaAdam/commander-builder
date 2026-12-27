@@ -25,6 +25,7 @@ Safety, in order:
   other lines are kept byte for byte.
 
     python scripts/apply_bracket_swaps.py scripts/bracket_downswaps_2026-12-22.csv
+    python scripts/apply_bracket_swaps.py scripts/bracket_downswaps_2026-12-27.csv
     python scripts/apply_bracket_swaps.py <swaps.csv> --apply
     python scripts/apply_bracket_swaps.py <swaps.csv> --deck-dir D [--apply]
 """
@@ -183,6 +184,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"      - {r}")
         else:
             print(f"    after the swaps: fits B{finding['declared']} ({finding['estimate_note']})")
+        # 2026-12-27: a combo that needs a third card sets no two-card
+        # floor; it is still said, so the owner can raise it at the table.
+        for flag in finding.get("rule_zero_flags") or []:
+            print(f"    rule zero: {flag}")
         for u in finding["unchecked"]:
             print(f"    not checked: {u}")
         if args.apply:

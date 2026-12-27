@@ -231,15 +231,14 @@ def test_a_combo_whose_required_piece_is_missing_forces_nothing():
     after = [n for n in lands_only if n != "Hullbreaker Horror"] + ["Counterspell"]
     assert checker._combo_forced(lands_only, after, "Hullbreaker Horror") == []
     with_memnite = lands_only + ["Memnite"]
-    broken = checker._combo_forced(with_memnite, after + ["Memnite"], "Hullbreaker Horror")
-    assert [c["cards"] for c in broken] == [["Hullbreaker Horror", "Sol Ring"]]
-    # The owner's rule: never suggest cutting Sol Ring. When the other
-    # piece of the combo is Sol Ring the note names no alternative cut.
+    # 2026-12-27 (owner decision): with Memnite the loop is real, but it
+    # is three cards, so Bracket 3 does not forbid it and no cut is
+    # "forced" by it: the engine rule applies to Hullbreaker Horror again.
+    assert checker._combo_forced(with_memnite, after + ["Memnite"], "Hullbreaker Horror") == []
+    assert checker._forbidden_two_card_combos(with_memnite) == {}
     _refused, notes = checker.check(with_memnite, "Counterspell", "Hullbreaker Horror")
-    forced = next(n.reason for n in notes if n.guard == "bracket_forced")
-    assert forced.startswith("Hullbreaker Horror leaves to break the two-card combo "
-                             "Hullbreaker Horror + Sol Ring, which Bracket 3 does not allow")
-    assert "cutting Sol Ring" not in forced
+    assert not [n for n in notes if n.guard == "bracket_forced"]
+    assert not any("Sol Ring" in n.reason and "cutting" in n.reason for n in notes)
     assert checker._combo_forced(with_memnite, [n for n in with_memnite if n != "Memnite"],
                                  "Memnite") == []
 
@@ -312,11 +311,19 @@ def test_step_10_lines_print_only_when_they_add_something(owner_dir):
     assert gnawbone not in text
     assert ("  step 10: 3 line(s) that only repeat a reason above are not shown; "
             "--step10 prints them") in text
-    # A common_reading row says something the reason does not: kept.
-    hash_line = ("step 10: Hullbreaker Horror + Sol Ring: 3 pieces (the 2 named cards plus "
-                 "Permanent Castable for {C}: Memnite), outcome alone loop_no_win, "
-                 "lowest bracket 4 (rules of 2026-12-14), label common_reading")
-    assert text.count(hash_line) == 1
+    # 2026-12-27: the Hash loop needs a third card (Memnite here), so the
+    # deck is not listed as breaking Bracket 3; it gets a rule zero flag.
+    assert "Hullbreaker Horror + Sol Ring floors at" not in text
+    hash_flag = ("      - three-card loop, not counted as a two-card combo: Hullbreaker "
+                 "Horror + Sol Ring with Memnite (loop, does not win alone)")
+    assert text.count(hash_flag) == 1
+    hash_row = next(f for f in report["findings"]
+                    if f["deck"] == "[USER] Hash [B3].dck")["combo_check"][0]
+    assert hash_row["line"] == (
+        "Hullbreaker Horror + Sol Ring: 3 pieces (the 2 named cards plus "
+        "Permanent Castable for {C}: Memnite), outcome alone loop_no_win, "
+        "lowest bracket 3: repo heuristic for 3+ card combos, not a WotC rule "
+        "(rules of 2026-12-14), label common_reading")
     # --step10 prints all of them, and says nothing about hidden lines.
     full = ba.format_text(report, step10=True)
     assert full.count(gnawbone) == 3 and "are not shown" not in full
@@ -435,8 +442,15 @@ def test_a_piece_count_says_what_the_extra_pieces_are():
     assert [r["line"] for r in rows] == [
         'Emiel the Blessed + Enduring Vitality: 4 pieces (the 2 named cards plus Creature '
         'with "When this creature ETBs, create 2+ creature tokens", not checked; Haste '
-        'Enabler, not checked), outcome alone wins, lowest bracket 4 (rules of 2026-12-14), '
-        'label common_reading']
+        'Enabler, not checked), outcome alone wins, lowest bracket 3: repo heuristic for '
+        '3+ card combos, not a WotC rule (rules of 2026-12-14), label common_reading']
+    # 2026-12-27: four cards in all, so no two-card floor. It wins by
+    # itself, so the rule zero flag is the loud one.
+    assert rows[0]["bracket_floor"] == 3 and rows[0]["flag"] == (
+        'FOUR-CARD WIN, not counted as a two-card combo: Emiel the Blessed + Enduring '
+        'Vitality with Creature with "When this creature ETBs, create 2+ creature tokens" '
+        '(not checked in this deck) and Haste Enabler (not checked in this deck) (wins by '
+        'itself; the rule names two-card combos only, tell the table)')
     assert rows[0]["piece_count"] == 4 and rows[0]["cards"] == [
         "Emiel the Blessed", "Enduring Vitality"]
 

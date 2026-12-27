@@ -102,8 +102,12 @@ def test_bracket_audit_does_not_floor_hash_for_the_missing_piece(tmp_path, monke
     deck.write_text(_deck("Hullbreaker Horror", "Sol Ring", "Ornithopter"), encoding="utf-8")
     with bracket_audit.offline_game_changers():
         f = bracket_audit.audit_deck(deck)
-    assert f["contradicted"]
-    assert any("Hullbreaker Horror + Sol Ring floors at 4 (with Ornithopter)" in r for r in f["reasons"])
+    # 2026-12-27 (owner decision): with the third card the loop is real,
+    # and it is a THREE-card loop. No two-card floor; a rule zero flag.
+    assert not f["contradicted"] and f["floor"] == 3
+    assert f["rule_zero_flags"] == [
+        "three-card loop, not counted as a two-card combo: Hullbreaker Horror + Sol Ring "
+        "with Ornithopter (loop, does not win alone)"]
 
 
 # --------------------------------------------------------------------------- #
