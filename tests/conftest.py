@@ -191,6 +191,21 @@ def _isolate_combo_data(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _allow_basic_padding_for_fragment_decks(monkeypatch):
+    """Let the write path fill the suite's short test decks with basics.
+
+    Since 2026-12-27 ``proposer.apply_proposal_to_deck`` refuses to add
+    more than two basics to a short list (``basic_padding``). Most tests
+    of that path use a handful of cards, not a 99-card list, and were
+    written when the padding was silent. The override the tool offers
+    (``COMMANDER_BUILDER_ALLOW_BASIC_PADDING=1``) is set for them here;
+    the tests of the refusal itself (``tests/test_basic_padding.py``)
+    take it away again with ``monkeypatch.delenv``.
+    """
+    monkeypatch.setenv("COMMANDER_BUILDER_ALLOW_BASIC_PADDING", "1")
+
+
+@pytest.fixture(autouse=True)
 def _isolate_knowledge_log_default_path(tmp_path, monkeypatch):
     """Point ``knowledge_log.DEFAULT_DB_PATH`` at a per-test temp file.
 

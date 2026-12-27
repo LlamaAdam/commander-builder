@@ -328,6 +328,13 @@ def _build_audit_payload(
     proposed_text, padded_count, padded_breakdown = _pad_main_to_target(
         proposed_text, post_swap_main,
     )
+    # 2026-12-27: the text carries its own record of the padding
+    # (``BasicsPadded=`` in [metadata], ``basic_padding``), so a deck
+    # saved from this preview still says so later. Nothing is refused
+    # here: this is a preview, and the page shows the padded count.
+    if padded_count:
+        from ..basic_padding import stamp_record
+        proposed_text = stamp_record(proposed_text, padded_count, padded_breakdown)
     # Totals + delta + the unpriced cards on each side (2026-09-09).
     pricing_fields = audit_pricing_fields(original, proposed_text)
     # EDHREC salt list once per audit (cached 7 days). Best-effort:

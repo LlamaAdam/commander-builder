@@ -1,0 +1,19 @@
+hakbal_v2_2026-12-27.dck
+    The owner's file "[USER] Hakbal of the Surging Soul v2 [B3].dck", as he
+    pasted it (Get-Content) on 2026-12-27: every line, in file order.
+    100 cards: 30 basics (15 Forest, 15 Island), 19 other lands, 50
+    nonland cards and the commander.
+
+hakbal_original_2026-12-27.dck
+    The owner's file "[USER] Hakbal of the Surging Soul [B3].dck", RECONSTRUCTED.
+    Only its difference from the v2 file was pasted (Compare-Object of the
+    two files, 2026-12-27): 16 lines only in v2, 28 lines only in this one.
+    This file is the v2 file with those 16 lines taken out and those 28 put
+    in. The card lines are the owner's; the ORDER of the 28 lines (placed
+    first in [Main], in the order Compare-Object printed them) is a guess,
+    and so is every line the diff did not show having the same position.
+    100 cards: 18 basics (9 Forest, 9 Island), 15 other lands, 66 nonland
+    cards and the commander.
+
+Card rows for both: oracle_hakbal_pair_2026-12-27.json (Scryfall bulk
+oracle_cards through the CI capture lane, 96 of 96 names found).

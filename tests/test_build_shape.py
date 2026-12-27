@@ -420,7 +420,8 @@ def test_json_carries_the_lines_for_every_deck(miku_snapshots, capsys):
     by_name = {f["deck"]: f for f in report["findings"]}
     assert set(by_name) == {MIKU_CURRENT, MIKU_BATCH1, TROSTANI_REF}
     shape = by_name[TROSTANI_REF]["build_shape"]
-    assert set(shape) == {"lands", "draw", "high_mana_value", "win_routes", "lines"}
+    assert set(shape) == {"lands", "draw", "high_mana_value", "win_routes", "lines",
+                          "basic_padding"}  # 2026-12-27: possible basic padding
     assert shape["lands"]["count"] == 33 and shape["lands"]["note"] == "low"
     assert shape["high_mana_value"]["count"] == 7
     assert shape["draw"]["tagged"] == 6 and shape["draw"]["filtering"] == 0
@@ -452,8 +453,10 @@ def test_no_guard_and_no_floor_reads_the_comparison_numbers():
     # looting.py and staples.py name it since 2026-12-26: the looting
     # reading moved OUT of build_shape into looting.py when the owner made
     # it a rule. They mention where it came from; they do not import it.
-    assert users == ["bracket_audit.py", "deck_health.py", "looting.py", "staples.py"]
-    for name in ("deck_health.py", "looting.py", "staples.py"):
+    # basic_padding.py (2026-12-27) names it too: build_shape prints its line.
+    assert users == ["basic_padding.py", "bracket_audit.py", "deck_health.py",
+                     "looting.py", "staples.py"]
+    for name in ("basic_padding.py", "deck_health.py", "looting.py", "staples.py"):
         assert not any(
             "build_shape" in line and "import" in line
             for line in (src / name).read_text("utf-8").splitlines()), name

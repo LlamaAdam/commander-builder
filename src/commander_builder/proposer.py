@@ -1052,6 +1052,7 @@ def apply_proposal_to_deck(
     proposal: Proposal,
     *,
     dry_run: bool = False,
+    allow_basic_padding: bool = False,
 ) -> Path:
     """Write a new .dck file with ``proposal.adds`` appended and
     ``proposal.cuts`` removed from the [Main] section.
@@ -1092,7 +1093,13 @@ def apply_proposal_to_deck(
          deficit and gets padded with basics matching the deck's
          existing color distribution. Padded count + breakdown
          surface on ``proposal.padded_count`` /
-         ``proposal.padded_breakdown``.
+         ``proposal.padded_breakdown``. Since 2026-12-27 the padding
+         is not silent (``basic_padding``): more than two added basics
+         is REFUSED (``BasicPaddingRefused``, a RuntimeError; under
+         ``dry_run`` too) unless ``allow_basic_padding`` is True or
+         ``COMMANDER_BUILDER_ALLOW_BASIC_PADDING=1`` is set, and any
+         padding that is written is recorded in the file's
+         ``[metadata]`` as ``BasicsPadded=<n> (<basic> <n>, ...)``.
 
       4. Last resort: the final mainboard is re-counted from the
          proposed text and the write is REFUSED (RuntimeError) if it
@@ -1234,6 +1241,22 @@ def apply_proposal_to_deck(
     )
     proposal.padded_count = padded_count
     proposal.padded_breakdown = dict(padded_breakdown)
+
+    # Padding is said out loud (2026-12-27, ``basic_padding``): a list
+    # filled with more than two basics is refused unless the caller
+    # allowed it, and what is written carries its own record. Before the
+    # dry_run return for the reason the size guard below is: a preview
+    # must refuse what the real run refuses.
+    if padded_count:
+        from . import basic_padding
+        from .dck_utils import main_target as _main_target
+        basic_padding.check_write(
+            padded_count, padded_breakdown, deck_name=out_path.name,
+            source_main=post_swap_main, target_main=_main_target(proposed_text),
+            allow=allow_basic_padding,
+        )
+        proposed_text = basic_padding.stamp_record(
+            proposed_text, padded_count, padded_breakdown)
 
     # HARD GUARD — last-resort invariant before anything touches disk.
     # Everything above (pair validation, balancing, padding) should

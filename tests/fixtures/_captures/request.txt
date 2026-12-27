@@ -1,1 +1,0 @@
-oracle-names: tests/fixtures/_captures/hakbal_pair_names.txt

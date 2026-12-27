@@ -6,6 +6,69 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-27 - Decks padded with basics are flagged
+
+One of the owner's decks exists twice on his PC: `[USER] Hakbal of the
+Surging Soul [B3].dck` (18 basics, 33 lands) and `[USER] Hakbal of the
+Surging Soul v2 [B3].dck` (30 basics, 49 lands, 50 nonland cards). Both
+are 100 cards, so nothing said the second is half lands. Four more of his
+`v2` decks show the same sign.
+
+- **What the tool's own padding can and cannot do** (read from the code
+  and its history; the owner's decks and knowledge log were not
+  available). `web/deck_text_ops._pad_main_to_target` fills a short
+  [Main] with basics so Forge loads the deck. A swap pair lands whole or
+  is dropped whole and the final size is checked, so a full 100-card
+  source is never padded: padding means the source was short. The padder
+  appends bare `<n> <basic>` lines and leaves the list's own basic line
+  alone. The Hakbal v2 file has one `15 Forest|J25|95` line, its extra
+  cards sit among the others rather than at the end of [Main], and its
+  `Name=` is the Moxfield name (the write path stamps the file name since
+  2026-07-19). That is the shape of a Moxfield pull copied under a `v2`
+  name, not of the padder's output; the 2026-12-22 printing-tail fix does
+  not explain it either (a card saved with a tail in its name still
+  counts as a card, so no basics are added for it). `snapshot_deck`
+  documents that workflow (an audit session edits the deck on Moxfield,
+  the deck is pulled again, the pull is copied as `v2`) and copied
+  `Name=` unchanged until 2026-07-19. Why that pull held 30 basics
+  cannot be read from here.
+- **Write time is no longer silent.** `proposer.apply_proposal_to_deck`
+  refuses (`BasicPaddingRefused`, in a dry run too) when more than two
+  basics would be added. Override: `allow_basic_padding=True`,
+  `commander-auto-curate --allow-basic-padding`, or
+  `COMMANDER_BUILDER_ALLOW_BASIC_PADDING=1` (for `commander-improve`,
+  the premade mint and the other callers, which report the refusal as a
+  skipped deck). The test suite sets the variable for its short test
+  decks.
+- **The file records it.** Any padding that is written adds
+  `BasicsPadded=12 (Forest 6, Island 6)` to the deck's `[metadata]`
+  (the write path, the web audit preview text and the deck builder's
+  backstop). Forge ignores metadata keys it does not know, as it does
+  `Moxfield=`, `Protect=` and `BracketUnverified=`.
+- **`commander-bracket-audit`: "possible basic padding".** A fifth build
+  shape line, report only (`basic_padding`, new module). In order: the
+  file's `BasicsPadded=` record; more than two basics on lines with no
+  printing in a list whose other lines have one (how to tell a file
+  padded before the record existed); a file beside it whose name differs
+  only by the ` v<N>` token before `[B<n>]`, with at least 4 fewer basics
+  and more nonland cards; else 44 lands or more, or basics making up half
+  a list with two or more basic land types. For the Hakbal pair:
+  `possible basic padding: 30 basics and 49 lands here, 18 basics and 33
+  lands in "[USER] Hakbal of the Surging Soul [B3].dck"; this copy may
+  have been written from a short list`. A deck carrying the line is shown
+  in the section without `--shape`; the section ends with
+  `possible basic padding: 1 of 2 deck(s): <names>`; `--json` has
+  `possible_basic_padding` and each finding's
+  `build_shape.basic_padding`. `--mine` applies as before.
+- **Tests.** `tests/test_basic_padding.py`: the two Hakbal lists
+  (`fixtures/hakbal_v2_2026-12-27.dck` as pasted,
+  `hakbal_original_2026-12-27.dck` put back together from the pasted
+  diff) against real card rows
+  (`fixtures/oracle_hakbal_pair_2026-12-27.json`, 96 cards through the
+  capture lane). `tests/test_owner_decisions.py` now also checks
+  `scripts/bracket_downswaps_2026-12-27.csv` for the floor category each
+  swap gives up (ramp in three rows, nothing else).
+
 ### 2026-12-27 - Three-card loops are not two-card combos; second swap list
 
 The owner's audit run floored `[USER] Hash [B3]` at Bracket 4 for the

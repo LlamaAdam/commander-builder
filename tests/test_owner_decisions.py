@@ -718,3 +718,41 @@ def test_no_shipped_swap_loses_a_floor_category_it_did_not_lose_before():
                      ("Ancient Tomb", "Jungle Shrine"), ("Gemstone Caverns", "Swamp")):
         checker = guards.SpecChecker(SPEC, [], lookup=lookup)
         assert checker.tags(out) == checker.tags(add) == {"land"}
+
+
+def test_no_swap_of_the_second_list_loses_a_floor_category_but_ramp():
+    """``scripts/bracket_downswaps_2026-12-27.csv``, the same check as the
+    first list. Its rows name cards the first list did not (Sylvan Tutor,
+    Fraying Sanity, Innkeeper's Talent, Branching Evolution); their rows
+    are in ``fixtures/oracle_three_card_2026-12-27.json``, the capture
+    made for that list. Three swaps give up ramp (Mana Drain twice,
+    Phyrexian Altar once: the same two swaps the first list has); none
+    gives up draw, removal, a wipe, graveyard hate or a land."""
+    second = _js("oracle_three_card_2026-12-27.json")["cards"]
+
+    def look(name: str):
+        return second.get(name) or lookup(name)
+
+    rows = list(csv.DictReader(
+        (REPO / "scripts/bracket_downswaps_2026-12-27.csv").open(encoding="utf-8")))
+    assert len(rows) == 11
+    floor_tags = set(swap_process.FLOOR_CATEGORY_TAG.values())
+    gives_up = []
+    for row in rows:
+        checker = guards.SpecChecker(SPEC, [], lookup=look)
+        out_tags, in_tags = checker.tags(row["card_out"]), checker.tags(row["card_in"])
+        assert out_tags is not None and in_tags is not None, row
+        lost = (out_tags - in_tags) & floor_tags
+        if lost:
+            gives_up.append((row["deck"], row["card_out"], row["card_in"], lost))
+        assert row["card_out"] != "Sol Ring"
+    assert gives_up == [
+        ("[USER] First Sliver Fun v2 [B3].dck", "Mana Drain", "Counterspell", {"ramp"}),
+        ("[USER] Sep EDHREC Deck CHanges v2 [B3].dck", "Phyrexian Altar", "Woe Strider",
+         {"ramp"}),
+        ("[USER] Mothy [B3].dck", "Mana Drain", "Counterspell", {"ramp"}),
+    ]
+    # The two land swaps are land for land.
+    for out, add in (("Gaea's Cradle", "Gavony Township"), ("Gemstone Caverns", "Swamp")):
+        checker = guards.SpecChecker(SPEC, [], lookup=look)
+        assert checker.tags(out) == checker.tags(add) == {"land"}

@@ -948,6 +948,10 @@ def _assemble(
     main = count_main_cards(text)
     if main < main_size:
         text, _added, _breakdown = _pad_main_to_target(text, main)
+        # The backstop should never fire; when it does the file says so
+        # (``BasicsPadded=``, ``basic_padding``, 2026-12-27).
+        from .basic_padding import stamp_record
+        text = stamp_record(text, _added, _breakdown)
         main = count_main_cards(text)
     if main != main_size:
         raise RuntimeError(
