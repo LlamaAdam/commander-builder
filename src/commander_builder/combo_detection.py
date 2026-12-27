@@ -277,6 +277,10 @@ def combos_missing_a_piece(deck_text: str, combos: list[dict] | None = None,
 #                                               floor is added for locks)
 #   * not game-ending (value loop) -> floor 1  (no bracket pressure)
 #
+# "cards" above means PIECES since 2026-12-27 (combo_piece_count): the
+# named cards plus every required extra card. Hullbreaker Horror + Sol
+# Ring needs a third card from the deck, so it is a 3-card line.
+#
 # "loses the game" (2026-12-26). The token list held "lose the game", which
 # is not a substring of Commander Spellbook's own wording "Target opponent
 # loses the game" / "Each opponent loses the game". Fourteen two-card
@@ -635,6 +639,45 @@ def is_late_game_combo(
     return total_mv >= _LATE_GAME_COMBO_MV
 
 
+def combo_piece_count(combo: dict) -> int:
+    """How many specific cards the combo needs: its named cards plus the
+    quantity of every required extra piece (Spellbook ``requires``).
+
+    WHY (2026-12-27, owner decision). WotC's rule for Brackets 1 to 3 is
+    "No two-card combos that create a loop, lock, or win". Commander
+    Spellbook lists Hullbreaker Horror + Sol Ring by two names plus a
+    required third card ("Permanent Castable for {C}", in the owner's Hash
+    deck The Underworld Cookbook). The audit itself printed "3 pieces" and
+    still floored the deck at Bracket 4 as a "two-card combo". A combo that
+    cannot start without a third card from the deck is a three-card combo,
+    so the two-card sentence does not reach it.
+
+    THE BOUNDARY. Only ``requires`` rows count: each is a template for a
+    CARD the deck must hold (363 two-name combos of the two shipped lists
+    carry one; every template there describes a kind of card, such as
+    "Persist Creature" or "Card That Gives Indestructible"). Spellbook's
+    ``prerequisites`` text (mana available, a permanent already on the
+    battlefield, the commander in play) is a game STATE, not a card, and
+    adds nothing to the count. A required piece that could not be checked
+    against the deck still counts: the combo needs it either way, and
+    without it there is no combo at all.
+    """
+    cards = len(combo.get("cards") or [])
+    required = 0
+    for req in combo.get("requires") or []:
+        try:
+            required += max(1, int(req.get("quantity") or 1))
+        except (AttributeError, TypeError, ValueError):
+            required += 1
+    return cards + required
+
+
+def is_two_card_combo(combo: dict) -> bool:
+    """True when the combo is at most two specific cards in all
+    (:func:`combo_piece_count`): the only kind the WotC sentence bars."""
+    return combo_piece_count(combo) <= 2
+
+
 def combo_bracket_floor(
     combo: dict, lookup: Optional[CardLookup] = None,
 ) -> int:
@@ -645,6 +688,9 @@ def combo_bracket_floor(
     whatever its speed; a game-ending 3+-card combo returns 3; a two-card
     lock returns 4 and a longer lock 1.
 
+    "Two-card" is read from :func:`combo_piece_count` since 2026-12-27:
+    two named cards plus a required third card is a three-card combo.
+
     WHY SPEED NO LONGER MATTERS (2026-12-19): WotC's Commander Brackets
     update of 2026-12-14 removed "before turn six" from the two-card
     combo rule, so the late-game B3 allowance this function used to grant
@@ -653,15 +699,15 @@ def combo_bracket_floor(
     working; a cold cache can no longer change the answer either.
     """
     from .bracket_rules import MULTI_CARD_COMBO_FLOOR, TWO_CARD_COMBO_FLOOR
-    n_cards = len(combo.get("cards") or [])
+    two_card = is_two_card_combo(combo)
     if not is_game_ending(combo):
         # 2026-12-26: a two-card LOCK is barred in Brackets 1-3 by the
         # same sentence as a loop or a win. A 3+-card lock floors
         # nothing: the sentence names two-card combos only.
-        if creates_lock(combo) and n_cards <= 2:
+        if creates_lock(combo) and two_card:
             return TWO_CARD_COMBO_FLOOR
         return 1
-    if n_cards > 2:
+    if not two_card:
         return MULTI_CARD_COMBO_FLOOR
     return TWO_CARD_COMBO_FLOOR
 

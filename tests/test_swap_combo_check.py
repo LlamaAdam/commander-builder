@@ -99,7 +99,8 @@ def test_audit_carries_step_10_and_the_rule_zero_flag(tmp_path, monkeypatch):
     assert any(r["verdict_label"] == "gray_area" for r in f["combo_check"])
     assert f["rule_zero_flags"] and "flag for rule zero" in f["rule_zero_flags"][0]
     out = ba.format_text(report)
-    assert "Rule zero flags (swap process step 10, label gray_area):" in out
+    assert ("Rule zero flags (swap process step 10: gray_area cases, and combos that "
+            "need a third card and so set no two-card floor):") in out
     assert "step 10: The Gitrog Monster + Dakmor Salvage" in out
 
 

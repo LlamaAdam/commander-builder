@@ -19,6 +19,10 @@
 #     lands" is never a wipe.
 # And in step 4 below: a land floor of 35 (target 37), as `lands` in
 # `targets` and `floors`. Lands are counted by front face.
+# Owner decision 2026-12-27, in code (combo_detection.combo_piece_count),
+# not in the text below: two named cards that need a third card from the
+# deck (Hullbreaker Horror + Sol Ring with The Underworld Cookbook) are a
+# three-card combo. No two-card floor, no forced cut; a rule zero flag.
 # Loader + validation: commander_builder/swap_process.py.
 # Which items run in code and which reach only the advisor prompt:
 # commander_builder/swap_process.py (SPEC_COVERAGE) and

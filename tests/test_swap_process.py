@@ -15,7 +15,7 @@ from commander_builder.swap_process import (
 )
 
 PACKAGED = swap_process.DEFAULT_SPEC_PATH.read_text(encoding="utf-8")
-UPLOAD_HEADER_LINES = 26  # the provenance header above his text (owner edits are noted in it)
+UPLOAD_HEADER_LINES = 30  # the provenance header above his text (owner edits are noted in it)
 
 
 def test_packaged_file_is_the_owners_text_below_a_provenance_header():
