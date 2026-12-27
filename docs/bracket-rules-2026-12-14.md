@@ -109,7 +109,7 @@ that the top-1,500 file lacks. Pairs below rank 5,000 are still unknown to
 the tool; `--spellbook` is the check for those.
 
 **A combo that needs a third card is not a two-card combo** (2026-12-27,
-owner decision). Commander Spellbook lists some combos by two names plus a
+tool reading that follows the owner's stated view; not yet confirmed by him). Commander Spellbook lists some combos by two names plus a
 required extra card, described by a template: Hullbreaker Horror + Sol Ring
 needs a "Permanent Castable for {C}" (in the owner's Hash decks, The
 Underworld Cookbook). The audit printed "3 pieces" for it and floored the

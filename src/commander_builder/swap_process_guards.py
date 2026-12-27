@@ -67,7 +67,7 @@ be detected in the deck before the cut (the detection the bracket floor
 uses, including Spellbook's required extra piece) and be gone after the
 swap. The note names the combo and says the other piece could go instead.
 
-"Two-card" means two cards in all (2026-12-27, owner decision): a pair
+"Two-card" means two cards in all (2026-12-27, tool reading, owner not yet asked): a pair
 that needs a third card from the deck (Hullbreaker Horror + Sol Ring with
 The Underworld Cookbook) is a three-card combo
 (``combo_detection.combo_piece_count``). Bracket 3 does not forbid it, so
