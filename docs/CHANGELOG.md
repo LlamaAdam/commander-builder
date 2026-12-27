@@ -6,6 +6,13 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-27 — padding never falls back to Wastes silently
+
+The owner's Wyrm Sovereign v2 (a five-colour deck) and MorphoTribal v2
+were each filled with 12 Wastes: a list with no basic land makes the
+padder fall back to Wastes. `basic_padding.check_write` now refuses a
+Wastes-only fill at any size (same overrides as the size limit).
+
 ### 2026-12-27 - Decks padded with basics are flagged
 
 One of the owner's decks exists twice on his PC: `[USER] Hakbal of the

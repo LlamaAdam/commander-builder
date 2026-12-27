@@ -167,8 +167,23 @@ def check_write(count: int, breakdown: dict, *, deck_name: str,
                 allow: bool = False) -> None:
     """Raise ``BasicPaddingRefused`` when a write would add more than
     ``PADDING_REFUSE_ABOVE`` basics and nobody allowed it."""
-    if count <= PADDING_REFUSE_ABOVE or allow or allowed_by_env():
+    if allow or allowed_by_env():
         return
+    # A list with no basic land at all makes the padder fall back to
+    # Wastes, which make only colourless mana (2026-12-27: two of the
+    # owner's decks were filled with 12 Wastes this way, one of them a
+    # five-colour deck). Any such fill is refused, whatever its size.
+    wastes_only = count > 0 and set(k for k, v in breakdown.items() if v) == {"Wastes"}
+    if count <= PADDING_REFUSE_ABOVE and not wastes_only:
+        return
+    if wastes_only and count <= PADDING_REFUSE_ABOVE:
+        raise BasicPaddingRefused(_plain(
+            f"refusing to write {deck_name}: it would be filled with {count} "
+            f"Wastes to reach a legal size. Wastes are what the padding falls "
+            f"back to when the list has no basic land to copy, and they make "
+            f"only colourless mana; fix the source list first. To write it "
+            f"anyway pass --allow-basic-padding (or allow_basic_padding=True), "
+            f"or set {ALLOW_ENV}=1."))
     short = ""
     if source_main is not None and target_main is not None:
         short = (f" The list it is written from has {source_main} cards in "

@@ -466,3 +466,17 @@ def test_mine_keeps_the_warning_for_the_owners_decks_only(pair, snapshots, capsy
     assert (f"  possible basic padding: 2 of 3 deck(s): Hakbal pool copy [B3].dck; "
             f"{V2}") in text.splitlines()
     assert "      - " + ALONE_LINE in text.splitlines()
+
+
+def test_wastes_only_fill_is_refused_even_when_small(monkeypatch):
+    """Two of the owner's decks were filled with 12 Wastes (2026-12-27):
+    the padder's fallback for a list with no basic land. Refused at any
+    size; a small fill that copies real basics still passes."""
+    from commander_builder import basic_padding as bp
+    monkeypatch.delenv(bp.ALLOW_ENV, raising=False)
+    with pytest.raises(bp.BasicPaddingRefused) as exc:
+        bp.check_write(1, {"Wastes": 1}, deck_name="x.dck")
+    assert "Wastes" in str(exc.value)
+    bp.check_write(2, {"Forest": 1, "Island": 1}, deck_name="x.dck")
+    bp.check_write(2, {"Forest": 1, "Wastes": 1}, deck_name="x.dck")
+    bp.check_write(1, {"Wastes": 1}, deck_name="x.dck", allow=True)
