@@ -46,6 +46,13 @@ numbers that are not the owner's rules; they never change ``floor``,
 the decks the report already lists (``--shape`` prints every deck);
 ``--json`` carries them for every deck.
 
+POSSIBLE BASIC PADDING (2026-12-27, report only). A fifth build shape
+line for a list that looks filled with basic lands (``basic_padding``):
+the file records added basics, a `` v<N>`` copy beside it has clearly
+fewer, or it has 44 lands or more. A deck carrying it is shown in the
+section even when nothing else lists it, and the section ends with how
+many decks carry it.
+
 The pool re-curation script (``scripts/recurate_bracket_pools.py``,
 decision BR-D3) reuses :func:`audit_deck` so both tools give one deck
 one answer.
@@ -413,6 +420,10 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         return finding
     result, unchecked = _estimate(text, declared, path, online)
     finding["build_shape"] = _build_shape(text, online)
+    # 2026-12-27: "possible basic padding" (``basic_padding``), a fifth
+    # build shape line for a list that looks filled with basics.
+    if isinstance(finding["build_shape"], dict):
+        _basic_padding(finding["build_shape"], text, path, online)
     from .combo_detection import combos_missing_a_piece
     finding["combos_not_counted"] = [
         f"{' + '.join(c.get('cards') or [])}: needs "
@@ -497,6 +508,26 @@ def _build_shape(text: str, online: bool) -> dict:
         return {"lines": [line]}
 
 
+def _basic_padding(shape: dict, text: str, path: Path, online: bool) -> None:
+    """``build_shape.add_basic_padding`` with the audit's card data.
+    Never raises."""
+    try:
+        from .build_shape import add_basic_padding
+        from .scryfall_client import lookup_card
+        add_basic_padding(
+            shape, text, lambda card: lookup_card(card, cache_only=not online),
+            path)
+    except Exception as exc:  # noqa: BLE001 - a report line must not fail the audit
+        shape["basic_padding"] = {"flagged": False, "signal": None, "line": None,
+                                  "error": f"{type(exc).__name__}: {exc}"}
+
+
+def padded_decks(report: dict) -> list[dict]:
+    """The findings whose list looks padded with basics, in scan order."""
+    return [f for f in report.get("findings") or []
+            if ((f.get("build_shape") or {}).get("basic_padding") or {}).get("flagged")]
+
+
 def listed_decks(report: dict) -> list[dict]:
     """The findings the text report names under any heading (a broken
     bracket rule, a banned card, a rule zero flag, a combo not counted),
@@ -513,8 +544,14 @@ def _build_shape_lines(report: dict, *, every: bool) -> list[str]:
     style rule); every line goes through ``swap_process.plain``."""
     from .build_shape import COMPARISON_SOURCE
     readable = [f for f in report.get("findings") or [] if f.get("build_shape")]
-    shown = readable if every else [f for f in listed_decks(report)
-                                    if f.get("build_shape")]
+    padded = padded_decks(report)
+    if every:
+        shown = readable
+    else:
+        # The decks named above, and any deck carrying the padding
+        # warning: it would otherwise only be seen with --shape.
+        keep = {id(f) for f in listed_decks(report)} | {id(f) for f in padded}
+        shown = [f for f in readable if id(f) in keep]
     if not readable:
         return []
     lines = [
@@ -529,7 +566,16 @@ def _build_shape_lines(report: dict, *, every: bool) -> list[str]:
     if not every:
         lines.append(
             f"  build shape: {len(shown)} of {len(readable)} deck(s) shown "
-            f"(the decks listed above); --shape prints every deck")
+            f"(the decks listed above"
+            + (", and the decks with possible basic padding" if padded else "")
+            + "); --shape prints every deck")
+    if padded:
+        lines.append(
+            f"  possible basic padding: {len(padded)} of {len(readable)} "
+            f"deck(s): " + "; ".join(f["deck"] for f in padded))
+    else:
+        lines.append(
+            f"  possible basic padding: none of {len(readable)} deck(s)")
     return [_plain(line) for line in lines]
 
 
@@ -641,6 +687,11 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         # 2026-12-26: where the build shape comparison numbers come from
         # (each finding carries its own ``build_shape``).
         "build_shape_source": _build_shape_source(),
+        # 2026-12-27: decks whose list looks padded with basics (file
+        # names; each finding's ``build_shape.basic_padding`` has the detail).
+        "possible_basic_padding": [
+            f["deck"] for f in findings
+            if ((f.get("build_shape") or {}).get("basic_padding") or {}).get("flagged")],
         "findings": findings,
     }
 

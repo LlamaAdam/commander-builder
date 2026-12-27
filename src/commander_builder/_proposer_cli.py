@@ -228,6 +228,11 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
                    help="Anthropic model id for the curator step.")
     p.add_argument("--dry-run", action="store_true",
                    help="Print the proposal but don't write the new .dck.")
+    p.add_argument("--allow-basic-padding", action="store_true",
+                   help="Write the new .dck even when more than two basic "
+                        "lands must be added to fill a short source list "
+                        "(refused by default; the file then records "
+                        "BasicsPadded= in its [metadata]).")
     p.add_argument("--json", action="store_true",
                    help="Emit the proposal as JSON on stdout instead "
                         "of human-readable summary.")
@@ -658,9 +663,19 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     if not args.json:
         verb = "would write" if args.dry_run else "writing"
         print(f"[3/3] {verb} new .dck...", flush=True)
-    out_path = apply_proposal_to_deck(
-        args.deck_path, proposal, dry_run=args.dry_run,
-    )
+    from .basic_padding import BasicPaddingRefused
+    try:
+        # The keyword only when the flag was given: callers that replace
+        # the applier (tests, wrappers) keep its two-argument shape.
+        _pad_kw = ({"allow_basic_padding": True}
+                   if getattr(args, "allow_basic_padding", False) else {})
+        out_path = apply_proposal_to_deck(
+            args.deck_path, proposal, dry_run=args.dry_run, **_pad_kw,
+        )
+    except BasicPaddingRefused as exc:
+        # Not a crash: the source list is short. One plain line, exit 1
+        # (a batch records it for this deck and goes on to the next).
+        raise SystemExit(str(exc)) from exc
 
     # Step 3b: persist iteration to knowledge_log. Skipped on dry-run
     # (no actual deck to point at) and on --no-log (opt-out). Failures
@@ -820,6 +835,9 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
             f"{n}x {b}" for b, n in proposal.padded_breakdown.items()
         )
         print(f"Padded with basics: +{proposal.padded_count} ({breakdown_str})")
+        print("  WARNING: the source list was short; these basics fill the "
+              "gap and the new file records them as BasicsPadded= in its "
+              "[metadata].")
     print()
     print(f"Rationale: {proposal.rationale}")
     print()

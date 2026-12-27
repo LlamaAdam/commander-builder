@@ -1,4 +1,5 @@
-"""Build shape: four report-only lines per deck for the bracket audit.
+"""Build shape: four report-only lines per deck for the bracket audit
+(and, since 2026-12-27, a fifth when a list looks padded with basics).
 
 WHY THIS MODULE (2026-12-26). The owner looked at a published deckbuilding
 method (source below) and wanted its numeric targets beside his own decks
@@ -46,6 +47,13 @@ with their real oracle text: 47 of 58 have fewer than three routes that
 clear their bar (7 with none, 22 with one, 18 with two). A "fewer than 3"
 note on routes would fire on four in five of the best-liked lists, so the
 line prints the route count and says the closers are not counted.
+
+POSSIBLE BASIC PADDING (2026-12-27). ``add_basic_padding`` appends one
+more line to a deck's lines when ``basic_padding.check`` flags it: the
+file records added basics, a `` v<N>`` sibling beside it has clearly
+fewer basics and more nonland cards, or the list has 44 lands or more.
+Report only, like the four lines. The numbers and the reason for them
+are in ``basic_padding``.
 
 MISSING DATA. A card that is not in the local oracle cache is never
 guessed at: the line says ``at least N`` with the number of cards that
@@ -330,3 +338,22 @@ def build_shape(deck_text: str, lookup: Optional[Lookup] = None) -> dict:
     out["lines"] = [out[k]["line"] for k in
                     ("lands", "draw", "high_mana_value", "win_routes")]
     return out
+
+
+def add_basic_padding(shape: dict, deck_text: str,
+                      lookup: Optional[Lookup] = None, path=None) -> dict:
+    """Add ``shape["basic_padding"]`` (``basic_padding.check``) and, when
+    the list is flagged, its line to ``shape["lines"]``. ``path`` is the
+    deck file, so a `` v<N>`` sibling beside it can be compared; without
+    it only the file's own record and its own counts are read. Report
+    only. Never raises."""
+    try:
+        from .basic_padding import check
+        result = check(deck_text, _with_basics(lookup or default_lookup), path)
+    except Exception as exc:  # noqa: BLE001 - a report line must not fail the audit
+        result = {"flagged": False, "signal": None, "line": None,
+                  "error": f"{type(exc).__name__}: {exc}"}
+    shape["basic_padding"] = result
+    if result.get("flagged") and result.get("line"):
+        shape.setdefault("lines", []).append(result["line"])
+    return shape
