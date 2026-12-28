@@ -873,6 +873,11 @@ def _rename_for_bracket_drift(
     """
     if not 1 <= bracket <= 5:
         return path
+    if _lineage_root(path.stem)[1] is not None:
+        # A ` v<N>` copy is a frozen snapshot: it keeps its name, stale
+        # tag included. (The id map hands one out only when the base
+        # file is gone.)
+        return path
     m = _BRACKET_TAG_STEM.match(path.stem)
     if m is None:
         # No recognizable bracket tag (hand-renamed file) — nothing to fix.
@@ -1629,10 +1634,8 @@ def _write_deck(
         # shared id_map) — otherwise _bracket_from_filename serves the old
         # bracket to the curator forever, since every future harvest would
         # take this same skip path.
-        # A frozen ` v<N>` copy keeps its name, stale tag included.
-        if _lineage_root(same_path.stem)[1] is None:
-            same_path = _rename_for_bracket_drift(
-                same_path, bracket, id_map=id_map)
+        # (A frozen ` v<N>` copy is never renamed: see the helper.)
+        same_path = _rename_for_bracket_drift(same_path, bracket, id_map=id_map)
         print(f"  SKIP {same_path.name} (same Moxfield deck already on disk)")
         return None
     verdict = _classify_destination(out_path, public_id)

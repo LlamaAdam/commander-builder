@@ -1176,6 +1176,19 @@ def test_write_deck_skip_does_not_rename_a_frozen_v2(tmp_path):
     assert sorted(p.name for p in tmp_path.glob("*.dck")) == [v2.name]
 
 
+def test_bulk_import_skip_does_not_rename_a_frozen_v2(tmp_path, monkeypatch):
+    from commander_builder import moxfield_import as mi
+
+    v2 = _dck_with_id(tmp_path / "[USER] My Deck v2 [B3].dck", "pid-1")
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: _deck_json(bracket=4))
+
+    result = mi.bulk_import(
+        ["https://moxfield.com/decks/pid-1"], out_dir=tmp_path, sleep_sec=0)
+
+    assert len(result.duplicates) == 1
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == [v2.name]
+
+
 def _resave_as_cp1252(path):
     """Give a deck file a Name= line with a cp1252 e-acute (byte 0xE9),
     which is not valid UTF-8: the shape of a deck re-saved by an editor
