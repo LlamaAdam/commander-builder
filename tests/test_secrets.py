@@ -186,7 +186,9 @@ def test_load_credentials_drops_empty_values(tmp_path, monkeypatch):
 
 def test_load_credentials_skips_malformed_lines(tmp_path, monkeypatch, capsys):
     """Lines without ``=`` are skipped with a warning on stderr — don't
-    silently swallow them (could mask a typo) and don't crash."""
+    silently swallow them (could mask a typo) and don't crash. The
+    warning names the line NUMBER only: a line with no ``=`` is often a
+    pasted key on its own, and its content must never be printed."""
     monkeypatch.delenv("OK", raising=False)
     f = tmp_path / "creds"
     f.write_text(
@@ -196,10 +198,41 @@ def test_load_credentials_skips_malformed_lines(tmp_path, monkeypatch, capsys):
         encoding="utf-8",
     )
     _secrets.load_credentials(path=f, quiet=True)
-    err = capsys.readouterr().err
-    assert "this_line_has_no_equals_sign" in err
+    captured = capsys.readouterr()
+    assert "this_line_has_no_equals_sign" not in captured.err
+    assert "this_line_has_no_equals_sign" not in captured.out
+    assert f"{f}:2 skipped" in captured.err
     assert os.environ["OK"] == "fine"
     assert os.environ["ALSO"] == "fine"
+
+
+def test_load_credentials_reads_a_file_with_a_byte_order_mark(
+        tmp_path, monkeypatch):
+    """Notepad and PowerShell save with a UTF-8 byte order mark. The
+    first key must still load under its own name."""
+    monkeypatch.delenv("FIRST_KEY", raising=False)
+    monkeypatch.delenv("SECOND_KEY", raising=False)
+    f = tmp_path / "creds"
+    f.write_text("FIRST_KEY=one\nSECOND_KEY=two\n", encoding="utf-8-sig")
+    assert f.read_bytes().startswith(b"\xef\xbb\xbf")
+
+    applied = _secrets.load_credentials(path=f, quiet=True)
+
+    assert os.environ["FIRST_KEY"] == "one"
+    assert os.environ["SECOND_KEY"] == "two"
+    assert set(applied) == {"FIRST_KEY", "SECOND_KEY"}
+
+
+def test_load_credentials_non_utf8_file_reports_without_content(
+        tmp_path, monkeypatch, capsys):
+    f = tmp_path / "creds"
+    f.write_text("SOME_KEY=value-not-to-print\n", encoding="utf-16")
+
+    assert _secrets.load_credentials(path=f, quiet=True) == {}
+
+    captured = capsys.readouterr()
+    assert "not UTF-8" in captured.err
+    assert "value-not-to-print" not in captured.err + captured.out
 
 
 # ---------------------------------------------------------------------------
