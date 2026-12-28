@@ -86,6 +86,10 @@ class GameRec:
     game: tuple[int, int]
     turns: dict[int, TurnRec] = field(default_factory=dict)
     off_turn_casts: list[tuple[int, str]] = field(default_factory=list)
+    # Abilities this player activated on ANOTHER player's turn (2026-12-28).
+    # They used to be dropped, so a card only ever used off-turn read as
+    # never used and its swap as "not tested".
+    off_turn_abilities: list[str] = field(default_factory=list)
     kept: Optional[int] = None
     mulligans: int = 0
     won: Optional[bool] = None
@@ -218,6 +222,8 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
                 if current is None:
                     if m.group(2) == "cast":
                         game.off_turn_casts.append((len(game.turns), m.group(3)))
+                    else:
+                        game.off_turn_abilities.append(m.group(3))
                 elif m.group(2) == "cast":
                     current.casts.append({"name": m.group(3), "mv": None})
                 else:
@@ -426,6 +432,10 @@ def build_report(
         for own, name in g.off_turn_casts:
             ev = events[name]
             ev["cast"] = max(own, 1) if ev["cast"] is None else ev["cast"]
+        # The Flow payload lists own-turn abilities only, so these are
+        # never counted twice.
+        for name in g.off_turn_abilities:
+            events[name]["activations"] += 1
         for name in set(g.triggers) | set(g.combat):
             row = in_play.setdefault(name, {"games": 0, "games_not_cast": 0,
                                             "triggers": 0, "combat": 0})
