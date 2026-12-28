@@ -613,3 +613,238 @@ def test_lookup_card_returns_defensive_copies(cache_dir, monkeypatch):
     assert second is not first
     second["name"] = "ALSO MUTATED"   # memo-hit copies are independent too
     assert lookup_card("Sol Ring")["name"] == "Sol Ring"
+
+
+# --- memo freshness, network breaker, atomic snapshot writes ---------------
+#
+# The two card payloads are real snapshot files, copied whole from the
+# local Scryfall snapshot cache (oracle_snapshots/sol_ring.json and
+# arcane_signet.json, written from the oracle_cards export of 2026-12-22).
+
+_FIXTURES = Path(__file__).parent / "fixtures"
+_SOL_RING_SNAPSHOT = _FIXTURES / "scryfall_snapshot_sol_ring_2026-12-22.json"
+_ARCANE_SIGNET_SNAPSHOT = (
+    _FIXTURES / "scryfall_snapshot_arcane_signet_2026-12-22.json")
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """A clock the test moves by hand: ``clock["now"] += seconds``."""
+    state = {"now": 1000.0}
+    monkeypatch.setattr(sc, "_monotonic", lambda: state["now"])
+    return state
+
+
+def _network_down(monkeypatch):
+    """Every request fails the way an unreachable host does."""
+    calls = {"n": 0}
+
+    def fake(url):
+        calls["n"] += 1
+        raise urllib.error.URLError("no route to host")
+
+    monkeypatch.setattr(sc, "_http_get_json", fake)
+    monkeypatch.setattr(sc, "REQUEST_SLEEP_SEC", 0)
+    return calls
+
+
+def _replace_snapshot(path, source):
+    """Overwrite a snapshot with another card's file, mtime moved on."""
+    import os
+
+    before = path.stat().st_mtime_ns
+    path.write_bytes(source.read_bytes())
+    os.utime(path, ns=(before + 5_000_000_000, before + 5_000_000_000))
+
+
+def test_lookup_memo_rereads_a_snapshot_that_changed_on_disk(
+        cache_dir, monkeypatch, clock):
+    _http_counter(monkeypatch, status=500)  # any request would raise
+    snap = cache_dir / "sol_ring.json"
+    snap.write_bytes(_SOL_RING_SNAPSHOT.read_bytes())
+    assert lookup_card("Sol Ring")["name"] == "Sol Ring"
+
+    _replace_snapshot(snap, _ARCANE_SIGNET_SNAPSHOT)
+
+    # Inside the re-stat interval the remembered card is served as is.
+    clock["now"] += 59
+    assert lookup_card("Sol Ring")["name"] == "Sol Ring"
+    # Past it the file is stat'ed, seen changed, and read again.
+    clock["now"] += 2
+    assert lookup_card("Sol Ring")["name"] == "Arcane Signet"
+
+
+def test_lookup_memo_keeps_an_unchanged_snapshot_after_the_restat(
+        cache_dir, monkeypatch, clock):
+    _http_counter(monkeypatch, status=500)
+    snap = cache_dir / "sol_ring.json"
+    snap.write_bytes(_SOL_RING_SNAPSHOT.read_bytes())
+    first = lookup_card("Sol Ring")
+
+    clock["now"] += 3600
+    reads = {"n": 0}
+    real_read_text = Path.read_text
+
+    def counting_read_text(self, *a, **k):
+        reads["n"] += 1
+        return real_read_text(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", counting_read_text)
+
+    assert lookup_card("Sol Ring") == first
+    assert lookup_card("Sol Ring") == first
+    assert reads["n"] == 0  # same mtime: no re-read
+
+
+def test_lookup_memo_forgets_a_404_after_fifteen_minutes(
+        cache_dir, monkeypatch, clock):
+    calls = _http_counter(monkeypatch, status=404)
+    assert lookup_card("Not A Card") is None
+    clock["now"] += 14 * 60
+    assert lookup_card("Not A Card") is None
+    assert calls["n"] == 1  # still remembered
+
+    clock["now"] += 2 * 60
+    assert lookup_card("Not A Card") is None
+    assert calls["n"] == 2  # asked again
+
+
+def test_network_failure_makes_later_lookups_cache_only(
+        cache_dir, monkeypatch, clock, capsys):
+    calls = _network_down(monkeypatch)
+    (cache_dir / "sol_ring.json").write_bytes(_SOL_RING_SNAPSHOT.read_bytes())
+
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Arcane Signet")
+    assert calls["n"] == 1
+    assert sc.network_breaker_open()
+
+    # One outage is not retried per card: no further requests.
+    assert lookup_card("Arcane Signet") is None
+    assert lookup_card("Command Tower") is None
+    assert calls["n"] == 1
+    # Cached cards are still served.
+    assert lookup_card("Sol Ring")["name"] == "Sol Ring"
+    # Said once, in plain characters.
+    err = capsys.readouterr().err
+    assert err.count("using cached cards only") == 1
+    assert err.isascii()
+
+
+def test_network_breaker_closes_after_sixty_seconds(
+        cache_dir, monkeypatch, clock):
+    calls = _network_down(monkeypatch)
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Arcane Signet")
+
+    clock["now"] += 59
+    assert lookup_card("Arcane Signet") is None
+    assert calls["n"] == 1
+
+    clock["now"] += 2
+    monkeypatch.setattr(
+        sc, "_http_get_json",
+        lambda url: json.loads(_ARCANE_SIGNET_SNAPSHOT.read_text("utf-8")))
+    assert lookup_card("Arcane Signet")["name"] == "Arcane Signet"
+    assert not sc.network_breaker_open()
+
+
+def test_cache_only_window_miss_is_not_remembered_as_a_404(
+        cache_dir, monkeypatch, clock):
+    _network_down(monkeypatch)
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Sol Ring")
+    assert lookup_card("Arcane Signet") is None  # window open, no request
+
+    sc.reset_network_breaker()
+    monkeypatch.setattr(
+        sc, "_http_get_json",
+        lambda url: json.loads(_ARCANE_SIGNET_SNAPSHOT.read_text("utf-8")))
+    assert lookup_card("Arcane Signet")["name"] == "Arcane Signet"
+
+
+def test_force_network_and_refresh_ignore_the_breaker(
+        cache_dir, monkeypatch, clock):
+    calls = _network_down(monkeypatch)
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Sol Ring")
+    assert calls["n"] == 1
+
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Sol Ring", force_network=True)
+    assert calls["n"] == 2
+    with pytest.raises(urllib.error.URLError):
+        sc.refresh_card("Sol Ring")
+    assert calls["n"] == 3
+
+
+def test_reset_network_breaker_lets_the_next_lookup_try_again(
+        cache_dir, monkeypatch, clock):
+    calls = _network_down(monkeypatch)
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Sol Ring")
+
+    sc.reset_network_breaker()
+
+    with pytest.raises(urllib.error.URLError):
+        lookup_card("Sol Ring")
+    assert calls["n"] == 2
+
+
+@pytest.mark.parametrize("status", [404, 500, 429])
+def test_an_http_error_status_does_not_open_the_breaker(
+        cache_dir, monkeypatch, clock, status):
+    """The server answered: that is not an outage."""
+    _http_counter(monkeypatch, status=status)
+    try:
+        lookup_card("Sol Ring")
+    except urllib.error.HTTPError:
+        pass
+
+    assert not sc.network_breaker_open()
+
+
+def test_a_timeout_opens_the_breaker(cache_dir, monkeypatch, clock):
+    def fake(url):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(sc, "_http_get_json", fake)
+    monkeypatch.setattr(sc, "REQUEST_SLEEP_SEC", 0)
+
+    with pytest.raises(TimeoutError):
+        lookup_card("Sol Ring")
+
+    assert sc.network_breaker_open()
+
+
+def test_fetched_snapshot_is_written_whole_with_no_temp_file_left(
+        cache_dir, monkeypatch):
+    payload = json.loads(_SOL_RING_SNAPSHOT.read_text("utf-8"))
+    _http_counter(monkeypatch, payload=payload)
+
+    assert lookup_card("Sol Ring")["name"] == "Sol Ring"
+
+    assert [p.name for p in cache_dir.iterdir()] == ["sol_ring.json"]
+    assert json.loads(
+        (cache_dir / "sol_ring.json").read_text("utf-8")) == payload
+
+
+def test_failed_snapshot_write_keeps_the_old_file(cache_dir, monkeypatch):
+    """The new text goes to a temp file first; if the swap fails, the
+    snapshot on disk is the old one, whole, and the temp file is gone."""
+    import os
+
+    snap = cache_dir / "sol_ring.json"
+    snap.write_bytes(_SOL_RING_SNAPSHOT.read_bytes())
+
+    def failing_replace(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", failing_replace)
+
+    with pytest.raises(OSError):
+        sc.write_snapshot_text(
+            snap, _ARCANE_SIGNET_SNAPSHOT.read_text("utf-8"))
+
+    assert snap.read_bytes() == _SOL_RING_SNAPSHOT.read_bytes()
+    assert [p.name for p in cache_dir.iterdir()] == ["sol_ring.json"]

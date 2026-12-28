@@ -23,7 +23,9 @@ import json
 import os
 import re
 import sys
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -143,11 +145,17 @@ def refresh_card(name: str) -> Optional[dict]:
             _cache_path(name).unlink(missing_ok=True)
             return None
         raise
+    except _HARD_NETWORK_ERRORS as exc:
+        # An explicit refresh always tries the network (it ignores the
+        # cache-only window), but a failure here is the same outage the
+        # plain lookups would hit: open the window for them.
+        _note_network_failure(exc)
+        raise
+    reset_network_breaker()  # Scryfall answered: the outage is over.
     cache_path = _cache_path(name)
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache_path.write_text(json.dumps(data), encoding="utf-8")
+    write_snapshot_text(cache_path, json.dumps(data))
     # Keep the process memo coherent with the snapshot we just rewrote.
-    _memo_put(_memo_key(name), data)
+    _memo_put(_memo_key(name), data, cache_path)
     return dict(data)  # top-level copy — see the memo contract note
 
 
@@ -222,12 +230,33 @@ def diff_oracle_text(name: str, candidate: str) -> Optional[dict]:
 # deep copy would tax every call for a hazard no caller exhibits), so
 # NESTED values — ``color_identity`` lists, ``prices``/``legalities``
 # dicts — are still the cached objects: treat those as READ-ONLY.
+#
+# FRESHNESS: the memo is not for the life of the process. A web app or
+# a long sim run holds one process for hours while other tools (the
+# bulk refresh, forge_py, a second session) rewrite snapshot files.
+#   - A remembered card carries its snapshot file's ``st_mtime_ns``. At
+#     most once per ``_MEMO_RESTAT_SEC`` the file is stat'ed again; a
+#     different mtime (or no file) drops the entry and the snapshot is
+#     read again.
+#   - A remembered 404 expires after ``_MEMO_MISS_TTL_SEC``, so a card
+#     printed (or a typo'd snapshot added) since is found without a
+#     restart.
 _LOOKUP_MEMO: dict = {}
 _LOOKUP_MEMO_MAX = 8192
-#: Negative-cache sentinel: Scryfall answered 404 for this name. Process
-#: -lifetime only — never written to disk, so a newly printed card is
-#: found again on the next process start (or after clear_lookup_memo).
+#: Seconds between re-stats of a remembered card's snapshot file.
+_MEMO_RESTAT_SEC = 60.0
+#: Seconds a remembered 404 stays remembered.
+_MEMO_MISS_TTL_SEC = 15 * 60.0
+#: Negative-cache sentinel: Scryfall answered 404 for this name. Never
+#: written to disk, and forgotten after ``_MEMO_MISS_TTL_SEC``, on the
+#: next process start, or on clear_lookup_memo.
 _LOOKUP_MISS = object()
+
+
+def _monotonic() -> float:
+    """Clock for the memo and the network breaker. One seam so tests
+    can move time without sleeping."""
+    return time.monotonic()
 
 
 def clear_lookup_memo() -> None:
@@ -239,16 +268,138 @@ def _memo_key(name: str) -> tuple:
     return (str(CACHE_DIR), name.strip().lower())
 
 
-def _memo_put(key: tuple, value) -> None:
+def _snapshot_mtime_ns(path: Optional[Path]) -> Optional[int]:
+    """``st_mtime_ns`` of a snapshot file, ``None`` when there is none."""
+    if path is None:
+        return None
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _memo_put(
+    key: tuple, value, path: Optional[Path] = None,
+    mtime_ns: Optional[int] = None,
+) -> None:
+    """Remember ``value`` (a card dict or ``_LOOKUP_MISS``) for ``key``.
+    ``path`` is the snapshot file a card came from or was written to;
+    its mtime is stored with the card (see FRESHNESS above). A caller
+    that already stat'ed the file passes ``mtime_ns`` instead."""
     if len(_LOOKUP_MEMO) >= _LOOKUP_MEMO_MAX:
         # Whole-clear on overflow: dumb but deterministic, and 8k
         # entries outlasts any real deck-build or web session.
         _LOOKUP_MEMO.clear()
-    _LOOKUP_MEMO[key] = value
+    if value is _LOOKUP_MISS:
+        mtime_ns = None
+    elif mtime_ns is None:
+        mtime_ns = _snapshot_mtime_ns(path)
+    _LOOKUP_MEMO[key] = (value, mtime_ns, _monotonic())
+
+
+def _memo_get(key: tuple, cache_path: Path):
+    """The remembered value for ``key`` (a card dict or
+    ``_LOOKUP_MISS``), or ``None`` when nothing usable is remembered.
+    Applies the FRESHNESS rules; a stale entry is dropped."""
+    entry = _LOOKUP_MEMO.get(key)
+    if entry is None:
+        return None
+    value, mtime_ns, checked_at = entry
+    age = _monotonic() - checked_at
+    if value is _LOOKUP_MISS:
+        if age < _MEMO_MISS_TTL_SEC:
+            return value
+        _LOOKUP_MEMO.pop(key, None)
+        return None
+    if age < _MEMO_RESTAT_SEC:
+        return value
+    current = _snapshot_mtime_ns(cache_path)
+    if current is not None and current == mtime_ns:
+        _LOOKUP_MEMO[key] = (value, mtime_ns, _monotonic())
+        return value
+    _LOOKUP_MEMO.pop(key, None)
+    return None
+
+
+# --- Network breaker ---------------------------------------------------
+#
+# One Scryfall outage used to cost a connect timeout (20 s) PER CARD PER
+# CALLER: every lookup of an unsnapshotted card tried the network again.
+# After a hard failure (no connection, timeout: the server never
+# answered) the plain lookups go cache-only for ``_OFFLINE_WINDOW_SEC``.
+# An HTTP error status is not a hard failure: the server answered.
+
+#: Seconds lookups stay cache-only after a hard network failure.
+_OFFLINE_WINDOW_SEC = 60.0
+#: ``_monotonic()`` time until which lookups are cache-only; 0 = closed.
+_offline_until = 0.0
+#: Failures that mean "Scryfall could not be reached". ``HTTPError`` is a
+#: ``URLError`` subclass and must be caught BEFORE this tuple.
+_HARD_NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError)
+
+
+def network_breaker_open() -> bool:
+    """True while lookups are cache-only after a hard network failure."""
+    return _monotonic() < _offline_until
+
+
+def reset_network_breaker() -> None:
+    """End the cache-only window now (tests; after a successful fetch)."""
+    global _offline_until
+    _offline_until = 0.0
+
+
+def _note_network_failure(exc: BaseException) -> None:
+    """Open the cache-only window. Says so once per window."""
+    global _offline_until
+    was_open = network_breaker_open()
+    _offline_until = _monotonic() + _OFFLINE_WINDOW_SEC
+    if not was_open:
+        print(
+            f"[scryfall] network failure ({type(exc).__name__}); using "
+            f"cached cards only for {_OFFLINE_WINDOW_SEC:g} s.",
+            file=sys.stderr, flush=True,
+        )
+
+
+_REPLACE_ATTEMPTS = 5
+_REPLACE_RETRY_SEC = 0.02
+
+
+def write_snapshot_text(path: Path, text: str) -> None:
+    """Write one snapshot file atomically: a temp file in the same
+    directory, then ``os.replace``. A reader (this process, forge_py, a
+    second session) sees the old file or the new one, never half of
+    one; a crash mid-write leaves the old file. No fsync: a snapshot is
+    a cache and can be fetched again.
+
+    The temp name ends in ``.tmp`` so the ``*.json`` walks never see it.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(
+        f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        for attempt in range(_REPLACE_ATTEMPTS):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                # Windows: another process has the target open. Brief.
+                if attempt == _REPLACE_ATTEMPTS - 1:
+                    raise
+                time.sleep(_REPLACE_RETRY_SEC)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def lookup_card(
     name: str, cache: bool = True, cache_only: bool = False,
+    force_network: bool = False,
 ) -> Optional[dict]:
     """Look up `name` via Scryfall's exact-named endpoint. Caches successful
     responses to ``oracle_snapshots/<slug>.json``. Returns None on 404.
@@ -260,27 +411,37 @@ def lookup_card(
     cache instead of eating a connect-timeout per card. A cache-only
     miss is NOT negatively memoized — it means "not snapshotted yet",
     never "doesn't exist", so a later networked call must still fetch.
+
+    After a hard network failure (no connection or a timeout; the
+    failing call still raises) every call behaves as ``cache_only`` for
+    ``_OFFLINE_WINDOW_SEC``: see the network breaker above.
+    ``force_network=True`` ignores that window (an explicit refresh).
     """
     if not name:
         return None
     key = _memo_key(name)
+    cache_path = _cache_path(name)
     if cache:
-        hit = _LOOKUP_MEMO.get(key)
+        hit = _memo_get(key, cache_path)
         if hit is _LOOKUP_MISS:
             return None
         if hit is not None:
             return dict(hit)  # top-level copy — see the memo contract note
-    cache_path = _cache_path(name)
     if cache and cache_path.exists():
+        # The mtime is read BEFORE the content: if the file is replaced
+        # in between, the next re-stat sees a newer mtime and reads again.
+        mtime_ns = _snapshot_mtime_ns(cache_path)
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass  # Re-fetch on corruption.
         else:
-            _memo_put(key, data)
+            _memo_put(key, data, cache_path, mtime_ns=mtime_ns)
             return dict(data)
     if cache_only:
         return None
+    if not force_network and network_breaker_open():
+        return None  # cache-only window: not a 404, so not remembered
     url = f"{SCRYFALL_BASE}/cards/named?{urllib.parse.urlencode({'exact': name})}"
     try:
         time.sleep(REQUEST_SLEEP_SEC)
@@ -293,10 +454,13 @@ def lookup_card(
                 _memo_put(key, _LOOKUP_MISS)
             return None
         raise
+    except _HARD_NETWORK_ERRORS as exc:
+        _note_network_failure(exc)
+        raise
+    reset_network_breaker()  # Scryfall answered: the outage is over.
     if cache:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(data), encoding="utf-8")
-        _memo_put(key, data)
+        write_snapshot_text(cache_path, json.dumps(data))
+        _memo_put(key, data, cache_path)
         return dict(data)  # top-level copy — see the memo contract note
     return data
 

@@ -157,10 +157,12 @@ def _reset_process_memos():
     from commander_builder import scryfall_client as _sc
     _gc.clear_memo()
     _sc.clear_lookup_memo()
+    _sc.reset_network_breaker()
     _cd._COMBOS_CACHE = None
     yield
     _gc.clear_memo()
     _sc.clear_lookup_memo()
+    _sc.reset_network_breaker()
     _cd._COMBOS_CACHE = None
 
 

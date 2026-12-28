@@ -664,8 +664,8 @@ def write_snapshots_from_bulk(
     snap_dir.mkdir(parents=True, exist_ok=True)
 
     def _write(lookup_name: str, card: dict) -> None:
-        scryfall_client._cache_path(lookup_name).write_text(
-            json.dumps(card), encoding="utf-8")
+        scryfall_client.write_snapshot_text(
+            scryfall_client._cache_path(lookup_name), json.dumps(card))
 
     written = 0
     missing: list[str] = []
