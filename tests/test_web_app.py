@@ -6,6 +6,7 @@ Mocks ``lookup_card`` so dashboard tests don't hit Scryfall.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -2561,11 +2562,16 @@ def test_deck_text_put_preserves_file_mode(client, deck_dir):
     not silently become owner-only on every edit."""
     target = deck_dir / "Alpha.dck"
     target.chmod(0o644)
+    before = target.stat().st_mode & 0o777
+    if os.name != "nt":
+        # Windows keeps only the read-only bit, so 0o644 reads back as
+        # 0o666 there; everywhere else the mode set is the mode held.
+        assert before == 0o644
     resp = client.put("/api/deck_text?deck=Alpha", json={
         "text": "[metadata]\nName=Alpha\n\n[Main]\n1 Forest\n",
     })
     assert resp.status_code == 200
-    assert target.stat().st_mode & 0o777 == 0o644
+    assert target.stat().st_mode & 0o777 == before
 
 
 def test_deck_text_put_flags_bracket_tag_unverified_on_main_change(

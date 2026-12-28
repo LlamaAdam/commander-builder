@@ -74,6 +74,15 @@ class ServerStartError(RuntimeError):
     """
 
 
+#: Windows only: the byte ``msvcrt.locking`` locks. A Windows byte-range lock
+#: is mandatory, so no other handle can READ a locked byte; locking byte 0
+#: made the pid payload unreadable to the very user it is written for
+#: (PermissionError on open-and-read). Windows permits a lock past the end of
+#: the file, so the lock sits far beyond any payload and the pid stays
+#: readable while the lock is held.
+_WINDOWS_LOCK_OFFSET = 1 << 30
+
+
 class _InstanceLock:
     """Holds an open lock-file; released on close() or context exit."""
 
@@ -85,11 +94,8 @@ class _InstanceLock:
         try:
             if os.name == "nt":
                 import msvcrt
-                # Seek to byte 0 before unlocking (must match the locked offset).
-                try:
-                    self._fh.seek(0)
-                except Exception:  # noqa: BLE001
-                    pass
+                # Unlock the same byte that was locked.
+                os.lseek(self._fh.fileno(), _WINDOWS_LOCK_OFFSET, os.SEEK_SET)
                 msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl  # type: ignore[import]
@@ -138,7 +144,8 @@ def _acquire_instance_lock(lock_path: Optional[Path] = None) -> _InstanceLock:
     Implementation note: Windows ``msvcrt.locking`` requires a C-runtime file
     descriptor opened in binary mode. POSIX uses ``fcntl.flock``. Both paths
     are the same file; the locking semantics are:
-      Windows: LK_NBLCK on byte 0 raises OSError when another fd holds it.
+      Windows: LK_NBLCK on one byte past the payload raises OSError when
+        another fd holds it.
       POSIX: LOCK_EX|LOCK_NB raises BlockingIOError when already locked.
 
     OPEN NON-TRUNCATING, STAMP AFTER LOCKING (round-2 review 2026-08-20,
@@ -166,13 +173,10 @@ def _acquire_instance_lock(lock_path: Optional[Path] = None) -> _InstanceLock:
             # Binary for msvcrt.locking's CRT fd; append so the existing
             # payload survives a failed attempt.
             fh = open(path, "a+b")  # noqa: WPS515
-            if fh.seek(0, os.SEEK_END) == 0:
-                # Brand-new (empty) file: give LK_NBLCK a byte to lock.
-                # Safe to write — there is no other instance's payload here.
-                fh.write(b"0")
-                fh.flush()
-            fh.seek(0)
-            # LK_NBLCK: non-blocking exclusive lock on 1 byte from current pos.
+            # LK_NBLCK: non-blocking exclusive lock on 1 byte from the fd's
+            # current position. That byte is past the payload on purpose
+            # (see _WINDOWS_LOCK_OFFSET), so the pid stays readable.
+            os.lseek(fh.fileno(), _WINDOWS_LOCK_OFFSET, os.SEEK_SET)
             msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
             _stamp_pid(fh, binary=True)
         else:
