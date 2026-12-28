@@ -6,6 +6,14 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 — the Game Changers refresh command saves its result
+
+`python -m commander_builder.game_changers --refresh` fetched the list
+but never wrote the cache (a forced refresh passed `use_cache=False`,
+which also skipped the write), so the audit warning that names this
+command stayed after the owner ran it. A forced refresh now saves a
+trusted fetch and prints `refresh ok` or `refresh FAILED` on stderr.
+
 ### 2026-12-27 — padding never falls back to Wastes silently
 
 The owner's Wyrm Sovereign v2 (a five-colour deck) and MorphoTribal v2

@@ -1044,3 +1044,21 @@ def test_a_pre_2026_12_14_cache_would_have_passed_the_trust_bar():
     trusted, overlap = _scrape_is_trustworthy(old_list)
     assert trusted and overlap >= 0.80
     assert "Coalition Victory" in old_list
+
+
+def test_force_refresh_saves_the_fetched_list(monkeypatch, tmp_path):
+    """The owner ran the refresh command the warning names (2026-12-27) and
+    the warning stayed: a forced refresh read no cache and wrote none. It
+    must save a trusted fetch. The page is the real 2026-12-19 capture."""
+    from commander_builder import game_changers as gc
+    page = (Path(__file__).parent / "fixtures"
+            / "wotc_commander_page_2026-12-19.txt").read_text(encoding="utf-8")
+    cache = tmp_path / "game_changers.v3.json"
+    monkeypatch.setattr(gc, "CACHE_PATH", cache)
+    monkeypatch.setattr(gc, "_http_get_text", lambda url: page)
+    gc.clear_memo()
+    cards = gc.load_game_changers(force_refresh=True)
+    assert cache.exists()
+    assert set(json.loads(cache.read_text(encoding="utf-8"))["cards"]) == cards
+    assert gc._SAVE_ON_REFRESH is False
+    gc.clear_memo()
