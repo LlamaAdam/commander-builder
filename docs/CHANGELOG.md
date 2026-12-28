@@ -6,6 +6,18 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - third fix round: card cache and Moxfield lookup
+
+- `find_top_liked_deck_for_commander` (behind commander-meta-test) never
+  found a deck: live Moxfield search rows carry no commander names and the
+  lookup required one. It now checks the fetched deck's commanders board.
+  The hand-written search rows in the tests are replaced by a replay of a
+  captured search (`moxfield_top_liked_hakbal_2026-12-28.json.gz`).
+- `commander-oracle-refresh` replaces a short card record (the old
+  seven-field shape with no layout, legalities or power) with the full
+  card. 26,024 of 33,971 files in the shared cache were short; the cache
+  was refreshed from the bulk file on 2026-12-28.
+
 ### 2026-12-28 - third fix round: compare pods, flicker, meta-test output
 
 - `compare()` never runs two Forge processes in one profile. With one
