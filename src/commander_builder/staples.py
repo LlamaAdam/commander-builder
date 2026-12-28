@@ -1354,6 +1354,20 @@ def _role_text(oracle_text: str, type_line: str) -> str:
 _TAP_FOR_MANA_LINE = re.compile(r"(?m)^(?:\{[^}]+\}, )*\{t\}: add\b")
 
 
+def _draws_only_by_sacrificing_itself(text: str) -> bool:
+    """True when every line of ``text`` (lower case) that draws a card is
+    an activated ability whose cost sacrifices the card itself, as on
+    Mind Stone: "{1}, {T}, Sacrifice this artifact: Draw a card."."""
+    draw_lines = [ln for ln in text.split("\n") if "draw" in ln]
+    if not draw_lines:
+        return False
+    for line in draw_lines:
+        cost, sep, effect = line.partition(":")
+        if not sep or "sacrifice" not in cost or "draw" not in effect:
+            return False
+    return True
+
+
 def classify_role_extended(oracle_text: str, type_line: str = "") -> str:
     """Expanded role taxonomy. Tries the new (UI-relevant) categories
     first; falls back to the base ``classify_role`` taxonomy.
@@ -1424,8 +1438,12 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
     # Commander's Sphere: "Sacrifice this artifact: Draw a card") is in
     # the deck for its mana. The draw patterns outscore the mana ones, so
     # without this it counted toward draw and not toward ramp.
+    # Owner decision 2026-12-28: read the card. Only a rock whose every
+    # draw is paid for by sacrificing it is ramp; one that draws while it
+    # stays in play (The Great Henge, Coveted Jewel, Dragon's Hoard) is draw.
     if best_role == "draw" and "artifact" in front_types(type_line) \
-            and _TAP_FOR_MANA_LINE.search(text):
+            and _TAP_FOR_MANA_LINE.search(text) \
+            and _draws_only_by_sacrificing_itself(text):
         return "ramp"
     if best_role == "other" and has_creature_type:
         return "threat"
