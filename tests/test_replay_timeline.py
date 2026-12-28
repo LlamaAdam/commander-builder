@@ -306,3 +306,16 @@ def test_counters_agree_when_the_log_agrees():
     tl = parse_timeline(_read("complete_game.log"))
     assert tl["result"]["end_round"] == 8
     assert tl["result"]["player_turns"] == 8
+
+
+def test_clock_stopped_draw_carries_no_winner():
+    """Forge names a winner on the result line of a game its clock
+    stopped; the game is a draw, so the timeline names nobody."""
+    text = (Path(__file__).parent / "fixtures"
+            / "forge_cut_off_game_2026-12-20.txt").read_text(encoding="utf-8")
+    assert "Stopping slow match as draw" in text
+    assert "Ai(2)-[USER] Miku Batch1 [B3] has won!" in text
+    from commander_builder.replay_timeline import parse_timeline
+    result = parse_timeline(text)["result"]
+    assert result["is_draw"] is True
+    assert result["winner_seat"] is None and result["winner_name"] is None

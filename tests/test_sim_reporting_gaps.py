@@ -354,6 +354,16 @@ def _soak_gauntlet_rows(tmp_path, monkeypatch) -> list[dict]:
     return _rows(s.args.out)
 
 
+def test_soak_gauntlet_rows_record_how_a_batch_with_timeouts_ended(tmp_path, monkeypatch):
+    """Since 2026-12-28 a timed-out game no longer ends the batch, so a row
+    says how many games were asked for and whether timeouts cut it short
+    (additive keys beside the existing counters)."""
+    base_row, v2_row = _soak_gauntlet_rows(tmp_path, monkeypatch)
+    assert (base_row["games_requested"], base_row["stopped_on_timeouts"]) == (2, False)
+    assert (v2_row["games_requested"], v2_row["stopped_on_timeouts"]) == (2, False)
+    assert (v2_row["games"], v2_row["timeouts"], v2_row["timeouts_excluded"]) == (1, 1, 1)
+
+
 def test_v2_soak_row_says_whether_its_added_cards_were_played(tmp_path, monkeypatch):
     base_row, v2_row = _soak_gauntlet_rows(tmp_path, monkeypatch)
     assert base_row["role"] == "base" and base_row["added_card_use"] is None
@@ -569,6 +579,33 @@ def test_margin_analysis_gauntlet_report_adds_the_block(tmp_path, monkeypatch, c
     text = capsys.readouterr().out
     assert "timeouts: 1 of 4 games (25%)" in text
     assert "margins score those games as: played_only" in text
+
+
+def test_margin_analysis_timeout_totals_survive_the_min_games_filter(
+        tmp_path, monkeypatch, capsys):
+    """A row cut short by a timeout is the row --min-games drops, so the
+    totals are taken before the filter and the drop is reported."""
+    monkeypatch.delenv(sim_outcomes.NO_RESULT_SCORING_ENV, raising=False)
+    rows = _soak_gauntlet_rows(tmp_path, monkeypatch)
+    assert all(r["games"] < 40 for r in rows)
+    summary = margin_analysis.gauntlet_no_result_summary(rows, 40)
+    assert summary["rows_tracked"] == 2 and summary["timeouts"] == 1
+    assert summary["below_min_games"]["rows"] == 2
+    assert summary["v2_rows"] == 0          # card use: rows the margins used
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / "soak_gauntlet.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    argv = ["--inbox", str(inbox), "--mode", "gauntlet", "--min-games", "40",
+            "--decks", str(inbox)]
+    assert margin_analysis.main(argv + ["--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["no_result_games"]["timeouts"] == 1
+    assert report["rows_below_min_games"]["rows"] == 2
+    assert margin_analysis.main(argv) == 0
+    text = capsys.readouterr().out
+    assert "timeouts: 1 of 4 games (25%)" in text
+    assert "min_games=40 dropped 2 row(s)" in text
 
 
 def test_margin_analysis_report_over_older_rows_has_no_new_key(tmp_path, monkeypatch, capsys):

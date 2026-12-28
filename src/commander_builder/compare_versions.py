@@ -51,6 +51,7 @@ import json
 import os
 import queue
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -82,14 +83,21 @@ from .forge_runner import (
 # job must not be handed a profile this one is already simulating in.
 from .forge_batch import (
     ProfileLockError,  # noqa: F401 — re-exported for callers/tests
+    _all_locked_message,
     acquire_profile_pool,
+    is_profile_locked,
     release_profile_pool,
 )
 from .dck_meta import check_compare_name_alignment
 from .filler_policy import describe_exclusions, partition_filler_candidates
 from .game_analyzer import analyze
 from .log_parser import _normalize, parse
-from .run_match import _fallback_opponents, _load_pool
+from .run_match import (
+    _fallback_opponents,
+    _load_pool,
+    assert_no_name_collision,
+    drop_name_collisions,
+)
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
 COMPARE_OUT_DIR = DECK_DIR / "_compare"
@@ -360,6 +368,18 @@ def _pick_filler_pairs(
             f"decks may not sit in one.",
             flush=True,
         )
+    # Wins are attributed by normalised deck name, so a filler whose name
+    # equals the old or new deck's once prefix and bracket tag are
+    # stripped would have its wins credited to that version (2026-12-28).
+    candidates, collisions = drop_name_collisions(candidates, exclude)
+    if collisions:
+        print(
+            f"NOTE: {len(collisions)} B{bracket} {source} deck(s) left out of "
+            f"filler seats because their name equals a compared deck's once "
+            f"prefix and bracket tag are stripped (their wins would be "
+            f"credited to it): {', '.join(collisions)}",
+            flush=True,
+        )
     if len(candidates) < 2:
         raise RuntimeError(
             f"need at least 2 filler candidates at B{bracket}, got "
@@ -491,11 +511,58 @@ _PER_GAME_WIN_RE = re.compile(
 )
 
 
+# Any game-end line, with or without a named winner (a clock-stopped game
+# may print none).
+_PER_GAME_END_RE = re.compile(
+    r"^Game Result:\s*Game\s+\d+\s+ended in\s+\d+\s*ms\b", re.IGNORECASE,
+)
+# Forge prints this when its own game clock fires, BEFORE that game's
+# Game Result line. log_parser scores such a game as a draw.
+_CLOCK_STOP_RE = re.compile(r"^Stopping slow match as draw\b", re.IGNORECASE)
+
+
+class _CrossPodLead:
+    """Final old / new wins of the pods already absorbed by ``compare()``,
+    shared with every pod's abort check (thread-safe).
+
+    WHY: the verdict sums ALL pods, so a pod may stop early only when no
+    game still unplayed ANYWHERE could change the overall winner. A pod's
+    check therefore adds its own running count to the finished pods' final
+    tallies and treats every other unfinished pod as fully unplayed. Only
+    absorbed tallies are used for other pods (never their live stream): a
+    pod that later fails is excluded from the report, so its streamed wins
+    must not lock anything.
+    """
+
+    def __init__(self, total_pods: int, games_per_pod: int,
+                 old_deck: str, new_deck: str) -> None:
+        self.total_pods = total_pods
+        self.games_per_pod = games_per_pod
+        self.old_deck = old_deck
+        self.new_deck = new_deck
+        self._lock = threading.Lock()
+        self._old_wins = 0
+        self._new_wins = 0
+        self._pods_done = 0
+
+    def update(self, old_wins: int, new_wins: int, pods_done: int) -> None:
+        with self._lock:
+            self._old_wins, self._new_wins = old_wins, new_wins
+            self._pods_done = pods_done
+
+    def snapshot(self) -> "tuple[int, int, int]":
+        """(old wins, new wins, games other unfinished pods may still play)."""
+        with self._lock:
+            others = max(0, self.total_pods - self._pods_done - 1)
+            return self._old_wins, self._new_wins, others * self.games_per_pod
+
+
 def _make_pod_abort_check(
     pod: list[str],
     old_deck: str,
     new_deck: str,
     games_per_pod: int,
+    lead: "Optional[_CrossPodLead]" = None,
 ):
     """Build the abort-check callback for one pod (Sprint 1C).
 
@@ -517,6 +584,18 @@ def _make_pod_abort_check(
     ``state`` then follow the order passed, not the report's old/new;
     nothing downstream reads them for attribution (``wins_by_seat_name``
     carries the synthesis data, keyed by seat+name).
+
+    Two rules added 2026-12-28:
+
+    * A game Forge's clock stopped ("Stopping slow match as draw") is a
+      draw to the parser, which discards the winner Forge names for it.
+      Such a game moves the game count but never the margin. The named
+      win stays in ``wins_by_seat_name`` because Forge's own Match Result
+      line carries it too and the parser takes it back out of that line.
+    * With ``lead`` (several pods), the margin is the lead across all
+      pods and it must exceed every game still unplayed in ANY pod; pass
+      the true old / new decks then. Without ``lead`` the pod stands
+      alone, which is the same rule for a one-pod run.
     """
     old_norm = _normalize(old_deck)
     new_norm = _normalize(new_deck)
@@ -528,32 +607,52 @@ def _make_pod_abort_check(
         # its own).
         "wins_by_seat_name": {},   # (seat:int, name:str) -> int
         "games_seen": 0,
+        "clock_draws": 0,
+        "clock_stop_pending": False,
         "aborted": False,
     }
 
     def abort_check(line: str) -> bool:
-        m = _PER_GAME_WIN_RE.match(line)
-        if not m:
+        line = line.strip()
+        if _CLOCK_STOP_RE.match(line):
+            state["clock_stop_pending"] = True
             return False
-        seat = int(m.group(2))
-        name = m.group(3).strip()
-        norm = _normalize(name)
-        key = (seat, name)
-        state["wins_by_seat_name"][key] = state["wins_by_seat_name"].get(key, 0) + 1
+        if not _PER_GAME_END_RE.match(line):
+            return False
         state["games_seen"] += 1
-        if norm == old_norm:
-            state["old_wins"] += 1
-        elif norm == new_norm:
-            state["new_wins"] += 1
-        # Otherwise: a filler deck won this game; doesn't affect the
-        # old-vs-new margin but it is one game further along.
+        clock_stopped = state["clock_stop_pending"]
+        state["clock_stop_pending"] = False
+        if clock_stopped:
+            state["clock_draws"] += 1
+        m = _PER_GAME_WIN_RE.match(line)
+        if m:
+            seat = int(m.group(2))
+            name = m.group(3).strip()
+            norm = _normalize(name)
+            key = (seat, name)
+            state["wins_by_seat_name"][key] = (
+                state["wins_by_seat_name"].get(key, 0) + 1)
+            if clock_stopped:
+                pass    # a draw: the parser discards this named winner
+            elif norm == old_norm:
+                state["old_wins"] += 1
+            elif norm == new_norm:
+                state["new_wins"] += 1
+            # Otherwise: a filler deck won this game; doesn't affect the
+            # old-vs-new margin but it is one game further along.
         games_remaining = games_per_pod - state["games_seen"]
         # Only fire when there's still a game we could skip; the
         # last-game case naturally satisfies margin > 0 with
         # games_remaining == 0, but there's nothing left to abort.
         if games_remaining <= 0:
             return False
-        margin = abs(state["new_wins"] - state["old_wins"])
+        old_total, new_total = state["old_wins"], state["new_wins"]
+        if lead is not None:
+            done_old, done_new, other_pods_unplayed = lead.snapshot()
+            old_total += done_old
+            new_total += done_new
+            games_remaining += other_pods_unplayed
+        margin = abs(new_total - old_total)
         if margin > games_remaining:
             state["aborted"] = True
             return True
@@ -632,6 +731,7 @@ def _run_one_pod(
     *,
     intra_pod_abort: bool = True,
     shared_profile_parallel: bool = False,
+    pod_lead: "Optional[_CrossPodLead]" = None,
 ) -> dict:
     """Worker: run one Forge sim, parse, return a structured pod result.
 
@@ -675,8 +775,12 @@ def _run_one_pod(
         # uses the ABSOLUTE margin |a - b| (symmetric), so passing the
         # pair in seat order is correct regardless of orientation.
         h2h_a, h2h_b = pod[0], pod[1]
+        if pod_lead is not None:
+            # The cross-pod lead is signed (old vs new summed over pods),
+            # so here the pair must be passed in its true orientation.
+            h2h_a, h2h_b = pod_lead.old_deck, pod_lead.new_deck
         abort_check, abort_state = _make_pod_abort_check(
-            pod, h2h_a, h2h_b, games_per_pod,
+            pod, h2h_a, h2h_b, games_per_pod, lead=pod_lead,
         )
     if mode == "1v1":
         result = runner.run(
@@ -925,6 +1029,10 @@ def compare(
         pairs = _pick_filler_pairs(bracket, exclude=[old_deck, new_deck], num_pairs=filler_pairs)
         report.filler_pairs_used = pairs
         pods = [[old_deck, new_deck, *pair] for pair in pairs]
+    # Fail loudly rather than score a pod whose filler would be counted
+    # as one of the compared decks (see run_match.drop_name_collisions).
+    for pod in pods:
+        assert_no_name_collision(pod, [old_deck, new_deck])
 
     # Seat-order alternation — first-player-bias fix. Forge does NOT
     # randomize turn order by seat: seat 1 is on the play for every game
@@ -987,7 +1095,18 @@ def compare(
     new_use: list = [None]
     use_parallel = parallel and len(pods) > 1
 
+    # Finished pods' final tallies, read by every running pod's abort
+    # check: a pod stops early only when the lead across ALL pods exceeds
+    # all games still unplayed across ALL pods (2026-12-28).
+    pod_lead = _CrossPodLead(len(pods), games_per_pod, old_deck, new_deck)
+
     def _absorb(pr: dict) -> None:
+        """Absorb one pod, then publish the new totals to ``pod_lead``."""
+        _absorb_pod(pr)
+        pod_lead.update(report.old_stats.wins, report.new_stats.wins,
+                        len(completed_pods))
+
+    def _absorb_pod(pr: dict) -> None:
         """Apply one pod result to the cumulative report. Returns nothing
         — mutates `report`, `won_turns`, `lost_turns`, `ending_lives`,
         `damages` in place."""
@@ -1117,7 +1236,16 @@ def compare(
         # We reuse forge_batch's OWN discovery (_discover_profiles: vendor/
         # forge, forge2..N) rather than duplicate it, so this dispatch and
         # run_ab_parallel agree on what a profile is and where it lives.
-        profiles = _discover_profiles()
+        #
+        # RAW layout on purpose (skip_locked=False, 2026-12-28). Discovery
+        # that hides busy profiles made two things go wrong here: an
+        # injected default runner whose profile another job holds was no
+        # longer "in" the list, so every pod fell back to running UNLOCKED
+        # in that busy profile while free ones sat idle; and the "all
+        # profiles locked" error could never fire. acquire_profile_pool
+        # below is the fence: it skips busy profiles and raises when none
+        # is free.
+        profiles = _discover_profiles(skip_locked=False)
         # An explicitly injected ``runner`` may only be superseded by the
         # per-worker profile pool when the pool actually REPRODUCES it — a
         # forge_dir that happens to match a discovered profile is NOT enough.
@@ -1159,6 +1287,14 @@ def compare(
                     pivot = profiles.index(injected_dir)
                     profiles = profiles[pivot:] + profiles[:pivot]
         isolated = len(profiles) >= 2 and runner_is_pool_covered
+        if (
+            runner_is_pool_covered and len(profiles) == 1
+            and is_profile_locked(profiles[0])
+        ):
+            # One profile on this host and another sim is in it: the
+            # shared-profile fallback below takes no lock, so say so
+            # instead of writing into a live JVM's profile.
+            raise ProfileLockError(_all_locked_message(profiles))
         free_runners: "Optional[queue.Queue]" = None
         profile_locks: list = []
         if isolated:
@@ -1241,7 +1377,7 @@ def compare(
             try:
                 return _run_one_pod(
                     pooled, pod, mode, games_per_pod, i, len(pods),
-                    shared_profile_parallel=False,
+                    shared_profile_parallel=False, pod_lead=pod_lead,
                 )
             finally:
                 free_runners.put(pooled)
@@ -1262,7 +1398,7 @@ def compare(
                     futures = {
                         ex.submit(
                             _run_one_pod, runner, pod, mode, games_per_pod, i, len(pods),
-                            shared_profile_parallel=True,
+                            shared_profile_parallel=True, pod_lead=pod_lead,
                         ): i
                         for i, pod in enumerate(pods)
                     }
@@ -1315,7 +1451,8 @@ def compare(
     else:
         for i, pod in enumerate(pods):
             _absorb(
-                _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods)),
+                _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
+                             pod_lead=pod_lead),
             )
             _fire_progress()
             remaining = len(pods) - len(completed_pods)
@@ -1427,7 +1564,8 @@ def _refuse_jar_override_outside_vendor() -> None:
     under ``vendor/forge/userdata``. Forge would then start in a directory
     with none of the decks and every pod would end as a start-up exit. To
     compare on the patched build, build it INTO ``vendor/forge`` (the
-    patched-forge action's ``dest``); then no override is needed."""
+    patched-forge action's ``dest``) and keep the override pointed at the
+    jar there: it is what stamps the rows as patched games."""
     override = os.environ.get(FORGE_JAR_ENV, "").strip()
     if not override:
         return
@@ -1435,7 +1573,7 @@ def _refuse_jar_override_outside_vendor() -> None:
         raise RuntimeError(
             f"{FORGE_JAR_ENV} selects a jar outside {VENDOR_FORGE}; commander-compare "
             "keeps its decks there. Build or copy the patched Forge (jar and res/) into "
-            f"{VENDOR_FORGE} and unset {FORGE_JAR_ENV}."
+            f"{VENDOR_FORGE} and keep {FORGE_JAR_ENV} pointed at the jar inside it."
         )
 
 

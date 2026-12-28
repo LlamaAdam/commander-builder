@@ -362,3 +362,20 @@ def test_cli_reads_a_deck_file_and_forge_res(tmp_path, capsys):
 
 def test_registered_under_the_umbrella_cli():
     assert BY_NAME["flow"].script == "commander-flow"
+
+
+# -- abilities activated on another player's turn ---------------------------
+
+def test_an_ability_activated_on_an_opponents_turn_is_recorded():
+    """Filler Muxus 2 activates Goblin Trashmaster once, during Filler
+    Muxus 1's turn. A card only used off-turn must not read never used."""
+    lines = FLOW_LOG.splitlines()
+    (hit,) = [i for i, l in enumerate(lines)
+              if "Ai(4)-Filler Muxus 2 [B3] activated Goblin Trashmaster" in l]
+    last_turn = [l for l in lines[:hit] if l.startswith("Turn: ")][-1]
+    assert "Ai(4)-Filler Muxus 2" not in last_turn       # not its own turn
+    games, _ = flow_report.parse_games([FLOW_LOG], "Ai(4)-Filler Muxus 2 [B3]")
+    assert games[0].off_turn_abilities == ["Goblin Trashmaster"]
+    report = flow_report.build_report([FLOW_LOG], deck="Filler Muxus 2")
+    cards = {c["name"]: c for c in report["cards"]}
+    assert cards["Goblin Trashmaster"]["activations"] == 1

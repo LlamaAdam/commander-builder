@@ -21,6 +21,7 @@ import os
 import queue
 import re
 import socket
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -62,6 +63,18 @@ _AB_STATUS_LOOP_UNATTRIBUTED = "loop_unattributed"
 # 300 s since 2026-12-20) plus JVM start-up, or this kill fires first and
 # a game Forge would have finished is credited by the salvage policy.
 _AB_TIMEOUT_PER_GAME_SEC = 360
+
+# A timed-out game no longer ends its batch (2026-12-28): every game starts
+# its own JVM, so the games after a hung one are unaffected by it. The
+# timeout is recorded and the batch goes on; this many timeouts IN A ROW
+# stop it, because a matchup that hangs every game would otherwise cost
+# games * 360 s for nothing.
+_AB_MAX_CONSECUTIVE_TIMEOUTS = 3
+
+
+def _timeout_stop_note(consecutive: int, played: int, requested: int) -> str:
+    return (f"stopped after {consecutive} consecutive timeouts "
+            f"({played} of {requested} games run)")
 
 # A timed-out game is almost always a combo loop or AI hang. We credit the
 # game to the "active player" — the seat named in the LAST "Turn:" line of
@@ -140,6 +153,16 @@ class ABResult:
     clock_draw_wins_b: int = 0
     # Label for the timeout scoring behind wins_a/wins_b, like draw_policy.
     timeout_policy: str = "credit_active_seat"
+    # 2026-12-28, ADDITIVE. Until now a timed-out game ended the batch, so
+    # ``timeouts`` was 0 or 1 and a row with a timeout was always short.
+    # Now the batch goes on, so ``timeouts`` can be any count and a row
+    # with timeouts can be full length. ``games`` keeps its meaning (games
+    # run, the timed-out ones included); ``games_requested`` is how many
+    # were asked for (0 = not recorded, an older result), and
+    # ``stopped_on_timeouts`` is True when the batch was cut short by
+    # ``_AB_MAX_CONSECUTIVE_TIMEOUTS`` timeouts in a row.
+    games_requested: int = 0
+    stopped_on_timeouts: bool = False
     # Per-card use of deck B (the NEW list) over the games that printed a
     # game log (2026-12-26, see sim_card_use): which cards it drew, cast
     # and activated. Working data for the "was the added card ever
@@ -233,6 +256,9 @@ def run_ab_simulation(
     b_turns: list[int] = []
     started = time.monotonic()
     result.status = _AB_STATUS_RUNNING
+    result.games_requested = games
+    timeout_notes: list[str] = []
+    consecutive_timeouts = 0
 
     for i in range(games):
         # Alternate seat order — even iters: A first; odd iters: B first.
@@ -279,8 +305,10 @@ def run_ab_simulation(
         # game hitting the per-game wall timeout is almost always a combo loop
         # or AI hang, not a Forge crash. Rather than discarding the whole
         # batch, credit the looping game to the ACTIVE player (the seat in the
-        # last "Turn:" line) and finish 'done'. Games tallied earlier in the
-        # loop are kept. The subprocess is dead, so we can't continue — return.
+        # last "Turn:" line). Games tallied earlier in the loop are kept.
+        # 2026-12-28: the batch then GOES ON with the next game (each game
+        # is its own JVM, so nothing of the hung one carries over); it
+        # stops only after _AB_MAX_CONSECUTIVE_TIMEOUTS timeouts in a row.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
             # Counted as its own outcome whoever (if anyone) is credited.
@@ -301,22 +329,18 @@ def run_ab_simulation(
             else:
                 note = f"loop at game {i + 1} credited to none (no Turn line found)"
             result.games = i + 1
-            result.status = _AB_STATUS_DONE
-            result.error = note
-            # Finalize avg_turns from the games completed BEFORE the timeout —
-            # otherwise a batch that ran several decisive games then looped on
-            # the last one reports avg_turns_a/b = 0.0 (silent data loss).
-            # turn_samples_* records how many games back each mean — the
-            # salvaged win just credited above has NO end_turn, which is
-            # exactly why parallel recombination can't weight by wins.
-            if a_turns:
-                result.avg_turns_a = round(sum(a_turns) / len(a_turns), 2)
-            if b_turns:
-                result.avg_turns_b = round(sum(b_turns) / len(b_turns), 2)
-            result.turn_samples_a = len(a_turns)
-            result.turn_samples_b = len(b_turns)
-            result.duration_sec = round((time.monotonic() - started), 2)
-            return result
+            timeout_notes.append(note)
+            consecutive_timeouts += 1
+            if consecutive_timeouts >= _AB_MAX_CONSECUTIVE_TIMEOUTS:
+                result.stopped_on_timeouts = result.games < games
+                if result.stopped_on_timeouts:
+                    timeout_notes.append(_timeout_stop_note(
+                        consecutive_timeouts, result.games, games))
+                break
+            # The salvaged win credited above has NO end_turn (which is why
+            # parallel recombination weights by turn samples, not wins).
+            continue
+        consecutive_timeouts = 0
 
         # Treat any non-zero exit OR captured (non-timeout) error as a genuine
         # failure for the batch — a real Forge crash / NPE is not a loop, so
@@ -388,6 +412,8 @@ def run_ab_simulation(
     result.turn_samples_a = len(a_turns)
     result.turn_samples_b = len(b_turns)
     result.status = _AB_STATUS_DONE
+    if timeout_notes:
+        result.error = "; ".join(timeout_notes)
     result.duration_sec = round((time.monotonic() - started), 2)
     return result
 
@@ -456,6 +482,15 @@ class GauntletResult:
     clock_draw_wins: int = 0
     clock_draw_losses: int = 0
     timeout_policy: str = "credit_active_seat"
+    # 2026-12-28, ADDITIVE (same change as ABResult): a timed-out game no
+    # longer ends the batch, so ``timeouts`` / ``timeouts_excluded`` can
+    # exceed 1 and a row with timeouts can be full length. ``games`` keeps
+    # its meaning (games in wins + losses + draws; an excluded timeout is
+    # not one of them). ``games_requested`` is how many were asked for
+    # (0 = not recorded), ``stopped_on_timeouts`` is True when
+    # ``_AB_MAX_CONSECUTIVE_TIMEOUTS`` timeouts in a row cut the batch.
+    games_requested: int = 0
+    stopped_on_timeouts: bool = False
     # WORKING DATA: per-card use of the TEST deck over the games that left
     # a game log (2026-12-26, see sim_card_use; same shape and meaning as
     # ``ABResult.card_use_b``). A gauntlet run holds one deck, so there is
@@ -519,6 +554,9 @@ def run_gauntlet_simulation(
     win_turns: list[int] = []
     started = time.monotonic()
     result.status = _AB_STATUS_RUNNING
+    result.games_requested = games
+    timeout_notes: list[str] = []
+    consecutive_timeouts = 0
 
     for i in range(games):
         # Rotate the test deck through all four seats over every 4 games.
@@ -552,20 +590,20 @@ def run_gauntlet_simulation(
         # to attribute (see _AB_STATUS_LOOP_UNATTRIBUTED). The old behavior
         # counted that unattributable game as a DRAW and reported "credited to
         # active seat None" — a misleading error on a phantom game. Now the
-        # hung game is excluded entirely and the row ends as an honest short
-        # 'loop_unattributed' row with the completed games kept. Subprocess is
-        # dead either way, so we stop the batch here with what we have.
+        # hung game is excluded entirely and the row is an honest short
+        # 'loop_unattributed' row with the completed games kept.
+        # 2026-12-28: the batch then GOES ON with the next game (each game
+        # is its own JVM); it stops only after
+        # _AB_MAX_CONSECUTIVE_TIMEOUTS timeouts in a row.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
             result.timeouts += 1
             if active_seat is None:
                 result.timeouts_excluded += 1
-                result.games = i
-                result.status = _AB_STATUS_LOOP_UNATTRIBUTED
-                result.error = (
+                timeout_notes.append(
                     f"loop at game {i + 1}: no seat attributable from partial "
                     f"stdout (Forge prints the game log only after a game "
-                    f"completes); kept {i} completed games"
+                    f"completes); kept {result.games} completed games"
                 )
             else:
                 if active_seat == test_seat:
@@ -574,17 +612,19 @@ def run_gauntlet_simulation(
                 else:
                     result.losses += 1
                     result.timeout_losses += 1
-                result.games = i + 1
-                result.status = _AB_STATUS_DONE
-                result.error = (
+                result.games += 1
+                timeout_notes.append(
                     f"loop at game {i + 1} credited to active seat {active_seat}"
                 )
-            # Finalize avg_turns_win from games completed before the timeout
-            # (otherwise it's silently reported as 0.0 on the salvage path).
-            if win_turns:
-                result.avg_turns_win = round(sum(win_turns) / len(win_turns), 2)
-            result.duration_sec = round((time.monotonic() - started), 2)
-            return result
+            consecutive_timeouts += 1
+            if consecutive_timeouts >= _AB_MAX_CONSECUTIVE_TIMEOUTS:
+                result.stopped_on_timeouts = i + 1 < games
+                if result.stopped_on_timeouts:
+                    timeout_notes.append(_timeout_stop_note(
+                        consecutive_timeouts, i + 1, games))
+                break
+            continue
+        consecutive_timeouts = 0
 
         if sim.error or (sim.returncode is not None and sim.returncode != 0):
             result.status = _AB_STATUS_FAILED
@@ -637,11 +677,16 @@ def run_gauntlet_simulation(
         else:
             result.draws += 1
 
-        result.games = i + 1
+        result.games += 1
 
     if win_turns:
         result.avg_turns_win = round(sum(win_turns) / len(win_turns), 2)
-    result.status = _AB_STATUS_DONE
+    # A batch that left a timed-out game out of every tally is a SHORT row
+    # (games < games run): same status as before for that case.
+    result.status = (_AB_STATUS_LOOP_UNATTRIBUTED if result.timeouts_excluded
+                     else _AB_STATUS_DONE)
+    if timeout_notes:
+        result.error = "; ".join(timeout_notes)
     result.duration_sec = round((time.monotonic() - started), 2)
     return result
 
@@ -688,13 +733,16 @@ def run_gauntlet_simulation(
 #   pid checks are wrong after pid reuse anyway. The pid/host/timestamp payload
 #   we write is DIAGNOSTICS for a human reading the file — never the policy.
 #
-#   Sizing: 6h. A per-chunk sim is bounded by the 180s/game cap, so the
-#   worst realistic hold is a fully serial 100-game commander test (~5h). A
-#   multi-day soak run is the one workload that could outlive the window and
-#   see its own lock reclaimed under it — soak_pool drives its own profile pool
-#   directly, and if that ever changes, bump this constant rather than adding a
-#   heartbeat: a stale window shorter than the longest legitimate hold is the
-#   only way this policy misfires.
+#   Sizing: 6h, plus a heartbeat (2026-12-28). The window used to have to
+#   exceed the longest legitimate hold, sized against a 180s/game cap. The
+#   Forge game clock is now 300 s (360 s wall per game), a compare pod may
+#   run for games * 360 s, and a lock is held across every pod or chunk
+#   that reuses the profile, so no fixed window is safely "longer than the
+#   longest run": a 100-game serial test is 10h. Instead a live holder
+#   refreshes its lockfile's mtime every ``_PROFILE_LOCK_REFRESH_SEC`` from
+#   a daemon thread (``_LOCK_HEARTBEAT``), so a lock goes stale only once
+#   its process is gone (killed JVM host, power loss), which is the case
+#   the stale policy exists for. The policy itself is unchanged: mtime.
 #
 # * NOT RE-ENTRANT, BY DESIGN — locking lives at the profile-CHECKOUT layer
 #   (run_ab_batch / run_ab_parallel / any caller building a pool), never inside
@@ -716,6 +764,10 @@ _PROFILE_LOCK_NAME = ".commander-builder.lock"
 #: Locks older than this are considered abandoned and reclaimed. Generous on
 #: purpose — see the STALE POLICY note above.
 _PROFILE_LOCK_STALE_SEC = 6 * 60 * 60
+
+#: How often a live holder refreshes its lockfile's mtime. Far below the
+#: stale window, so a few missed beats (a suspended laptop) cost nothing.
+_PROFILE_LOCK_REFRESH_SEC = 5 * 60
 
 
 class ProfileLockError(RuntimeError):
@@ -764,6 +816,24 @@ class ProfileLock:
             return True
         return body == "" or body == self.payload
 
+    def refresh(self) -> bool:
+        """Mark the lock as still held: set the lockfile's mtime to now.
+
+        Returns False when there is nothing left to refresh (released, a
+        no-op lock, the file gone, or the file now belongs to a run that
+        reclaimed it), so the heartbeat can stop tracking this lock.
+        Never raises.
+        """
+        if self.released or self.path is None:
+            return False
+        if not self._file_is_ours():
+            return False
+        try:
+            os.utime(self.path, None)
+        except OSError:
+            return False
+        return True
+
     def release(self) -> None:
         """Drop the lock. Idempotent, and never raises — a release that fails
         must not mask the exception that sent us into the ``finally``.
@@ -779,6 +849,7 @@ class ProfileLock:
         if self.released:
             return
         self.released = True
+        _LOCK_HEARTBEAT.discard(self)
         if self.path is None:
             return
         if not self._file_is_ours():
@@ -800,6 +871,73 @@ class ProfileLock:
     def __exit__(self, *exc) -> bool:
         self.release()
         return False
+
+
+class _LockHeartbeat:
+    """Keeps the lockfiles of this process's held locks fresh.
+
+    One daemon thread for the whole process, started with the first real
+    lock and ended when none is left. Daemon on purpose: when the process
+    dies the beats stop and the lock ages out through the normal stale
+    policy. ``refresh_all`` is the whole beat and is callable directly
+    (tests do; nothing here sleeps on the test path).
+    """
+
+    def __init__(self) -> None:
+        self._mu = threading.Lock()
+        self._locks: "list[ProfileLock]" = []
+        self._thread: "Optional[threading.Thread]" = None
+        self._wake = threading.Event()
+
+    def add(self, lock: "ProfileLock") -> None:
+        if lock.path is None:
+            return
+        with self._mu:
+            self._locks.append(lock)
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(
+                    target=self._run, name="profile-lock-heartbeat", daemon=True)
+                self._thread.start()
+
+    def discard(self, lock: "ProfileLock") -> None:
+        with self._mu:
+            self._locks = [lk for lk in self._locks if lk is not lock]
+
+    def tracked(self) -> "list[ProfileLock]":
+        with self._mu:
+            return list(self._locks)
+
+    def refresh_all(self) -> int:
+        """Refresh every tracked lock; drop the ones that are gone.
+        Returns how many were refreshed."""
+        alive = 0
+        for lock in self.tracked():
+            if lock.refresh():
+                alive += 1
+            else:
+                self.discard(lock)
+        return alive
+
+    def _run(self) -> None:
+        while True:
+            self._wake.wait(_PROFILE_LOCK_REFRESH_SEC)
+            self.refresh_all()
+            with self._mu:
+                if not self._locks:
+                    self._thread = None
+                    return
+
+
+_LOCK_HEARTBEAT = _LockHeartbeat()
+
+
+def _held_lock(profile: Path, path: Path, payload: str,
+               reclaimed_stale: bool = False) -> "ProfileLock":
+    """A real (file-backed) lock we just created, with its heartbeat on."""
+    lock = ProfileLock(profile=profile, path=path, payload=payload,
+                       reclaimed_stale=reclaimed_stale)
+    _LOCK_HEARTBEAT.add(lock)
+    return lock
 
 
 def _profile_lock_path(profile: "Path | str") -> Path:
@@ -984,7 +1122,7 @@ def _try_acquire_profile(
     if state is None:
         return ProfileLock(profile=profile, path=None)
     if state:
-        return ProfileLock(profile=profile, path=lock_path, payload=payload)
+        return _held_lock(profile, lock_path, payload)
 
     # Busy. Stale?
     age = _lock_age_sec(lock_path)
@@ -1005,10 +1143,8 @@ def _try_acquire_profile(
     if state is None:
         return ProfileLock(profile=profile, path=None)
     if state:
-        return ProfileLock(
-            profile=profile, path=lock_path, payload=payload,
-            reclaimed_stale=age is not None,
-        )
+        return _held_lock(profile, lock_path, payload,
+                          reclaimed_stale=age is not None)
     return None
 
 
@@ -1031,8 +1167,9 @@ def _all_locked_message(
         where = f"oldest lock at {oldest_path} ({oldest_age / 60:.0f} min old)"
     return (
         f"{len(profiles)} Forge profile(s), all locked; another sim running? "
-        f"{where} — delete if no sim is active. Locks older than "
-        f"{stale_after / 3600:.0f}h are reclaimed automatically."
+        f"{where}; delete if no sim is active. A running sim refreshes its "
+        f"lock every {_PROFILE_LOCK_REFRESH_SEC // 60} min; locks untouched "
+        f"for {stale_after / 3600:.0f}h are reclaimed automatically."
     )
 
 
@@ -1436,6 +1573,10 @@ def run_ab_parallel(
         result.wins_b += res.wins_b
         result.games += res.games
         result.timeouts += res.timeouts
+        result.games_requested += getattr(res, "games_requested", 0) or 0
+        result.stopped_on_timeouts = (
+            result.stopped_on_timeouts
+            or bool(getattr(res, "stopped_on_timeouts", False)))
         result.timeout_wins_a += res.timeout_wins_a
         result.timeout_wins_b += res.timeout_wins_b
         result.clock_draws += res.clock_draws
