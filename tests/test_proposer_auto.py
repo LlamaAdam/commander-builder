@@ -1666,44 +1666,45 @@ def test_apply_proposal_handles_filename_without_bracket_suffix(tmp_path):
 
 def test_apply_proposal_case_insensitive_cuts(tmp_path):
     """Card names in .dck files can have different casing from EDHREC
-    scrape output. Cuts should match case-insensitively so a 'sol ring'
-    cut still finds the deck's '1 Sol Ring' line. Pinned with a
+    scrape output. Cuts should match case-insensitively so a 'mind stone'
+    cut still finds the deck's '1 Mind Stone' line. Pinned with a
     balanced 1-add/1-cut proposal so the balancing step doesn't drop
-    the cut before it gets a chance to match."""
-    src = _make_dck(tmp_path, "[USER] Foo [B3].dck", ["Sol Ring", "Filler"])
+    the cut before it gets a chance to match. (The cut was Sol Ring
+    until 2026-12-28; the guards now refuse to cut Sol Ring at all.)"""
+    src = _make_dck(tmp_path, "[USER] Foo [B3].dck", ["Mind Stone", "Filler"])
     proposal = Proposal(
-        adds=["Brainstorm"], cuts=["sol ring"], rationale="x",
+        adds=["Brainstorm"], cuts=["mind stone"], rationale="x",
     )
     out = apply_proposal_to_deck(src, proposal)
     text = out.read_text(encoding="utf-8")
-    # The Sol Ring main-section line is gone. The substring "Sol Ring"
+    # The Mind Stone main-section line is gone. The substring "Mind Stone"
     # might survive elsewhere (e.g. metadata Name field), but no
     # quantity-prefixed line remains.
-    assert "1 Sol Ring" not in text
+    assert "1 Mind Stone" not in text
     assert "1 Brainstorm" in text
     assert "1 Filler" in text
 
 
 def test_apply_proposal_handles_edition_codes_in_card_lines(tmp_path):
-    """Real .dck lines look like ``1 Sol Ring|CLB|871`` — the cut matcher
+    """Real .dck lines look like ``1 Mind Stone|CLB|871`` — the cut matcher
     must compare the name portion before the pipe, not the whole line.
     Balanced 2-add/2-cut proposal so both cuts land."""
     p = tmp_path / "[USER] Foo [B3].dck"
     p.write_text(
         "[metadata]\nName=Test\n[Commander]\n1 Krenko, Mob Boss|FDN|204\n"
-        "[Main]\n1 Sol Ring|CLB|871\n1 Lightning Bolt|PLST|E01-54\n"
+        "[Main]\n1 Mind Stone|CLB|871\n1 Lightning Bolt|PLST|E01-54\n"
         "1 Forest\n",
         encoding="utf-8",
     )
     proposal = Proposal(
         adds=["Brainstorm", "Counterspell"],
-        cuts=["Sol Ring", "Lightning Bolt"],
+        cuts=["Mind Stone", "Lightning Bolt"],
         rationale="x",
     )
     out = apply_proposal_to_deck(p, proposal)
     text = out.read_text(encoding="utf-8")
     # Both cut main-section lines are gone.
-    assert "1 Sol Ring|CLB|871" not in text
+    assert "1 Mind Stone|CLB|871" not in text
     assert "1 Lightning Bolt|PLST|E01-54" not in text
     # Both adds landed.
     assert "1 Brainstorm" in text

@@ -63,6 +63,22 @@ SPEC_GUARDS = ("category_floor", "fixing_rock", "multi_role_cut",
                "engine_cut", "legend_rule_copy")
 DEFAULT_GUARDS = CODE_ENFORCED + SPEC_GUARDS
 
+#: The owner's standing rule (handoff 2026-12-28): Sol Ring is never cut.
+#: Not one of the selectable guards: it runs whatever ``guards`` is, in
+#: every colour count, and is filed as guard ``sol_ring`` when no other
+#: guard already refused the swap.
+SOL_RING_GUARD = "sol_ring"
+_SOL_RING_KEY = "sol ring"
+
+
+def cuts_sol_ring(cut: Optional[str]) -> bool:
+    return bool(cut) and match_key(cut) == _SOL_RING_KEY
+
+
+def _sol_ring_refusal(add: Optional[str], cut: str) -> "Refusal":
+    return Refusal(SOL_RING_GUARD, add, cut,
+                   "Sol Ring is never cut (the owner's standing rule)")
+
 #: True / False, or None for "cannot tell" (see ``default_is_land``).
 IsLand = Callable[[str], Optional[bool]]
 
@@ -279,7 +295,7 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
     if why:
         out.append(Refusal("bracket_legal", add, cut, why))
     if "combo_check" not in guards:
-        return out + spec_refusals, notes
+        return _with_sol_ring(out + spec_refusals, add, cut), notes
     before = _forbidden_combos(names, bracket, combos)
     after = _forbidden_combos(after_cut + [add], bracket, combos)
     for key, combo in after.items():
@@ -290,7 +306,43 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
                 f"new two-card combo {cards} ({combo.get('produces', '?')}); "
                 f"not allowed in bracket {bracket}",
             ))
-    return out + spec_refusals, notes
+    return _with_sol_ring(out + spec_refusals, add, cut), notes
+
+
+def _with_sol_ring(refusals: list[Refusal], add, cut) -> list[Refusal]:
+    if cuts_sol_ring(cut) and not refusals:
+        return [_sol_ring_refusal(add, cut)]
+    return refusals
+
+
+def _applier_view(deck_text: str):
+    """``(main_qty, commander_keys, key, is_basic)`` as the deck writer
+    (``web.deck_text_ops._apply_swaps_to_dck``) inventories the deck, so
+    the guards can tell which pairs the writer will drop."""
+    from collections import Counter
+
+    from .dck_utils import parse_card_line
+    from .web.deck_text_ops import _dck_name_key, _is_basic_land_name
+
+    main_qty: Counter = Counter()
+    commander_keys: set[str] = set()
+    section = ""
+    for raw in (deck_text or "").splitlines():
+        line = raw.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line.lower()
+            continue
+        if section not in ("[main]", "[commander]"):
+            continue
+        parsed = parse_card_line(line)
+        if not parsed or not parsed[1]:
+            continue
+        qty, name = parsed[0], parsed[1]
+        if section == "[main]":
+            main_qty[_dck_name_key(name)] += max(1, int(qty or 1))
+        else:
+            commander_keys.add(_dck_name_key(name))
+    return main_qty, commander_keys, _dck_name_key, _is_basic_land_name
 
 
 def filter_swaps(
@@ -318,7 +370,18 @@ def filter_swaps(
 
     The returned ``adds`` / ``cuts`` are index-aligned accepted pairs
     followed by any unpaired surplus, untouched — the apply step's
-    balance rule already owns the surplus.
+    balance rule already owns the surplus. (A surplus cut of Sol Ring is
+    the one exception: it is refused, not passed on.)
+
+    PAIRS THE WRITER WILL DROP (2026-12-28). The deck writer drops a pair
+    whose cut is not in [Main], whose add is the commander, or whose
+    non-basic add is already in the deck. Such a pair used to be counted
+    here as applied, so a later pair was judged against a deck that never
+    existed and a category floor could be left broken. Those pairs are
+    now recognised (same inventory and name key as the writer). They are
+    still judged, so a refusal is still said; one that no guard refuses
+    is handed on for the writer to report under its own reason and is
+    NOT applied to the running copy of the deck.
 
     ``guards`` narrows which guards run (default: ``DEFAULT_GUARDS``,
     the four above plus the swap-process guards). The deck
@@ -354,7 +417,16 @@ def filter_swaps(
 
     names = _deck_names(deck_text)
     spec = _spec_checker(deck_text, bracket, guards, card_lookup, combos)
+    main_qty, commander_keys, key_of, is_basic = _applier_view(deck_text)
+    remaining = dict(main_qty)
+    accepted_add_keys: set[str] = set()
     for add, cut in pairs:
+        cut_key, add_key = key_of(cut), key_of(add)
+        writer_drops = (
+            remaining.get(cut_key, 0) <= 0
+            or add_key in commander_keys
+            or (not is_basic(add) and (main_qty.get(add_key, 0) > 0
+                                       or add_key in accepted_add_keys)))
         refusals, notes = _check(names, add, cut, bracket=bracket,
                                  protected_keys=protected_keys, is_land=is_land,
                                  combos=combos, guards=guards, spec=spec)
@@ -362,11 +434,24 @@ def filter_swaps(
         if refusals:
             outcome.refusals.extend(refusals)
             continue
+        if writer_drops and main_qty:
+            # Allowed, but the writer will drop it: hand it on for the
+            # writer's own report and leave the running deck as it is.
+            outcome.adds.append(add)
+            outcome.cuts.append(cut)
+            continue
         names = _swap(names, add, cut)
+        remaining[cut_key] = remaining.get(cut_key, 0) - 1
+        if not is_basic(add):
+            accepted_add_keys.add(add_key)
         outcome.adds.append(add)
         outcome.cuts.append(cut)
     outcome.adds += other_adds[n:]
-    outcome.cuts += other_cuts[n:]
+    for cut in other_cuts[n:]:
+        if cuts_sol_ring(cut):
+            outcome.refusals.append(_sol_ring_refusal(None, cut))
+        else:
+            outcome.cuts.append(cut)
     return outcome
 
 
