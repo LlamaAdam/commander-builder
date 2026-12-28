@@ -9011,3 +9011,20 @@ def test_iterations_do_not_read_a_deck_file_outside_the_deck_dir(tmp_path):
     resp = client.get("/api/iteration_graph", query_string={"deck": escaped})
     assert resp.status_code == 200
     assert not resp.get_json().get("nodes")
+
+
+def test_static_js_has_the_stale_load_and_unverified_guards(client):
+    """Source pins for browser-side fixes that have no JS unit harness:
+    the dashboard render token, the run that owns #propose-run, the
+    unverified branch of the Illegal cards popup, the build overwrite
+    prompt, the replay request sequence and the filtered-deck open."""
+    app_js = client.get("/static/app.js").get_data(as_text=True)
+    assert "_isStaleDashboardLoad(renderSeq, deckId)" in app_js
+    assert "if (_proposeRun === run)" in app_js
+    assert "runBtn.disabled = !!(_proposeRun" in app_js
+    assert "audit.unverified_cards" in app_js
+    assert "startResp.status === 409" in app_js
+    replays_js = client.get("/static/replays.js").get_data(as_text=True)
+    assert "if (seq !== loadGameSeq) return;" in replays_js
+    nav_js = client.get("/static/nav.js").get_data(as_text=True)
+    assert 'if (li && typeof selectDeck === "function")' not in nav_js

@@ -471,6 +471,16 @@ let _activeDeckId = null;
 // keep running in the background (consuming SSE bandwidth and, more
 // importantly, an Anthropic API charge for the user's BYO key).
 let _auditAbortController = null;
+// Bumped every time the dashboard is rebuilt (and when a deck switch blanks
+// it). The background panel loaders capture it when they start and check
+// it after each await: #dashboard is ONE element reused for every deck, so
+// a loader started for deck A would otherwise append its panel under deck
+// B, or twice after a soft refresh of the same deck.
+let _dashboardRenderSeq = 0;
+
+function _isStaleDashboardLoad(renderSeq, deckId) {
+  return renderSeq !== _dashboardRenderSeq || _activeDeckId !== deckId;
+}
 
 async function selectDeck(deckId, li, opts) {
   // ``opts.soft`` (default false) skips the blanking step: keeps the
@@ -496,6 +506,7 @@ async function selectDeck(deckId, li, opts) {
   closeDrawer();
   const dash = $("dashboard");
   if (!soft) {
+    _dashboardRenderSeq++;  // the old dashboard is gone; drop its loaders
     dash.innerHTML = '<p class="empty-state">Loading…</p>';
   } else {
     // Add a translucent loading badge in-corner so the user knows
@@ -578,6 +589,11 @@ async function selectDeck(deckId, li, opts) {
 }
 
 let _proposeMode = "ab";   // "ab" (Run A/B sim) or "save" (Edit deck)
+// The A/B run that currently holds #propose-run disabled, as {deckId}, or
+// null. The button is ONE element shared by every deck, so the run that
+// disabled it is the one that must enable it again, and opening the modal
+// on another deck must not inherit a button some other deck's run left off.
+let _proposeRun = null;
 
 // Per-game wall-time (seconds) by bracket — conservative (slow side of the
 // observed distribution) so ETAs don't breed "is it stuck?" questions. Pod =
@@ -763,6 +779,9 @@ async function openProposeModal(opts) {
   }
   setProposeStatus("");
   result.innerHTML = "";
+  // Disabled only while a sim for THIS deck is still running. A run started
+  // on another deck stopped polling when the user left it.
+  runBtn.disabled = !!(_proposeRun && _proposeRun.deckId === _activeDeckId);
   updateGamesEta();  // show the time hint for the current selection on open
   ta.value = "Loading…";
   showModal("propose-modal");
@@ -869,6 +888,8 @@ async function runProposeSwap() {
     + `games on B${bracket} via Forge — ${etaStr}…`,
   );
   btn.disabled = true;
+  const run = { deckId: _activeDeckId };
+  _proposeRun = run;
   // Guard against the stale-response race (the _activeDeckId pattern from
   // 13f16de): a pod sim can run for minutes, and the user may switch decks
   // while it runs. Capture which deck we kicked this off for; every async
@@ -965,9 +986,14 @@ async function runProposeSwap() {
     if (e && e.message === "__deck_switched__") return;
     setProposeStatus(`Network error: ${e.message}`);
   } finally {
-    // Only re-enable the button if we're still on the deck we started on;
-    // a deck switch rebuilt the panel and its own button.
-    if (_activeDeckId === simDeckId) btn.disabled = false;
+    // Release the button only if this run still owns it. The button is
+    // shared across decks (a deck switch does not rebuild it), so the old
+    // "same deck" test left it disabled for good after a switch mid-sim;
+    // and a newer run on another deck must keep its own disabled state.
+    if (_proposeRun === run) {
+      _proposeRun = null;
+      btn.disabled = false;
+    }
   }
 }
 
@@ -2812,6 +2838,7 @@ function renderVersionCompare(iterations) {
 function renderDashboard(data, iterations) {
   const dash = $("dashboard");
   dash.innerHTML = "";
+  _dashboardRenderSeq++;
 
   // Snapshot pricing for save_iteration. Captured here (not at fetch
   // time) so the value mirrors what the user is actually looking at —
@@ -3037,12 +3064,16 @@ function renderDashboard(data, iterations) {
           loaded = true;
           toggleBtn.disabled = true;
           toggleBtn.textContent = "Loading…";
+          const graphDeckId = _activeDeckId;
           try {
             const data = await fetchJSON(
-              `/api/iteration_graph?deck=${encodeURIComponent(_activeDeckId)}`,
+              `/api/iteration_graph?deck=${encodeURIComponent(graphDeckId)}`,
             );
+            // Deck switched while the graph loaded: this panel is gone.
+            if (_activeDeckId !== graphDeckId) return;
             graphContainer.appendChild(renderIterationGraph(data));
           } catch (e) {
+            if (_activeDeckId !== graphDeckId) return;
             graphContainer.appendChild(el(
               "p", { class: "muted" },
               `Graph fetch failed: ${e.message}`,
@@ -3157,6 +3188,7 @@ function applyDashboardSection(name, body) {
 
 async function loadDashboardSections(deckId, sections, bracket) {
   if (!deckId) return;
+  const renderSeq = _dashboardRenderSeq;
   const names = (sections && sections.length)
     ? sections
     // Server didn't advertise (old build / full payload): nothing to do.
@@ -3173,9 +3205,9 @@ async function loadDashboardSections(deckId, sections, bracket) {
       body = null;  // network/HTTP failure -> the unavailable state
     }
     // Stale-response guard, same contract as selectDeck: a section that
-    // resolves after the user moved on must not paint into the new
-    // deck's dashboard.
-    if (_activeDeckId !== deckId) return;
+    // resolves after the user moved on (or after the dashboard was
+    // rebuilt) must not paint into the newer dashboard.
+    if (_isStaleDashboardLoad(renderSeq, deckId)) return;
     applyDashboardSection(name, body);
   }));
 }
@@ -3183,10 +3215,14 @@ async function loadDashboardSections(deckId, sections, bracket) {
 
 async function loadPricingSparkline(deckId, dashContainer) {
   if (!deckId) return;
+  const renderSeq = _dashboardRenderSeq;
   try {
     const body = await fetchJSON(
       `/api/pricing_series?deck=${encodeURIComponent(deckId)}`,
     );
+    // The dashboard this was started for may be gone (deck switch or
+    // re-render): its panel must not land on the one now showing.
+    if (_isStaleDashboardLoad(renderSeq, deckId)) return;
     const points = body.points || [];
     if (points.length < 2) return;  // can't draw a line from one point
 
@@ -3273,10 +3309,12 @@ async function loadPricingSparkline(deckId, dashContainer) {
 
 async function loadVerdictBreakdown(deckId, dashContainer) {
   if (!deckId) return;
+  const renderSeq = _dashboardRenderSeq;
   try {
     const body = await fetchJSON(
       `/api/verdict_breakdown?deck=${encodeURIComponent(deckId)}`,
     );
+    if (_isStaleDashboardLoad(renderSeq, deckId)) return;
     const breakdown = body.breakdown || {};
     const versions = Object.keys(breakdown);
     if (versions.length === 0) return;
@@ -3875,19 +3913,41 @@ async function showIllegalAlert() {
       `/api/deck_audit?deck=${encodeURIComponent(_activeDeckId)}`,
     );
     body.innerHTML = "";
-    if (audit.illegal_cards.length) {
+    const illegal = audit.illegal_cards || [];
+    // Cards whose ban status the server could not read (not cached yet,
+    // or Scryfall unavailable). "No banned cards found" among the rest
+    // is not "all legal", so the green state needs both lists empty.
+    const unverified = audit.unverified_cards || [];
+    if (illegal.length) {
       body.appendChild(el(
         "p", {}, el("span", { class: "pill bad" },
-                    `${audit.illegal_cards.length} banned in Commander`),
+                    `${illegal.length} banned in Commander`),
       ));
       const ul = el("ul");
-      for (const c of audit.illegal_cards) ul.appendChild(el("li", {}, c));
+      for (const c of illegal) ul.appendChild(el("li", {}, c));
       body.appendChild(ul);
+    } else if (unverified.length) {
+      body.appendChild(el(
+        "p", {}, el("span", { class: "pill warn" },
+                    `Could not verify ${unverified.length} `
+                    + `card${unverified.length === 1 ? "" : "s"}`),
+      ));
+      body.appendChild(el(
+        "p", { class: "muted" },
+        "No banned cards were found among the cards that could be checked. "
+        + "The ban status of the cards below is unknown.",
+      ));
     } else {
       body.appendChild(el(
         "p", {}, el("span", { class: "pill good" },
                     "All cards are legal in Commander."),
       ));
+    }
+    if (unverified.length) {
+      body.appendChild(el("h4", {}, "Not verified"));
+      const ul = el("ul");
+      for (const c of unverified) ul.appendChild(el("li", {}, c));
+      body.appendChild(ul);
     }
     if (audit.warnings.length) {
       body.appendChild(el("h4", {}, "Other warnings"));
@@ -4238,7 +4298,7 @@ async function buildFromScratch() {
     `Building ${commander}${partner ? " + " + partner : ""} (B${bracket})… seeding from EDHREC.`;
   btn.disabled = true;
   try {
-    const startResp = await fetch("/api/build_deck", {
+    const postBuild = (overwrite) => fetch("/api/build_deck", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -4246,10 +4306,23 @@ async function buildFromScratch() {
         bracket,
         partner: partner || undefined,
         name: name || undefined,
+        overwrite: overwrite || undefined,
         options: { no_lift: noLift, no_steer: noSteer, owned_bias: ownedBias },
       }),
     });
-    const startBody = await startResp.json();
+    let startResp = await postBuild(false);
+    let startBody = await startResp.json();
+    if (startResp.status === 409) {
+      // A deck with this name and bracket is already on disk. The server
+      // replaces it only when asked to, so ask.
+      const existing = startBody.filename || "A deck with this name";
+      if (!confirm(`${existing} already exists. Replace it with a new build?`)) {
+        status.textContent = "Build cancelled. The existing deck was kept.";
+        return;
+      }
+      startResp = await postBuild(true);
+      startBody = await startResp.json();
+    }
     if (!startResp.ok) {
       // Validation errors (bad bracket / missing commander) come back
       // synchronously before any job is created.
