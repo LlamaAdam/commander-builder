@@ -3312,6 +3312,76 @@ def test_auto_curate_main_run_sim_records_verdict(
     assert "decisive of" not in captured.err
 
 
+def _run_sim_once(tmp_path, monkeypatch, reply, ab):
+    """auto_curate_main --run-sim with the curator reply and the A/B
+    result given; returns (rc, iteration row, sim calls)."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-fake")
+    monkeypatch.setattr("commander_builder.proposer._load_game_changers", lambda: set())
+    _patch_anthropic(monkeypatch, json.dumps(reply))
+    _patch_advisor(monkeypatch, _stub_advice_report())
+    calls = []
+
+    def fake_ab_sim(deck_a_path, deck_b_path, games=5, **kw):
+        calls.append(deck_b_path.name)
+        return ab
+
+    monkeypatch.setattr("commander_builder.forge_runner.run_ab_simulation", fake_ab_sim)
+    deck = tmp_path / "[USER] SimDeck [B3].dck"
+    deck.write_text("[metadata]\nName=SimDeck\nMoxfield=sim-id\n"
+                    "[Commander]\n1 Test\n[Main]\n1 OldCard\n", encoding="utf-8")
+    (tmp_path / "Filler A.dck").write_text("a", encoding="utf-8")
+    (tmp_path / "Filler B.dck").write_text("a", encoding="utf-8")
+    db = tmp_path / "knowledge_log.sqlite"
+    from commander_builder.proposer import auto_curate_main
+    rc = auto_curate_main([str(deck), "--bracket", "3", "--db-path", str(db),
+                           "--run-sim", "--sim-games", "40"])
+    from commander_builder.knowledge_log import iterations_for_deck
+    (row,) = iterations_for_deck("sim-id", db_path=db)
+    return rc, row, calls
+
+
+def test_auto_curate_main_skips_the_sim_when_no_swap_was_applied(
+    tmp_path, monkeypatch, capsys,
+):
+    """2026-12-28: the only proposed cut is not in the deck, so the pair
+    is dropped and the "new" deck is the old one. No sim is run and no
+    verdict is recorded; the row stays 'pending'."""
+    from commander_builder.forge_runner import ABResult
+    ab = ABResult(deck_a="a", deck_b="b", wins_a=10, wins_b=30, games=40, status="done")
+    rc, row, calls = _run_sim_once(
+        tmp_path, monkeypatch,
+        {"adds": ["Brainstorm"], "cuts": ["Not In The Deck"], "rationale": "x"}, ab)
+    assert rc == 0
+    assert calls == []
+    assert row.verdict == "pending" and row.sim_report is None
+    assert row.win_rate_new is None and row.margin is None
+    out = capsys.readouterr().out
+    assert "[sim] skipped: no swap was applied" in out
+    assert "verdict: kept" not in out
+
+
+def test_auto_curate_main_prints_and_logs_the_scored_wins(
+    tmp_path, monkeypatch, capsys,
+):
+    """Stored wins 14 to 26; ten of the new deck's wins are timeout
+    credits, so the verdict is worked out from 14 to 16. The summary line
+    and the row's note now give that pair (and name the stored one)."""
+    from commander_builder.forge_runner import ABResult
+    from commander_builder.sim_outcomes import scored_wins
+    ab = ABResult(deck_a="a", deck_b="b", wins_a=14, wins_b=26, games=40,
+                  status="done", timeouts=10, timeout_wins_b=10)
+    assert scored_wins(ab) == (14, 16)
+    rc, row, calls = _run_sim_once(
+        tmp_path, monkeypatch,
+        {"adds": ["Brainstorm"], "cuts": ["OldCard"], "rationale": "x"}, ab)
+    assert rc == 0 and len(calls) == 1
+    assert row.margin == 2
+    assert row.verdict_notes.startswith("A/B sim: old won 14, new won 16, neutral=10 ")
+    assert "stored wins were old=14 new=26" in row.verdict_notes
+    out = capsys.readouterr().out
+    assert "A/B sim (done): old=14 wins, new=16 wins (40 games)" in out
+
+
 def test_auto_curate_main_run_sim_skipped_when_no_fillers(
     tmp_path, monkeypatch, capsys,
 ):

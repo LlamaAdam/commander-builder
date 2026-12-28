@@ -705,7 +705,20 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     sim_result_payload = None
     sim_error: Optional[str] = None
     sim_verdict: Optional[str] = None
-    if (args.run_sim
+    # No swap applied (2026-12-28): every proposed pair was refused or
+    # dropped, so the "new" deck is the old deck. Simulating it measured
+    # the deck against itself and wrote a verdict (now and then even
+    # 'kept') for a change that was never made. The sim is skipped and no
+    # verdict is recorded; the iteration row keeps its 'pending'.
+    nothing_applied = not (list(getattr(proposal, "applied_adds", None) or [])
+                           or list(getattr(proposal, "applied_cuts", None) or []))
+    if (args.run_sim and nothing_applied
+            and not args.dry_run and not args.no_log):
+        sim_error = ("skipped: no swap was applied, so the new deck is the "
+                     "old deck and there is nothing to test")
+        if not args.json:
+            print(f"[sim] {sim_error}.", flush=True)
+    elif (args.run_sim
             and not args.dry_run
             and not args.no_log
             and iteration_id is not None):
@@ -861,8 +874,11 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
             if sim_error:
                 print(f"A/B sim: {sim_error}")
             else:
-                wa = sim_result_payload.get("wins_a", 0)
-                wb = sim_result_payload.get("wins_b", 0)
+                # Scored wins: the pair the verdict below was computed
+                # from (``sim_outcomes.scored_wins``), not the stored one.
+                from .sim_outcomes import scored_wins
+
+                wa, wb = scored_wins(sim_result_payload)
                 games = sim_result_payload.get("games", 0)
                 status = sim_result_payload.get("status", "?")
                 avg_a = sim_result_payload.get("avg_turns_a", 0)

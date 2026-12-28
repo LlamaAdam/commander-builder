@@ -2377,3 +2377,63 @@ def test_bandit_strategy_honours_protect_flags_and_intent(monkeypatch, tmp_path)
     assert captured["arms"] == ["+D / -Free"]
     assert {p.lower() for p in captured["state"]["protected"]} >= {
         "flagged", "from file", "in metadata"}
+
+
+# --- 2026-12-28: a refusal ends a round, not the run; shown wins are scored --
+
+def _round_args(**over):
+    import argparse
+    base = dict(bracket=3, mode="polish", source="heuristic", model="m",
+                sim_games=40, sim_margin=1, sim_fillers=None, db_path=None,
+                protect=[], protect_from=None, intent=None)
+    base.update(over)
+    return argparse.Namespace(**base)
+
+
+def test_padding_refusal_is_an_error_round_not_the_end_of_the_run(monkeypatch, tmp_path):
+    """auto-curate leaves through SystemExit when it refuses to pad a
+    short list. That is not an Exception, so it used to end the whole
+    improve run and the earlier rounds were lost."""
+    import commander_builder._proposer_cli as cli
+
+    def refuses(argv):
+        raise SystemExit("refusing to write: 12 basics would be added")
+
+    monkeypatch.setattr(cli, "auto_curate_main", refuses)
+    deck = tmp_path / "[USER] Foo [B3].dck"
+    deck.write_text("[metadata]\nName=Foo\n", encoding="utf-8")
+    rr = improve._default_round_fn(deck, 2, _round_args())
+    assert rr.verdict == "error" and rr.round == 2 and rr.advanced is False
+    assert rr.error == "auto-curate stopped: refusing to write: 12 basics would be added"
+
+    monkeypatch.setattr(cli, "auto_curate_main",
+                        lambda argv: (_ for _ in ()).throw(SystemExit(2)))
+    assert improve._default_round_fn(deck, 1, _round_args()).error == (
+        "auto-curate stopped: exit code 2")
+
+
+def test_round_reports_the_scored_wins_the_verdict_used(monkeypatch, tmp_path):
+    """Stored wins 8 to 12, but five of the new deck's wins are timeout
+    credits: scored (finished games only) it is 8 to 7. The round showed
+    +4 beside a verdict worked out from -1."""
+    import json as _json
+    import commander_builder._proposer_cli as cli
+    from commander_builder.forge_batch import ABResult
+    from commander_builder.sim_outcomes import scored_wins
+
+    ab = ABResult(deck_a="a", deck_b="b", wins_a=8, wins_b=12, games=40,
+                  status="done", timeouts=5, timeout_wins_b=5)
+    assert scored_wins(ab) == (8, 7)
+
+    def fake_main(argv):
+        print(_json.dumps({"output_deck": "x.dck", "sim_verdict": "neutral",
+                           "proposal": {"applied_adds": ["A"], "applied_cuts": ["B"]},
+                           "sim_report": ab.to_dict()}))
+        return 0
+
+    monkeypatch.setattr(cli, "auto_curate_main", fake_main)
+    deck = tmp_path / "[USER] Foo [B3].dck"
+    deck.write_text("[metadata]\nName=Foo\n", encoding="utf-8")
+    rr = improve._default_round_fn(deck, 1, _round_args())
+    assert rr.margin == -1
+    assert (rr.win_rate_old, rr.win_rate_new) == (round(8 / 40, 4), round(7 / 40, 4))

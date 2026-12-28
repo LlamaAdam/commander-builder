@@ -753,6 +753,7 @@ def make_search_round_fn(
             games=args.sim_games, fillers=fillers,
         )
         verdict = _verdict_from_ab(ab, margin=args.sim_margin)
+        from .sim_outcomes import scored_wins as _scored_pair
 
         if iteration_id is not None:
             from .knowledge_log import (
@@ -789,7 +790,8 @@ def make_search_round_fn(
                     verdict=verdict,
                     notes=(f"bandit-search round: {applied_adds} adds / "
                            f"{applied_cuts} cuts; verdict sim old="
-                           f"{ab.wins_a} new={ab.wins_b} ({ab.games} games, "
+                           f"{_scored_pair(ab)[0]} new={_scored_pair(ab)[1]} "
+                           f"({ab.games} games, "
                            f"margin={args.sim_margin})"
                            + _outcome_note(ab)
                            + ("; " + card_use["text"]
@@ -803,8 +805,12 @@ def make_search_round_fn(
                           f"{type(exc).__name__}: {exc}", flush=True)
 
         games = getattr(ab, "games", 0) or 0
-        wins_a = getattr(ab, "wins_a", None)
-        wins_b = getattr(ab, "wins_b", None)
+        # Scored wins (the pair the verdict used), not the stored wins.
+        if (getattr(ab, "wins_a", None) is None
+                or getattr(ab, "wins_b", None) is None):
+            wins_a = wins_b = None
+        else:
+            wins_a, wins_b = _scored_pair(ab)
         # Same DISPLAY convention (and the same documented divergence
         # from the knowledge_log columns) as _default_round_fn: these
         # are wins / ALL games, CLI progress display only, never pooled

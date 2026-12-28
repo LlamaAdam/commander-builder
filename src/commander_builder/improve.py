@@ -241,6 +241,19 @@ def _default_round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
             verdict="error", advanced=False,
             error=f"{type(exc).__name__}: {exc}",
         )
+    except SystemExit as exc:
+        # auto-curate leaves through SystemExit when it refuses to pad a
+        # short list with basics (and on an argument error). SystemExit
+        # is not an Exception, so it went straight through the handler
+        # above and ended the whole improve run: the rounds already run
+        # were never summarised. It is an error ROUND like any other.
+        code = exc.code
+        detail = code if isinstance(code, str) and code else f"exit code {code}"
+        return RoundResult(
+            round=round_no, input_deck=str(deck_path), output_deck=None,
+            verdict="error", advanced=False,
+            error=f"auto-curate stopped: {detail}",
+        )
 
     raw = buf.getvalue().strip()
     try:
@@ -261,8 +274,15 @@ def _default_round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
 
     sim_report = payload.get("sim_report") or {}
     games = sim_report.get("games") or 0
-    wins_a = sim_report.get("wins_a")
-    wins_b = sim_report.get("wins_b")
+    # SCORED wins (2026-12-28): the round's verdict comes from
+    # ``sim_outcomes.scored_wins`` (finished games only by default), so
+    # the win counts and margin shown beside it must be the same pair.
+    # They were the stored wins, and a round could print a margin of +4
+    # next to a 'reverted'.
+    if sim_report.get("wins_a") is None or sim_report.get("wins_b") is None:
+        wins_a = wins_b = None
+    else:
+        wins_a, wins_b = _scored_wins(sim_report)
     # CONVENTION DIVERGENCE (documented, not fixed — 2026-07-20): these
     # RoundResult fields share the win_rate_old/new NAMES with the
     # knowledge_log columns but use a different denominator: wins / ALL
@@ -501,8 +521,12 @@ def _default_replicate_fn(
             getattr(ab, "card_use_b", None), base_path, candidate_path)
         maths_verdict = verdict
         verdict = stored_verdict(verdict, card_use)
-        wins_a = getattr(ab, "wins_a", None)
-        wins_b = getattr(ab, "wins_b", None)
+        # Scored wins, the pair ``_verdict_from_ab`` used (2026-12-28).
+        if (getattr(ab, "wins_a", None) is None
+                or getattr(ab, "wins_b", None) is None):
+            wins_a = wins_b = None
+        else:
+            wins_a, wins_b = _scored_wins(ab)
         margin = (wins_b - wins_a) if (wins_a is not None
                                        and wins_b is not None) else None
         split = (f"old={wins_a} new={wins_b} over "
@@ -1141,8 +1165,8 @@ def _log_bandit_pull(
         sim_report=report,
         verdict=verdict,
         verdict_notes=(
-            f"bandit pull: A/B sim old won {getattr(ab, 'wins_a', None)}, "
-            f"new won {getattr(ab, 'wins_b', None)} over "
+            f"bandit pull: A/B sim old won {_scored_wins(ab)[0]}, "
+            f"new won {_scored_wins(ab)[1]} over "
             f"{getattr(ab, 'games', 0)} games "
             f"(margin={args.sim_margin})"
             + _outcome_note(ab)
@@ -1369,8 +1393,11 @@ def _make_swap_evaluator(state: dict, args):
                 "ran": confirm_ab is not None,
                 "verdict": confirm_verdict,
                 "confirmed": True,
-                "wins_old": getattr(confirm_ab, "wins_a", None),
-                "wins_new": getattr(confirm_ab, "wins_b", None),
+                # Scored wins: the pair the confirming verdict used.
+                "wins_old": (_scored_wins(confirm_ab)[0]
+                             if confirm_ab is not None else None),
+                "wins_new": (_scored_wins(confirm_ab)[1]
+                             if confirm_ab is not None else None),
                 "games": getattr(confirm_ab, "games", None),
                 "status": getattr(confirm_ab, "status", None),
             }
