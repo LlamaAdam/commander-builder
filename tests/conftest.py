@@ -57,6 +57,19 @@ SRC = REPO / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+# Keep the developer's real card cache out of the tests. Without this a
+# machine that has a populated cards folder (the default on the owner's
+# PC) answers lookups the tests expect to miss: 26 tests failed there
+# and passed on CI, where no such folder exists. The variable is read
+# once, when scryfall_client is first imported, so it has to be set
+# here, before any test module imports the package. An explicit
+# MTG_CARDS_DIR (CI, or a developer who wants the real cache) is kept.
+import os  # noqa: E402
+import tempfile  # noqa: E402
+
+if not os.environ.get("MTG_CARDS_DIR"):
+    os.environ["MTG_CARDS_DIR"] = tempfile.mkdtemp(prefix="cb_test_cards_")
+
 
 def pytest_addoption(parser):
     """Add ``--run-slow`` so devs can opt into the long-running
@@ -153,14 +166,19 @@ def _reset_process_memos():
     uniform and obvious.
     """
     from commander_builder import combo_detection as _cd
+    from commander_builder import edhtop16_client as _et
     from commander_builder import game_changers as _gc
     from commander_builder import scryfall_client as _sc
     _gc.clear_memo()
     _sc.clear_lookup_memo()
+    _sc.reset_network_breaker()
+    _et.clear_negative_cache()
     _cd._COMBOS_CACHE = None
     yield
     _gc.clear_memo()
     _sc.clear_lookup_memo()
+    _sc.reset_network_breaker()
+    _et.clear_negative_cache()
     _cd._COMBOS_CACHE = None
 
 

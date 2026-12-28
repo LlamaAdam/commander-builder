@@ -330,3 +330,55 @@ def test_auto_propose_files_a_land_cut_under_the_guard(tmp_path, monkeypatch):
     assert (entry["guard"], entry["add"], entry["cut"]) == (
         "no_land_for_spell", None, "Plains")
     assert "dropped_for_user_guard" in proposal.to_dict()
+
+
+# --- 2026-12-28: the deck writer runs every guard ----------------------------
+
+def _write_current(tmp_path, tag: str) -> Path:
+    src = tmp_path / f"[USER] Miku {tag}.dck"
+    src.write_text(MIKU_CURRENT, encoding="utf-8")
+    return src
+
+
+def test_the_writer_refuses_a_game_changer_in_a_bracket_two_deck(tmp_path):
+    """The bandit, the swap search and the iteration loop build proposals
+    by hand and reach the deck only through ``apply_proposal_to_deck``.
+    It ran three guards; the bracket check was not one of them, so a Game
+    Changer could be written into a [B2] deck. Owner's real list (the
+    current one, three Game Changers), Smothering Tithe for Boon
+    Reflection: refused at B2, written at B4."""
+    def swap():
+        return Proposal(adds=["Smothering Tithe"], cuts=["Boon Reflection"],
+                        rationale="hand built", source="bandit-search")
+
+    at_b2 = swap()
+    written = apply_proposal_to_deck(_write_current(tmp_path, "[B2]"), at_b2)
+    assert "Smothering Tithe" not in written.read_text(encoding="utf-8")
+    assert (at_b2.applied_adds, at_b2.applied_cuts) == ([], [])
+    assert at_b2.dropped_for_bracket == ["Smothering Tithe"]
+
+    at_b4 = swap()
+    written = apply_proposal_to_deck(_write_current(tmp_path, "[B4]"), at_b4)
+    assert "1 Smothering Tithe" in written.read_text(encoding="utf-8")
+    assert at_b4.dropped_for_bracket == []
+
+    # The bracket argument wins over the file name's tag.
+    told = swap()
+    apply_proposal_to_deck(_write_current(tmp_path, "[B4]"), told, bracket=2, dry_run=True)
+    assert told.dropped_for_bracket == ["Smothering Tithe"] and told.applied_adds == []
+
+
+def test_the_writer_never_cuts_sol_ring_and_honours_extra_protected_names(tmp_path):
+    src = _write_current(tmp_path, "[B3]")
+    assert "1 Sol Ring" in MIKU_CURRENT
+    ring = Proposal(adds=["Mind Stone"], cuts=["Sol Ring"], rationale="", source="test")
+    written = apply_proposal_to_deck(src, ring)
+    assert "1 Sol Ring" in written.read_text(encoding="utf-8")
+    assert ring.applied_cuts == []
+    assert [e["guard"] for e in ring.dropped_for_user_guard] == ["sol_ring"]
+
+    locked = Proposal(adds=["Mind Stone"], cuts=["Boon Reflection"], rationale="",
+                      source="test")
+    written = apply_proposal_to_deck(src, locked, protected=["boon reflection"])
+    assert "1 Boon Reflection" in written.read_text(encoding="utf-8")
+    assert locked.applied_cuts == [] and locked.dropped_for_protection == ["Boon Reflection"]

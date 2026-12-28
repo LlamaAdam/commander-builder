@@ -1495,6 +1495,54 @@ def _make_dck(tmp_path, name: str, main_cards: list[str]) -> Path:
     return p
 
 
+def test_apply_proposal_never_overwrites_an_existing_version(tmp_path):
+    """2026-12-28: ``[USER] Foo v2 [B3].dck`` already exists (hand-edited).
+    Applying to ``[USER] Foo [B3].dck`` writes v3 and leaves v2 alone; a
+    dry run names the same file and writes nothing."""
+    src = _make_dck(tmp_path, "[USER] Foo [B3].dck",
+                    ["Sol Ring", "OldCard A", "Filler"])
+    hand_edited = "[metadata]\nName=mine\n[Commander]\n1 Test Commander\n[Main]\n1 Mine\n"
+    v2 = tmp_path / "[USER] Foo v2 [B3].dck"
+    v2.write_text(hand_edited, encoding="utf-8")
+
+    def swap():
+        return Proposal(adds=["NewCard A"], cuts=["OldCard A"],
+                        rationale="t", source="claude-auto")
+
+    would = apply_proposal_to_deck(src, swap(), dry_run=True)
+    assert would.name == "[USER] Foo v3 [B3].dck" and not would.exists()
+    out = apply_proposal_to_deck(src, swap())
+    assert out.name == "[USER] Foo v3 [B3].dck"
+    assert "1 NewCard A" in out.read_text(encoding="utf-8")
+    assert "Name=[USER] Foo v3 [B3]" in out.read_text(encoding="utf-8")
+    assert v2.read_text(encoding="utf-8") == hand_edited
+    again = apply_proposal_to_deck(src, swap())
+    assert again.name == "[USER] Foo v4 [B3].dck"
+
+
+def test_probe_path_is_temporary_and_only_a_probe_can_be_named(tmp_path):
+    from commander_builder.proposer import (
+        discard_probe, is_probe_path, probe_path_for, promote_probe)
+    src = _make_dck(tmp_path, "[USER] Foo v2 [B3].dck",
+                    ["Sol Ring", "OldCard A", "Filler"])
+    probe = probe_path_for(src)
+    assert probe.parent == tmp_path and is_probe_path(probe)
+    assert probe.name.startswith("[USER] Foo v2 TMP-PROBE-")
+    assert probe.name.endswith(" [B3].dck")
+    proposal = Proposal(adds=["NewCard A"], cuts=["OldCard A"],
+                        rationale="t", source="claude-auto")
+    with pytest.raises(ValueError):
+        apply_proposal_to_deck(src, proposal, out_path=tmp_path / "[USER] Other [B3].dck")
+    assert apply_proposal_to_deck(src, proposal, out_path=probe) == probe
+    # A real deck is never deleted by the probe cleanup.
+    discard_probe(src)
+    assert src.exists()
+    final = promote_probe(probe, src)
+    assert final.name == "[USER] Foo v3 [B3].dck" and not probe.exists()
+    assert "Name=[USER] Foo v3 [B3]" in final.read_text(encoding="utf-8")
+    assert promote_probe(src, src) == src
+
+
 def test_apply_proposal_writes_new_dck_with_adds_and_without_cuts(tmp_path):
     """Happy path with a BALANCED proposal: 2 adds + 2 cuts. All four
     cards land/leave because adds and cuts are pair-matched and the
@@ -1618,44 +1666,45 @@ def test_apply_proposal_handles_filename_without_bracket_suffix(tmp_path):
 
 def test_apply_proposal_case_insensitive_cuts(tmp_path):
     """Card names in .dck files can have different casing from EDHREC
-    scrape output. Cuts should match case-insensitively so a 'sol ring'
-    cut still finds the deck's '1 Sol Ring' line. Pinned with a
+    scrape output. Cuts should match case-insensitively so a 'mind stone'
+    cut still finds the deck's '1 Mind Stone' line. Pinned with a
     balanced 1-add/1-cut proposal so the balancing step doesn't drop
-    the cut before it gets a chance to match."""
-    src = _make_dck(tmp_path, "[USER] Foo [B3].dck", ["Sol Ring", "Filler"])
+    the cut before it gets a chance to match. (The cut was Sol Ring
+    until 2026-12-28; the guards now refuse to cut Sol Ring at all.)"""
+    src = _make_dck(tmp_path, "[USER] Foo [B3].dck", ["Mind Stone", "Filler"])
     proposal = Proposal(
-        adds=["Brainstorm"], cuts=["sol ring"], rationale="x",
+        adds=["Brainstorm"], cuts=["mind stone"], rationale="x",
     )
     out = apply_proposal_to_deck(src, proposal)
     text = out.read_text(encoding="utf-8")
-    # The Sol Ring main-section line is gone. The substring "Sol Ring"
+    # The Mind Stone main-section line is gone. The substring "Mind Stone"
     # might survive elsewhere (e.g. metadata Name field), but no
     # quantity-prefixed line remains.
-    assert "1 Sol Ring" not in text
+    assert "1 Mind Stone" not in text
     assert "1 Brainstorm" in text
     assert "1 Filler" in text
 
 
 def test_apply_proposal_handles_edition_codes_in_card_lines(tmp_path):
-    """Real .dck lines look like ``1 Sol Ring|CLB|871`` — the cut matcher
+    """Real .dck lines look like ``1 Mind Stone|CLB|871`` — the cut matcher
     must compare the name portion before the pipe, not the whole line.
     Balanced 2-add/2-cut proposal so both cuts land."""
     p = tmp_path / "[USER] Foo [B3].dck"
     p.write_text(
         "[metadata]\nName=Test\n[Commander]\n1 Krenko, Mob Boss|FDN|204\n"
-        "[Main]\n1 Sol Ring|CLB|871\n1 Lightning Bolt|PLST|E01-54\n"
+        "[Main]\n1 Mind Stone|CLB|871\n1 Lightning Bolt|PLST|E01-54\n"
         "1 Forest\n",
         encoding="utf-8",
     )
     proposal = Proposal(
         adds=["Brainstorm", "Counterspell"],
-        cuts=["Sol Ring", "Lightning Bolt"],
+        cuts=["Mind Stone", "Lightning Bolt"],
         rationale="x",
     )
     out = apply_proposal_to_deck(p, proposal)
     text = out.read_text(encoding="utf-8")
     # Both cut main-section lines are gone.
-    assert "1 Sol Ring|CLB|871" not in text
+    assert "1 Mind Stone|CLB|871" not in text
     assert "1 Lightning Bolt|PLST|E01-54" not in text
     # Both adds landed.
     assert "1 Brainstorm" in text
@@ -3261,6 +3310,106 @@ def test_auto_curate_main_run_sim_records_verdict(
     # ... and the mocked run's 40 actual decisive also clears the
     # post-sim low-decisive honesty note.
     assert "decisive of" not in captured.err
+
+
+def _run_sim_once(tmp_path, monkeypatch, reply, ab):
+    """auto_curate_main --run-sim with the curator reply and the A/B
+    result given; returns (rc, iteration row, sim calls)."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-fake")
+    monkeypatch.setattr("commander_builder.proposer._load_game_changers", lambda: set())
+    _patch_anthropic(monkeypatch, json.dumps(reply))
+    _patch_advisor(monkeypatch, _stub_advice_report())
+    calls = []
+
+    def fake_ab_sim(deck_a_path, deck_b_path, games=5, **kw):
+        calls.append(deck_b_path.name)
+        return ab
+
+    monkeypatch.setattr("commander_builder.forge_runner.run_ab_simulation", fake_ab_sim)
+    deck = tmp_path / "[USER] SimDeck [B3].dck"
+    # A full 99-card main, so nothing is padded: a deck that only gained
+    # basics is a changed deck and is still simulated.
+    deck.write_text("[metadata]\nName=SimDeck\nMoxfield=sim-id\n"
+                    "[Commander]\n1 Test\n[Main]\n1 OldCard\n98 Forest\n",
+                    encoding="utf-8")
+    (tmp_path / "Filler A.dck").write_text("a", encoding="utf-8")
+    (tmp_path / "Filler B.dck").write_text("a", encoding="utf-8")
+    db = tmp_path / "knowledge_log.sqlite"
+    from commander_builder.proposer import auto_curate_main
+    rc = auto_curate_main([str(deck), "--bracket", "3", "--db-path", str(db),
+                           "--run-sim", "--sim-games", "40"])
+    from commander_builder.knowledge_log import iterations_for_deck
+    (row,) = iterations_for_deck("sim-id", db_path=db)
+    return rc, row, calls
+
+
+def test_auto_curate_main_skips_the_sim_when_no_swap_was_applied(
+    tmp_path, monkeypatch, capsys,
+):
+    """2026-12-28: the only proposed cut is not in the deck, so the pair
+    is dropped and the "new" deck is the old one. No sim is run and no
+    verdict is recorded; the row stays 'pending'."""
+    from commander_builder.forge_runner import ABResult
+    ab = ABResult(deck_a="a", deck_b="b", wins_a=10, wins_b=30, games=40, status="done")
+    rc, row, calls = _run_sim_once(
+        tmp_path, monkeypatch,
+        {"adds": ["Brainstorm"], "cuts": ["Not In The Deck"], "rationale": "x"}, ab)
+    assert rc == 0
+    assert calls == []
+    assert row.verdict == "pending" and row.sim_report is None
+    assert row.win_rate_new is None and row.margin is None
+    out = capsys.readouterr().out
+    assert "[sim] skipped: no swap was applied" in out
+    assert "verdict: kept" not in out
+
+
+def test_auto_curate_main_prints_and_logs_the_scored_wins(
+    tmp_path, monkeypatch, capsys,
+):
+    """Stored wins 14 to 26; ten of the new deck's wins are timeout
+    credits, so the verdict is worked out from 14 to 16. The summary line
+    and the row's note now give that pair (and name the stored one)."""
+    from commander_builder.forge_runner import ABResult
+    from commander_builder.sim_outcomes import scored_wins
+    ab = ABResult(deck_a="a", deck_b="b", wins_a=14, wins_b=26, games=40,
+                  status="done", timeouts=10, timeout_wins_b=10)
+    assert scored_wins(ab) == (14, 16)
+    rc, row, calls = _run_sim_once(
+        tmp_path, monkeypatch,
+        {"adds": ["Brainstorm"], "cuts": ["OldCard"], "rationale": "x"}, ab)
+    assert rc == 0 and len(calls) == 1
+    assert row.margin == 2
+    assert row.verdict_notes.startswith("A/B sim: old won 14, new won 16, neutral=10 ")
+    assert "stored wins were old=14 new=26" in row.verdict_notes
+    out = capsys.readouterr().out
+    assert "A/B sim (done): old=14 wins, new=16 wins (40 games)" in out
+
+
+def test_auto_curate_main_tells_the_writer_a_different_bracket_and_extra_protects(
+    tmp_path, monkeypatch,
+):
+    """The deck writer judges swaps at the file name's [B<n>] and against
+    the deck's own Protect= lines. A run at another --bracket, or with
+    --protect names, hands both on; a run that matches the file does not
+    (the applier keeps its two-argument shape for those)."""
+    from commander_builder.proposer import Proposal, auto_curate_main
+    _patch_advisor(monkeypatch, _stub_advice_report())
+    monkeypatch.setattr("commander_builder._proposer_cli.auto_propose",
+                        lambda **kw: Proposal(adds=[], cuts=[], rationale="stub"))
+    seen: list = []
+
+    def fake_apply(deck_path, proposal, dry_run=False, **kw):
+        seen.append(kw)
+        return deck_path
+
+    monkeypatch.setattr("commander_builder._proposer_cli.apply_proposal_to_deck", fake_apply)
+    deck = tmp_path / "[USER] Foo [B3].dck"
+    deck.write_text("[metadata]\nName=Foo\nProtect=Kept Card\n[Commander]\n1 Test\n"
+                    "[Main]\n1 OldCard\n98 Forest\n", encoding="utf-8")
+    assert auto_curate_main([str(deck), "--bracket", "3", "--dry-run"]) == 0
+    assert auto_curate_main([str(deck), "--bracket", "4", "--dry-run",
+                             "--protect", "OldCard"]) == 0
+    assert seen == [{}, {"bracket": 4, "protected": ["Kept Card", "OldCard"]}]
 
 
 def test_auto_curate_main_run_sim_skipped_when_no_fillers(

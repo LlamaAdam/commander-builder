@@ -647,3 +647,42 @@ def test_load_combos_inner_dicts_are_shared_do_not_mutate(tmp_path, monkeypatch)
     # _FALLBACK entries), so the same DO-NOT-MUTATE rule applies there.
     fb = combo_detection.load_combos(force_fallback=True)
     assert fb[0] is combo_detection._FALLBACK[0]
+
+
+# --------------------------------------------------------------------------- #
+# Double-faced names (2026-12-28). Combo data: the shipped
+# data/combos_top1500.json, read whole. No card data is needed.
+# --------------------------------------------------------------------------- #
+
+def _shipped_combo(*names):
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[1] / "data" / "combos_top1500.json"
+    combos = json.loads(path.read_text(encoding="utf-8"))["combos"]
+    return next(c for c in combos if set(c["cards"]) == set(names))
+
+
+def _dfc_deck(*cards):
+    return "[Commander]\n1 Krenko, Mob Boss\n[Main]\n" + "".join(f"1 {c}\n" for c in cards)
+
+
+def test_combo_with_a_double_faced_name_is_found_by_its_front_face():
+    combo = _shipped_combo("Ondu Spiritdancer", "Secret Arcade // Dusty Parlor")
+    assert not combo.get("requires")
+    front = _dfc_deck("Ondu Spiritdancer", "Secret Arcade")
+    full = _dfc_deck("Ondu Spiritdancer", "Secret Arcade // Dusty Parlor")
+    for deck in (front, full):
+        found = combo_detection.detect_combos_in_deck(deck, [combo])
+        assert [c["cards"] for c in found] == [combo["cards"]]
+    # The back face alone is not the card.
+    assert combo_detection.detect_combos_in_deck(
+        _dfc_deck("Ondu Spiritdancer", "Dusty Parlor"), [combo]) == []
+
+
+def test_one_piece_away_reads_a_double_faced_piece_by_its_front_face():
+    combo = _shipped_combo("Ondu Spiritdancer", "Secret Arcade // Dusty Parlor")
+    rows = combo_detection.one_piece_away(_dfc_deck("Secret Arcade"), [combo])
+    assert [(r["missing"], r["have"]) for r in rows] == [
+        ("Ondu Spiritdancer", ["Secret Arcade // Dusty Parlor"])]
+    # Holding both, the deck is not "one card short" of it.
+    assert combo_detection.one_piece_away(
+        _dfc_deck("Ondu Spiritdancer", "Secret Arcade"), [combo]) == []

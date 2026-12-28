@@ -162,7 +162,7 @@ def test_premade_destination_prefix_and_bracket(tmp_path):
 
 def test_premade_destination_unknown_bracket(tmp_path):
     dest = _premade_destination("My Deck", 0, tmp_path)
-    assert dest.name == "[PREMADE] My Deck [B?].dck"
+    assert dest.name == "[PREMADE] My Deck [B0].dck"
 
 
 def test_deck_role_classifies_all_three_roles(tmp_path):
@@ -575,6 +575,89 @@ def test_edhrec_premades_partner_pair_two_commanders_98_main(
     assert count_commander_cards(text) == 2
     assert count_main_cards(text) == 98          # 100 - 2 commanders
     assert "Alpha One" not in text.split("[Main]")[1]
+
+
+def test_edhrec_premades_partner_pair_fetches_the_pair_page(
+        tmp_path, monkeypatch):
+    """A partner pair has its own EDHREC page under both names joined.
+    The pair and its slug are EDHREC's own (card pages capture of
+    2026-12-20: /commanders/tana-the-bloodsower-tymna-the-weaver). The
+    fetch must ask for that page, not the first partner's solo page."""
+    pair = "Tana, the Bloodsower // Tymna the Weaver"
+    _stub_partner_lookup(
+        monkeypatch, {"Tana, the Bloodsower", "Tymna the Weaver"})
+    _stub_edhrec(
+        monkeypatch,
+        commanders=[CardEntry(name=pair, num_decks=9000)],
+        salt={},
+    )
+    asked: list[str] = []
+
+    def fake_average(name, **_kw):
+        asked.append(name)
+        return _avg_deck_cards(name, [
+            CardEntry(name="Sol Ring", num_decks=99),
+            CardEntry(name="Forest", num_decks=90),
+        ])
+
+    monkeypatch.setattr(edhrec_client, "fetch_average_deck", fake_average)
+
+    out = import_edhrec_premades(count=1, out_dir=tmp_path)
+
+    assert asked == ["tana-the-bloodsower-tymna-the-weaver"]
+    assert edhrec_client.commander_slug(asked[0]) == asked[0]
+    text = Path(out[0]["path"]).read_text(encoding="utf-8")
+    assert count_commander_cards(text) == 2
+    # The file still records EDHREC's own name for the pair, not the slug.
+    assert pair in text
+    assert "tana-the-bloodsower-tymna-the-weaver" not in text
+
+
+def test_edhrec_premades_single_commander_fetches_by_name(
+        tmp_path, monkeypatch):
+    _stub_edhrec(
+        monkeypatch,
+        commanders=[CardEntry(name="Krenko, Mob Boss", num_decks=9000)],
+        salt={},
+    )
+    asked: list[str] = []
+
+    def fake_average(name, **_kw):
+        asked.append(name)
+        return _avg_deck(name)
+
+    monkeypatch.setattr(edhrec_client, "fetch_average_deck", fake_average)
+
+    import_edhrec_premades(count=1, out_dir=tmp_path)
+
+    assert asked == ["Krenko, Mob Boss"]
+
+
+def _not_utf8_premade(tmp_path) -> Path:
+    """A premade deck file with one cp1252 byte (0xE9) in its metadata:
+    not valid UTF-8, the shape an editor's re-save leaves behind."""
+    path = tmp_path / "[PREMADE] Cafe [B3].dck"
+    path.write_bytes(
+        b"[metadata]\nName=[PREMADE] Cafe [B3]\nDisplayName=Caf\xe9\n"
+        b"[Commander]\n1 Krenko, Mob Boss\n[Main]\n1 Sol Ring\n")
+    with pytest.raises(UnicodeDecodeError):
+        path.read_text(encoding="utf-8")
+    return path
+
+
+def test_existing_commander_names_reads_a_deck_that_is_not_utf8(tmp_path):
+    _not_utf8_premade(tmp_path)
+
+    assert premade_import._norm_commander("Krenko, Mob Boss") in (
+        existing_commander_names(tmp_path))
+
+
+def test_repair_premades_survives_a_deck_that_is_not_utf8(tmp_path):
+    path = _not_utf8_premade(tmp_path)
+    before = path.read_bytes()
+
+    assert repair_premades(out_dir=tmp_path) == 0
+    assert path.read_bytes() == before
 
 
 def test_commander_card_names_dfc_stays_single(monkeypatch):

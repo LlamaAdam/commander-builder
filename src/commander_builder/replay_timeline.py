@@ -317,6 +317,13 @@ def parse_timeline(text: str) -> dict:
 
     _close_turn()
 
+    if is_draw:
+        # A game Forge's clock stopped is a draw, yet its Game Result line
+        # can still name a winner (the scorers discard it, log_parser).
+        # The timeline must not show one either.
+        winner_seat = None
+        winner_name = None
+
     return {
         "players": [players[s] for s in sorted(players)],
         "turns": turns,

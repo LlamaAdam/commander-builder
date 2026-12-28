@@ -472,7 +472,18 @@ def _count_game_changers(names_lc: set[str]) -> tuple[int, list[str]]:
 
 
 def _detect_game_ending_combos(deck_text: str) -> list[dict]:
-    """Combos present in the deck that the bracket rules care about, each
+    """:func:`_game_ending_combos_checked` without the error: ``[]`` when
+    the detector failed. Use the checked form wherever "no combos" and
+    "could not look" must not read the same."""
+    return _game_ending_combos_checked(deck_text)[0]
+
+
+def _game_ending_combos_checked(deck_text: str) -> tuple[list[dict], Optional[str]]:
+    """``(combos, error)``. ``error`` is None when the detector ran, else
+    ``"<ExceptionType>: <message>"`` with an empty list: the deck's combos
+    are NOT known, which is not the same as the deck having none.
+
+    Combos present in the deck that the bracket rules care about, each
     annotated with its bracket floor: every game-ending combo (a loop or
     a win) and, since 2026-12-26, every two-card LOCK ("No two-card
     combos that create a loop, lock, or win"). A lock row carries
@@ -490,9 +501,9 @@ def _detect_game_ending_combos(deck_text: str) -> list[dict]:
                 out.append({**c, "bracket_floor": floor})
             elif floor > 1:
                 out.append({**c, "bracket_floor": floor, "lock_only": True})
-        return out
-    except Exception:  # noqa: BLE001 — estimator must not raise
-        return []
+        return out, None
+    except Exception as exc:  # noqa: BLE001 — estimator must not raise
+        return [], f"{type(exc).__name__}: {exc}"
 
 
 def _offline_salt_count(names_lc: set[str]) -> Optional[int]:
@@ -683,6 +694,11 @@ def estimate_bracket(
           "mismatch": bool,       # |est - declared| >= 2 AND the
                                   # confidence is better than "low"
           "mismatch_level": None | "check" | "mismatch" | "low_signal",
+          "errors": [str],        # empty when every rule check ran. Not
+                                  # empty: ``floor`` is NOT a finding, a
+                                  # check failed (the combo detector, or
+                                  # the whole estimator). A caller must
+                                  # say "not checked", never "ok".
         }
 
     ``"low_signal"`` replaces both other levels whenever the estimate
@@ -697,19 +713,21 @@ def estimate_bracket(
             avg_cmc=avg_cmc, archetype=archetype,
             weights=weights,
         )
-    except Exception:  # noqa: BLE001 — the never-raise contract
+    except Exception as exc:  # noqa: BLE001 — the never-raise contract
         # Degenerate fallback: B2 precon baseline, zero confidence.
         # Reached only if the inner pipeline has a bug — every signal
-        # helper already fails soft individually.
+        # helper already fails soft individually. ``errors`` says so:
+        # floor 1 here means "nothing was checked", not "no rule fired".
         return {
             "estimate": declared if declared in (1, 2, 3, 4, 5) else 2,
             "floor": 1,
             "confidence": "low",
-            "reasons": ["estimator error — defaulted to declared/baseline"],
+            "reasons": ["estimator error: defaulted to declared/baseline"],
             "signals": {},
             "declared": declared,
             "mismatch": False,
             "mismatch_level": None,
+            "errors": [f"estimator failed ({type(exc).__name__}: {exc})"],
         }
 
 
@@ -753,7 +771,13 @@ def _estimate_bracket_inner(
 
     # --- signal collection --------------------------------------------------
     n_gc, gc_names = _count_game_changers(names_set)
-    combos = _detect_game_ending_combos(deck_text)
+    combos, combo_error = _game_ending_combos_checked(deck_text)
+    errors: list[str] = []
+    if combo_error:
+        errors.append(f"combo check failed ({combo_error})")
+        reasons.append(
+            "combo check failed: the deck's combos are not known, so the "
+            "floor leaves out any combo rule")
     # 2026-12-27: "two-card" counts pieces, so two named cards plus a
     # required third card are not in this number (combo_piece_count).
     from .combo_detection import is_two_card_combo
@@ -1054,6 +1078,7 @@ def _estimate_bracket_inner(
         "declared": declared,
         "mismatch": mismatch_level == "mismatch",
         "mismatch_level": mismatch_level,
+        "errors": errors,
     }
 
 

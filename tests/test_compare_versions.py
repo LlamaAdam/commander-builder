@@ -2023,7 +2023,7 @@ def test_compare_parallel_isolated_assigns_distinct_profile_per_worker(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     runner_for, tracker = _make_profile_tracking_runner_factory("real pod tail")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
@@ -2064,7 +2064,7 @@ def test_compare_parallel_isolated_pods_exceed_profiles_reuse_serially(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=3)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     runner_for, tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
@@ -2101,7 +2101,7 @@ def test_compare_single_profile_fallback_blanks_tail_and_uses_shared_runner(
     from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [Path("vendor/forge")])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [Path("vendor/forge")])
 
     def _boom(_profile):
         raise AssertionError("fallback path must not provision isolated profiles")
@@ -2140,7 +2140,7 @@ def test_compare_multi_profile_host_honors_foreign_injected_runner(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
 
     def _boom(_profile):
@@ -2183,7 +2183,7 @@ def test_compare_customized_runner_on_pool_profile_is_not_superseded(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     # The pool's would-be runners (java_path/forge_jar unset on the fakes)
     # differ from the injection's pinned jar, so coverage must not hold.
@@ -2231,7 +2231,7 @@ def test_compare_default_runner_for_secondary_profile_rotates_pool(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [
+        lambda **_kw: [
             Path("vendor/forge"), Path("vendor/forge2"),
             Path("vendor/forge3"), Path("vendor/forge4"),
         ],
@@ -2320,7 +2320,7 @@ def test_compare_parallel_locks_pooled_profiles_and_releases_them(
     """Every pooled profile is fenced for the whole dispatch, then freed."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     profiles = _real_profiles(tmp_path, 2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: list(profiles))
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: list(profiles))
     runner_for, tracker = _make_profile_tracking_runner_factory("real pod tail")
 
     locked_during = []
@@ -2360,7 +2360,7 @@ def test_compare_parallel_skips_a_profile_another_sim_holds(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     p1, p2 = _real_profiles(tmp_path, 2)
     _hold_profile(p1)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [p1, p2])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
     runner_for, tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
 
@@ -2389,7 +2389,7 @@ def test_compare_parallel_all_profiles_locked_fails_fast(tmp_path, monkeypatch):
     p1, p2 = _real_profiles(tmp_path, 2)
     _hold_profile(p1)
     _hold_profile(p2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [p1, p2])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
     runner_for, _tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
 
@@ -2412,7 +2412,7 @@ def test_compare_parallel_releases_locks_when_a_pod_explodes(
     """An exception escaping the dispatch must not leave profiles fenced."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     profiles = _real_profiles(tmp_path, 2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: list(profiles))
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: list(profiles))
     runner_for, _tracker = _make_profile_tracking_runner_factory("t")
 
     # The FIRST _runner_for call is compare()'s coverage probe (it must
@@ -2581,3 +2581,238 @@ def test_read_main_section_tolerates_a_cp1252_deck(tmp_path, capsys):
     lines = _read_main_section(p)
     assert len(lines) == 2 and lines[0].endswith("Sol Ring")
     assert "not valid UTF-8" in capsys.readouterr().err
+
+
+# --- jar override refusal wording -------------------------------------------
+
+def test_jar_override_refusal_says_keep_the_variable_set(tmp_path, monkeypatch):
+    """The README says to keep the jar variable pointed at the jar inside
+    vendor/forge (it stamps the rows); the refusal must not say unset it."""
+    from commander_builder import compare_versions as cv
+    vendor = tmp_path / "vendor" / "forge"
+    vendor.mkdir(parents=True)
+    monkeypatch.setattr(cv, "VENDOR_FORGE", vendor)
+    monkeypatch.setenv(cv.FORGE_JAR_ENV, str(tmp_path / "elsewhere" / "forge.jar"))
+    with pytest.raises(RuntimeError) as exc:
+        cv._refuse_jar_override_outside_vendor()
+    msg = str(exc.value)
+    assert "unset" not in msg
+    assert f"keep {cv.FORGE_JAR_ENV} pointed at the jar inside" in msg
+
+
+# --- intra-pod abort: clock-stopped games and the cross-pod rule -----------
+# Every Forge line below is read from a captured log under tests/fixtures.
+
+_FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _fixture_lines(rel):
+    return (_FIXTURES / rel).read_text(encoding="utf-8").splitlines()
+
+
+def test_pod_abort_check_does_not_count_a_clock_stopped_named_winner():
+    """Forge names a winner for a game its clock stopped; the parser
+    discards it, so the abort margin must not count it either."""
+    from commander_builder.compare_versions import (
+        _make_pod_abort_check, _synthesize_match_result,
+    )
+    from commander_builder.log_parser import parse
+    lines = _fixture_lines("forge_cut_off_game_2026-12-20.txt")
+    assert any(l.startswith("Stopping slow match as draw") for l in lines)
+    old, new = "[USER] Miku Current [B3].dck", "[USER] Miku Batch1 [B3].dck"
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=2)
+    assert not any(check(l) for l in lines)
+    assert state["games_seen"] == 1 and state["clock_draws"] == 1
+    assert (state["old_wins"], state["new_wins"]) == (0, 0)
+    assert state["aborted"] is False
+    # The named win stays in the synthesis data: the parser takes it back
+    # out exactly as it does from Forge's own Match Result line.
+    assert state["wins_by_seat_name"] == {(2, "[USER] Miku Batch1 [B3]"): 1}
+    game_only = [l for l in lines if not l.startswith("Match Result:")]
+    parsed = parse("\n".join(game_only) + "\n" + _synthesize_match_result(state))
+    assert parsed.clock_draws == 1
+    assert all(d.wins == 0 for d in parsed.deck_results)
+
+
+def test_pod_abort_check_counts_a_clock_stopped_game_with_no_named_winner():
+    from commander_builder.compare_versions import _make_pod_abort_check
+    lines = _fixture_lines("replays/multi_game.log")
+    old, new = "Alpha Ramp [B3].dck", "Beta Control [B3].dck"
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=10)
+    for line in lines:
+        check(line)
+    # Game 1 is a played win for seat 1; game 2 was stopped by the clock
+    # and its result line names nobody. Both are games seen.
+    assert state["games_seen"] == 2 and state["clock_draws"] == 1
+    assert (state["old_wins"], state["new_wins"]) == (1, 0)
+
+
+def _alpha_win_line():
+    (line,) = [l for l in _fixture_lines("replays/multi_game.log")
+               if l.startswith("Game Result: Game 1")]
+    return line
+
+
+def test_pod_abort_waits_for_games_unplayed_in_other_pods():
+    """The verdict sums every pod, so a pod whose own margin is locked
+    must keep playing while another pod could still change the winner."""
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()           # a win for NEW (Alpha Ramp)
+    lead = _CrossPodLead(2, 5, old, new)
+    check, state = _make_pod_abort_check(
+        [new, old], old, new, games_per_pod=5, lead=lead)
+    # 3-0 in this pod locks the pod (3 > 2 left) but not the run: the
+    # other pod still has 5 unplayed games.
+    assert [check(win) for _ in range(3)] == [False, False, False]
+    assert state["new_wins"] == 3 and state["aborted"] is False
+    # Alone, the same stream aborts at game 3 (one-pod run: same rule).
+    solo, solo_state = _make_pod_abort_check([new, old], old, new, games_per_pod=5)
+    assert [solo(win) for _ in range(3)] == [False, False, True]
+
+
+def test_pod_abort_fires_once_the_lead_across_pods_is_out_of_reach():
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    lead = _CrossPodLead(2, 5, old, new)
+    lead.update(0, 4, 1)              # pod 1 absorbed: NEW 4, OLD 0
+    check, state = _make_pod_abort_check(
+        [old, new], old, new, games_per_pod=5, lead=lead)
+    # After game 1: lead 5, unplayed 4 (this pod only) -> locked.
+    assert check(win) is True and state["aborted"] is True
+
+
+def test_pod_abort_uses_the_signed_lead_across_pods():
+    """A pod that goes the other way from the finished pods must not be
+    read as widening the lead."""
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    lead = _CrossPodLead(2, 5, old, new)
+    lead.update(3, 0, 1)              # pod 1 absorbed: OLD 3, NEW 0
+    check, state = _make_pod_abort_check(
+        [new, old], old, new, games_per_pod=5, lead=lead)
+    # NEW wins 3 here: this pod alone would abort, the run is 3-3.
+    assert [check(win) for _ in range(4)] == [False, False, False, False]
+    assert state["aborted"] is False
+
+
+# --- fillers whose normalised name equals a compared deck's ----------------
+
+def test_pick_filler_pairs_drops_a_filler_named_like_a_compared_deck(
+        monkeypatch, capsys):
+    """Wins are attributed by normalised name: 'Old [B3].dck' seated as a
+    filler would have its wins credited to '[USER] Old [B3].dck'."""
+    monkeypatch.setattr(
+        "commander_builder.compare_versions._load_pool",
+        lambda bracket: ["Old [B3].dck", "f1 [B3].dck", "New [B3].dck",
+                         "f2 [B3].dck", "f3 [B3].dck", "f4 [B3].dck"],
+    )
+    pairs = _pick_filler_pairs(
+        bracket=3, exclude=["[USER] Old [B3].dck", "[USER] New [B3].dck"],
+        num_pairs=2)
+    assert pairs == [["f1 [B3].dck", "f2 [B3].dck"],
+                     ["f3 [B3].dck", "f4 [B3].dck"]]
+    out = capsys.readouterr().out
+    assert "Old [B3].dck, New [B3].dck" in out and "credited" in out
+
+
+def test_compare_fails_loudly_when_a_colliding_filler_is_seated(
+        tmp_path, monkeypatch):
+    cv, deck_dir = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=1)
+    # Something upstream hands back a pair the picker would have dropped.
+    monkeypatch.setattr(
+        cv, "_pick_filler_pairs",
+        lambda bracket, exclude, num_pairs: [["Old [B3].dck", "Filler0 [B3].dck"]],
+    )
+
+    class NeverRun:
+        def run(self, *a, **k):
+            raise AssertionError("a pod that cannot be scored must not run")
+
+    with pytest.raises(RuntimeError, match="credited to"):
+        cv.compare(old_deck="[USER] Old [B3].dck", new_deck="[USER] New [B3].dck",
+                   bracket=3, games_per_pod=2, filler_pairs=1, runner=NeverRun(),
+                   out_dir=tmp_path / "_compare", parallel=False)
+
+
+# --- compare() discovery must not hide the busy profiles -------------------
+
+def _discovery_like_production(profiles):
+    """Stand-in for forge_batch._discover_profiles over ``profiles`` that
+    honors ``skip_locked`` exactly as the real one does (default: hide the
+    profiles another process holds)."""
+    from commander_builder.forge_batch import is_profile_locked
+
+    def discover(max_n=64, *, skip_locked=True):
+        return [p for p in profiles
+                if not (skip_locked and is_profile_locked(p))]
+    return discover
+
+
+def test_compare_takes_a_free_profile_when_the_runners_own_is_busy(
+        tmp_path, monkeypatch):
+    """The injected default runner's profile is held by another job. With
+    discovery hiding busy profiles the runner was 'not in the list' and
+    every pod ran UNLOCKED in that busy profile; now the free one is used."""
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1, p2]))
+    runner_for, tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+
+    report = cv.compare(
+        old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2, filler_pairs=2,
+        runner=_injected_for(p1),     # explodes if a pod runs through it
+        out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+    )
+    assert len(report.pods) == 2
+    assert tracker["distinct_profiles"] == {str(p2)}
+    assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_all_profiles_busy_is_reachable_through_real_discovery(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    _hold_profile(p2)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1, p2]))
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2,
+            filler_pairs=2, runner=_injected_for(p1),
+            out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+        )
+
+
+def test_compare_single_busy_profile_fails_instead_of_sharing_it(
+        tmp_path, monkeypatch):
+    """One profile on the host, held by another sim: the shared-profile
+    fallback takes no lock, so it must not start there."""
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    (p1,) = _real_profiles(tmp_path, 1)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1]))
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    with pytest.raises(ProfileLockError, match="1 Forge profile"):
+        cv.compare(
+            old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2,
+            filler_pairs=2, runner=_injected_for(p1),
+            out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+        )

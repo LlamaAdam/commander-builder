@@ -862,10 +862,19 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
     ]),
     ("removal", [
         (r"destroy target", None, 70),
-        (r"exile target", None, 75),
+        # Not your own flicker ("Exile target creature you control, then
+        # return it": Cloudshift, Ephemerate) and not a graveyard card
+        # ("Exile target card from a graveyard": Scavenging Ooze, Cremate):
+        # neither answers a permanent. Same exclusions as the "exile up
+        # to one target" pattern below. "you don't control" is still read.
+        (r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)", None, 75),
         (r"return target (?:creature|permanent|nonland) (?:to its owner's hand|to your hand)", None, 50),
         (r"target creature gets -\d+/-\d+", None, 40),
-        (r"deals \d+ damage to (?:any target|target)", None, 50),
+        # The target is a creature, a planeswalker or "any target". Burn
+        # aimed at a player ("deals 3 damage to target player or
+        # planeswalker", Lava Spike; "to target opponent") removes nothing
+        # from the board and is not read.
+        (r"deals \d+ damage to (?:any target|target (?!player\b|opponent\b))", None, 50),
         # A number or "another" between the verb and "target"
         # (2026-12-26): "Destroy up to two target artifacts" (Force of
         # Vigor), "destroy another target creature" (Noxious Gearhulk),
@@ -882,8 +891,9 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # X where the patterns above want digits: "deals X damage to any
         # target" (Dragon Tempest), "deals 4 damage to up to one target
         # creature" (Mjolnir), "Target creature gets -X/-X".
-        (r"deals x damage to (?:any target|target)", None, 50),
-        (r"deals (?:\d+|x) damage to (?:up to \w+ |another )target", None, 50),
+        (r"deals x damage to (?:any target|target (?!player\b|opponent\b))", None, 50),
+        (r"deals (?:\d+|x) damage to (?:up to \w+ |another )target (?!player\b|opponent\b)",
+         None, 50),
         (r"target creature gets -x/-x", None, 40),
         (r"counter target spell", None, 65),
         # Restricted counterspells — Negate ("counter target
@@ -1005,7 +1015,11 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         (r"destroy all \S+ creatures", None, 90),
         (r"exile all (?:creatures|permanents)", None, 90),
         (r"return all .* to (?:its|their) owners' hands", None, 80),
-        (r"deals \d+ damage to each (?:creature|player)", None, 75),
+        # Each creature, with or without the players ("to each creature
+        # and each player", "to each player and each creature"). Damage to
+        # players alone ("deals 4 damage to each player", Flame Rift)
+        # clears no board and is not a wipe.
+        (r"deals \d+ damage to each (?:creature|player and each (?:\w+ )?creature)", None, 75),
         # X-damage sweeps — Earthquake ("deals X damage to each
         # creature without flying and each player") / Chain Reaction
         # class. Round-2 evergreen audit 2026-08-16: the digit pattern
@@ -1013,7 +1027,7 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # "other". Oracle text arrives lowercased, so the X is a
         # literal "x". Targeted X burn ("deals X damage to target
         # creature") stays out — the pattern is anchored on "to each".
-        (r"deals x damage to each (?:creature|player)", None, 75),
+        (r"deals x damage to each (?:creature|player and each (?:\w+ )?creature)", None, 75),
         # "deals damage equal to ... to each ... creature" — Widespread
         # Brutality class (the Army "deals damage equal to its power to
         # each non-Army creature"). Same-sentence window mirrors the
@@ -1028,7 +1042,9 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # Score above single-target removal (70-75) but at the same
         # tier as the "destroy all" wipe.
         (r"destroy each (?:creature|non-?\w+ creature|\w+)", None, 90),
-        (r"exile each (?:creature|non-?\w+ creature|\w+)", None, 90),
+        # Permanents only: "Exile each opponent's graveyard" (Soul-Guide
+        # Lantern) is graveyard hate, not a wipe.
+        (r"exile each (?![\w']+ graveyards?\b)(?:creature|non-?\w+ creature|\w+)", None, 90),
         # Overload bounce wipes — Cyclonic Rift et al. Scryfall's
         # real oracle text puts the overload paragraph AFTER a
         # newline (``\n``) following the target clause, so the
@@ -1310,6 +1326,34 @@ _WIN_CONDITION_PATTERNS = [
 ]
 
 
+def front_types(type_line: str) -> str:
+    """Front-face type line, lowercased. A card is a land when its FRONT
+    face is one: "Sorcery // Land" (Sea Gate Restoration, a spell you may
+    play as a land) and "Enchantment // Land" (Growing Rites of Itlimoc,
+    which enters as an enchantment) keep the role their front face has."""
+    return (type_line or "").split("//", 1)[0].lower()
+
+
+def _role_text(oracle_text: str, type_line: str) -> str:
+    """Lowercased oracle text the role patterns read. When the back face
+    is a land and the front is not, only the front face's text is read
+    (faces joined by a ``//`` line, the capture lane's shape): the back
+    of Emeria's Call says "{T}: Add {W}", which is a land's text, not a
+    reason to call the spell ramp."""
+    text = (oracle_text or "").lower()
+    front, _sep, back = (type_line or "").lower().partition("//")
+    if "land" in back and "land" not in front:
+        text = re.split(r"\n//\n", text, maxsplit=1)[0]
+    return text
+
+
+#: A mana ability an artifact taps for, on its own line: "{T}: Add {C}."
+#: (Mind Stone), "{1}, {T}: Add {U}{B}." (a Signet). Not a sacrifice for
+#: mana (Lotus Petal: the ramp patterns read that one) and not a mana
+#: ability the card gives a token, which sits inside quotes mid-line.
+_TAP_FOR_MANA_LINE = re.compile(r"(?m)^(?:\{[^}]+\}, )*\{t\}: add\b")
+
+
 def classify_role_extended(oracle_text: str, type_line: str = "") -> str:
     """Expanded role taxonomy. Tries the new (UI-relevant) categories
     first; falls back to the base ``classify_role`` taxonomy.
@@ -1328,9 +1372,9 @@ def classify_role_extended(oracle_text: str, type_line: str = "") -> str:
     # you control" (creature-lands, Field of the Dead, etc.) must classify as a
     # land, not land_payoff/win_condition. Defer to classify_role, which
     # short-circuits on the type line, before pattern-matching oracle text.
-    if "land" in (type_line or "").lower():
+    if "land" in front_types(type_line):
         return classify_role(oracle_text, type_line)
-    text = (oracle_text or "").lower()
+    text = _role_text(oracle_text, type_line)
     if any(p.search(text) for p in _LAND_PAYOFF_PATTERNS):
         return "land_payoff"
     if any(p.search(text) for p in _WIN_CONDITION_PATTERNS):
@@ -1345,11 +1389,11 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
     The role taxonomy is intentionally coarse — granular enough to group
     advisor recommendations, not so fine that it becomes a card-text
     interpreter."""
-    text = (oracle_text or "").lower()
+    text = _role_text(oracle_text, type_line)
     types = (type_line or "").lower()
 
-    # Land takes priority: anything with "Land" in its type line is a land.
-    if "land" in types:
+    # Land takes priority: a card whose FRONT face is a land is a land.
+    if "land" in front_types(type_line):
         # Distinguish ramp lands (fetches, MDFC ramp, etc.) from generic mana lands
         if "search your library" in text:
             return "ramp"
@@ -1376,6 +1420,13 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
                 best_score = score
                 best_role = role
 
+    # A mana rock that can also be cashed in for a card (Mind Stone,
+    # Commander's Sphere: "Sacrifice this artifact: Draw a card") is in
+    # the deck for its mana. The draw patterns outscore the mana ones, so
+    # without this it counted toward draw and not toward ramp.
+    if best_role == "draw" and "artifact" in front_types(type_line) \
+            and _TAP_FOR_MANA_LINE.search(text):
+        return "ramp"
     if best_role == "other" and has_creature_type:
         return "threat"
     return best_role

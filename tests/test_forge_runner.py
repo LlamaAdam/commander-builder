@@ -1175,7 +1175,8 @@ def test_run_gauntlet_simulation_rotates_test_deck_through_all_seats(tmp_path):
 
 def test_run_gauntlet_simulation_timeout_salvage_credits_active_seat(tmp_path):
     """A looping game is credited to the active seat: a WIN when that's the
-    test seat, then the batch stops with what it has."""
+    test seat. (One game asked for: since 2026-12-28 a timeout no longer
+    ends the batch, which tests/test_sim_outcomes.py covers.)"""
     from commander_builder.forge_runner import (
         run_gauntlet_simulation, _AB_STATUS_DONE)
 
@@ -1189,7 +1190,7 @@ def test_run_gauntlet_simulation_timeout_salvage_credits_active_seat(tmp_path):
         timed_out=True, error="Timed out",
         stdout="Turn: Turn 30 (Ai(1)-T)\n")
     result = run_gauntlet_simulation(
-        test_deck, gauntlet, games=4, runner=_make_seq_runner([looping]))
+        test_deck, gauntlet, games=1, runner=_make_seq_runner([looping]))
 
     assert result.status == _AB_STATUS_DONE
     assert result.games == 1
@@ -1236,8 +1237,10 @@ def test_run_gauntlet_simulation_loop_unattributed_keeps_completed_games(tmp_pat
         # g2: hangs -> per-game timeout kill; partial stdout has no Turn line.
         _timeout_sim(hung_partial_stdout),
     ]
+    # games=3: the hung game is the last one asked for (since 2026-12-28 the
+    # batch would otherwise go on to the next game).
     result = run_gauntlet_simulation(
-        test_deck, gauntlet, games=40, runner=_make_seq_runner(sims))
+        test_deck, gauntlet, games=3, runner=_make_seq_runner(sims))
 
     assert result.status == _AB_STATUS_LOOP_UNATTRIBUTED
     assert result.games == 2                       # hung game NOT counted
@@ -1610,8 +1613,10 @@ def test_ab_timeout_salvage_survives_blocking_stdout_loss(tmp_path):
          patch("commander_builder.forge_runner._run_blocking",
                side_effect=_fake_blocking_factory(
                    "", timed_out=True, calls=calls)):
+        # One game: since 2026-12-28 a timeout no longer ends the batch, and
+        # a second (patched, also timing-out) game would seat deck_b first.
         result = run_ab_simulation(
-            deck_a, deck_b, games=2,
+            deck_a, deck_b, games=1,
             runner=runner, fillers=["filler1.dck", "filler2.dck"],
         )
 

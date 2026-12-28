@@ -255,10 +255,14 @@ def build_swap_arms(
     pair its strongest add with its strongest cut.
 
     Legality pre-filters applied HERE (cheap, saves wasted pulls):
-      - cuts matching ``protected`` (case-insensitive) never become
-        arms — the apply path would strip them anyway, turning the
-        pull into a base-vs-base sim that burns a full Forge budget
+      - cuts matching ``protected`` (``collection.match_key``) never
+        become arms — the apply path would strip them anyway, turning
+        the pull into a base-vs-base sim that burns a full Forge budget
         to measure nothing.
+      - every arm is run through the owner's guards against the deck
+        (``drop_refused_arms``, 2026-12-28): a swap the deck writer
+        would refuse (a Game Changer over the bracket's cap, a category
+        floor, a fixing rock, Sol Ring, ...) never becomes an arm.
     Everything else (singleton rule, commander adds, color identity of
     what actually lands, the 99-main guard) is enforced by the shared
     ``apply_proposal_to_deck`` path at pull time and again at final
@@ -289,17 +293,57 @@ def build_swap_arms(
     adds = list(manifest.get("added", []) or [])
     cuts = list(manifest.get("removed", []) or [])
 
-    protected_lower = {p.lower() for p in protected}
-    cuts = [c for c in cuts if c.lower() not in protected_lower]
+    from .collection import match_key
+    protected_keys = {match_key(p) for p in protected if p}
+    cuts = [c for c in cuts if match_key(c) not in protected_keys]
 
     arms: list[SearchArm] = []
     for i, add in enumerate(adds):
         cut = cuts[i % len(cuts)] if cuts else None
         key = f"+{add} / -{cut}" if cut else f"+{add}"
         arms.append(SearchArm(key=key, add=add, cut=cut))
-        if max_arms is not None and len(arms) >= max_arms:
-            break
-    return arms
+    arms = drop_refused_arms(deck_path, arms, bracket, protected)
+    return arms[:max_arms] if max_arms is not None else arms
+
+
+def drop_refused_arms(deck_path: Path, arms: list, bracket: int,
+                      protected=(), *, tag: str = "search") -> list:
+    """The arms whose swap the owner's guards allow against the deck.
+
+    Runs ``user_guards.check_swap`` (all guards, Game Changers pinned to
+    the offline list, oracle text from the local snapshots only) on each
+    ``(add, cut)`` arm and drops the refused ones, saying which and why
+    on stderr. An arm with no cut is kept: the guards are defined on a
+    pair, and the apply path's balance rule drops a one-sided swap. A
+    deck file that cannot be read keeps every arm (the deck writer runs
+    the same guards again before anything is written).
+    """
+    try:
+        deck_text = read_deck_text(deck_path)
+    except (OSError, ValueError):
+        return list(arms)
+    if not deck_text:
+        return list(arms)
+    from . import user_guards
+    from .bracket_audit import offline_game_changers
+
+    kept: list = []
+    with offline_game_changers():
+        for arm in arms:
+            if not arm.add or not arm.cut:
+                kept.append(arm)
+                continue
+            refusals = user_guards.check_swap(
+                deck_text, arm.add, arm.cut, bracket=bracket,
+                protected=protected, unknown_add_may_be_land=True)
+            if not refusals:
+                kept.append(arm)
+                continue
+            first = refusals[0]
+            print(f"[{tag}] arm {arm.key} dropped before any sim: "
+                  f"{first.guard}: {first.reason}",
+                  file=sys.stderr, flush=True)
+    return kept
 
 
 def run_swap_search(
@@ -454,8 +498,9 @@ def make_search_round_fn(
     """
 
     def round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
-        from .proposer import Proposal, apply_proposal_to_deck, \
-            _bump_version_filename
+        from .proposer import (
+            Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
+        )
         from ._proposer_sim import (
             MIN_DECISIVE_GAMES_FOR_VERDICT,
             VERDICT_ALPHA,
@@ -543,7 +588,10 @@ def make_search_round_fn(
         # pull would add filler-asymmetry variance to exactly the signal
         # the bandit is trying to separate from noise.
         deck_dir = deck_path.parent
-        probe_path = deck_dir / _bump_version_filename(deck_path.name)
+        # Probes get a temporary name of their own (2026-12-28). They used
+        # to take the next version name, so a search on ``Foo [B3].dck``
+        # overwrote an existing ``Foo v2 [B3].dck``.
+        probe_path = probe_path_for(deck_path)
         if getattr(args, "sim_fillers", None):
             fillers = [f.strip() for f in args.sim_fillers.split(",")
                        if f.strip()]
@@ -562,11 +610,10 @@ def make_search_round_fn(
         # Probe decks are written through apply_proposal_to_deck so the
         # SAME legality pipeline that guards real proposals guards the
         # probes (a probe Forge would reject is a wasted sim). All
-        # probes share one on-disk path (the bumped-version name derived
-        # from the base deck) and each pull overwrites the last — the
-        # final applied proposal overwrites it once more at step 4.
-        probe_existed_before = probe_path.exists()
-        probe_written = {"flag": False}
+        # probes share one temporary on-disk path (``probe_path_for``)
+        # and each pull overwrites the last. The probe is deleted when
+        # the search ends, however it ends; the applied proposal is
+        # written separately, under the first unused version name.
 
         def evaluate(arm: SearchArm) -> Optional[float]:
             probe_proposal = Proposal(
@@ -578,11 +625,12 @@ def make_search_round_fn(
             try:
                 probe = apply_proposal_to_deck(
                     deck_path, probe_proposal, dry_run=False,
+                    out_path=probe_path, protected=protected,
+                    bracket=args.bracket,
                 )
             except Exception:  # noqa: BLE001 — swap can't legally apply
                 arm.death_reason = "apply_failed"
                 return None
-            probe_written["flag"] = True
             if not probe_proposal.applied_adds and not probe_proposal.applied_cuts:
                 # Pair validation dropped the whole swap (cut not in
                 # decklist / add already present / add is the
@@ -621,23 +669,20 @@ def make_search_round_fn(
             return reward
 
         # --- 4. Run the search, then apply the winners. ----------------
-        search = run_swap_search(
-            arms, budget, evaluate,
-            ucb_c=ucb_c, min_pulls=min_pulls, max_swaps=MAX_APPLIED_SWAPS,
-        )
+        try:
+            search = run_swap_search(
+                arms, budget, evaluate,
+                ucb_c=ucb_c, min_pulls=min_pulls, max_swaps=MAX_APPLIED_SWAPS,
+            )
+        finally:
+            # A probe is a discarded experiment, never a proposal: it is
+            # removed whether the search finished, found nothing or raised.
+            discard_probe(probe_path)
 
         if not search.chosen:
-            # Nothing beat break-even with enough evidence. Clean up the
-            # last probe (it's a discarded experiment, not a proposal —
-            # leaving it would look like a curated v2) unless the path
-            # pre-existed this round, and report a zero-change round so
-            # the loop converges rather than re-running an identical
-            # search.
-            if probe_written["flag"] and not probe_existed_before:
-                try:
-                    probe_path.unlink()
-                except OSError:
-                    pass
+            # Nothing beat break-even with enough evidence: report a
+            # zero-change round so the loop converges rather than
+            # re-running an identical search.
             if not getattr(args, "json", False):
                 print(f"[search] round {round_no}: {search.pulls_used} pulls, "
                       f"no swap beat break-even with >= {min_pulls} pulls; "
@@ -664,8 +709,9 @@ def make_search_round_fn(
             # cuts stripped (defense-in-depth), pair validation,
             # add/cut balancing, basic-land padding, and the refuse-to-
             # write-a-non-legal-mainboard hard guard.
-            out_path = apply_proposal_to_deck(deck_path, proposal,
-                                              dry_run=False)
+            out_path = apply_proposal_to_deck(
+                deck_path, proposal, dry_run=False,
+                protected=protected, bracket=args.bracket)
         except Exception as exc:  # noqa: BLE001
             return _error(f"apply failed: {type(exc).__name__}: {exc}")
 
@@ -707,6 +753,7 @@ def make_search_round_fn(
             games=args.sim_games, fillers=fillers,
         )
         verdict = _verdict_from_ab(ab, margin=args.sim_margin)
+        from .sim_outcomes import scored_wins as _scored_pair
 
         if iteration_id is not None:
             from .knowledge_log import (
@@ -743,7 +790,8 @@ def make_search_round_fn(
                     verdict=verdict,
                     notes=(f"bandit-search round: {applied_adds} adds / "
                            f"{applied_cuts} cuts; verdict sim old="
-                           f"{ab.wins_a} new={ab.wins_b} ({ab.games} games, "
+                           f"{_scored_pair(ab)[0]} new={_scored_pair(ab)[1]} "
+                           f"({ab.games} games, "
                            f"margin={args.sim_margin})"
                            + _outcome_note(ab)
                            + ("; " + card_use["text"]
@@ -757,8 +805,12 @@ def make_search_round_fn(
                           f"{type(exc).__name__}: {exc}", flush=True)
 
         games = getattr(ab, "games", 0) or 0
-        wins_a = getattr(ab, "wins_a", None)
-        wins_b = getattr(ab, "wins_b", None)
+        # Scored wins (the pair the verdict used), not the stored wins.
+        if (getattr(ab, "wins_a", None) is None
+                or getattr(ab, "wins_b", None) is None):
+            wins_a = wins_b = None
+        else:
+            wins_a, wins_b = _scored_pair(ab)
         # Same DISPLAY convention (and the same documented divergence
         # from the knowledge_log columns) as _default_round_fn: these
         # are wins / ALL games, CLI progress display only, never pooled

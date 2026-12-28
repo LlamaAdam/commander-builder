@@ -86,9 +86,10 @@ def test_rules_version_is_owned_by_bracket_rules():
       "COMMANDER_BUILDER_FORGE_AI": "1"}, "patched+ai"),
     ({"COMMANDER_BUILDER_FORGE_JAR": "/opt/forge/patched.jar",
       "COMMANDER_BUILDER_FORGE_AI": "0"}, "patched"),
-    # The AI switch belongs to the patched jar: without it the games are
-    # stock games whatever the flag says.
-    ({"COMMANDER_BUILDER_FORGE_AI": "1"}, "stock"),
+    # The launcher passes -Dcb.ai whenever the AI variable is set, jar
+    # variable or not, so those games are never stamped stock.
+    ({"COMMANDER_BUILDER_FORGE_AI": "1"}, "patched+ai"),
+    ({"COMMANDER_BUILDER_FORGE_AI": "0"}, "stock"),
     ({"COMMANDER_BUILDER_FORGE_JAR": "  "}, "stock"),
 ])
 def test_current_sim_pilot_reads_the_environment(env, pilot):
@@ -426,7 +427,7 @@ def test_verdict_breakdown_route_reports_the_stamps(db, monkeypatch, tmp_path):
      "patched+ai(only=[USER])"),
     ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
       "COMMANDER_BUILDER_FORGE_AI": "off"}, "patched"),
-    ({"COMMANDER_BUILDER_FORGE_AI": "engines"}, "stock"),
+    ({"COMMANDER_BUILDER_FORGE_AI": "engines"}, "patched+ai(engines)"),
 ])
 def test_sim_pilot_names_a_partial_ai_setup(env, pilot):
     """A fix-name list or a seat filter is not 'every fix, every seat'."""

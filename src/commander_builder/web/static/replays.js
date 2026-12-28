@@ -310,15 +310,22 @@
     main.appendChild(wrap);
   }
 
+  // Bumped per request. A slower earlier request must not paint over the
+  // replay the user picked after it, on success or on failure.
+  let loadGameSeq = 0;
+
   async function loadGame(run, game) {
     const main = $id("replays-main");
     if (!main) return;
+    const seq = ++loadGameSeq;
     main.innerHTML = '<p class="empty-state" role="status">Loading replay…</p>';
     try {
       const body = await fetchJSON(
         "/api/replay/" + encodeURIComponent(run) + "/" + encodeURIComponent(game));
+      if (seq !== loadGameSeq) return;
       renderTimeline(main, run, game, body);
     } catch (err) {
+      if (seq !== loadGameSeq) return;
       main.innerHTML =
         '<p class="empty-state" role="alert">Could not load that replay.</p>';
     }

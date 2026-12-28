@@ -43,6 +43,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -184,13 +185,33 @@ def commander_slug(commander_name: str) -> str:
     Double-faced commanders (DFCs) like
     ``Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel`` use
     only the front face on EDHREC. Split on ``//`` and slugify the
-    front half — this matches EDHREC's URL convention exactly.
+    front half — this matches EDHREC's URL convention exactly. (A
+    partner PAIR, also written ``A // B``, is not a DFC: see
+    ``partner_slug``.)
+
+    Accents are folded first (NFKD, combining marks dropped), as
+    ``card_slug`` does: EDHREC's slugs are ASCII, so ``Éowyn,
+    Shieldmaiden`` is ``eowyn-shieldmaiden``. Without the fold the
+    accented letter became a hyphen (``owyn-shieldmaiden``).
     """
     name = commander_name.split("//")[0].strip()
+    name = unicodedata.normalize("NFKD", name).encode(
+        "ascii", "ignore").decode("ascii")
     s = name.lower()
     s = re.sub(r"[',.]", "", s)
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
     return s or "unknown"
+
+
+def partner_slug(commander_names: list[str]) -> str:
+    """EDHREC slug for a commander PAIR (partners, background, friends
+    forever, doctor's companion): each name's own slug, joined with a
+    hyphen in the order given. ``Tana, the Bloodsower`` + ``Tymna the
+    Weaver`` is ``tana-the-bloodsower-tymna-the-weaver``. EDHREC lists
+    a pair as ``A // B``; keep that order. One name gives the plain
+    ``commander_slug``."""
+    slugs = [commander_slug(n) for n in commander_names if n and n.strip()]
+    return "-".join(slugs) or "unknown"
 
 
 def _cache_path(slug: str) -> Path:
@@ -1290,10 +1311,7 @@ def card_slug(card_name: str) -> str:
     face only, apostrophes/commas/periods dropped, hyphenated) plus accent
     folding: EDHREC slugs are ASCII (``Lim-Dul's Vault`` for the accented
     name), which the commander rule would turn into a hole."""
-    import unicodedata
-    front = card_name.split("//")[0].strip()
-    folded = unicodedata.normalize("NFKD", front).encode("ascii", "ignore").decode("ascii")
-    return commander_slug(folded)
+    return commander_slug(card_name)
 
 
 def card_page_from_payload(card_name: str, slug: str, payload: dict,

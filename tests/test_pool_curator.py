@@ -813,3 +813,74 @@ def test_uniform_labels_reproduce_the_v1_warn_and_ship_default(
     a, b = _split_into_slices(top6)
     assert "WARN" in capsys.readouterr().out
     assert a == [ranked_files[0], ranked_files[2], ranked_files[4]]
+
+
+# --- a qualifier pod the wall timeout cut short -----------------------------
+# tests/fixtures/replays/multi_game.log is a captured pod log that stops
+# mid-game 3 with no trailing "Match Result:" line, which is exactly what a
+# timed-out pod leaves: game 1 was won by seat 1 (Alpha Ramp), game 2 was
+# stopped by Forge's clock (nobody's win).
+
+from pathlib import Path  # noqa: E402
+
+_TRUNCATED_POD = (Path(__file__).parent / "fixtures" / "replays"
+                  / "multi_game.log").read_text(encoding="utf-8")
+_TRUNCATED_DECKS = ["Alpha Ramp [B3].dck", "Beta Control [B3].dck",
+                    "Gamma Aggro [B3].dck", "Delta Combo [B3].dck"]
+
+
+def _timed_out_pod(stdout):
+    return SimResult(cmd=["x"], returncode=None, duration_sec=600.0,
+                     stdout=stdout, stderr="", timed_out=True,
+                     error="Timed out after 600s")
+
+
+def test_timed_out_qualifier_pod_keeps_its_finished_games():
+    import commander_builder.pool_curator as pc
+    from commander_builder.log_parser import parse
+
+    assert "Match Result:" not in _TRUNCATED_POD
+    assert parse(_TRUNCATED_POD).deck_results == []      # what used to be scored
+    stdout, salvaged = pc._qualifier_stdout(_timed_out_pod(_TRUNCATED_POD))
+    assert salvaged is True
+    parsed = parse(stdout)
+    assert parsed.games_completed == 2 and parsed.clock_draws == 1
+
+    scores = {f: pc.CandidateScore(filename=f) for f in _TRUNCATED_DECKS}
+    pc._score_qualifier_pod(parsed, _TRUNCATED_DECKS, _TRUNCATED_DECKS, scores,
+                            salvaged=salvaged)
+    # The winner is credited, and every deck at the table played both games.
+    assert {f: (s.wins, s.games_played) for f, s in scores.items()} == {
+        "Alpha Ramp [B3].dck": (1, 2), "Beta Control [B3].dck": (0, 2),
+        "Gamma Aggro [B3].dck": (0, 2), "Delta Combo [B3].dck": (0, 2)}
+    line = pc._timed_out_pod_warning(3, 7, parsed, 5, salvaged)
+    assert "WARNING: pod 3/7 TIMED OUT" in line
+    assert "salvaged 2 finished game(s) of 5 requested" in line
+
+
+def test_timed_out_qualifier_pod_with_nothing_finished_warns_loudly():
+    import commander_builder.pool_curator as pc
+    from commander_builder.log_parser import parse
+
+    # The same capture cut before its first Game Result line.
+    lines = _TRUNCATED_POD.splitlines()
+    first_end = next(i for i, l in enumerate(lines) if l.startswith("Game Result:"))
+    stdout, salvaged = pc._qualifier_stdout(
+        _timed_out_pod("\n".join(lines[:first_end]) + "\n"))
+    assert salvaged is False
+    parsed = parse(stdout)
+    scores = {f: pc.CandidateScore(filename=f) for f in _TRUNCATED_DECKS}
+    pc._score_qualifier_pod(parsed, _TRUNCATED_DECKS, _TRUNCATED_DECKS, scores,
+                            salvaged=salvaged)
+    assert all((s.wins, s.games_played) == (0, 0) for s in scores.values())
+    line = pc._timed_out_pod_warning(1, 7, parsed, 5, salvaged)
+    assert "TIMED OUT" in line and "adds nothing to any candidate's record" in line
+    assert line.isascii()
+
+
+def test_a_pod_that_finished_is_not_touched_by_the_salvage():
+    import commander_builder.pool_curator as pc
+
+    done = SimResult(cmd=["x"], returncode=0, duration_sec=60.0,
+                     stdout=_TRUNCATED_POD, stderr="", timed_out=False, error=None)
+    assert pc._qualifier_stdout(done) == (_TRUNCATED_POD, False)

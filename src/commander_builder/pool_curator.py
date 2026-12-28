@@ -464,6 +464,76 @@ def _preflight_pool(
     return games
 
 
+def _qualifier_stdout(result) -> "tuple[str, bool]":
+    """A qualifier pod's stdout, ready to parse: ``(stdout, salvaged)``.
+
+    2026-12-28. A pod the wall timeout killed never prints its trailing
+    ``Match Result:`` line, so ``parse`` attributes NO winner and the games
+    that did finish dropped out of every candidate's record without a word.
+    Same remedy as ``compare_versions`` and ``run_match``: rebuild the line
+    from the per-game winner lines Forge already printed. ``salvaged`` is
+    True when that added a line.
+    """
+    stdout = result.stdout or ""
+    if not result.timed_out or "Match Result:" in stdout:
+        return stdout, False
+    # Lazy: compare_versions pulls in the whole A/B stack.
+    from .compare_versions import (
+        _salvage_wins_from_stdout,
+        _synthesize_match_result,
+    )
+    state = _salvage_wins_from_stdout(stdout)
+    if not state["wins_by_seat_name"]:
+        return stdout, False
+    return stdout + _synthesize_match_result(state), True
+
+
+def _timed_out_pod_warning(pod_number: int, total_pods: int, parsed: ParsedSim,
+                           games_requested: int, salvaged: bool) -> str:
+    """The line printed for a qualifier pod the wall timeout cut short."""
+    head = f"  WARNING: pod {pod_number}/{total_pods} TIMED OUT; "
+    if parsed.deck_results:
+        how = "salvaged" if salvaged else "kept"
+        return (head + f"{how} {parsed.games_completed} finished game(s) of "
+                f"{games_requested} requested.")
+    return (head + f"no finished game could be attributed "
+            f"({parsed.games_completed} game line(s) seen); the pod adds "
+            f"nothing to any candidate's record.")
+
+
+def _score_qualifier_pod(parsed: ParsedSim, pod: list[str], survivors: list[str],
+                         scores: "dict[str, CandidateScore]", *,
+                         salvaged: bool = False) -> None:
+    """Fold one qualifier pod's parsed result into the candidates' scores."""
+    credited: set[str] = set()
+    for d in parsed.deck_results:
+        # Match Match-Result names back to filenames via _normalize.
+        fname = _filename_for_match(d.normalized_name, survivors)
+        if not fname:
+            continue
+        credited.add(fname)
+        scores[fname].games_played += parsed.games_completed
+        scores[fname].wins += d.wins
+        # log_parser attributes confirmAction events to the deck whose
+        # Phase line was active when the event fired. _confirm_actions_for
+        # decides between the attributed count (zero-events == real zero)
+        # and the pod-average fallback (only when attribution was
+        # unavailable for the WHOLE pod) — see its docstring for why the
+        # per-deck .get(...) is None check was a bug.
+        scores[fname].confirm_action_total += _confirm_actions_for(
+            parsed, d.normalized_name, len(pod)
+        )
+    if not salvaged:
+        return
+    # A rebuilt Match Result names only the seats that WON a game. The
+    # other decks at the table played those games too: count them (as
+    # games without a win), or the winners alone carry the pod and every
+    # loser's rate is flattered.
+    for fname in pod:
+        if fname in scores and fname not in credited:
+            scores[fname].games_played += parsed.games_completed
+
+
 def _confirm_actions_for(parsed: ParsedSim, normalized_name: str, pod_size: int) -> int:
     """Confirm-action events chargeable to one deck for one pod's parse.
 
@@ -651,32 +721,23 @@ def curate_bracket(
     for pod_idx, pod in enumerate(pods):
         print(f"  Pod {pod_idx + 1}/{len(pods)}: {pod}", flush=True)
         result = runner.run(pod, num_games=games_per_pod)
-        parsed = parse(result.stdout)
-        ma = analyze(result.stdout)
+        stdout, salvaged = _qualifier_stdout(result)
+        parsed = parse(stdout)
+        ma = analyze(stdout)
         pod_analyses.append({
             "pod_index": pod_idx + 1,
             "pod": pod,
             "duration_sec": round(result.duration_sec, 1),
             "returncode": result.returncode,
             "timed_out": result.timed_out,
+            "timeout_salvaged": salvaged,
             "match": ma.to_dict(),
         })
-        for d in parsed.deck_results:
-            # Match Match-Result names back to filenames via _normalize.
-            fname = _filename_for_match(d.normalized_name, survivors)
-            if not fname:
-                continue
-            scores[fname].games_played += parsed.games_completed
-            scores[fname].wins += d.wins
-            # log_parser attributes confirmAction events to the deck whose
-            # Phase line was active when the event fired. _confirm_actions_for
-            # decides between the attributed count (zero-events == real zero)
-            # and the pod-average fallback (only when attribution was
-            # unavailable for the WHOLE pod) — see its docstring for why the
-            # per-deck .get(...) is None check was a bug.
-            scores[fname].confirm_action_total += _confirm_actions_for(
-                parsed, d.normalized_name, len(pod)
-            )
+        if result.timed_out:
+            print(_timed_out_pod_warning(
+                pod_idx + 1, len(pods), parsed, games_per_pod, salvaged),
+                flush=True)
+        _score_qualifier_pod(parsed, pod, survivors, scores, salvaged=salvaged)
 
     # 4. AI-pilotability gate
     for f in survivors:

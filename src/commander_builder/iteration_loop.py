@@ -68,6 +68,7 @@ def _materialize_proposed_deck(
     old_path: Path,
     new_path: Path,
     manifest: dict,
+    bracket: Optional[int] = None,
 ) -> None:
     """Apply ``manifest``'s added/removed lists to ``old_path`` and write
     the result to ``new_path``.
@@ -109,7 +110,10 @@ def _materialize_proposed_deck(
     with tempfile.TemporaryDirectory() as td:
         tmp_src = Path(td) / old_path.name
         shutil.copy2(old_path, tmp_src)
-        tmp_out = apply_proposal_to_deck(tmp_src, proposal)
+        # ``bracket``: the bracket this iteration was asked for. The
+        # deck writer runs the owner's guards and would otherwise judge
+        # against the file name's [B<n>] tag (None = use the tag).
+        tmp_out = apply_proposal_to_deck(tmp_src, proposal, bracket=bracket)
         proposed_text = tmp_out.read_text(encoding="utf-8")
 
     new_path.write_text(
@@ -205,7 +209,7 @@ def propose_then_iterate(
         ),
     )
     manifest = propose(proposer_input, proposer_config).to_dict()
-    _materialize_proposed_deck(old_path, new_path, manifest)
+    _materialize_proposed_deck(old_path, new_path, manifest, bracket=bracket)
     # No-op-swap guard: if apply-time validation dropped EVERY proposed
     # pair (unmatched cuts, duplicate adds, balance slicing, ...), the
     # materialized deck is content-identical to the old one. Simming it

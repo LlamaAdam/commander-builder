@@ -1222,3 +1222,40 @@ def test_deck_builder_steering_loop_passes_derived_signals(monkeypatch):
     assert len(derive_calls) == 1
     # ...and it reused the build's injected lookup instead of the network.
     assert derive_calls[0] is _lookup
+
+
+# ---------------------------------------------------------------------------
+# A failed check is flagged, not passed off as "nothing found" (2026-12-28)
+# ---------------------------------------------------------------------------
+
+def test_a_working_estimate_reports_no_errors():
+    assert estimate_bracket("[Commander]\n1 Krenko, Mob Boss\n[Main]\n1 Mountain\n")["errors"] == []
+
+
+def test_a_failed_combo_check_is_flagged(monkeypatch):
+    from commander_builder import bracket_estimator as be
+    from commander_builder import combo_detection
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("combo list unreadable")
+
+    monkeypatch.setattr(combo_detection, "detect_combos_in_deck", boom)
+    combos, error = be._game_ending_combos_checked("[Main]\n1 Sol Ring\n")
+    assert combos == [] and error == "RuntimeError: combo list unreadable"
+    # The list-only form keeps its shape for existing callers.
+    assert be._detect_game_ending_combos("[Main]\n1 Sol Ring\n") == []
+    result = estimate_bracket("[Commander]\n1 Krenko, Mob Boss\n[Main]\n1 Mountain\n")
+    assert result["errors"] == ["combo check failed (RuntimeError: combo list unreadable)"]
+    assert result["signals"]["n_game_ending_combos"] == 0
+
+
+def test_a_failed_estimator_is_flagged(monkeypatch):
+    from commander_builder import bracket_estimator as be
+
+    def boom(*_a, **_kw):
+        raise ValueError("broken weights")
+
+    monkeypatch.setattr(be, "_estimate_bracket_inner", boom)
+    result = estimate_bracket("[Main]\n1 Sol Ring\n", declared=3)
+    assert result["floor"] == 1 and result["estimate"] == 3
+    assert result["errors"] == ["estimator failed (ValueError: broken weights)"]

@@ -774,7 +774,15 @@ _PIN_EXPECTED = {
     },
     "deck_progress": {"current": 42, "target": 100},
     "legality": {
-        "all_legal": True,
+        # 2026-12-28: the ban check reads real legality now. The stub
+        # cards here carry none, so every card is unverified and the deck
+        # is not vouched for.
+        "all_legal": False,
+        "unverified_cards": [
+            "Cultivate", "Forest", "Lightning Bolt", "Lotus Cobra",
+            "Omnath, Locus of Creation", "Wrath of God",
+        ],
+        "n_unverified": 6,
         "deck_size_ok": False,
         "deck_target": 100,
         "deck_total": 42,
@@ -1056,3 +1064,72 @@ def test_price_tile_label_says_non_land_cards():
           / "static" / "app.js").read_text(encoding="utf-8")
     assert "priced non-land cards`" in js
     assert "} priced cards`" not in js
+
+
+# ---------------------------------------------------------------------------
+# Ban status and the bracket tile pair (2026-12-28). Card data:
+# tests/fixtures/oracle_local_snapshots_2026-12-28.json, real snapshots
+# copied whole from the local snapshot cache (Mana Crypt reads "banned";
+# Kitchen Finks is a slim snapshot with no legalities).
+# ---------------------------------------------------------------------------
+
+def _local_snapshot_lookup():
+    path = Path(__file__).parent / "fixtures" / "oracle_local_snapshots_2026-12-28.json"
+    cards = json.loads(path.read_text(encoding="utf-8"))["cards"]
+    return lambda name, **_kw: cards.get(name)
+
+
+def _legality_deck(tmp_path: Path, *main: str) -> Path:
+    p = tmp_path / "legality.dck"
+    p.write_text(
+        "[Commander]\n1 Mikaeus, the Unhallowed\n[Main]\n"
+        + "".join(f"1 {c}\n" for c in main), encoding="utf-8")
+    return p
+
+
+def test_banned_cards_are_found_and_unreadable_ones_passed_through(tmp_path, monkeypatch):
+    _stub_probes(monkeypatch)
+    monkeypatch.setattr(
+        "commander_builder.deck_dashboard.lookup_card", _local_snapshot_lookup())
+    deck = _legality_deck(tmp_path, "Mana Crypt", "Isochron Scepter",
+                          "Goblin Bombardment", "Kitchen Finks")
+    legality = build_dashboard(deck, bracket=3).legality
+    assert legality["illegal_cards"] == ["Mana Crypt"]
+    assert legality["n_illegal"] == 1
+    assert legality["unverified_cards"] == ["Kitchen Finks"]
+    assert legality["n_unverified"] == 1
+    assert legality["all_legal"] is False
+
+
+def test_all_legal_is_said_only_of_a_fully_checked_deck(tmp_path, monkeypatch):
+    _stub_probes(monkeypatch)
+    monkeypatch.setattr(
+        "commander_builder.deck_dashboard.lookup_card", _local_snapshot_lookup())
+    checked = build_dashboard(
+        _legality_deck(tmp_path, "Isochron Scepter", "Goblin Bombardment"),
+        bracket=3).legality
+    assert checked["illegal_cards"] == [] and checked["unverified_cards"] == []
+    assert checked["all_legal"] is True
+    # One card with no readable ban status: no ban found, and not vouched for.
+    partial = build_dashboard(
+        _legality_deck(tmp_path, "Isochron Scepter", "Goblin Bombardment",
+                       "Kitchen Finks"), bracket=3).legality
+    assert partial["illegal_cards"] == []
+    assert partial["unverified_cards"] == ["Kitchen Finks"]
+    assert partial["all_legal"] is False
+
+
+def test_bracket_tile_and_inferred_bracket_agree_for_an_untagged_deck(tmp_path, monkeypatch):
+    # Mana Vault is Permanent Fast Mana: one of them puts the lowest
+    # fitting bracket at 4. Both tiles must use the same count.
+    monkeypatch.setattr(
+        "commander_builder.edhrec_client.fetch_salt_list", lambda *a, **kw: {})
+    monkeypatch.setattr(
+        "commander_builder.deck_dashboard.lookup_card", _local_snapshot_lookup())
+    deck = _legality_deck(tmp_path, "Mana Vault", "Isochron Scepter")
+    data = build_dashboard(deck, bracket=None)
+    assert data.legality["permanent_fast_mana"] == ["Mana Vault"]
+    tiles = data.stat_tiles
+    assert tiles["inferred_bracket"] == 4
+    assert tiles["bracket"] == tiles["inferred_bracket"] == tiles["power_level"]
+    assert tiles["bracket_name"] == "High-Power"

@@ -209,3 +209,61 @@ def test_audit_never_writes(tmp_path):
     before = _snapshot(tmp_path)
     ba.main(["--deck-dir", str(tmp_path), "--json"])
     assert _snapshot(tmp_path) == before
+
+
+# --- a failed check is "not checked", never "ok" (2026-12-28) ----------------
+
+def _write_miku(tmp_path):
+    for name, text in (("[USER] Current [B3].dck", MIKU_CURRENT),
+                       ("[USER] Batch1 [B3].dck", MIKU_BATCH1)):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+
+
+def test_a_failed_combo_check_marks_the_deck_not_checked(tmp_path, monkeypatch):
+    from commander_builder import combo_detection
+    _write_miku(tmp_path)
+    assert _by_name(ba.audit_dir([tmp_path]))["[USER] Batch1 [B3].dck"]["state"] == "ok"
+
+    def boom(*_a, **_kw):
+        raise RuntimeError("combo list unreadable")
+
+    monkeypatch.setattr(combo_detection, "detect_combos_in_deck", boom)
+    report = ba.audit_dir([tmp_path])
+    found = _by_name(report)
+    batch1 = found["[USER] Batch1 [B3].dck"]
+    assert batch1["state"] == "not_checked" and not batch1["contradicted"]
+    assert batch1["errors"] == ["combo check failed (RuntimeError: combo list unreadable)"]
+    # A rule that did run still lists the deck (Gaea's Cradle in a B3 deck).
+    current = found["[USER] Current [B3].dck"]
+    assert current["state"] == "contradicted" and current["errors"]
+    assert [f["deck"] for f in report["not_checked"]] == ["[USER] Batch1 [B3].dck"]
+
+    text = ba.format_text(report)
+    assert "Not checked (a rule check failed" in text
+    assert "      - combo check failed (RuntimeError: combo list unreadable)" in text
+    assert "not checked: 1" in text
+    assert not any(ch in text for ch in "\u2014\u2013\u2018\u2019\u201c\u201d")
+
+
+def test_a_failed_estimator_marks_the_deck_not_checked(tmp_path, monkeypatch):
+    from commander_builder import bracket_estimator as be
+    _write_miku(tmp_path)
+
+    def boom(*_a, **_kw):
+        raise ValueError("broken weights")
+
+    monkeypatch.setattr(be, "_estimate_bracket_inner", boom)
+    report = ba.audit_dir([tmp_path])
+    assert report["contradicted"] == []
+    assert sorted(f["state"] for f in report["findings"]) == ["not_checked", "not_checked"]
+    text = ba.format_text(report)
+    assert "No tagged deck breaks its declared bracket's rules." not in text
+    assert "2 deck(s) were NOT checked" in text
+    assert "estimator failed (ValueError: broken weights)" in text
+
+
+def test_a_clean_run_has_no_not_checked_section():
+    report = ba.audit_dir([MIKU_DIR])
+    assert report["not_checked"] == []
+    assert all(f["errors"] == [] for f in report["findings"])
+    assert "Not checked (a rule check failed" not in ba.format_text(report)

@@ -527,26 +527,108 @@ def _fold_name(name: str) -> str:
     return "".join(c for c in folded if not unicodedata.combining(c))
 
 
+# Scryfall layouts that are never a card in a deck. Objects with these
+# layouts share names with real cards in the oracle_cards export (the
+# "Tarmogoyf" token copy, the "Storm Crow" token, art cards named
+# "Brightglass Gearhulk // Brightglass Gearhulk", substitute "front
+# cards" named "Inferno"), so indexing them lets a token or an art card
+# be stored as the real card's snapshot.
+NONPLAYABLE_LAYOUTS = frozenset({
+    "token", "double_faced_token", "art_series", "emblem", "vanguard",
+    "scheme", "planar", "front_card",
+})
+
+
+def _is_playable_card(card: object) -> bool:
+    """True for a bulk object that can be a card in a deck: a dict whose
+    ``layout`` is not in ``NONPLAYABLE_LAYOUTS``. An object with no
+    layout at all is kept (older exports, partial objects)."""
+    if not isinstance(card, dict):
+        return False
+    layout = card.get("layout")
+    return not (isinstance(layout, str)
+                and layout.strip().lower() in NONPLAYABLE_LAYOUTS)
+
+
 def _bulk_name_index(cards: list) -> dict[str, dict]:
-    """Index bulk card objects by folded name (``_fold_name``) — full
+    """Index bulk card objects by folded name (``_fold_name``): full
     names AND individual face names, full names winning collisions (two
     passes) so a face name can never shadow a real card's canonical
-    name."""
+    name. Tokens, art cards and the other ``NONPLAYABLE_LAYOUTS`` are
+    left out entirely."""
     index: dict[str, dict] = {}
-    for card in cards:
-        if not isinstance(card, dict):
-            continue
+    playable = [c for c in cards if _is_playable_card(c)]
+    for card in playable:
         name = card.get("name")
         if isinstance(name, str) and name.strip():
             index.setdefault(_fold_name(name), card)
-    for card in cards:
-        if not isinstance(card, dict):
-            continue
+    for card in playable:
         for face in (card.get("card_faces") or []):
             fname = face.get("name") if isinstance(face, dict) else None
             if isinstance(fname, str) and fname.strip():
                 index.setdefault(_fold_name(fname), card)
     return index
+
+
+def _everything_targets(cards: list) -> tuple[int, dict[Path, tuple[str, dict]]]:
+    """Plan the ``everything=True`` writes: ``(card count, {snapshot
+    path: (lookup name, card)})``.
+
+    Each playable card goes under its full-name slug, the
+    diacritic-folded form of that name ("Lim-Dul's Vault" for
+    "Lim-Dûl's Vault"), its front-face name (deck files name DFC /
+    split / adventure cards by the front face) and the folded front
+    face. The passes run in that order and the first claim on a path
+    wins, so a full name always beats a face alias: "Bind" stays the
+    instant, not the front face of "Bind // Liberate".
+    """
+    playable = [
+        c for c in cards
+        if _is_playable_card(c)
+        and isinstance(c.get("name"), str) and c["name"].strip()
+    ]
+    plan: dict[Path, tuple[str, dict]] = {}
+
+    def _claim(alias: Optional[str], card: dict) -> None:
+        if alias:
+            plan.setdefault(scryfall_client._cache_path(alias), (alias, card))
+
+    for card in playable:
+        _claim(card["name"], card)
+    for card in playable:
+        _claim(_fold_name(card["name"]), card)
+    for card in playable:
+        front = _front_face_name(card)
+        _claim(front, card)
+        _claim(_fold_name(front) if front else None, card)
+    return len(playable), plan
+
+
+def find_nonplayable_snapshots(cache_dir: Optional[Path] = None) -> list[dict]:
+    """List stored snapshots that hold a token, art card or other
+    ``NONPLAYABLE_LAYOUTS`` object instead of a card.
+
+    Read only: nothing is rewritten or deleted. Each entry is
+    ``{"path": str, "name": str, "layout": str}``, sorted by path. Fix
+    one with ``--name "<card>" --from-bulk`` (or delete the file).
+    Unreadable snapshots are skipped.
+    """
+    snap_dir = Path(cache_dir) if cache_dir is not None else scryfall_client.CACHE_DIR
+    found: list[dict] = []
+    if not snap_dir.is_dir():
+        return found
+    for path in sorted(snap_dir.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and not _is_playable_card(data):
+            found.append({
+                "path": str(path),
+                "name": str(data.get("name") or path.stem),
+                "layout": str(data.get("layout")),
+            })
+    return found
 
 
 def write_snapshots_from_bulk(
@@ -565,6 +647,8 @@ def write_snapshots_from_bulk(
     - ``names``: target set; only these get written (case-insensitive,
       face names resolve to their full card). Missing names are reported,
       not fatal.
+    - Tokens, art cards, emblems and the other ``NONPLAYABLE_LAYOUTS``
+      are never written on either path.
     - ``everything=True``: ignore ``names`` and write ALL cards (~35k
       files) — each under its full-name slug, multi-face cards also under
       their front-face slug, and any name whose diacritic-folded form
@@ -580,39 +664,16 @@ def write_snapshots_from_bulk(
     snap_dir.mkdir(parents=True, exist_ok=True)
 
     def _write(lookup_name: str, card: dict) -> None:
-        scryfall_client._cache_path(lookup_name).write_text(
-            json.dumps(card), encoding="utf-8")
+        scryfall_client.write_snapshot_text(
+            scryfall_client._cache_path(lookup_name), json.dumps(card))
 
     written = 0
     missing: list[str] = []
     if everything:
-        targets = 0
-        for card in cards:
-            if not isinstance(card, dict):
-                continue
-            name = card.get("name")
-            if not (isinstance(name, str) and name.strip()):
-                continue
-            targets += 1
-            # Alias set: full name, front-face name (DFC / split /
-            # adventure — deck files name those by the front face), and
-            # the diacritic-folded form of each (deck files say
-            # "Lim-Dul's Vault"; the canonical name is "Lim-Dûl's
-            # Vault", which slugs differently). Dedupe by cache path so
-            # each distinct file is written (and counted) once.
-            aliases = [name]
-            front = _front_face_name(card)
-            if front:
-                aliases.append(front)
-            aliases.extend(_fold_name(a) for a in list(aliases))
-            seen_paths: set[Path] = set()
-            for alias in aliases:
-                path = scryfall_client._cache_path(alias)
-                if path in seen_paths:
-                    continue
-                seen_paths.add(path)
-                _write(alias, card)
-                written += 1
+        targets, plan = _everything_targets(cards)
+        for alias, card in plan.values():
+            _write(alias, card)
+            written += 1
     else:
         index = _bulk_name_index(cards)
         targets = len(names or [])
@@ -713,6 +774,22 @@ def _main_from_bulk(args, names: Optional[list[str]]) -> int:
     return 0
 
 
+def _main_list_nonplayable(args) -> int:
+    """CLI backend for ``--list-nonplayable``: print the snapshots that
+    hold a non-card object. Changes nothing."""
+    found = find_nonplayable_snapshots()
+    if args.json:
+        print(json.dumps({"nonplayable": found}, indent=2))
+        return 0
+    print(f"{len(found)} snapshot(s) hold a token, art card or similar.")
+    for row in found:
+        print(f"  {row['layout']}: {row['name']} ({row['path']})")
+    if found:
+        print('Fix one with: commander-oracle-refresh --name "<card>" '
+              "--from-bulk")
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """``commander-oracle-refresh`` — report (and optionally rewrite)
     oracle-snapshot drift for a deck, an explicit card list, or the whole
@@ -737,6 +814,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                           "(slow; one Scryfall request per cached card). "
                           "With --from-bulk: every card named in the deck "
                           "dir (see --deck-dir).")
+    src.add_argument("--list-nonplayable", action="store_true",
+                     help="List stored snapshots that hold a token, art "
+                          "card, emblem or similar instead of a card. "
+                          "Read only: nothing is changed.")
     src.add_argument("--everything", action="store_true",
                      help="(--from-bulk only) Write a snapshot for EVERY "
                           "card in the bulk file (~35k files).")
@@ -763,6 +844,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--json", action="store_true",
                    help="Emit the summary as JSON.")
     args = p.parse_args(argv)
+
+    if args.list_nonplayable:
+        return _main_list_nonplayable(args)
 
     if args.everything and not args.from_bulk:
         print("ERROR: --everything requires --from-bulk", flush=True)

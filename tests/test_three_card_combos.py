@@ -393,7 +393,10 @@ def test_the_script_prints_the_rule_zero_flag_after_a_swap(tmp_path, capsys, rea
     swaps = tmp_path / "s.csv"
     swaps.write_text("deck,card_out,card_in\n[USER] Hash [B3].dck,Mox Amber,Mind Stone\n",
                      encoding="utf-8")
-    assert mod.main([str(swaps), "--deck-dir", str(decks), "--override-owner-rules"]) == 0
+    # card_lookup: since 2026-12-28 the script refuses a card coming in that
+    # it cannot resolve; the real rows this module already reads are given.
+    assert mod.main([str(swaps), "--deck-dir", str(decks), "--override-owner-rules"],
+                    card_lookup=lookup) == 0
     out = capsys.readouterr().out
     assert "after the swaps: fits B3" in out
     assert f"    rule zero: {FLAG}" in out

@@ -172,6 +172,46 @@ def _write_cache(path: Path, payload) -> None:
         pass
 
 
+# --- In-process negative cache ------------------------------------------
+#
+# An empty or failed fetch is never written to disk (NO-CACHE-ON-EMPTY),
+# so before this every call during an outage, or for a commander the
+# site does not know, paid the full request again: retries, back-off
+# sleeps and all, once per caller per signal. The result is remembered
+# IN THIS PROCESS ONLY for ``NEGATIVE_TTL_SEC``; nothing about it reaches
+# the disk cache, and a new process asks again.
+
+#: Seconds an empty or failed fetch is remembered in this process.
+NEGATIVE_TTL_SEC = 600.0
+_NEGATIVE_CACHE: dict[str, tuple[float, object]] = {}
+_NEGATIVE_CACHE_MAX = 2048
+
+
+def clear_negative_cache() -> None:
+    """Forget every remembered empty or failed fetch (tests; a caller
+    that wants the next call to ask the site again)."""
+    _NEGATIVE_CACHE.clear()
+
+
+def _negative_get(key: str):
+    """The remembered empty result for ``key`` while it is fresh, else
+    ``None`` (an expired entry is dropped)."""
+    entry = _NEGATIVE_CACHE.get(key)
+    if entry is None:
+        return None
+    stamp, value = entry
+    if time.monotonic() - stamp < NEGATIVE_TTL_SEC:
+        return value
+    _NEGATIVE_CACHE.pop(key, None)
+    return None
+
+
+def _negative_put(key: str, value) -> None:
+    if len(_NEGATIVE_CACHE) >= _NEGATIVE_CACHE_MAX:
+        _NEGATIVE_CACHE.clear()
+    _NEGATIVE_CACHE[key] = (time.monotonic(), value)
+
+
 def _warn_empty_parse(kind: str, ident: str, reason: str = "") -> None:
     """One LOUD, grep-able line when a 200-OK fetch yielded nothing.
 
@@ -572,7 +612,9 @@ def fetch_top_commanders(
 
     ``sort_by`` ∈ ``COMMANDERS_SORT_BY``; ``time_period`` ∈
     ``TIME_PERIODS``. Degrades to ``[]`` (loudly) on any failure. An
-    empty result is NEVER cached — see the module docstring.
+    empty result is NEVER cached on disk — see the module docstring. It
+    is remembered in this process for ``NEGATIVE_TTL_SEC`` so an outage
+    is not paid for on every call; ``cache=False`` skips that too.
     """
     if n <= 0:
         return []
@@ -588,6 +630,8 @@ def fetch_top_commanders(
         cached = _read_cache(path, ttl_hours)
         if isinstance(cached, list) and cached:
             return [CommanderStats.from_dict(d) for d in cached]
+        if _negative_get(str(path)) is not None:
+            return []
 
     try:
         data = _graphql(
@@ -601,6 +645,8 @@ def fetch_top_commanders(
         print(f"[edhtop16] commander leaderboard unavailable ({exc}) — "
               "degrading to no tournament data",
               file=sys.stderr, flush=True)
+        if cache:
+            _negative_put(str(path), True)
         return []
 
     out: list[CommanderStats] = []
@@ -614,6 +660,8 @@ def fetch_top_commanders(
         # likely a challenge page / schema drift than a genuinely empty
         # leaderboard. Never let that squat on the TTL.
         _warn_empty_parse("commander leaderboard", key)
+        if cache:
+            _negative_put(str(path), True)
         return []
     if cache:
         _write_cache(path, [c.to_dict() for c in out])
@@ -636,7 +684,8 @@ def fetch_commander_entries(
     (``sortBy: TOP``) with full maindecks. Degrades to ``(None, [])``
     on any failure — including the unknown-commander case, which the
     API reports as HTTP 200 + GraphQL ``errors``. An empty entry list
-    is NEVER cached.
+    is NEVER cached on disk; like a failure it is remembered in this
+    process for ``NEGATIVE_TTL_SEC`` (``cache=False`` skips that too).
     """
     if n <= 0 or not (commander or "").strip():
         return None, []
@@ -653,6 +702,11 @@ def fetch_commander_entries(
                 CommanderStats.from_dict(stats_d) if stats_d else None,
                 [TournamentEntry.from_dict(e) for e in cached["entries"]],
             )
+        remembered = _negative_get(str(path))
+        if remembered is not None:
+            # (stats or None,): the stats of a commander that has
+            # entries but no decklists are kept, as on the first call.
+            return remembered[0], []
 
     try:
         data = _graphql(
@@ -665,12 +719,16 @@ def fetch_commander_entries(
         print(f"[edhtop16] entries for {commander!r} unavailable ({exc}) — "
               "degrading to no tournament data",
               file=sys.stderr, flush=True)
+        if cache:
+            _negative_put(str(path), (None,))
         return None, []
 
     node = data.get("commander")
     if not isinstance(node, dict):
         _warn_empty_parse("commander entries", commander,
                           "no commander node")
+        if cache:
+            _negative_put(str(path), (None,))
         return None, []
     stats = _parse_commander_stats(node)
     entries: list[TournamentEntry] = []
@@ -685,6 +743,8 @@ def fetch_commander_entries(
         # present and contributes nothing for a full TTL.
         _warn_empty_parse("commander entries", commander,
                           "no entries with decklists")
+        if cache:
+            _negative_put(str(path), (stats,))
         return stats, []
     if cache:
         _write_cache(path, {

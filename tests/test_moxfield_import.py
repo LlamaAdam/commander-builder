@@ -93,7 +93,7 @@ def test_deck_destination_user_prefix_and_bracket_suffix():
 def test_deck_destination_unknown_bracket():
     base = Path("/tmp/decks")
     assert (
-        deck_destination("Foo", 0, base=base) == base / "Foo [B?].dck"
+        deck_destination("Foo", 0, base=base) == base / "Foo [B0].dck"
     )
 
 
@@ -393,8 +393,109 @@ def test_find_top_liked_decks_passes_bracket_to_search(monkeypatch):
     find_top_liked_decks_for_commander("Hakbal", bracket=4, n=3)
     assert "bracket=4" in seen_search_url["url"]
     # Sort by likes desc so the highest-engagement decks come first.
-    assert "sortColumn=likes" in seen_search_url["url"]
+    assert "sortType=likes" in seen_search_url["url"]
+    assert "sortColumn" not in seen_search_url["url"]
     assert "sortDirection=descending" in seen_search_url["url"]
+
+
+def _stub_top_liked(monkeypatch, rows, brackets=None, seen=None):
+    """Route card-search, deck-search and fetch_deck through one stub.
+    ``brackets`` maps a deck id to the bracket its fetched JSON carries."""
+    def fake_get(url):
+        if "/cards/search" in url:
+            return {"data": [{"id": "c1", "name": "Hakbal"}]}
+        if "/decks/search" in url:
+            if seen is not None:
+                seen["url"] = url
+            return {"data": rows}
+        pid = url.rstrip("/").rsplit("/", 1)[-1]
+        deck = {"publicId": pid, "name": pid}
+        if brackets and pid in brackets:
+            deck["bracket"] = brackets[pid]
+        return deck
+
+    monkeypatch.setattr(
+        "commander_builder.moxfield_import._http_get_json", fake_get,
+    )
+
+
+def test_find_top_liked_deck_search_uses_sort_type_likes(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    seen = {}
+    _stub_top_liked(monkeypatch, [], seen=seen)
+
+    find_top_liked_deck_for_commander("Hakbal", bracket=3)
+
+    assert "sortType=likes" in seen["url"]
+    assert "sortDirection=descending" in seen["url"]
+    assert "sortColumn" not in seen["url"]
+    assert "bracket=3" in seen["url"]
+
+
+def test_find_top_liked_decks_resorts_by_like_count(monkeypatch):
+    """The server order is not trusted: rows are sorted by likeCount here."""
+    from commander_builder.moxfield_import import find_top_liked_decks_for_commander
+    rows = [
+        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "some", "likeCount": 15, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    out = find_top_liked_decks_for_commander("Hakbal", n=2)
+
+    assert [d["publicId"] for d in out] == ["most", "some"]
+
+
+def test_find_top_liked_deck_picks_the_most_liked_match(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    result = find_top_liked_deck_for_commander("Hakbal")
+
+    assert result["publicId"] == "most"
+
+
+def test_find_top_liked_deck_does_not_fall_back_to_another_commander(
+        monkeypatch):
+    """No row names the commander: return None, not the first row."""
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "other", "likeCount": 500,
+         "commanders": [{"name": "Some Other Commander"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    assert find_top_liked_deck_for_commander("Hakbal") is None
+
+
+def test_find_top_liked_deck_rechecks_the_bracket(monkeypatch):
+    """The search-side bracket filter is loose; the fetched deck's own
+    bracket decides. The most-liked row is a B3 deck, so the B4 one wins."""
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "b3", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "b4", "likeCount": 10, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows, brackets={"b3": 3, "b4": 4})
+
+    result = find_top_liked_deck_for_commander("Hakbal", bracket=4)
+
+    assert result["publicId"] == "b4"
+
+
+def test_find_top_liked_deck_none_when_no_deck_is_in_the_bracket(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "b3", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows, brackets={"b3": 3})
+
+    assert find_top_liked_deck_for_commander("Hakbal", bracket=4) is None
 
 
 def test_find_top_liked_decks_filters_out_wrong_bracket(monkeypatch):
@@ -1013,6 +1114,180 @@ def test_write_deck_skips_when_only_versioned_members_exist(tmp_path, capsys):
     assert v2.read_text(encoding="utf-8") == before
     assert sorted(p.name for p in tmp_path.glob("*.dck")) == [v2.name]
     assert "WARN" not in capsys.readouterr().out
+
+
+def test_repull_with_only_a_frozen_v2_writes_a_new_base(tmp_path, monkeypatch):
+    """Base file deleted, only the v2 copy records the id: the re-pull must
+    not overwrite the frozen v2. It writes a new base file beside it and
+    carries the v2's local Protect= line."""
+    from commander_builder import moxfield_import as mi
+    from commander_builder.web._helpers import read_protected_cards
+
+    v2 = _dck_with_id(tmp_path / "[USER] My Deck v2 [B3].dck", "pid-1")
+    v2.write_text(
+        v2.read_text(encoding="utf-8").replace(
+            "Moxfield=pid-1", "Moxfield=pid-1\nProtect=Sol Ring"),
+        encoding="utf-8",
+    )
+    frozen_before = v2.read_bytes()
+    monkeypatch.setattr(
+        mi, "fetch_deck", lambda pid: _deck_json(main_card="Arcane Signet"))
+
+    out = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    assert out.name == "[USER] My Deck [B3].dck"
+    assert v2.read_bytes() == frozen_before
+    text = out.read_text(encoding="utf-8")
+    assert "Arcane Signet" in text
+    assert read_protected_cards(text) == ["Sol Ring"]
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == sorted(
+        [out.name, v2.name])
+    # The new base is now the live file: the next pull lands on it.
+    assert mi._existing_moxfield_ids(tmp_path, is_user=True) == {"pid-1": out}
+    assert mi.import_deck("pid-1", out_dir=tmp_path, is_user=True) == out
+    assert v2.read_bytes() == frozen_before
+
+
+def test_repull_with_only_a_frozen_v2_uses_the_new_bracket_for_the_base(
+        tmp_path, monkeypatch):
+    """The deck moved to bracket 4 upstream: the new base is tagged [B4]
+    and the frozen v2 keeps its [B3] name."""
+    from commander_builder import moxfield_import as mi
+
+    v2 = _dck_with_id(tmp_path / "[USER] My Deck v2 [B3].dck", "pid-1")
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: _deck_json(bracket=4))
+
+    out = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    assert out.name == "[USER] My Deck [B4].dck"
+    assert v2.exists()
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == sorted(
+        [out.name, v2.name])
+
+
+def test_write_deck_skip_does_not_rename_a_frozen_v2(tmp_path):
+    """Harvest skip with only a v2 on disk and a changed bracket: the
+    frozen copy keeps its name."""
+    from commander_builder import moxfield_import as mi
+
+    v2 = _dck_with_id(tmp_path / "My Deck v2 [B3].dck", "pid-1")
+
+    assert mi._write_deck(_deck_json(pid="pid-1", bracket=4), 4, tmp_path) is None
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == [v2.name]
+
+
+def test_bulk_import_skip_does_not_rename_a_frozen_v2(tmp_path, monkeypatch):
+    from commander_builder import moxfield_import as mi
+
+    v2 = _dck_with_id(tmp_path / "[USER] My Deck v2 [B3].dck", "pid-1")
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: _deck_json(bracket=4))
+
+    result = mi.bulk_import(
+        ["https://moxfield.com/decks/pid-1"], out_dir=tmp_path, sleep_sec=0)
+
+    assert len(result.duplicates) == 1
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == [v2.name]
+
+
+def _resave_as_cp1252(path):
+    """Give a deck file a Name= line with a cp1252 e-acute (byte 0xE9),
+    which is not valid UTF-8: the shape of a deck re-saved by an editor
+    in the Windows code page."""
+    raw = path.read_bytes().replace(
+        b"\nMoxfield=", b"\nDisplayName=Caf\xe9\nMoxfield=", 1)
+    path.write_bytes(raw)
+    with pytest.raises(UnicodeDecodeError):
+        path.read_text(encoding="utf-8")
+    return path
+
+
+def test_id_map_reads_a_deck_that_is_not_utf8(tmp_path):
+    """One deck in another encoding must not stop the scan of the folder."""
+    from commander_builder import moxfield_import as mi
+
+    odd = _resave_as_cp1252(
+        _dck_with_id(tmp_path / "[USER] Cafe [B3].dck", "pid-9"))
+    fine = _dck_with_id(tmp_path / "[USER] Other [B3].dck", "pid-1")
+
+    assert mi._existing_moxfield_ids(tmp_path, is_user=True) == {
+        "pid-9": odd, "pid-1": fine}
+
+
+def test_repull_over_a_deck_that_is_not_utf8(tmp_path, monkeypatch):
+    from commander_builder import moxfield_import as mi
+
+    existing = _resave_as_cp1252(
+        _dck_with_id(tmp_path / "[USER] My Deck [B3].dck", "pid-1"))
+    monkeypatch.setattr(
+        mi, "fetch_deck", lambda pid: _deck_json(main_card="Arcane Signet"))
+
+    out = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    assert out == existing
+    assert "Arcane Signet" in out.read_text(encoding="utf-8")
+
+
+def test_repull_carries_local_lines_without_stray_carriage_returns(
+        tmp_path, monkeypatch):
+    """The carried Protect= line must not bring a carriage return along:
+    on Windows that wrote the line end as CR CR LF."""
+    from commander_builder import moxfield_import as mi
+
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: _deck_json())
+    p1 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+    p1.write_text(
+        p1.read_text(encoding="utf-8").replace(
+            "Moxfield=pid-1", "Moxfield=pid-1\nProtect=Sol Ring"),
+        encoding="utf-8",
+    )
+
+    p2 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    raw = p2.read_bytes()
+    assert b"Protect=Sol Ring" in raw
+    assert b"\r\r" not in raw
+
+
+def test_bracket_drift_rename_takes_the_primer_sidecar_along(
+        tmp_path, monkeypatch):
+    """The primer is found by the deck's stem, so a rename to the new
+    bracket tag must rename `<stem>.primer.md` too."""
+    from commander_builder import moxfield_import as mi
+
+    decks = {"pid-1": _deck_json(bracket=3)}
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: decks[pid])
+    p1 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+    old_side = tmp_path / "[USER] My Deck [B3].primer.md"
+    old_side.write_bytes(_HAZEL_PRIMER_MD.read_bytes())
+
+    decks["pid-1"] = _deck_json(bracket=4)
+    p2 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    new_side = tmp_path / "[USER] My Deck [B4].primer.md"
+    assert p2.name == "[USER] My Deck [B4].dck"
+    assert not p1.exists()
+    assert not old_side.exists()
+    assert new_side.read_bytes() == _HAZEL_PRIMER_MD.read_bytes()
+
+
+def test_bracket_drift_rename_never_overwrites_another_primer(
+        tmp_path, monkeypatch, capsys):
+    from commander_builder import moxfield_import as mi
+
+    decks = {"pid-1": _deck_json(bracket=3)}
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: decks[pid])
+    mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+    old_side = tmp_path / "[USER] My Deck [B3].primer.md"
+    old_side.write_bytes(_HAZEL_PRIMER_MD.read_bytes())
+    taken = tmp_path / "[USER] My Deck [B4].primer.md"
+    taken.write_text("someone else's words", encoding="utf-8")
+
+    decks["pid-1"] = _deck_json(bracket=4)
+    mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    assert taken.read_text(encoding="utf-8") == "someone else's words"
+    assert old_side.exists()
+    assert "not renamed" in capsys.readouterr().err
 
 
 # --- Name=-from-final-filename-stem stamping -------------------------------

@@ -15,6 +15,28 @@ def _script():
     return mod
 
 
+def _fixture_cards(*names):
+    import json
+    cards: dict = {}
+    for name in names:
+        cards.update(json.loads((REPO / "tests" / "fixtures" / name)
+                                .read_text(encoding="utf-8"))["cards"])
+    return cards
+
+
+# Real card rows only (capture lane fixtures, plus two files copied from
+# the local snapshot cache on 2026-12-28; see each file's _provenance).
+CARDS = _fixture_cards(
+    "oracle_swap_process_2026-12-25.json", "oracle_third_list_2026-12-28.json",
+    "oracle_miku_lists_2026-12-20.json", "oracle_audit_run_2026-12-26.json",
+    "oracle_banned_card_2026-12-28.json")
+
+
+def card_lookup(name):
+    return CARDS.get(name) or next(
+        (c for n, c in CARDS.items() if n.split(" // ")[0] == name), None)
+
+
 DECK = ("[metadata]\nName=Test\n[Commander]\n1 Giada, Font of Hope\n[Main]\n"
         "1 Mox Amber\n1 Sol Ring|C21|263\n10 Plains\n")
 
@@ -56,11 +78,12 @@ def test_dry_run_then_apply(tmp_path, capsys):
     swaps = tmp_path / "s.csv"
     swaps.write_text("deck,card_out,card_in\n[USER] Test [B3].dck,Mox Amber,Mind Stone\n"
                      "[USER] Missing [B3].dck,Mox Amber,Mind Stone\n", encoding="utf-8")
-    assert mod.main([str(swaps), "--deck-dir", str(d)]) == 0
+    assert mod.main([str(swaps), "--deck-dir", str(d)], card_lookup=card_lookup) == 0
     out = capsys.readouterr().out
     assert "after the swaps: fits B3" in out and "REFUSED: deck file not found" in out
     assert deck.read_text(encoding="utf-8") == DECK
-    assert mod.main([str(swaps), "--deck-dir", str(d), "--apply"]) == 0
+    assert mod.main([str(swaps), "--deck-dir", str(d), "--apply"],
+                    card_lookup=card_lookup) == 0
     assert "1 Mind Stone" in deck.read_text(encoding="utf-8")
     assert (d / "[USER] Test [B3].dck.bak").read_text(encoding="utf-8") == DECK
 
@@ -153,10 +176,168 @@ def test_target_bracket_column_retags_the_written_deck(tmp_path, capsys):
     listing.write_text("deck,card_out,card_in,confidence,why,target_bracket\n"
                        "[USER] T [B4].dck,Blood Moon,Goblin Bushwhacker,High,test,2\n",
                        encoding="utf-8")
-    assert mod.main([str(listing), "--deck-dir", str(tmp_path)]) == 0
+    assert mod.main([str(listing), "--deck-dir", str(tmp_path)],
+                    card_lookup=card_lookup) == 0
     assert deck.exists() and "written as [USER] T [B2].dck" in capsys.readouterr().out
-    assert mod.main([str(listing), "--deck-dir", str(tmp_path), "--apply"]) == 0
+    assert mod.main([str(listing), "--deck-dir", str(tmp_path), "--apply"],
+                    card_lookup=card_lookup) == 0
     new = tmp_path / "[USER] T [B2].dck"
     assert new.exists() and not deck.exists()
     assert (tmp_path / "[USER] T [B4].dck.bak").exists()
     assert "Goblin Bushwhacker" in new.read_text(encoding="utf-8")
+
+
+# --- 2026-12-28: quantities, backups, protected cards, incoming checks, CSV ---
+
+MIKU = (REPO / "tests" / "fixtures" / "miku_current_2026-12-19.dck").read_text(encoding="utf-8")
+
+
+def _run(mod, tmp_path, rows, *extra, deck_text=MIKU, name="[USER] Miku [B3].dck",
+         header="deck,card_out,card_in"):
+    d = tmp_path / "decks"
+    d.mkdir(exist_ok=True)
+    deck = d / name
+    if not deck.exists():
+        deck.write_text(deck_text, encoding="utf-8")
+    listing = tmp_path / "s.csv"
+    listing.write_text(header + "\n" + "".join(f"{name},{r}\n" for r in rows),
+                       encoding="utf-8")
+    rc = mod.main([str(listing), "--deck-dir", str(d), *extra], card_lookup=card_lookup)
+    return rc, deck
+
+
+def test_cutting_one_copy_of_a_stack_lowers_the_quantity_by_one():
+    """``36 Forest``: one Forest out is 35 Forest, not no Forest. The
+    printing suffix stays and the new card gets its own line."""
+    mod = _script()
+    deck = "[Commander]\n1 Giada, Font of Hope\n[Main]\n36 Forest|ELD|266\n1 Sol Ring|C21|263\n"
+    new, problems = mod.apply_to_text(deck, [("Forest", "Mind Stone")])
+    assert problems == []
+    assert new == ("[Commander]\n1 Giada, Font of Hope\n[Main]\n35 Forest|ELD|266\n"
+                   "1 Mind Stone\n1 Sol Ring|C21|263\n")
+    assert mod.card_total(new) == mod.card_total(deck) == 38
+    # Two cuts from the same stack, and a basic coming in keeps its suffix.
+    new, problems = mod.apply_to_text(
+        "[Main]\n3 Forest|ELD|266\n2 Swamp|ELD|258\n",
+        [("Forest", "Mind Stone"), ("Forest", "Swamp")])
+    assert problems == []
+    assert new == "[Main]\n1 Forest|ELD|266\n1 Mind Stone\n3 Swamp|ELD|258\n"
+    # The last copy of a stack: the line goes, as before.
+    new, _ = mod.apply_to_text("[Main]\n1 Forest\n2 Swamp\n", [("Forest", "Swamp")])
+    assert new == "[Main]\n3 Swamp\n"
+    # One card on two lines (two printings) can be cut twice; a sideboard
+    # line is never touched.
+    new, problems = mod.apply_to_text(
+        "[Main]\n1 Forest|A|1\n1 Forest|B|2\n[Sideboard]\n1 Forest\n",
+        [("Forest", "Mind Stone"), ("Forest", "Swamp")])
+    assert problems == []
+    assert new == "[Main]\n1 Mind Stone\n1 Swamp\n[Sideboard]\n1 Forest\n"
+
+
+def test_apply_keeps_the_card_count_of_a_real_deck(tmp_path, capsys):
+    mod = _script()
+    plains = next(l for l in MIKU.splitlines() if l.split(" ", 1)[-1].split("|")[0] == "Plains")
+    qty = int(plains.split()[0])
+    assert qty > 1
+    rc, deck = _run(mod, tmp_path, ["Plains,Forest"], "--apply")
+    assert rc == 0
+    after = deck.read_text(encoding="utf-8")
+    assert mod.card_total(after) == mod.card_total(MIKU)
+    assert plains.replace(str(qty), str(qty - 1), 1) in after.splitlines()
+
+
+def test_a_backup_is_never_overwritten(tmp_path, capsys):
+    """Two --apply runs: the first original stays in .bak; the second
+    run's original goes to .bak.<UTC time>."""
+    from datetime import datetime, timezone
+    mod = _script()
+    # The owner's rules refuse both swaps (engine piece, draw floor); the
+    # override is given because the backups are what is under test.
+    flags = ("--apply", "--override-owner-rules")
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,Harmonize"], *flags)
+    assert rc == 0
+    bak = deck.with_name(deck.name + ".bak")
+    assert bak.read_text(encoding="utf-8") == MIKU
+    after_first = deck.read_text(encoding="utf-8")
+    rc, deck = _run(mod, tmp_path, ["Boon Reflection,Beast Within"], *flags)
+    assert rc == 0
+    assert bak.read_text(encoding="utf-8") == MIKU            # the first original
+    stamped = [p for p in deck.parent.iterdir() if p.name.startswith(deck.name + ".bak.")]
+    assert len(stamped) == 1
+    assert stamped[0].read_text(encoding="utf-8") == after_first
+    assert "original kept as " + stamped[0].name in capsys.readouterr().out
+    now = datetime(2026, 12, 28, 9, 30, 0, tzinfo=timezone.utc)
+    assert mod.backup_path(deck, now=now).name == deck.name + ".bak.20261228T093000Z"
+    (deck.parent / (deck.name + ".bak.20261228T093000Z")).write_text("x", encoding="utf-8")
+    assert mod.backup_path(deck, now=now).name == deck.name + ".bak.20261228T093000Z-2"
+
+
+def test_a_protected_card_is_not_cut(tmp_path, capsys):
+    mod = _script()
+    text = MIKU.replace("[Commander]", "Protect=Soul Warden\n[Commander]", 1)
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,Harmonize"], "--apply", deck_text=text)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "OWNER RULE: protected_cards: Soul Warden is on the deck's protect list" in out
+    assert deck.read_text(encoding="utf-8") == text
+    assert not deck.with_name(deck.name + ".bak").exists()
+
+
+def test_an_incoming_card_that_is_banned_off_colour_or_unknown_is_refused(tmp_path, capsys):
+    """Trostani is green and white. Channel is banned in Commander (the
+    bundled list), Counterspell is blue, and a name that resolves to
+    nothing cannot be checked at all."""
+    mod = _script()
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,Channel"], "--apply")
+    out = capsys.readouterr().out
+    assert "REFUSED: Channel is banned in Commander" in out and "fits B3" not in out
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,Counterspell"], "--apply")
+    out = capsys.readouterr().out
+    assert ("REFUSED: Counterspell is outside the commander's colour identity (GW): "
+            "it adds U") in out
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,No Such Card Here"], "--apply")
+    out = capsys.readouterr().out
+    assert "REFUSED: No Such Card Here could not be resolved from the local card cache" in out
+    assert deck.read_text(encoding="utf-8") == MIKU and "refused 1" in out
+    # The escape hatch says what was not checked and goes on.
+    rc, deck = _run(mod, tmp_path, ["Soul Warden,No Such Card Here"], "--allow-unresolved")
+    out = capsys.readouterr().out
+    assert "not checked: No Such Card Here could not be resolved" in out
+    assert "REFUSED" not in out
+
+
+def test_swap_list_with_a_byte_order_mark_a_bad_header_or_a_blank_cell(tmp_path, capsys):
+    mod = _script()
+    good = tmp_path / "bom.csv"
+    good.write_bytes("\ufeffdeck,card_out,card_in\nA [B3].dck,Soul Warden,Harmonize\n"
+                     .encode("utf-8"))
+    assert mod.read_swaps(good) == {"A [B3].dck": [("Soul Warden", "Harmonize")]}
+    assert mod.read_targets(good) == {}
+
+    import pytest
+    typo = tmp_path / "typo.csv"
+    typo.write_text("deck,cardout,card_in\nA [B3].dck,Soul Warden,Harmonize\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing column"):
+        mod.read_swaps(typo)
+    blank = tmp_path / "blank.csv"
+    blank.write_text("deck,card_out,card_in\nA [B3].dck,Soul Warden,Harmonize\n"
+                     "A [B3].dck,,Cultivate\n,Boon Reflection,Farseek\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 3: blank card_out; line 4: blank deck"):
+        mod.read_swaps(blank)
+    # The command says so, writes nothing and exits 2.
+    d = tmp_path / "decks"
+    d.mkdir()
+    assert mod.main([str(blank), "--deck-dir", str(d), "--apply"], card_lookup=card_lookup) == 2
+    assert "swap list not usable, nothing done" in capsys.readouterr().err
+
+
+def test_swap_list_that_cuts_sol_ring_is_refused_in_one_colour(tmp_path, capsys):
+    """Krenko is mono red: the fixing-rock rule does not apply, the
+    standing Sol Ring rule does."""
+    mod = _script()
+    deck = "[metadata]\nName=T\n[Commander]\n1 Krenko, Mob Boss\n[Main]\n1 Sol Ring\n98 Mountain\n"
+    rc, path = _run(mod, tmp_path, ["Sol Ring,Mind Stone"], "--apply", deck_text=deck,
+                    name="[USER] T [B4].dck")
+    out = capsys.readouterr().out
+    assert "OWNER RULE: sol_ring: Sol Ring is never cut" in out
+    assert path.read_text(encoding="utf-8") == deck

@@ -518,10 +518,15 @@ def build_dashboard(
     except OSError:
         pass
 
-    # Cross-reference deck names against the Game Changers list AND
-    # the doctor module's banned-in-Commander set if it exposes one.
+    # Cross-reference deck names against the Game Changers list and the
+    # Commander ban status of each card.
     in_deck_gcs: list[str] = []
     illegal: list[str] = []
+    # Cards whose ban status could not be read. Until proven otherwise
+    # that is every card: "all legal" is only said of a deck that was
+    # checked in full.
+    legality_names = list(dict.fromkeys(list(commander_names) + deck_card_names))
+    unverified_cards: list[str] = sorted(legality_names)
     try:
         from .game_changers import load_game_changers
         from .staples import UNIVERSAL_STAPLES_LC
@@ -549,10 +554,18 @@ def build_dashboard(
             flush=True,
         )
     try:
-        from . import doctor as _doctor
-        banned = getattr(_doctor, "BANNED_IN_COMMANDER", None)
-        if banned:
-            illegal = sorted(set(deck_card_names) & set(banned))
+        # The same check /api/deck_audit runs (web/routes_decks.py):
+        # ``legalities.commander`` of each card's local snapshot, never the
+        # network (this runs inside a web request). This used to read
+        # ``doctor.BANNED_IN_COMMANDER``, a name that exists nowhere, so
+        # the list was always empty and every deck read "all legal".
+        from .deck_legality import scan_banned
+        scan = scan_banned(
+            legality_names,
+            lookup=lambda card: lookup_card(card, cache_only=True))
+        if scan is not None:
+            illegal = list(scan.banned)
+            unverified_cards = list(scan.unverified)
     except Exception as exc:  # noqa: BLE001 — dashboard must not fail on legality probes
         print(
             f"[dashboard] banned-list probe failed "
@@ -595,7 +608,11 @@ def build_dashboard(
         **_bracket_rules.legality_fields(bracket, in_deck_gcs),
         "illegal_cards": illegal,
         "n_illegal": len(illegal),
-        "all_legal": len(illegal) == 0,
+        # Cards with no readable ban status in the local snapshots. A deck
+        # with any of these is not vouched for: ``all_legal`` is False.
+        "unverified_cards": unverified_cards,
+        "n_unverified": len(unverified_cards),
+        "all_legal": not illegal and not unverified_cards,
         "deck_total": deck_total,
         "deck_target": 100,
         "deck_size_ok": deck_total == 100,
@@ -627,6 +644,15 @@ def build_dashboard(
             flush=True,
         )
 
+    # One call per meaning, the same inputs for both. ``bracket`` used to
+    # leave out the Permanent Fast Mana count that ``inferred_bracket``
+    # passed, so an untagged deck could show two different guesses.
+    n_fast_mana = len(legality["permanent_fast_mana"])
+    tile_bracket = _power_bracket(
+        avg_cmc, n_game_changers, bracket, archetype, n_fast_mana=n_fast_mana)
+    inferred_bracket = _power_bracket(
+        avg_cmc, n_game_changers, None, archetype, n_fast_mana=n_fast_mana)
+
     return DashboardData(
         commander={
             "name": primary_commander,
@@ -644,26 +670,16 @@ def build_dashboard(
             # old 1..10 power-level scale. Both keys are emitted for
             # backwards-compat with any client still reading
             # `power_level` — both contain the same bracket integer.
-            "bracket": _power_bracket(
-                avg_cmc, n_game_changers, bracket, archetype,
-            ),
-            "bracket_name": BRACKET_NAMES.get(
-                _power_bracket(avg_cmc, n_game_changers, bracket, archetype),
-                "Unknown",
-            ),
-            "power_level": _power_bracket(
-                avg_cmc, n_game_changers, bracket, archetype,
-            ),
+            "bracket": tile_bracket,
+            "bracket_name": BRACKET_NAMES.get(tile_bracket, "Unknown"),
+            "power_level": tile_bracket,
             # Heuristic guess in isolation — what the deck *looks like*
             # without the user's declared override. UI can compare to
             # `bracket` and warn if they diverge (e.g. user declared
             # B3 but the deck has 5 game-changers and goldfishes like
             # B4). Stable shape: always set, even when bracket is also
             # the heuristic's value.
-            "inferred_bracket": _power_bracket(
-                avg_cmc, n_game_changers, None, archetype,
-                n_fast_mana=len(legality["permanent_fast_mana"]),
-            ),
+            "inferred_bracket": inferred_bracket,
             "n_game_changers": n_game_changers,
             "est_price_usd": round(total_price, 2),
             # Non-land cards only (lands are excluded from the tile's price

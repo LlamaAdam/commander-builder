@@ -1,0 +1,28 @@
+{
+ "_provenance": {
+  "source": "local Scryfall card snapshots, C:\\dev\\mtg_cards\\oracle_snapshots (the tool's own card cache; this row is stored there in the trimmed shape shown)",
+  "copied": "2026-12-28, the card object whole and unchanged (json.loads of the snapshot file)",
+  "why": "a card that is banned in Commander, for the swap list's incoming-card check",
+  "files": {
+   "Channel": {
+    "file": "channel.json",
+    "sha256": "66968ae2383a6db254a7f3dd6381b213af9cfb3a93194ca4a8759784645ea36a"
+   }
+  }
+ },
+ "cards": {
+  "Channel": {
+   "name": "Channel",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Until end of turn, any time you could activate a mana ability, you may pay 1 life. If you do, add {C}.",
+   "colors": [
+    "G"
+   ],
+   "color_identity": [
+    "G"
+   ],
+   "mana_cost": "{G}{G}"
+  }
+ }
+}

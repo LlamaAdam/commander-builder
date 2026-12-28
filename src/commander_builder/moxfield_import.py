@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Optional
 
 from .dck_meta import rewrite_name_to_stem, stamp_name_preserving_display
+from .dck_utils import read_deck_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DECK_OUT_DIR = REPO_ROOT / "vendor" / "forge" / "userdata" / "decks" / "commander"
@@ -194,6 +195,70 @@ def lookup_moxfield_card_id(card_name: str) -> Optional[str]:
     return None
 
 
+def _like_count(entry: dict) -> int:
+    """Like count of a Moxfield search row or deck JSON; 0 when absent."""
+    for key in ("likeCount", "likes"):
+        value = entry.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return int(value)
+    return 0
+
+
+def _search_top_liked_for_commander(
+    card_id: str, bracket: Optional[int], page_size: int,
+) -> list[dict]:
+    """Deck-search rows for one commander card id, most liked first.
+
+    Sends ``sortType=likes`` like every other search here (``sortColumn``
+    is not a parameter the endpoint knows, so the order it gave back was
+    not by likes). The rows are sorted again by like count on this side,
+    so the order does not depend on the server honoring the sort. The
+    sort is stable: rows with the same count, or with no count at all,
+    keep the server's order. Raises whatever ``_http_get_json`` raises.
+    """
+    params = {
+        "pageNumber": "1",
+        "pageSize": str(page_size),
+        "sortType": "likes",
+        "sortDirection": "descending",
+        "fmt": "commander",
+        "commanderCardId": card_id,
+    }
+    if bracket and 1 <= bracket <= 5:
+        params["bracket"] = str(bracket)
+    url = f"{SEARCH_BASE}?{urllib.parse.urlencode(params)}"
+    payload = _http_get_json(url)
+    rows = [r for r in (payload.get("data", []) or []) if isinstance(r, dict)]
+    return sorted(rows, key=_like_count, reverse=True)
+
+
+def _entry_commander_names(entry: dict) -> list[str]:
+    """Lowercased commander names of one search row."""
+    return [
+        (c.get("name") or "").lower()
+        for c in (entry.get("commanders", []) or [])
+        if isinstance(c, dict)
+    ]
+
+
+def _commander_matches(target_lower: str, names: list[str]) -> bool:
+    return target_lower in names or any(target_lower in n for n in names)
+
+
+def _bracket_mismatch(deck_json: dict, bracket: Optional[int]) -> Optional[int]:
+    """The deck's own bracket when a bracket was requested and the deck
+    is not in it, else ``None``. Moxfield's search-side ``bracket``
+    filter is loose (it returns near-bracket decks too), so each fetched
+    deck is checked with ``resolve_bracket``. A deck whose bracket cannot
+    be read counts as a mismatch (reported as 0)."""
+    if not (bracket and 1 <= bracket <= 5):
+        return None
+    actual = resolve_bracket(deck_json)
+    if actual == bracket:
+        return None
+    return actual or 0
+
+
 def find_top_liked_deck_for_commander(
     commander_name: str,
     bracket: Optional[int] = None,
@@ -205,11 +270,13 @@ def find_top_liked_deck_for_commander(
     build without making the user paste a URL.
 
     Strategy:
-      1. Resolve the commander name → Moxfield card ID via card-search.
-      2. Search decks filtered by `commanderCardId` + sort by likes desc.
-      3. Confirm the top hit's commander matches (defensive — sometimes the
-         search returns near-matches even with the ID filter).
-      4. Fetch the full deck JSON via the existing `fetch_deck`.
+      1. Resolve the commander name to a Moxfield card ID via card-search.
+      2. Search decks filtered by `commanderCardId`, most liked first.
+      3. Take the first row whose commander matches. A row for another
+         commander is never used: there is no "top result anyway"
+         fallback.
+      4. Fetch the full deck JSON via `fetch_deck`; when a bracket was
+         requested, skip a deck that is not in that bracket.
 
     Returns None on any failure. `verbose=True` prints each step's outcome
     so users can diagnose why it didn't find a deck."""
@@ -222,19 +289,8 @@ def find_top_liked_deck_for_commander(
     if verbose:
         print(f"  [moxfield] commander card ID: {card_id}", file=sys.stderr, flush=True)
 
-    params = {
-        "pageNumber": "1",
-        "pageSize": str(page_size),
-        "sortColumn": "likes",
-        "sortDirection": "descending",
-        "fmt": "commander",
-        "commanderCardId": card_id,
-    }
-    if bracket and 1 <= bracket <= 5:
-        params["bracket"] = str(bracket)
-    url = f"{SEARCH_BASE}?{urllib.parse.urlencode(params)}"
     try:
-        payload = _http_get_json(url)
+        results = _search_top_liked_for_commander(card_id, bracket, page_size)
     except Exception as exc:
         # Printed unconditionally (not gated on ``verbose``): the search
         # dying takes the WHOLE capability with it, and the caller only
@@ -244,43 +300,38 @@ def find_top_liked_deck_for_commander(
               file=sys.stderr, flush=True)
         print(MOXFIELD_ONLY_NOTE, file=sys.stderr, flush=True)
         return None
-    results = payload.get("data", []) or []
     if verbose:
         print(f"  [moxfield] search returned {len(results)} deck(s).", file=sys.stderr, flush=True)
 
     target_lower = commander_name.lower()
     for entry in results:
-        commanders = entry.get("commanders", []) or []
-        names = [(c.get("name") or "").lower() for c in commanders]
-        if target_lower in names or any(target_lower in n for n in names):
-            pid = entry.get("publicId") or entry.get("id")
-            if not pid:
-                continue
-            try:
-                return fetch_deck(pid)
-            except Exception as exc:
-                if verbose:
-                    print(f"  [moxfield] fetch_deck({pid}) failed: {exc}", file=sys.stderr, flush=True)
-                continue
-
-    # Even without a strict commander-name match, the top result by likes
-    # was filtered by commanderCardId so it's almost certainly correct.
-    # Fall back to the top result.
-    if results:
-        pid = results[0].get("publicId") or results[0].get("id")
-        if pid:
-            try:
-                return fetch_deck(pid)
-            except Exception as exc:
-                # Match the verbose-logging shape of the strict-match
-                # loop above — without this, the fallback path was the
-                # only silent failure in the whole resolver.
-                if verbose:
-                    print(
-                        f"  [moxfield] fallback fetch_deck({pid}) failed: "
-                        f"{type(exc).__name__}: {exc}",
-                        file=sys.stderr, flush=True,
-                    )
+        if not _commander_matches(target_lower, _entry_commander_names(entry)):
+            continue
+        pid = entry.get("publicId") or entry.get("id")
+        if not pid:
+            continue
+        try:
+            deck_json = fetch_deck(pid)
+        except Exception as exc:
+            if verbose:
+                print(f"  [moxfield] fetch_deck({pid}) failed: {exc}", file=sys.stderr, flush=True)
+            continue
+        actual = _bracket_mismatch(deck_json, bracket)
+        if actual is not None:
+            if verbose:
+                print(
+                    f"  [moxfield] {pid} bracket={actual} mismatched "
+                    f"requested {bracket}; skipping.",
+                    file=sys.stderr, flush=True,
+                )
+            continue
+        return deck_json
+    if verbose and results:
+        print(
+            f"  [moxfield] no usable deck for {commander_name!r} among "
+            f"{len(results)} result(s).",
+            file=sys.stderr, flush=True,
+        )
     return None
 
 
@@ -297,13 +348,14 @@ def find_top_liked_decks_for_commander(
     the references whose card overlap drives the recommendation.
 
     Strategy mirrors the singular variant:
-      1. Resolve commander → Moxfield card ID via card-search.
-      2. Search decks filtered by ``commanderCardId`` + sort by likes
-         desc, optionally narrowed to a bracket.
+      1. Resolve commander to a Moxfield card ID via card-search.
+      2. Search decks filtered by ``commanderCardId``, most liked first,
+         optionally narrowed to a bracket.
       3. Walk the result list, fetching each deck's full JSON until we
          have ``n`` distinct decks. Skip duplicate ``publicId`` (paging
-         glitches occasionally return the same deck twice) and individual
-         fetch failures (one 4xx shouldn't kill the whole set).
+         glitches occasionally return the same deck twice), individual
+         fetch failures (one 4xx shouldn't kill the whole set) and, when
+         a bracket was requested, decks that are not in it.
 
     Returns ``[]`` on any unrecoverable failure (no card-ID, search
     error, all fetches failed). Callers fall back to a sparser source.
@@ -317,21 +369,11 @@ def find_top_liked_decks_for_commander(
                   file=sys.stderr, flush=True)
         return []
 
-    params = {
-        "pageNumber": "1",
+    try:
         # Pull a bigger search window than ``n`` so duplicates and
         # commander-mismatches don't shrink the result below the goal.
-        "pageSize": str(max(n * 3, 15)),
-        "sortColumn": "likes",
-        "sortDirection": "descending",
-        "fmt": "commander",
-        "commanderCardId": card_id,
-    }
-    if bracket and 1 <= bracket <= 5:
-        params["bracket"] = str(bracket)
-    url = f"{SEARCH_BASE}?{urllib.parse.urlencode(params)}"
-    try:
-        payload = _http_get_json(url)
+        results = _search_top_liked_for_commander(
+            card_id, bracket, max(n * 3, 15))
     except Exception as exc:
         # Unconditional for the same reason as the singular variant above:
         # a dead search is a dead capability, and the bracket-peers advisor
@@ -340,7 +382,6 @@ def find_top_liked_decks_for_commander(
               file=sys.stderr, flush=True)
         print(MOXFIELD_ONLY_NOTE, file=sys.stderr, flush=True)
         return []
-    results = payload.get("data", []) or []
     if verbose:
         print(f"  [moxfield] search returned {len(results)} candidate(s).",
               file=sys.stderr, flush=True)
@@ -354,14 +395,11 @@ def find_top_liked_decks_for_commander(
         pid = entry.get("publicId") or entry.get("id")
         if not pid or pid in seen_ids:
             continue
-        # Best-effort commander match. If the search already filtered by
-        # commanderCardId, a near-miss here is rare; when it does happen
-        # the deck is probably still close enough, but we prefer strict
-        # matches first.
-        commanders = entry.get("commanders", []) or []
-        names = [(c.get("name") or "").lower() for c in commanders]
-        if names and not (target_lower in names
-                          or any(target_lower in n2 for n2 in names)):
+        # Best-effort commander match. A row that lists commanders must
+        # list this one; a row that lists none is kept (the search was
+        # already filtered by commanderCardId).
+        names = _entry_commander_names(entry)
+        if names and not _commander_matches(target_lower, names):
             continue
         try:
             deck_json = fetch_deck(pid)
@@ -370,24 +408,15 @@ def find_top_liked_decks_for_commander(
                 print(f"  [moxfield] fetch_deck({pid}) failed: {exc}",
                       file=sys.stderr, flush=True)
             continue
-        # Bracket re-verification. Moxfield's search-side `bracket`
-        # filter is documented as loose — it surfaces near-bracket
-        # decks too — so a B4 audit could otherwise read recs from
-        # B3/B5 decks mixed in, defeating the whole point of sourcing
-        # from same-bracket builds. When a bracket filter is active,
-        # check resolve_bracket() (which prefers Moxfield's confirmed
-        # `bracket` field, then userBracket, then autoBracket) and
-        # drop mismatches.
-        if bracket and 1 <= bracket <= 5:
-            actual = resolve_bracket(deck_json)
-            if actual != bracket:
-                if verbose:
-                    print(
-                        f"  [moxfield] {pid} bracket={actual} mismatched "
-                        f"requested {bracket}; dropping.",
-                        file=sys.stderr, flush=True,
-                    )
-                continue
+        actual = _bracket_mismatch(deck_json, bracket)
+        if actual is not None:
+            if verbose:
+                print(
+                    f"  [moxfield] {pid} bracket={actual} mismatched "
+                    f"requested {bracket}; dropping.",
+                    file=sys.stderr, flush=True,
+                )
+            continue
         seen_ids.add(pid)
         decks.append(deck_json)
     return decks
@@ -753,6 +782,13 @@ def resolve_bracket(deck_json: dict) -> int:
     return 0
 
 
+#: Filename tag for a deck whose bracket is not known. It was " [B?]",
+#: but "?" is not allowed in a Windows filename, so importing a deck with
+#: no bracket set failed with OSError there. Readers still accept the
+#: old tag on files written elsewhere.
+UNKNOWN_BRACKET_TAG = " [B0]"
+
+
 def deck_destination(
     deck_name: str,
     bracket: int,
@@ -766,7 +802,7 @@ def deck_destination(
     prefix so the orchestrator can distinguish them from the opponent pool.
     Subfolders were tried first, but Forge 2.0.12 sim mode doesn't recurse them.
     """
-    bracket_suffix = f" [B{bracket}]" if bracket else " [B?]"
+    bracket_suffix = f" [B{bracket}]" if bracket else UNKNOWN_BRACKET_TAG
     prefix = "[USER] " if is_user else ""
     return base / f"{prefix}{safe_filename(deck_name)}{bracket_suffix}.dck"
 
@@ -777,7 +813,7 @@ def deck_destination(
 # (status._count_decks, _existing_moxfield_ids, the orchestrator's deck
 # filters) matches on the ` [B<n>].dck` filename SUFFIX, so a name like
 # `Foo [B3] (2).dck` would be invisible to all of them.
-_BRACKET_TAG_STEM = re.compile(r"^(?P<base>.+)(?P<tag> \[B[1-5?]\])$")
+_BRACKET_TAG_STEM = re.compile(r"^(?P<base>.+)(?P<tag> \[B[0-5?]\])$")
 
 
 def _uniquify(path: Path) -> Path:
@@ -839,8 +875,15 @@ def _rename_for_bracket_drift(
       paths that won't rewrite the file's content afterwards.
     - ``id_map`` entries pointing at the old path are repointed so bulk
       loops sharing the map keep resolving this id to a real file.
+    - The primer sidecar (`<stem>.primer.md`) is found by the deck's stem,
+      so it is renamed with the deck (see ``_move_primer_sidecar``).
     """
     if not 1 <= bracket <= 5:
+        return path
+    if _lineage_root(path.stem)[1] is not None:
+        # A ` v<N>` copy is a frozen snapshot: it keeps its name, stale
+        # tag included. (The id map hands one out only when the base
+        # file is gone.)
         return path
     m = _BRACKET_TAG_STEM.match(path.stem)
     if m is None:
@@ -853,11 +896,70 @@ def _rename_for_bracket_drift(
     path.rename(target)
     rewrite_name_to_stem(target)
     print(f"  bracket changed: renamed {path.name} -> {target.name}")
+    _move_primer_sidecar(path, target)
     if id_map is not None:
         for pid, p in id_map.items():
             if p == path:
                 id_map[pid] = target
     return target
+
+
+def _read_dck_tolerant(path: Path) -> str:
+    """Read a deck file for the import paths: ``dck_utils.read_deck_text``
+    (a file that is not valid UTF-8 is decoded with replacement and a
+    warning, never a ``UnicodeDecodeError``) with line ends normalized to
+    ``\n`` the way ``Path.read_text`` gives them. ``read_deck_text``
+    decodes raw bytes, so on Windows its text keeps ``\r\n``; the
+    metadata patterns here match whole lines and would carry the ``\r``
+    into the rewritten file. ``OSError`` still propagates."""
+    return read_deck_text(path).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _move_primer_sidecar(old_deck: Path, new_deck: Path) -> None:
+    """Rename ``<old stem>.primer.md`` to ``<new stem>.primer.md`` after
+    the deck file itself was renamed. Without this the primer stays
+    behind under the old stem and every reader, which looks beside the
+    deck's current name, finds none.
+
+    A sidecar already sitting at the new name is never overwritten, and
+    a failed rename is reported, not raised: the deck rename already
+    happened and stands either way."""
+    from .primer import primer_sidecar_path
+
+    old_side = primer_sidecar_path(old_deck)
+    new_side = primer_sidecar_path(new_deck)
+    if not old_side.exists():
+        return
+    if new_side.exists():
+        print(
+            f"  WARN: primer {old_side.name} not renamed: {new_side.name} "
+            f"already exists.",
+            file=sys.stderr, flush=True,
+        )
+        return
+    try:
+        old_side.rename(new_side)
+    except OSError as exc:
+        print(
+            f"  WARN: primer {old_side.name} could not be renamed "
+            f"({type(exc).__name__}: {exc}).",
+            file=sys.stderr, flush=True,
+        )
+        return
+    print(f"  primer renamed {old_side.name} -> {new_side.name}")
+
+
+def _base_path_for_versioned(versioned: Path, bracket: int) -> Path:
+    """Where the live base file goes when only a frozen ` v<N>` copy of a
+    deck is left on disk: the copy's own name without the version token,
+    tagged with the incoming bracket (the copy's tag when the incoming
+    bracket is unknown). Keeping the copy's root keeps the two files one
+    lineage. A different file already at that name is never overwritten
+    (``_uniquify``)."""
+    root, _ver = _lineage_root(versioned.stem)
+    m = _BRACKET_TAG_STEM.match(versioned.stem)
+    tag = f" [B{bracket}]" if 1 <= bracket <= 5 else (m.group("tag") if m else "")
+    return _uniquify(versioned.with_name(f"{root}{tag}{versioned.suffix}"))
 
 
 def _moxfield_id_from_text(text: str) -> Optional[str]:
@@ -892,7 +994,9 @@ def _read_moxfield_id(path: Path) -> Optional[str]:
     None when the file is unreadable or predates the publicId-in-metadata
     patch — callers must treat that as "identity unknown", not "different"."""
     try:
-        text = path.read_text(encoding="utf-8")
+        # Tolerant read: one deck saved in another encoding must not stop
+        # the scan of the whole folder with a UnicodeDecodeError.
+        text = _read_dck_tolerant(path)
     except OSError:
         return None
     return _moxfield_id_from_text(text)
@@ -1216,8 +1320,19 @@ def import_deck(
         # The bracket lives in the filename for every bracket consumer, so
         # when Moxfield's bracket drifted since the last pull the tag must
         # follow (rename BEFORE reading, so the merge sees the final file).
-        out_path = _rename_for_bracket_drift(same_path, bracket)
-        dck = _merge_local_metadata(out_path.read_text(encoding="utf-8"), dck)
+        #
+        # When the base file is gone and only a ` v<N>` copy records the
+        # id, the map hands back that copy. It is frozen: it is read for
+        # its local metadata and left as it is, and the fresh pull is
+        # written as a new base file beside it.
+        if _lineage_root(same_path.stem)[1] is not None:
+            out_path = _base_path_for_versioned(same_path, bracket)
+            print(f"  {same_path.name} is a frozen version; writing a new "
+                  f"base file {out_path.name}")
+            dck = _merge_local_metadata(_read_dck_tolerant(same_path), dck)
+        else:
+            out_path = _rename_for_bracket_drift(same_path, bracket)
+            dck = _merge_local_metadata(_read_dck_tolerant(out_path), dck)
     else:
         # No file IN THIS ROLE records this id (a cross-role copy may well
         # exist — that's fine, this import proceeds as new). "same" can't
@@ -1526,6 +1641,7 @@ def _write_deck(
         # shared id_map) — otherwise _bracket_from_filename serves the old
         # bracket to the curator forever, since every future harvest would
         # take this same skip path.
+        # (A frozen ` v<N>` copy is never renamed: see the helper.)
         same_path = _rename_for_bracket_drift(same_path, bracket, id_map=id_map)
         print(f"  SKIP {same_path.name} (same Moxfield deck already on disk)")
         return None

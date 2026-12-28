@@ -147,8 +147,10 @@
       const openDeck = () => {
         activateSection("decks");
         // Trigger deck selection in app.js if available.
+        // li is null when the sidebar filter hides this deck. The deck
+        // still opens: selectDeck finds its own row to highlight, if any.
         const li = document.querySelector('.deck-list li[data-id="' + CSS.escape(id) + '"]');
-        if (li && typeof selectDeck === "function") {  // eslint-disable-line no-undef
+        if (typeof selectDeck === "function") {  // eslint-disable-line no-undef
           selectDeck(id, li);
         }
       };

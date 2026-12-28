@@ -500,7 +500,12 @@ def test_other_tags_against_scryfalls_tags():
     assert len(in_search("f:commander otag:ramp")) == 661
     assert tagged("f:commander otag:ramp", "ramp") == 566
     assert len(in_search("f:commander otag:removal")) == 684
-    assert tagged("f:commander otag:removal", "removal") == 426
+    # 426 until 2026-12-28. Three cards whose only "removal" was damage
+    # aimed at a player are no longer counted: Boros Charm ("deals 4
+    # damage to target player or planeswalker"), Ral, Storm Conduit
+    # ("to target opponent or planeswalker") and Urabrask ("to target
+    # opponent").
+    assert tagged("f:commander otag:removal", "removal") == 423
     assert len(in_search("f:commander otag:board-wipe")) == 347
     assert tagged("f:commander otag:board-wipe", "wipe") == 254
     assert len(in_search("f:commander otag:graveyard-hate")) == 344

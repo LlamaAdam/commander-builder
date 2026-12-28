@@ -281,14 +281,21 @@ def front_oracle(card: dict) -> str:
 def normalise(card: dict) -> str:
     """Lowercased front-face text with reminder text removed and the
     card's own name replaced by ``~`` (full name, the part before a
-    comma, and a legendary's first name: "Whenever Edgar attacks")."""
+    comma, and a legendary's first name: "Whenever Edgar attacks", unless
+    that word is one of the card's subtypes: "Sliver creatures")."""
     text = front_oracle(card)
     name = front_name(card)
     names = [name]
     if "," in name:
         names.append(name.split(",", 1)[0].strip())
     first = name.split(" ", 1)[0].strip(",")
-    if "legendary" in front_type_line(card).lower() and len(first) >= 4:
+    type_line = front_type_line(card)
+    # Not a first word that is one of the card's own subtypes: Sliver
+    # Hivelord's "Sliver creatures you control" speaks of Slivers, not of
+    # the card, and "~ creatures you control" reads as nothing.
+    subtypes = {t.lower() for t in _own_subtypes(type_line)}
+    if "legendary" in type_line.lower() and len(first) >= 4 \
+            and first.lower() not in subtypes:
         names.append(first)
     for alias in names:
         if alias:

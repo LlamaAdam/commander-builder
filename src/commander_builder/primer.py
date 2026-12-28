@@ -448,6 +448,11 @@ def _strip_machine_blocks(raw: str) -> str:
 _SIDECAR_DECODE_WARNED: set[str] = set()
 
 
+def _normalise_newlines(text: str) -> str:
+    """``text`` with ``\r\n`` and bare ``\r`` line ends turned into ``\n``."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _read_sidecar_text(dck_path: Path) -> Optional[str]:
     """The raw sidecar text beside ``dck_path``, or ``None`` when absent /
     unreadable. UTF-8 strict first; a file that is not valid UTF-8 (the
@@ -466,7 +471,11 @@ def _read_sidecar_text(dck_path: Path) -> Optional[str]:
     except OSError:
         return None
     try:
-        return raw.decode("utf-8")
+        # Line ends are normalised to "\n": the sidecar is written in text
+        # mode, so on Windows it holds "\r\n", and every block pattern in
+        # this module matches "\n" only. Without this the source and
+        # card-link blocks were never recognised on Windows.
+        return _normalise_newlines(raw.decode("utf-8"))
     except UnicodeDecodeError as exc:
         key = str(path)
         if key not in _SIDECAR_DECODE_WARNED:
@@ -478,7 +487,7 @@ def _read_sidecar_text(dck_path: Path) -> Optional[str]:
                 f"replaced with U+FFFD. Re-save the sidecar as UTF-8.",
                 file=sys.stderr, flush=True,
             )
-        return raw.decode("utf-8", errors="replace")
+        return _normalise_newlines(raw.decode("utf-8", errors="replace"))
 
 
 def read_primer_sidecar(dck_path: Path) -> Optional[str]:

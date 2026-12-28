@@ -379,6 +379,127 @@ def test_transient_failure_is_never_cached(isolated_cache, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# In-process negative cache: an empty or failed fetch is not paid for twice
+# ---------------------------------------------------------------------------
+
+def test_failed_entries_fetch_is_remembered_in_process(
+        isolated_cache, monkeypatch):
+    monkeypatch.setattr(et.time, "sleep", lambda s: None)
+    calls = []
+
+    def fetch(url, payload):
+        calls.append(payload)
+        raise urllib.error.URLError("no route to host")
+
+    assert fetch_commander_entries("Kinnan", fetch_json=fetch) == (None, [])
+    assert fetch_commander_entries("Kinnan", fetch_json=fetch) == (None, [])
+
+    assert len(calls) == 1
+    assert not list(isolated_cache.glob("*.json"))  # still nothing on disk
+
+
+def test_empty_entries_are_remembered_with_their_stats(isolated_cache):
+    calls = []
+    fetch = make_fetcher({"data": {"commander": dict(
+        commander_node(), entries=conn([]))}}, record=calls)
+
+    first = fetch_commander_entries("Kinnan", fetch_json=fetch)
+    second = fetch_commander_entries("Kinnan", fetch_json=fetch)
+
+    assert len(calls) == 1
+    assert second == first
+    assert second[0].name == "Kinnan, Bonder Prodigy" and second[1] == []
+    assert not list(isolated_cache.glob("*.json"))
+
+
+def test_empty_commander_list_is_remembered_in_process(isolated_cache):
+    calls = []
+    fetch = make_fetcher({"data": {"commanders": conn([])}}, record=calls)
+
+    assert fetch_top_commanders(n=5, fetch_json=fetch) == []
+    assert fetch_top_commanders(n=5, fetch_json=fetch) == []
+
+    assert len(calls) == 1
+    assert not list(isolated_cache.glob("*.json"))
+
+
+def test_failed_commander_list_is_remembered_in_process(monkeypatch):
+    monkeypatch.setattr(et.time, "sleep", lambda s: None)
+    calls = []
+
+    def fetch(url, payload):
+        calls.append(payload)
+        raise urllib.error.URLError("no route to host")
+
+    assert fetch_top_commanders(n=5, fetch_json=fetch) == []
+    assert fetch_top_commanders(n=5, fetch_json=fetch) == []
+
+    assert len(calls) == 1
+
+
+def test_negative_cache_is_per_request():
+    calls = []
+    fetch = make_fetcher({"errors": [{"message": "Commander not found"}],
+                          "data": {"commander": None}}, record=calls)
+
+    fetch_commander_entries("Nope", fetch_json=fetch)
+    fetch_commander_entries("Also Nope", fetch_json=fetch)
+
+    assert len(calls) == 2
+
+
+def test_negative_cache_expires_after_ten_minutes(monkeypatch):
+    now = {"t": 5000.0}
+    monkeypatch.setattr(et.time, "monotonic", lambda: now["t"])
+    calls = []
+    fetch = make_fetcher({"data": {"commanders": conn([])}}, record=calls)
+
+    fetch_top_commanders(n=5, fetch_json=fetch)
+    now["t"] += 9 * 60
+    fetch_top_commanders(n=5, fetch_json=fetch)
+    assert len(calls) == 1
+
+    now["t"] += 2 * 60
+    fetch_top_commanders(n=5, fetch_json=fetch)
+    assert len(calls) == 2
+
+
+def test_clear_negative_cache_makes_the_next_call_ask_again():
+    calls = []
+    fetch = make_fetcher({"data": {"commanders": conn([])}}, record=calls)
+    fetch_top_commanders(n=5, fetch_json=fetch)
+
+    et.clear_negative_cache()
+    fetch_top_commanders(n=5, fetch_json=fetch)
+
+    assert len(calls) == 2
+
+
+def test_cache_false_ignores_the_negative_cache():
+    calls = []
+    fetch = make_fetcher({"data": {"commanders": conn([])}}, record=calls)
+
+    fetch_top_commanders(n=5, fetch_json=fetch)
+    fetch_top_commanders(n=5, fetch_json=fetch, cache=False)
+
+    assert len(calls) == 2
+
+
+def test_a_good_fetch_after_the_negative_window_is_served(monkeypatch):
+    now = {"t": 5000.0}
+    monkeypatch.setattr(et.time, "monotonic", lambda: now["t"])
+    empty = make_fetcher({"data": {"commander": dict(
+        commander_node(), entries=conn([]))}})
+    good = make_fetcher({"data": {"commander": dict(
+        commander_node(), entries=conn([entry_node()]))}})
+
+    assert fetch_commander_entries("Kinnan", fetch_json=empty)[1] == []
+    now["t"] += 11 * 60
+
+    assert len(fetch_commander_entries("Kinnan", fetch_json=good)[1]) == 1
+
+
+# ---------------------------------------------------------------------------
 # card_presence (pure)
 # ---------------------------------------------------------------------------
 
