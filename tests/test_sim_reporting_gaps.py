@@ -354,6 +354,16 @@ def _soak_gauntlet_rows(tmp_path, monkeypatch) -> list[dict]:
     return _rows(s.args.out)
 
 
+def test_soak_gauntlet_rows_record_how_a_batch_with_timeouts_ended(tmp_path, monkeypatch):
+    """Since 2026-12-28 a timed-out game no longer ends the batch, so a row
+    says how many games were asked for and whether timeouts cut it short
+    (additive keys beside the existing counters)."""
+    base_row, v2_row = _soak_gauntlet_rows(tmp_path, monkeypatch)
+    assert (base_row["games_requested"], base_row["stopped_on_timeouts"]) == (2, False)
+    assert (v2_row["games_requested"], v2_row["stopped_on_timeouts"]) == (2, False)
+    assert (v2_row["games"], v2_row["timeouts"], v2_row["timeouts_excluded"]) == (1, 1, 1)
+
+
 def test_v2_soak_row_says_whether_its_added_cards_were_played(tmp_path, monkeypatch):
     base_row, v2_row = _soak_gauntlet_rows(tmp_path, monkeypatch)
     assert base_row["role"] == "base" and base_row["added_card_use"] is None

@@ -64,6 +64,18 @@ _AB_STATUS_LOOP_UNATTRIBUTED = "loop_unattributed"
 # a game Forge would have finished is credited by the salvage policy.
 _AB_TIMEOUT_PER_GAME_SEC = 360
 
+# A timed-out game no longer ends its batch (2026-12-28): every game starts
+# its own JVM, so the games after a hung one are unaffected by it. The
+# timeout is recorded and the batch goes on; this many timeouts IN A ROW
+# stop it, because a matchup that hangs every game would otherwise cost
+# games * 360 s for nothing.
+_AB_MAX_CONSECUTIVE_TIMEOUTS = 3
+
+
+def _timeout_stop_note(consecutive: int, played: int, requested: int) -> str:
+    return (f"stopped after {consecutive} consecutive timeouts "
+            f"({played} of {requested} games run)")
+
 # A timed-out game is almost always a combo loop or AI hang. We credit the
 # game to the "active player" — the seat named in the LAST "Turn:" line of
 # the captured stdout (whose turn it is when the loop happens). Matches the
@@ -141,6 +153,16 @@ class ABResult:
     clock_draw_wins_b: int = 0
     # Label for the timeout scoring behind wins_a/wins_b, like draw_policy.
     timeout_policy: str = "credit_active_seat"
+    # 2026-12-28, ADDITIVE. Until now a timed-out game ended the batch, so
+    # ``timeouts`` was 0 or 1 and a row with a timeout was always short.
+    # Now the batch goes on, so ``timeouts`` can be any count and a row
+    # with timeouts can be full length. ``games`` keeps its meaning (games
+    # run, the timed-out ones included); ``games_requested`` is how many
+    # were asked for (0 = not recorded, an older result), and
+    # ``stopped_on_timeouts`` is True when the batch was cut short by
+    # ``_AB_MAX_CONSECUTIVE_TIMEOUTS`` timeouts in a row.
+    games_requested: int = 0
+    stopped_on_timeouts: bool = False
     # Per-card use of deck B (the NEW list) over the games that printed a
     # game log (2026-12-26, see sim_card_use): which cards it drew, cast
     # and activated. Working data for the "was the added card ever
@@ -234,6 +256,9 @@ def run_ab_simulation(
     b_turns: list[int] = []
     started = time.monotonic()
     result.status = _AB_STATUS_RUNNING
+    result.games_requested = games
+    timeout_notes: list[str] = []
+    consecutive_timeouts = 0
 
     for i in range(games):
         # Alternate seat order — even iters: A first; odd iters: B first.
@@ -280,8 +305,10 @@ def run_ab_simulation(
         # game hitting the per-game wall timeout is almost always a combo loop
         # or AI hang, not a Forge crash. Rather than discarding the whole
         # batch, credit the looping game to the ACTIVE player (the seat in the
-        # last "Turn:" line) and finish 'done'. Games tallied earlier in the
-        # loop are kept. The subprocess is dead, so we can't continue — return.
+        # last "Turn:" line). Games tallied earlier in the loop are kept.
+        # 2026-12-28: the batch then GOES ON with the next game (each game
+        # is its own JVM, so nothing of the hung one carries over); it
+        # stops only after _AB_MAX_CONSECUTIVE_TIMEOUTS timeouts in a row.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
             # Counted as its own outcome whoever (if anyone) is credited.
@@ -302,22 +329,18 @@ def run_ab_simulation(
             else:
                 note = f"loop at game {i + 1} credited to none (no Turn line found)"
             result.games = i + 1
-            result.status = _AB_STATUS_DONE
-            result.error = note
-            # Finalize avg_turns from the games completed BEFORE the timeout —
-            # otherwise a batch that ran several decisive games then looped on
-            # the last one reports avg_turns_a/b = 0.0 (silent data loss).
-            # turn_samples_* records how many games back each mean — the
-            # salvaged win just credited above has NO end_turn, which is
-            # exactly why parallel recombination can't weight by wins.
-            if a_turns:
-                result.avg_turns_a = round(sum(a_turns) / len(a_turns), 2)
-            if b_turns:
-                result.avg_turns_b = round(sum(b_turns) / len(b_turns), 2)
-            result.turn_samples_a = len(a_turns)
-            result.turn_samples_b = len(b_turns)
-            result.duration_sec = round((time.monotonic() - started), 2)
-            return result
+            timeout_notes.append(note)
+            consecutive_timeouts += 1
+            if consecutive_timeouts >= _AB_MAX_CONSECUTIVE_TIMEOUTS:
+                result.stopped_on_timeouts = result.games < games
+                if result.stopped_on_timeouts:
+                    timeout_notes.append(_timeout_stop_note(
+                        consecutive_timeouts, result.games, games))
+                break
+            # The salvaged win credited above has NO end_turn (which is why
+            # parallel recombination weights by turn samples, not wins).
+            continue
+        consecutive_timeouts = 0
 
         # Treat any non-zero exit OR captured (non-timeout) error as a genuine
         # failure for the batch — a real Forge crash / NPE is not a loop, so
@@ -389,6 +412,8 @@ def run_ab_simulation(
     result.turn_samples_a = len(a_turns)
     result.turn_samples_b = len(b_turns)
     result.status = _AB_STATUS_DONE
+    if timeout_notes:
+        result.error = "; ".join(timeout_notes)
     result.duration_sec = round((time.monotonic() - started), 2)
     return result
 
@@ -457,6 +482,15 @@ class GauntletResult:
     clock_draw_wins: int = 0
     clock_draw_losses: int = 0
     timeout_policy: str = "credit_active_seat"
+    # 2026-12-28, ADDITIVE (same change as ABResult): a timed-out game no
+    # longer ends the batch, so ``timeouts`` / ``timeouts_excluded`` can
+    # exceed 1 and a row with timeouts can be full length. ``games`` keeps
+    # its meaning (games in wins + losses + draws; an excluded timeout is
+    # not one of them). ``games_requested`` is how many were asked for
+    # (0 = not recorded), ``stopped_on_timeouts`` is True when
+    # ``_AB_MAX_CONSECUTIVE_TIMEOUTS`` timeouts in a row cut the batch.
+    games_requested: int = 0
+    stopped_on_timeouts: bool = False
     # WORKING DATA: per-card use of the TEST deck over the games that left
     # a game log (2026-12-26, see sim_card_use; same shape and meaning as
     # ``ABResult.card_use_b``). A gauntlet run holds one deck, so there is
@@ -520,6 +554,9 @@ def run_gauntlet_simulation(
     win_turns: list[int] = []
     started = time.monotonic()
     result.status = _AB_STATUS_RUNNING
+    result.games_requested = games
+    timeout_notes: list[str] = []
+    consecutive_timeouts = 0
 
     for i in range(games):
         # Rotate the test deck through all four seats over every 4 games.
@@ -553,20 +590,20 @@ def run_gauntlet_simulation(
         # to attribute (see _AB_STATUS_LOOP_UNATTRIBUTED). The old behavior
         # counted that unattributable game as a DRAW and reported "credited to
         # active seat None" — a misleading error on a phantom game. Now the
-        # hung game is excluded entirely and the row ends as an honest short
-        # 'loop_unattributed' row with the completed games kept. Subprocess is
-        # dead either way, so we stop the batch here with what we have.
+        # hung game is excluded entirely and the row is an honest short
+        # 'loop_unattributed' row with the completed games kept.
+        # 2026-12-28: the batch then GOES ON with the next game (each game
+        # is its own JVM); it stops only after
+        # _AB_MAX_CONSECUTIVE_TIMEOUTS timeouts in a row.
         if sim.timed_out:
             active_seat = _last_active_seat(sim.stdout)
             result.timeouts += 1
             if active_seat is None:
                 result.timeouts_excluded += 1
-                result.games = i
-                result.status = _AB_STATUS_LOOP_UNATTRIBUTED
-                result.error = (
+                timeout_notes.append(
                     f"loop at game {i + 1}: no seat attributable from partial "
                     f"stdout (Forge prints the game log only after a game "
-                    f"completes); kept {i} completed games"
+                    f"completes); kept {result.games} completed games"
                 )
             else:
                 if active_seat == test_seat:
@@ -575,17 +612,19 @@ def run_gauntlet_simulation(
                 else:
                     result.losses += 1
                     result.timeout_losses += 1
-                result.games = i + 1
-                result.status = _AB_STATUS_DONE
-                result.error = (
+                result.games += 1
+                timeout_notes.append(
                     f"loop at game {i + 1} credited to active seat {active_seat}"
                 )
-            # Finalize avg_turns_win from games completed before the timeout
-            # (otherwise it's silently reported as 0.0 on the salvage path).
-            if win_turns:
-                result.avg_turns_win = round(sum(win_turns) / len(win_turns), 2)
-            result.duration_sec = round((time.monotonic() - started), 2)
-            return result
+            consecutive_timeouts += 1
+            if consecutive_timeouts >= _AB_MAX_CONSECUTIVE_TIMEOUTS:
+                result.stopped_on_timeouts = i + 1 < games
+                if result.stopped_on_timeouts:
+                    timeout_notes.append(_timeout_stop_note(
+                        consecutive_timeouts, i + 1, games))
+                break
+            continue
+        consecutive_timeouts = 0
 
         if sim.error or (sim.returncode is not None and sim.returncode != 0):
             result.status = _AB_STATUS_FAILED
@@ -638,11 +677,16 @@ def run_gauntlet_simulation(
         else:
             result.draws += 1
 
-        result.games = i + 1
+        result.games += 1
 
     if win_turns:
         result.avg_turns_win = round(sum(win_turns) / len(win_turns), 2)
-    result.status = _AB_STATUS_DONE
+    # A batch that left a timed-out game out of every tally is a SHORT row
+    # (games < games run): same status as before for that case.
+    result.status = (_AB_STATUS_LOOP_UNATTRIBUTED if result.timeouts_excluded
+                     else _AB_STATUS_DONE)
+    if timeout_notes:
+        result.error = "; ".join(timeout_notes)
     result.duration_sec = round((time.monotonic() - started), 2)
     return result
 
@@ -1529,6 +1573,10 @@ def run_ab_parallel(
         result.wins_b += res.wins_b
         result.games += res.games
         result.timeouts += res.timeouts
+        result.games_requested += getattr(res, "games_requested", 0) or 0
+        result.stopped_on_timeouts = (
+            result.stopped_on_timeouts
+            or bool(getattr(res, "stopped_on_timeouts", False)))
         result.timeout_wins_a += res.timeout_wins_a
         result.timeout_wins_b += res.timeout_wins_b
         result.clock_draws += res.clock_draws

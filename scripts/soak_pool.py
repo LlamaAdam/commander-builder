@@ -61,6 +61,11 @@ _AB_OUTCOME_KEYS = ("timeouts", "timeout_wins_a", "timeout_wins_b",
                     "clock_draws", "clock_draw_wins_a", "clock_draw_wins_b")
 
 
+# How a batch with timeouts ended (forge_batch, 2026-12-28): games asked
+# for, and whether consecutive timeouts cut it short.
+_TIMEOUT_STOP_KEYS = ("games_requested", "stopped_on_timeouts")
+
+
 def _added_card_use(tally, base_path: Path, new_path: Path):
     """The ``added_card_use`` block (sim_card_use) for a soak row, or None:
     was each card the v2 list adds over its base actually played in these
@@ -507,6 +512,12 @@ class Soak:
                 # unknown / not tracked). wins_a / wins_b above still
                 # include the credited ones, per ABResult.
                 **{k: getattr(res, k, None) for k in _AB_OUTCOME_KEYS},
+                # 2026-12-28: a timed-out game no longer ends the batch,
+                # so "timeouts" can exceed 1 and a row with timeouts is
+                # not necessarily short. These two say how many games were
+                # asked for and whether 3 timeouts in a row cut the batch
+                # (additive; absent on older rows).
+                **{k: getattr(res, k, None) for k in _TIMEOUT_STOP_KEYS},
                 "added_card_use": _added_card_use(
                     getattr(res, "card_use_b", None), base, v2),
                 # 2026-12-20: bracket rules in force + which Forge build
@@ -566,6 +577,8 @@ class Soak:
                     "timeouts", "timeout_wins", "timeout_losses",
                     "timeouts_excluded", "clock_draws", "clock_draw_wins",
                     "clock_draw_losses")},
+                # 2026-12-28: see the A/B row above (additive).
+                **{k: getattr(res, k, None) for k in _TIMEOUT_STOP_KEYS},
                 # 2026-12-26: for a v2 row, whether each card it adds over
                 # its base list was played in these games (sim_card_use).
                 # None on base rows (no swap), when the base list is not on

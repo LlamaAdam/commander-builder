@@ -241,6 +241,94 @@ def test_outcome_lines_say_the_rate_and_what_was_credited(monkeypatch):
     assert "scoring mode played_only" in lines[2]
 
 
+# -- a timed-out game no longer ends the batch (2026-12-28) ------------------
+# Each game starts its own JVM, so the games after a hung one still run. The
+# batch stops only after three timeouts in a row.
+
+def test_ab_batch_goes_on_after_a_timed_out_game(tmp_path):
+    # Game 1 [A, B, ..] is killed on seat 2's turn (credited to B by policy);
+    # game 2 [B, A, ..] is played out and seat 1 (deck B) wins.
+    runner_sims = [_timed_out(_killed_mid_game(2)), _ok(SEAT1_WINS)]
+    res = _ab(tmp_path, runner_sims)
+    assert res.status == "done" and res.games == 2
+    assert res.games_requested == 2 and res.stopped_on_timeouts is False
+    assert res.timeouts == 1 and (res.timeout_wins_a, res.timeout_wins_b) == (0, 1)
+    assert (res.wins_a, res.wins_b) == (0, 2)
+    assert sim_outcomes.scored_wins(res, "played_only") == (0, 1)
+    assert "loop at game 1" in res.error and "stopped" not in res.error
+    assert len(res.seat_orders) == 2
+
+
+def test_ab_batch_stops_after_three_timeouts_in_a_row(tmp_path):
+    sims = [_ok(SEAT1_WINS)] + [_timed_out("") for _ in range(3)] + [_ok(SEAT1_WINS)]
+    runner = _SeqRunner(sims)
+    a = tmp_path / "[USER] Miku Current [B3].dck"
+    b = tmp_path / "[USER] Miku Batch1 [B3].dck"
+    for p in (a, b):
+        p.write_text("[Main]\n", encoding="utf-8")
+    res = run_ab_simulation(a, b, games=10, runner=runner,
+                            fillers=["Filler Ezuri 1 [B3].dck", "Filler Ezuri 2 [B3].dck"])
+    assert len(runner.sims) == 1                 # the 5th queued game never ran
+    assert res.status == "done" and res.games == 4 and res.timeouts == 3
+    assert res.games_requested == 10 and res.stopped_on_timeouts is True
+    assert (res.wins_a, res.wins_b) == (1, 0)
+    assert "stopped after 3 consecutive timeouts (4 of 10 games run)" in res.error
+    assert res.error.isascii()
+    row = res.to_dict()
+    assert row["games_requested"] == 10 and row["stopped_on_timeouts"] is True
+
+
+def test_ab_timeouts_that_are_not_consecutive_do_not_stop_the_batch(tmp_path):
+    sims = [_timed_out(""), _timed_out(""), _ok(SEAT1_WINS),
+            _timed_out(""), _timed_out(""), _ok(SEAT1_WINS)]
+    res = _ab(tmp_path, sims)
+    assert res.games == 6 and res.timeouts == 4
+    assert res.stopped_on_timeouts is False
+
+
+def test_ab_three_timeouts_ending_exactly_at_the_last_game_is_not_a_cut(tmp_path):
+    res = _ab(tmp_path, [_timed_out("") for _ in range(3)])
+    assert res.games == 3 and res.timeouts == 3
+    assert res.stopped_on_timeouts is False and "stopped" not in res.error
+
+
+def test_gauntlet_batch_goes_on_after_an_unattributable_timeout(tmp_path):
+    # Game 1 (test seat 1) wins; game 2 hangs with nothing to attribute and
+    # is left out; game 3 (test seat 3) is played and seat 1 wins: a loss.
+    res = _gauntlet(tmp_path, [_ok(SEAT1_WINS), _timed_out(""), _ok(SEAT1_WINS)])
+    assert res.status == "loop_unattributed"       # still a short row
+    assert res.games == 2 and res.games_requested == 3
+    assert (res.wins, res.losses, res.draws) == (1, 1, 0)
+    assert res.timeouts == 1 and res.timeouts_excluded == 1
+    assert res.stopped_on_timeouts is False
+    assert "loop at game 2" in res.error and "kept 1 completed games" in res.error
+    out = sim_outcomes.gauntlet_outcome_breakdown(res)
+    assert out["attempted"] == 3
+
+
+def test_gauntlet_batch_goes_on_after_a_credited_timeout(tmp_path):
+    # Game 1 (test seat 1) is killed on seat 2's turn: a credited loss.
+    res = _gauntlet(tmp_path, [_timed_out(_killed_mid_game(2)), _ok(SEAT1_WINS)])
+    assert res.status == "done" and res.games == 2
+    assert res.timeouts == 1 and res.timeout_losses == 1
+    assert (res.wins, res.losses) == (0, 2)
+
+
+def test_gauntlet_batch_stops_after_three_timeouts_in_a_row(tmp_path):
+    sims = [_ok(SEAT1_WINS)] + [_timed_out("") for _ in range(3)] + [_ok(SEAT1_WINS)]
+    runner = _SeqRunner(sims)
+    test = tmp_path / "[USER] Miku Current [B3].dck"
+    test.write_text("[Main]\n", encoding="utf-8")
+    res = run_gauntlet_simulation(
+        test, ["Filler Muxus 1 [B3].dck", "Filler Ezuri 1 [B3].dck", "Filler Muxus 2 [B3].dck"],
+        games=8, runner=runner)
+    assert len(runner.sims) == 1
+    assert res.status == "loop_unattributed" and res.games == 1
+    assert res.timeouts == 3 and res.timeouts_excluded == 3
+    assert res.games_requested == 8 and res.stopped_on_timeouts is True
+    assert "stopped after 3 consecutive timeouts (4 of 8 games run)" in res.error
+
+
 # -- gauntlet -----------------------------------------------------------------
 
 def _gauntlet(tmp_path, sims):
