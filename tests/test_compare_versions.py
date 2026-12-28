@@ -2702,3 +2702,42 @@ def test_pod_abort_uses_the_signed_lead_across_pods():
     # NEW wins 3 here: this pod alone would abort, the run is 3-3.
     assert [check(win) for _ in range(4)] == [False, False, False, False]
     assert state["aborted"] is False
+
+
+# --- fillers whose normalised name equals a compared deck's ----------------
+
+def test_pick_filler_pairs_drops_a_filler_named_like_a_compared_deck(
+        monkeypatch, capsys):
+    """Wins are attributed by normalised name: 'Old [B3].dck' seated as a
+    filler would have its wins credited to '[USER] Old [B3].dck'."""
+    monkeypatch.setattr(
+        "commander_builder.compare_versions._load_pool",
+        lambda bracket: ["Old [B3].dck", "f1 [B3].dck", "New [B3].dck",
+                         "f2 [B3].dck", "f3 [B3].dck", "f4 [B3].dck"],
+    )
+    pairs = _pick_filler_pairs(
+        bracket=3, exclude=["[USER] Old [B3].dck", "[USER] New [B3].dck"],
+        num_pairs=2)
+    assert pairs == [["f1 [B3].dck", "f2 [B3].dck"],
+                     ["f3 [B3].dck", "f4 [B3].dck"]]
+    out = capsys.readouterr().out
+    assert "Old [B3].dck, New [B3].dck" in out and "credited" in out
+
+
+def test_compare_fails_loudly_when_a_colliding_filler_is_seated(
+        tmp_path, monkeypatch):
+    cv, deck_dir = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=1)
+    # Something upstream hands back a pair the picker would have dropped.
+    monkeypatch.setattr(
+        cv, "_pick_filler_pairs",
+        lambda bracket, exclude, num_pairs: [["Old [B3].dck", "Filler0 [B3].dck"]],
+    )
+
+    class NeverRun:
+        def run(self, *a, **k):
+            raise AssertionError("a pod that cannot be scored must not run")
+
+    with pytest.raises(RuntimeError, match="credited to"):
+        cv.compare(old_deck="[USER] Old [B3].dck", new_deck="[USER] New [B3].dck",
+                   bracket=3, games_per_pod=2, filler_pairs=1, runner=NeverRun(),
+                   out_dir=tmp_path / "_compare", parallel=False)

@@ -122,6 +122,40 @@ def _load_pool(bracket: int, pool_dir: Path = POOL_DIR) -> list[str]:
     return list(data.get("pool_a", [])) + list(data.get("pool_b", []))
 
 
+def drop_name_collisions(
+    candidates: list[str], protected: list[str],
+) -> "tuple[list[str], list[str]]":
+    """Split ``candidates`` into (kept, dropped): dropped are the decks
+    whose NORMALISED name equals that of a ``protected`` deck.
+
+    2026-12-28. WHY: wins are attributed by normalised deck name (the
+    ``[USER]`` prefix, ``[B<n>]`` suffix and ``.dck`` are stripped), so an
+    opponent called ``Foo [B3].dck`` seated beside ``[USER] Foo [B3].dck``
+    has every one of its wins credited to the deck under test."""
+    taken = {_normalize(p) for p in protected}
+    kept = [c for c in candidates if _normalize(c) not in taken]
+    dropped = [c for c in candidates if _normalize(c) in taken]
+    return kept, dropped
+
+
+def assert_no_name_collision(pod: list[str], protected: list[str]) -> None:
+    """Raise when a pod seats a deck, other than a protected deck itself,
+    whose normalised name equals a protected deck's. Last line of defence
+    behind ``drop_name_collisions``: such a pod cannot be scored."""
+    taken = {_normalize(p): p for p in protected}
+    for deck in pod:
+        if deck in protected:
+            continue
+        owner = taken.get(_normalize(deck))
+        if owner is not None:
+            raise RuntimeError(
+                f"pod seats {deck!r}, whose name without prefix and bracket "
+                f"tag equals that of {owner!r}. Wins are attributed by that "
+                f"name, so its wins would be credited to {owner!r}. Rename "
+                f"one of the two decks or remove {deck!r} from the pool."
+            )
+
+
 def _fallback_opponents(bracket: int, exclude: str, n: int) -> list[str]:
     """No curated pool yet — sample N opponents at the bracket alphabetically.
     Excludes the user deck and any other [USER]-prefixed deck so a stale leftover
@@ -145,6 +179,10 @@ def _fallback_opponents(bracket: int, exclude: str, n: int) -> list[str]:
         if not name.endswith(suffix):
             continue
         if name == exclude or not is_filler_eligible(name):
+            continue
+        if _normalize(name) == _normalize(exclude):
+            # Same name once prefix and bracket tag are stripped: its wins
+            # would be credited to the excluded deck (drop_name_collisions).
             continue
         out.append(name)
         if len(out) >= n:
@@ -192,10 +230,21 @@ def run_matchup(
     if not pool:
         print(f"  No curated pool for B{bracket}; falling back to first {num_pods * 3} on-disk opponents.")
         pool = _fallback_opponents(bracket, exclude=user_deck, n=num_pods * 3)
+    pool, collisions = drop_name_collisions(pool, [user_deck])
+    if collisions:
+        print(
+            f"NOTE: {len(collisions)} B{bracket} opponent(s) left out because "
+            f"their name equals the deck under test once prefix and bracket "
+            f"tag are stripped (their wins would be credited to it): "
+            f"{', '.join(collisions)}",
+            flush=True,
+        )
     if len(pool) < 3:
         raise RuntimeError(f"not enough B{bracket} opponents available (got {len(pool)})")
 
     pods = _build_pods(user_deck, pool, num_pods)
+    for pod in pods:
+        assert_no_name_collision(pod, [user_deck])
     user_norm = _normalize(user_deck)
 
     report = MatchupReport(

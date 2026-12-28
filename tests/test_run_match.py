@@ -317,3 +317,53 @@ def test_run_matchup_timeout_with_nothing_salvageable_is_excluded(
     assert report.user_losses == 0
     assert report.failed_pods == 1
     assert report.pod_failures[0]["timed_out"] is True
+
+
+# --- opponents whose normalised name equals the deck under test ------------
+
+def test_drop_name_collisions_splits_on_the_normalised_name():
+    from commander_builder import run_match as rm
+    kept, dropped = rm.drop_name_collisions(
+        ["Hero [B3].dck", "OppA [B3].dck", "[USER] Hero [B4].dck", "OppB [B3].dck"],
+        ["[USER] Hero [B3].dck"])
+    assert kept == ["OppA [B3].dck", "OppB [B3].dck"]
+    assert dropped == ["Hero [B3].dck", "[USER] Hero [B4].dck"]
+
+
+def test_assert_no_name_collision_names_both_decks():
+    from commander_builder import run_match as rm
+    user = "[USER] Hero [B3].dck"
+    rm.assert_no_name_collision([user, "OppA [B3].dck"], [user])   # fine
+    with pytest.raises(RuntimeError) as exc:
+        rm.assert_no_name_collision([user, "Hero [B3].dck"], [user])
+    assert "'Hero [B3].dck'" in str(exc.value) and repr(user) in str(exc.value)
+
+
+def test_run_matchup_leaves_out_an_opponent_named_like_the_user_deck(
+        tmp_path, monkeypatch, capsys):
+    """'Hero [B3].dck' in the pool would have its wins credited to
+    '[USER] Hero [B3].dck'; it is left out and that is said."""
+    rm = _setup_match_world(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        rm, "_load_pool",
+        lambda bracket: ["Hero [B3].dck", "OppA [B3].dck", "OppB [B3].dck"],
+    )
+
+    class NeverRun:
+        def run(self, *a, **k):
+            raise AssertionError("no pod should run")
+
+    with pytest.raises(RuntimeError, match="not enough B3 opponents"):
+        rm.run_matchup("[USER] Hero [B3].dck", bracket=3, runner=NeverRun(),
+                       out_dir=tmp_path / "out")
+    assert "left out" in capsys.readouterr().out
+
+
+def test_fallback_opponents_skip_a_deck_named_like_the_excluded_one(
+        tmp_path, monkeypatch):
+    rm = _setup_match_world(tmp_path, monkeypatch)
+    (rm.DECK_DIR / "Hero [B3].dck").write_text(
+        (rm.DECK_DIR / "OppA [B3].dck").read_text(encoding="utf-8"),
+        encoding="utf-8")
+    got = rm._fallback_opponents(3, exclude="[USER] Hero [B3].dck", n=10)
+    assert got == ["OppA [B3].dck", "OppB [B3].dck", "OppC [B3].dck"]

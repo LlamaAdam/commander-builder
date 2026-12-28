@@ -90,7 +90,12 @@ from .dck_meta import check_compare_name_alignment
 from .filler_policy import describe_exclusions, partition_filler_candidates
 from .game_analyzer import analyze
 from .log_parser import _normalize, parse
-from .run_match import _fallback_opponents, _load_pool
+from .run_match import (
+    _fallback_opponents,
+    _load_pool,
+    assert_no_name_collision,
+    drop_name_collisions,
+)
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
 COMPARE_OUT_DIR = DECK_DIR / "_compare"
@@ -359,6 +364,18 @@ def _pick_filler_pairs(
             f"({describe_exclusions(excluded)}); decision C1 — a filler "
             f"seat is never ranked, so [REF]/[PREMADE]/[CONTROL]/[USER] "
             f"decks may not sit in one.",
+            flush=True,
+        )
+    # Wins are attributed by normalised deck name, so a filler whose name
+    # equals the old or new deck's once prefix and bracket tag are
+    # stripped would have its wins credited to that version (2026-12-28).
+    candidates, collisions = drop_name_collisions(candidates, exclude)
+    if collisions:
+        print(
+            f"NOTE: {len(collisions)} B{bracket} {source} deck(s) left out of "
+            f"filler seats because their name equals a compared deck's once "
+            f"prefix and bracket tag are stripped (their wins would be "
+            f"credited to it): {', '.join(collisions)}",
             flush=True,
         )
     if len(candidates) < 2:
@@ -1010,6 +1027,10 @@ def compare(
         pairs = _pick_filler_pairs(bracket, exclude=[old_deck, new_deck], num_pairs=filler_pairs)
         report.filler_pairs_used = pairs
         pods = [[old_deck, new_deck, *pair] for pair in pairs]
+    # Fail loudly rather than score a pod whose filler would be counted
+    # as one of the compared decks (see run_match.drop_name_collisions).
+    for pod in pods:
+        assert_no_name_collision(pod, [old_deck, new_deck])
 
     # Seat-order alternation — first-player-bias fix. Forge does NOT
     # randomize turn order by seat: seat 1 is on the play for every game
