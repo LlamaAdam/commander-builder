@@ -2581,3 +2581,20 @@ def test_read_main_section_tolerates_a_cp1252_deck(tmp_path, capsys):
     lines = _read_main_section(p)
     assert len(lines) == 2 and lines[0].endswith("Sol Ring")
     assert "not valid UTF-8" in capsys.readouterr().err
+
+
+# --- jar override refusal wording -------------------------------------------
+
+def test_jar_override_refusal_says_keep_the_variable_set(tmp_path, monkeypatch):
+    """The README says to keep the jar variable pointed at the jar inside
+    vendor/forge (it stamps the rows); the refusal must not say unset it."""
+    from commander_builder import compare_versions as cv
+    vendor = tmp_path / "vendor" / "forge"
+    vendor.mkdir(parents=True)
+    monkeypatch.setattr(cv, "VENDOR_FORGE", vendor)
+    monkeypatch.setenv(cv.FORGE_JAR_ENV, str(tmp_path / "elsewhere" / "forge.jar"))
+    with pytest.raises(RuntimeError) as exc:
+        cv._refuse_jar_override_outside_vendor()
+    msg = str(exc.value)
+    assert "unset" not in msg
+    assert f"keep {cv.FORGE_JAR_ENV} pointed at the jar inside" in msg
