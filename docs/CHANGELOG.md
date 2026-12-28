@@ -6,6 +6,43 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - third fix round: card cache and Moxfield lookup
+
+- `find_top_liked_deck_for_commander` (behind commander-meta-test) never
+  found a deck: live Moxfield search rows carry no commander names and the
+  lookup required one. It now checks the fetched deck's commanders board.
+  The hand-written search rows in the tests are replaced by a replay of a
+  captured search (`moxfield_top_liked_hakbal_2026-12-28.json.gz`).
+- `commander-oracle-refresh` replaces a short card record (the old
+  seven-field shape with no layout, legalities or power) with the full
+  card. 26,024 of 33,971 files in the shared cache were short; the cache
+  was refreshed from the bulk file on 2026-12-28.
+
+### 2026-12-28 - third fix round: compare pods, flicker, meta-test output
+
+- `compare()` never runs two Forge processes in one profile. With one
+  Forge profile on the host, or a caller-configured runner, a
+  `parallel=True` run used to start all its pods at once inside that
+  profile; they now run one after another under the profile lock and
+  stop early like the sequential path. Each pod keeps its own
+  `forge.log` tail (the "tail unavailable" marker is gone). Hosts with
+  a profile per worker run their pods at the same time, as before.
+- `classify_role` no longer calls a flicker removal: an exile that
+  returns the same card to the battlefield, in the same sentence
+  (Eldrazi Displacer) or the next one (Flickerwisp, Phelia, The Eternal
+  Wanderer, Disorder in the Court), answers nothing. This matches the
+  interaction rows. Still removal: a return on a leaves-the-battlefield
+  trigger (Oblivion Ring, Fiend Hunter, Journey to Nowhere), "until
+  this leaves the battlefield" (Banishing Light, Grasp of Fate) and a
+  return that depends on a condition (Parting Gust). Of Scryfall's
+  removal pool the tag now reads 421 of 684 (423 before: Eldrazi
+  Confluence and The Eternal Wanderer were counted for their flicker).
+- `commander-meta-test` with more than one worker prints each
+  comparison's console output in one piece when that comparison ends;
+  the lines of comparisons running at the same time used to come out
+  mixed. New module `task_output` (a per-thread stdout router; stderr
+  is not held back).
+
 ### 2026-12-28 - second fix round (everything outside the sim runner)
 
 Owner decisions (2026-12-28)
@@ -108,7 +145,7 @@ salvaged. JSON changes are additive.
   profiles as free.
 - `compare()`'s shared-profile parallel fallback (one profile on the
   host, or a caller-configured runner) still runs its pods at once in
-  that one profile, as before.
+  that one profile, as before. (Fixed in the third round, above.)
 - `sim_outcomes.pod_outcome_line` (not a sim-lane file) still prints an
   em dash.
 

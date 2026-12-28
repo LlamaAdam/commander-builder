@@ -4,6 +4,7 @@ The HTTP paths (`fetch_deck`, `search_decks`) are integration concerns. This
 module covers the deterministic helpers: filename sanitation, deck-id parsing,
 bracket resolution, .dck rendering, and the uniquify collision logic.
 """
+import json
 from pathlib import Path
 
 import pytest
@@ -419,45 +420,74 @@ def _stub_top_liked(monkeypatch, rows, brackets=None, seen=None):
     )
 
 
+# --- Replayed capture (2026-12-28) -----------------------------------------
+# Every response Moxfield gave during one real top-liked search for Hakbal
+# at bracket 3, keyed by request URL. Nothing in it is written by hand.
+
+HAKBAL = "Hakbal of the Surging Soul"
+
+
+def _replay_top_liked(monkeypatch, *, reverse_rows=False):
+    import copy
+    import gzip
+    path = (Path(__file__).parent / "fixtures"
+            / "moxfield_top_liked_hakbal_2026-12-28.json.gz")
+    responses = json.loads(gzip.open(path).read().decode("utf-8"))["responses"]
+    seen = {"urls": []}
+
+    def fake_get(url):
+        seen["urls"].append(url)
+        if "/decks/search" in url:
+            # One search was captured (bracket=3). The server-side bracket
+            # filter is loose, so the same rows answer any bracket.
+            body = copy.deepcopy(next(
+                v for u, v in responses.items() if "/decks/search" in u))
+            if reverse_rows:
+                body["data"] = list(reversed(body["data"]))
+            return body
+        return copy.deepcopy(responses[url])
+
+    monkeypatch.setattr(
+        "commander_builder.moxfield_import._http_get_json", fake_get,
+    )
+    return seen
+
+
 def test_find_top_liked_deck_search_uses_sort_type_likes(monkeypatch):
     from commander_builder.moxfield_import import find_top_liked_deck_for_commander
-    seen = {}
-    _stub_top_liked(monkeypatch, [], seen=seen)
+    seen = _replay_top_liked(monkeypatch)
 
-    find_top_liked_deck_for_commander("Hakbal", bracket=3)
+    find_top_liked_deck_for_commander(HAKBAL, bracket=3)
 
-    assert "sortType=likes" in seen["url"]
-    assert "sortDirection=descending" in seen["url"]
-    assert "sortColumn" not in seen["url"]
-    assert "bracket=3" in seen["url"]
+    url = next(u for u in seen["urls"] if "/decks/search" in u)
+    assert "sortType=likes" in url
+    assert "sortDirection=descending" in url
+    assert "sortColumn" not in url
+    assert "bracket=3" in url
 
 
 def test_find_top_liked_decks_resorts_by_like_count(monkeypatch):
-    """The server order is not trusted: rows are sorted by likeCount here."""
+    """The server order is not trusted: with the captured rows handed over
+    least-liked first, the result is still most-liked first."""
     from commander_builder.moxfield_import import find_top_liked_decks_for_commander
-    rows = [
-        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
-        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
-        {"publicId": "some", "likeCount": 15, "commanders": [{"name": "Hakbal"}]},
-    ]
-    _stub_top_liked(monkeypatch, rows)
+    _replay_top_liked(monkeypatch, reverse_rows=True)
 
-    out = find_top_liked_decks_for_commander("Hakbal", n=2)
+    out = find_top_liked_decks_for_commander(HAKBAL, n=3, bracket=3)
 
-    assert [d["publicId"] for d in out] == ["most", "some"]
+    assert [d["likeCount"] for d in out] == [94, 27, 24]
 
 
-def test_find_top_liked_deck_picks_the_most_liked_match(monkeypatch):
+def test_find_top_liked_deck_rechecks_the_bracket(monkeypatch):
+    """The search-side bracket filter is loose; the fetched deck's own
+    bracket decides. The three most-liked rows (838, 106 and 98 likes) are
+    bracket 4, 2 and 4 decks, so the 94-like bracket 3 deck wins."""
     from commander_builder.moxfield_import import find_top_liked_deck_for_commander
-    rows = [
-        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
-        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
-    ]
-    _stub_top_liked(monkeypatch, rows)
+    _replay_top_liked(monkeypatch)
 
-    result = find_top_liked_deck_for_commander("Hakbal")
+    result = find_top_liked_deck_for_commander(HAKBAL, bracket=3)
 
-    assert result["publicId"] == "most"
+    assert result["publicId"] == "4Q_0DaONwUmXgEY81UXGRA"
+    assert result["likeCount"] == 94
 
 
 def test_find_top_liked_deck_does_not_fall_back_to_another_commander(
@@ -471,21 +501,6 @@ def test_find_top_liked_deck_does_not_fall_back_to_another_commander(
     _stub_top_liked(monkeypatch, rows)
 
     assert find_top_liked_deck_for_commander("Hakbal") is None
-
-
-def test_find_top_liked_deck_rechecks_the_bracket(monkeypatch):
-    """The search-side bracket filter is loose; the fetched deck's own
-    bracket decides. The most-liked row is a B3 deck, so the B4 one wins."""
-    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
-    rows = [
-        {"publicId": "b3", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
-        {"publicId": "b4", "likeCount": 10, "commanders": [{"name": "Hakbal"}]},
-    ]
-    _stub_top_liked(monkeypatch, rows, brackets={"b3": 3, "b4": 4})
-
-    result = find_top_liked_deck_for_commander("Hakbal", bracket=4)
-
-    assert result["publicId"] == "b4"
 
 
 def test_find_top_liked_deck_none_when_no_deck_is_in_the_bracket(monkeypatch):
@@ -2284,3 +2299,18 @@ def test_fetch_deck_quotes_and_validates_the_id(monkeypatch):
     assert seen == [f"{mi.API_BASE}/ab_C-1"]
     with pytest.raises(ValueError):
         mi.fetch_deck("../x")
+
+
+def test_find_top_liked_deck_works_on_rows_that_name_no_commander(monkeypatch):
+    """Live search rows carry an empty ``commanders`` list. The lookup
+    used to require a name on the row, so it never found a deck; the
+    hand-written rows the old tests used hid that (2026-12-28)."""
+    from commander_builder.moxfield_import import (
+        _deck_commander_names, find_top_liked_deck_for_commander,
+    )
+    _replay_top_liked(monkeypatch)
+
+    result = find_top_liked_deck_for_commander(HAKBAL)
+
+    assert result["publicId"] == "wN0b3iK_hUqFIEnkt4s5LQ"   # 838 likes
+    assert _deck_commander_names(result) == [HAKBAL.lower()]

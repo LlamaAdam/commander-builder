@@ -245,6 +245,32 @@ def _commander_matches(target_lower: str, names: list[str]) -> bool:
     return target_lower in names or any(target_lower in n for n in names)
 
 
+def _deck_commander_names(deck_json: dict) -> list[str]:
+    """Lowercased names on the commanders board of a fetched deck."""
+    board = ((deck_json.get("boards") or {}).get("commanders") or {})
+    cards = board.get("cards") if isinstance(board, dict) else None
+    names = []
+    for slot in (cards or {}).values():
+        card = slot.get("card") if isinstance(slot, dict) else None
+        name = (card or {}).get("name") if isinstance(card, dict) else None
+        if name:
+            names.append(str(name).lower())
+    return names
+
+
+def _other_commander(target_lower: str, row_names: list[str],
+                     deck_json: Optional[dict] = None) -> bool:
+    """True when a search row, or the deck fetched for it, names its
+    commanders and none of them is the one asked for.
+
+    Live search rows carry an empty ``commanders`` list (seen 2026-12-28),
+    so a row that names none is not a mismatch: the search was already
+    filtered by ``commanderCardId``, and the fetched deck's own commanders
+    board is checked when it is at hand."""
+    names = row_names or (_deck_commander_names(deck_json) if deck_json else [])
+    return bool(names) and not _commander_matches(target_lower, names)
+
+
 def _bracket_mismatch(deck_json: dict, bracket: Optional[int]) -> Optional[int]:
     """The deck's own bracket when a bracket was requested and the deck
     is not in it, else ``None``. Moxfield's search-side ``bracket``
@@ -272,9 +298,9 @@ def find_top_liked_deck_for_commander(
     Strategy:
       1. Resolve the commander name to a Moxfield card ID via card-search.
       2. Search decks filtered by `commanderCardId`, most liked first.
-      3. Take the first row whose commander matches. A row for another
-         commander is never used: there is no "top result anyway"
-         fallback.
+      3. Take the first row that is not for another commander (a row
+         that names none is checked against the fetched deck). There is
+         no "top result anyway" fallback.
       4. Fetch the full deck JSON via `fetch_deck`; when a bracket was
          requested, skip a deck that is not in that bracket.
 
@@ -305,7 +331,8 @@ def find_top_liked_deck_for_commander(
 
     target_lower = commander_name.lower()
     for entry in results:
-        if not _commander_matches(target_lower, _entry_commander_names(entry)):
+        row_names = _entry_commander_names(entry)
+        if _other_commander(target_lower, row_names):
             continue
         pid = entry.get("publicId") or entry.get("id")
         if not pid:
@@ -315,6 +342,8 @@ def find_top_liked_deck_for_commander(
         except Exception as exc:
             if verbose:
                 print(f"  [moxfield] fetch_deck({pid}) failed: {exc}", file=sys.stderr, flush=True)
+            continue
+        if _other_commander(target_lower, row_names, deck_json):
             continue
         actual = _bracket_mismatch(deck_json, bracket)
         if actual is not None:
@@ -399,7 +428,7 @@ def find_top_liked_decks_for_commander(
         # list this one; a row that lists none is kept (the search was
         # already filtered by commanderCardId).
         names = _entry_commander_names(entry)
-        if names and not _commander_matches(target_lower, names):
+        if _other_commander(target_lower, names):
             continue
         try:
             deck_json = fetch_deck(pid)
@@ -407,6 +436,8 @@ def find_top_liked_decks_for_commander(
             if verbose:
                 print(f"  [moxfield] fetch_deck({pid}) failed: {exc}",
                       file=sys.stderr, flush=True)
+            continue
+        if _other_commander(target_lower, names, deck_json):
             continue
         actual = _bracket_mismatch(deck_json, bracket)
         if actual is not None:

@@ -683,6 +683,25 @@ _DRAW_NOT_A_DRAW = (
     r"(?<!opponents each )(?<!opponent )"
 )
 
+#: Follows an "exile ... target" removal pattern and fails when the exile
+#: is a flicker: the same card comes back to the battlefield, so nothing
+#: was answered. Two shapes, the ones ``interaction._EXILE_QUANTIFIED_TARGET``
+#: keeps out of the interaction rows: ", then return it" in the same
+#: sentence (Eldrazi Displacer), and a following sentence that returns the
+#: card to the battlefield ("Return that card to the battlefield ... at
+#: the beginning of the next end step", Flickerwisp; "At the beginning of
+#: the next end step, return that card to the battlefield", Phelia).
+#: Oblivion Ring's and Fiend Hunter's return is a separate
+#: leaves-the-battlefield trigger: a following sentence that starts
+#: "When" is not a flicker, and those cards stay removal. A return that
+#: depends on a condition ("If the gift wasn't promised, return that
+#: card", Parting Gust) leaves the card in exile the other way, and stays
+#: removal as well.
+_NOT_A_FLICKER = (
+    r"(?![^.]*\bthen return\b)"
+    r"(?![^.]*\.\s+(?!when\b|if\b)[^.]*\breturn\b[^.]*\bto the battlefield\b)"
+)
+
 _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
     # Order roughly matches priority when multiple apply.
     ("land", [
@@ -867,7 +886,9 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # ("Exile target card from a graveyard": Scavenging Ooze, Cremate):
         # neither answers a permanent. Same exclusions as the "exile up
         # to one target" pattern below. "you don't control" is still read.
-        (r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)", None, 75),
+        # Nor a flicker of any permanent (see ``_NOT_A_FLICKER``).
+        (r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
+         + _NOT_A_FLICKER, None, 75),
         (r"return target (?:creature|permanent|nonland) (?:to its owner's hand|to your hand)", None, 50),
         (r"target creature gets -\d+/-\d+", None, 40),
         # The target is a creature, a planeswalker or "any target". Burn
@@ -885,9 +906,12 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # Not read: "exile up to one target ... card from a graveyard"
         # (Lara Croft) answers no permanent, and "exile another target
         # permanent you own, then return it" (Aminatou, Ghostly Flicker,
-        # Displacer Kitten) is a flicker of your own card.
+        # Displacer Kitten) is a flicker of your own card. A flicker of
+        # any permanent (Flickerwisp, Eldrazi Displacer) is not read
+        # either: ``_NOT_A_FLICKER``.
         (r"exile (?:up to \w+ |another |any number of |x |two |three )(?:other )?target"
-         r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)", None, 75),
+         r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
+         + _NOT_A_FLICKER, None, 75),
         # X where the patterns above want digits: "deals X damage to any
         # target" (Dragon Tempest), "deals 4 damage to up to one target
         # creature" (Mjolnir), "Target creature gets -X/-X".
