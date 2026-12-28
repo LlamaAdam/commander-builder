@@ -21,6 +21,7 @@ or the web dashboard for the heavier Scryfall-priced view.
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import json
@@ -83,7 +84,7 @@ def _count_decks(deck_dir: Path) -> dict[int, dict[str, int]]:
     out: dict[int, dict[str, int]] = {}
     if not deck_dir.exists():
         return out
-    for path in deck_dir.glob("*.dck"):
+    for path in list_deck_files(deck_dir):
         name = path.name
         # Find " [B<n>].dck" suffix (n in 1-5 or '?' for unknown).
         bracket: Optional[int] = None
@@ -655,7 +656,7 @@ def collect_user_decks_summary(
         return []
 
     summaries: list[dict] = []
-    for path in deck_dir.glob("[[]USER[]]*.dck"):
+    for path in list_deck_files(deck_dir, "[[]USER[]]*.dck"):
         filename = path.name
         if not filename.startswith("[USER]"):
             continue  # glob is permissive; double-check the prefix

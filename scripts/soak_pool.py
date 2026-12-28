@@ -50,6 +50,7 @@ for _stream in (sys.stdout, sys.stderr):
 from commander_builder.forge_runner import (
     ForgeRunner, VENDOR_FORGE, run_ab_simulation, run_gauntlet_simulation)
 from commander_builder._proposer_sim import _pick_filler_decks
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.knowledge_stamps import soak_row_stamps
 from commander_builder.web._helpers import _bracket_from_filename
 
@@ -113,7 +114,7 @@ def _deck_pairs(deck_dir: Path = DECK_DIR) -> list[tuple[Path, Path]]:
     pair count. Same discovery rule for each: a ` v2 ` file whose
     base-named sibling exists. Row schema is unchanged; pair_base /
     test_deck simply carry premade filenames too."""
-    names = {p.name for p in deck_dir.glob("*.dck")}
+    names = {p.name for p in list_deck_files(deck_dir)}
     pairs = []
     for n in sorted(names):
         if (n.startswith("[USER]") or n.startswith("[PREMADE]")) and " v2 " in n:

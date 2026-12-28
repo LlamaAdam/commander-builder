@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Optional
 
-from .dck_utils import CARD_LINE_RE
+from .dck_utils import CARD_LINE_RE, list_deck_files
 from .forge_cards_loader import CardsLoader
 from .forge_script_parser import CardScript, parse_card_script
 
@@ -134,7 +134,7 @@ def iter_deck_cards(deck_text: str) -> Iterable[tuple[int, str]]:
 
 def iter_deck_files(deck_dir: Path) -> Iterable[Path]:
     """Sorted iterator over .dck files under ``deck_dir``."""
-    yield from sorted(deck_dir.glob("*.dck"))
+    yield from list_deck_files(deck_dir)
 
 
 def _aggregate_card_into_report(

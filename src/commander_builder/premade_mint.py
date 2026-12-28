@@ -38,6 +38,7 @@ Usage:
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import shutil
@@ -73,7 +74,7 @@ def premade_bases_without_v2(deck_dir: Path = DECK_OUT_DIR) -> list[Path]:
     root marks the pair as already minted."""
     versioned_roots: set[str] = set()
     bases: dict[str, Path] = {}
-    for path in sorted(deck_dir.glob("*.dck")):
+    for path in list_deck_files(deck_dir):
         if _mox._deck_role(path) != "premade":
             continue
         root, ver = _mox._lineage_root(path.stem)

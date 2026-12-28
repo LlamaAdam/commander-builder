@@ -500,6 +500,7 @@ def make_search_round_fn(
     def round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
         from .proposer import (
             Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
+            sweep_stale_probes,
         )
         from ._proposer_sim import (
             MIN_DECISIVE_GAMES_FOR_VERDICT,
@@ -591,6 +592,9 @@ def make_search_round_fn(
         # Probes get a temporary name of their own (2026-12-28). They used
         # to take the next version name, so a search on ``Foo [B3].dck``
         # overwrote an existing ``Foo v2 [B3].dck``.
+        # A probe an earlier, crashed run left in this folder is removed
+        # first so it cannot pile up beside the real decks.
+        sweep_stale_probes(deck_dir)
         probe_path = probe_path_for(deck_path)
         if getattr(args, "sim_fillers", None):
             fillers = [f.strip() for f in args.sim_fillers.split(",")

@@ -1255,7 +1255,7 @@ def _make_swap_evaluator(state: dict, args):
     """
     from .proposer import (
         Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
-        promote_probe,
+        promote_probe, sweep_stale_probes,
     )
     from .forge_runner import run_ab_simulation
     from ._proposer_sim import _pick_filler_decks, _verdict_from_ab
@@ -1274,6 +1274,7 @@ def _make_swap_evaluator(state: dict, args):
         # curated version. The probe is deleted when the pull is over;
         # an ACCEPTED pull is first promoted to the first unused version.
         base = state["deck"]
+        sweep_stale_probes(Path(base).parent)
         probe_path = probe_path_for(base)
         try:
             return _pull(arm, base, probe_path)

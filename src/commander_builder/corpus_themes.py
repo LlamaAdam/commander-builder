@@ -481,7 +481,7 @@ def scan_corpus(
     if not deck_dir or not Path(deck_dir).is_dir():
         return []
     out: list[DeckProfile] = []
-    for f in sorted(Path(deck_dir).glob("*.dck")):
+    for f in dck_utils.list_deck_files(Path(deck_dir)):
         if file_role(f.name) not in roles:
             continue
         profile = profile_deck(f, lookup)

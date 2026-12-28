@@ -1078,8 +1078,10 @@ _MAX_VERSION_PROBES = 10_000
 #: Marker in the file name of a search / bandit probe deck. A probe is a
 #: throwaway copy of the base deck with one swap applied, written beside
 #: the base (Forge loads decks by name from that folder) and deleted when
-#: the pull is over. It is never a version of the deck.
-PROBE_TAG = "TMP-PROBE"
+#: the pull is over. It is never a version of the deck. The marker and
+#: the stale-probe sweep live in ``dck_utils`` so every deck lister can
+#: leave probes out without importing this module.
+from .dck_utils import PROBE_TAG, sweep_stale_probes  # noqa: E402,F401
 
 
 def probe_path_for(src_path: Path) -> Path:

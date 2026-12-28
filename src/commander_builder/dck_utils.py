@@ -38,8 +38,10 @@ reproduce the legacy name-collecting call sites exactly.
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -267,3 +269,78 @@ def section_card_names(deck_text: str, section: str) -> list[str]:
 def main_card_names(deck_text: str) -> list[str]:
     """``section_card_names`` specialized to the [Main] section."""
     return section_card_names(deck_text, "Main")
+
+
+# ---------------------------------------------------------------------------
+# Listing deck files
+# ---------------------------------------------------------------------------
+
+#: Marker in the file name of a search / bandit probe deck: a throwaway
+#: copy of a deck with one swap applied, written beside the deck (Forge
+#: loads decks by name from that folder) and deleted when the pull is
+#: over. ``proposer.probe_path_for`` builds the name. A run that crashes
+#: leaves the file behind, so nothing that lists decks may show it.
+PROBE_TAG = "TMP-PROBE"
+
+_PROBE_NAME_RE = re.compile(rf" {PROBE_TAG}-\d+(?: \[B\d+\])?\.dck$")
+
+
+def is_probe_name(name: str) -> bool:
+    """True for the file name of a temporary probe deck
+    (``<stem> TMP-PROBE-<pid>[ [B<n>]].dck``)."""
+    return bool(_PROBE_NAME_RE.search(str(name)))
+
+
+def list_deck_files(deck_dir: Path, pattern: str = "*.dck") -> list[Path]:
+    """Deck files in ``deck_dir`` matching ``pattern``, sorted by path,
+    WITHOUT temporary probe decks.
+
+    The one place a deck folder is enumerated for anything shown to, or
+    counted for, the user. A missing or unreadable folder is an empty
+    list.
+    """
+    try:
+        paths = sorted(Path(deck_dir).glob(pattern))
+    except OSError:
+        return []
+    return [p for p in paths if not is_probe_name(p.name)]
+
+
+#: A probe file this old belongs to a run that died. A live probe is
+#: rewritten on every pull, and one pull is a single short Forge match.
+PROBE_STALE_AFTER_SEC = 6 * 60 * 60
+
+_PROBE_PID_RE = re.compile(rf" {PROBE_TAG}-(\d+)")
+
+
+def sweep_stale_probes(
+    deck_dir: Path, max_age_sec: float = PROBE_STALE_AFTER_SEC,
+) -> list[Path]:
+    """Delete probe decks a crashed run left in ``deck_dir``.
+
+    Only a file with the probe name shape is ever removed, only when it
+    was last written more than ``max_age_sec`` ago, and never one that
+    carries this process's own id. Returns the removed paths. Best
+    effort: a file that cannot be read or deleted is left alone.
+    """
+    try:
+        paths = sorted(Path(deck_dir).glob("*.dck"))
+    except OSError:
+        return []
+    now = time.time()
+    removed: list[Path] = []
+    for path in paths:
+        if not is_probe_name(path.name):
+            continue
+        pid = _PROBE_PID_RE.search(path.name)
+        if pid and int(pid.group(1)) == os.getpid():
+            continue
+        try:
+            if now - path.stat().st_mtime < max_age_sec:
+                continue
+            path.unlink()
+        except OSError:
+            continue
+        removed.append(path)
+    return removed
+

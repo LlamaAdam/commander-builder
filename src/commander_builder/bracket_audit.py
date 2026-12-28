@@ -60,6 +60,7 @@ one answer.
 Core-layer module: no web imports.
 """
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import json
@@ -639,7 +640,7 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
     hidden = [0]
 
     def _wanted(deck_dir: Path) -> list[Path]:
-        paths = sorted(deck_dir.glob("*.dck"))
+        paths = list_deck_files(deck_dir)
         if not mine:
             return paths
         keep = [p for p in paths if is_owner_deck(p.name)]

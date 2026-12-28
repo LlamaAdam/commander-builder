@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.forge_runner import VENDOR_FORGE
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
@@ -88,7 +89,7 @@ def main(argv=None) -> int:
     # borrowing a real commander so the deck loads in Forge.
     made = 0
     seen_brackets: set[str] = set()
-    for p in sorted(args.deck_dir.glob("[[]USER[]]*.dck")):
+    for p in list_deck_files(args.deck_dir, "[[]USER[]]*.dck"):
         if " v2 " in p.name or "-detune" in p.name or "SPDET" in p.name:
             continue
         b = _bracket(p.name)

@@ -214,7 +214,7 @@ def build_corpus(deck_dir: Path) -> list[CorpusDeck]:
     if not deck_dir or not Path(deck_dir).is_dir():
         return []
     out: list[CorpusDeck] = []
-    for f in sorted(Path(deck_dir).glob("*.dck")):
+    for f in dck_utils.list_deck_files(Path(deck_dir)):
         if not _is_corpus_file(f.name):
             continue
         try:
@@ -330,7 +330,7 @@ def corpus_fingerprint(deck_dir: Path) -> str:
     """
     h = hashlib.sha256()
     if Path(deck_dir).is_dir():
-        for f in sorted(Path(deck_dir).glob("*.dck")):
+        for f in dck_utils.list_deck_files(Path(deck_dir)):
             if not _is_corpus_file(f.name):
                 continue
             try:

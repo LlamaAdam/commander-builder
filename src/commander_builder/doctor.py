@@ -32,6 +32,7 @@ Output goes to stdout; --json for structured form. Exit codes:
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import json
@@ -186,7 +187,7 @@ def _check_decks_dir() -> CheckResult:
             "Deck directory missing — run `commander-import` to populate it.",
             f"expected: {DECK_DIR}",
         )
-    deck_count = sum(1 for _ in DECK_DIR.glob("*.dck"))
+    deck_count = sum(1 for _ in list_deck_files(DECK_DIR))
     if deck_count == 0:
         return CheckResult(
             "decks_dir", YELLOW,
