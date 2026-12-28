@@ -364,7 +364,7 @@ def _pick_filler_pairs(
         print(
             f"NOTE: {sum(excluded.values())} B{bracket} {source} deck(s) "
             f"excluded from filler seats by prefix "
-            f"({describe_exclusions(excluded)}); decision C1 — a filler "
+            f"({describe_exclusions(excluded)}); decision C1 - a filler "
             f"seat is never ranked, so [REF]/[PREMADE]/[CONTROL]/[USER] "
             f"decks may not sit in one.",
             flush=True,
@@ -735,7 +735,7 @@ def _salvage_wins_from_stdout(stdout: str) -> dict:
 # survives, so this marker never fires. See _run_one_pod's
 # ``shared_profile_parallel``. Tests assert on this exact string.
 _PARALLEL_LOG_TAIL_MARKER = (
-    "(forge.log tail unavailable under parallel dispatch — shared profile)"
+    "(forge.log tail unavailable under parallel dispatch - shared profile)"
 )
 
 
@@ -1148,7 +1148,7 @@ def compare(
             ("OLD", old_deck) if seat_parity % 2 == 0 else ("NEW", new_deck)
         )
         print(
-            f"NOTE: odd pod count ({len(pods)}) — seat-order alternation "
+            f"NOTE: odd pod count ({len(pods)}) - seat-order alternation "
             f"leaves {extra_label} ({extra_deck}) with the extra seat-1 "
             f"(first-player) pod.",
             flush=True,
@@ -1440,7 +1440,7 @@ def compare(
                 profile_locks = _lock_runner_profile(runner)
             print(
                 f"\n--- Dispatching {len(pods)} pods in parallel "
-                f"(workers={workers}, shared Forge profile — real forge.log "
+                f"(workers={workers}, shared Forge profile - real forge.log "
                 f"tail unavailable) ---",
                 flush=True,
             )
@@ -1604,7 +1604,7 @@ def compare(
         or (bal_old, bal_new) != (planned_old, planned_new)
     ):
         print(
-            f"NOTE: absorbed-pod seat balance — OLD on the play in "
+            f"NOTE: absorbed-pod seat balance - OLD on the play in "
             f"{bal_old} pod(s), NEW in {bal_new} (planned "
             f"{planned_old}/{planned_new}); early stop and/or excluded "
             f"pods changed the seat-1 split, so read a razor-thin margin "
@@ -1717,7 +1717,7 @@ def _format_summary(report: ComparisonReport) -> str:
     lines.append(
         f"Stopped by Forge's clock: {report.clock_draws} of {report.total_games} games"
         + (f" ({rate * 100:.0f}%)" if rate is not None else "")
-        + " — counted as draws, not wins"
+        + " - counted as draws, not wins"
         + (f" (Forge named a winner in {sum(report.clock_named_wins.values())}: "
            f"old {report.clock_named_wins['old']}, new {report.clock_named_wins['new']}, "
            f"the rest filler seats or none)"

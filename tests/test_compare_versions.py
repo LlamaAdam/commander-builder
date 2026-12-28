@@ -3060,3 +3060,36 @@ def test_compare_runner_profile_locked_skips_the_lock_the_caller_holds(
         assert _lockfile(p1).exists()          # still the caller's to release
     finally:
         release_profile_pool(held)
+
+
+# --- owner style rule: no em dash, en dash or curly quote in tool output ----
+
+@pytest.mark.parametrize("module", [
+    "compare_versions", "forge_batch", "run_match", "meta_test",
+    "pool_curator", "forge_runner",
+])
+def test_sim_modules_have_no_banned_glyph_in_a_string_literal(module):
+    """Every string literal of the sim modules (docstrings aside: they are
+    never printed) is plain: these strings are what the tools print."""
+    import ast
+
+    from commander_builder.swap_process import breaks_style
+
+    src_dir = Path(__file__).resolve().parents[1] / "src" / "commander_builder"
+    tree = ast.parse((src_dir / f"{module}.py").read_text(encoding="utf-8"))
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef,
+                             ast.AsyncFunctionDef)):
+            body = node.body
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                docstrings.add(id(body[0].value))
+    offenders = [
+        (node.lineno, breaks_style(node.value))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        and id(node) not in docstrings and breaks_style(node.value)
+    ]
+    assert offenders == []

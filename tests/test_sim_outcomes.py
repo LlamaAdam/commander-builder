@@ -370,5 +370,5 @@ def test_compare_summary_reports_the_clock_draw_rate():
     report.clock_named_wins = {"old": 1, "new": 2}
     assert report.to_dict()["clock_draw_rate"] == 0.2
     text = compare_versions._format_summary(report)
-    assert "Stopped by Forge's clock: 4 of 20 games (20%) — counted as draws, not wins" in text
+    assert "Stopped by Forge's clock: 4 of 20 games (20%) - counted as draws, not wins" in text
     assert "old 1, new 2" in text

@@ -448,7 +448,7 @@ def run_matchup(
 def _format_summary(report: MatchupReport) -> str:
     lines = []
     lines.append(f"=== Matchup: {report.user_deck} (B{report.bracket}) ===")
-    lines.append(f"Record: {report.user_wins}W / {report.user_losses}L / {report.draws}D — "
+    lines.append(f"Record: {report.user_wins}W / {report.user_losses}L / {report.draws}D - "
                  f"win rate {report.win_rate:.1%}")
     # Always printed, zeros included (2026-12-26): how many games Forge's
     # clock stopped and how many pods the wall timeout cut short.

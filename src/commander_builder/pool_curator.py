@@ -427,7 +427,7 @@ def _preflight_pool(
             # so the operator doesn't over-trust the verdict.
             scores[f].rejected_reason = (
                 f"{first_reason} (pod={first_fillers}; "
-                f"no alternate fillers available — blame unresolved)"
+                f"no alternate fillers available - blame unresolved)"
             )
             continue
         scores[f].preflight_pods.append(list(alt))
@@ -444,7 +444,7 @@ def _preflight_pool(
             # Exonerated: with different pod-mates the candidate is clean, so
             # the first failure was a pod-mate's fault. No rejection.
             print(
-                f"  Preflight exonerated: {f} — first failure was pod-global "
+                f"  Preflight exonerated: {f} - first failure was pod-global "
                 f"(fillers were {first_fillers})",
                 flush=True,
             )
@@ -691,7 +691,7 @@ def curate_bracket(
         )
         lines = [
             f"Preflight left {len(survivors)} survivor(s) of "
-            f"{len(candidate_filenames)} candidate(s) — need >=4 to schedule "
+            f"{len(candidate_filenames)} candidate(s) - need >=4 to schedule "
             f"qualifier pods.",
         ]
         for s in rejected:
@@ -758,7 +758,7 @@ def curate_bracket(
             print(
                 f"  NOTE: {s.filename} tagged suspected_inflated "
                 f"(win_rate={s.win_rate:.2f} > {INFLATED_WIN_RATE_THRESHOLD}) "
-                f"— demoted below untagged decks at equal Wilson bound "
+                f"- demoted below untagged decks at equal Wilson bound "
                 f"({s.wilson_score:.3f}); still seated. Check its [B{bracket}] "
                 f"tag before trusting matchups against it.",
                 flush=True,
@@ -939,7 +939,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                    help="Seed for both candidate sampling AND pod scheduling.")
     p.add_argument("--max-candidates", type=int, default=12,
                    help="Max candidates to curate (default 12). Use 0 for no cap "
-                        "— but expect hours of wall time at 50+.")
+                        "- but expect hours of wall time at 50+.")
     args = p.parse_args(argv)
 
     all_candidates = _list_bracket_candidates(args.bracket)
@@ -947,7 +947,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if len(candidates) < 4:
         print(f"Only {len(candidates)} B{args.bracket} candidates available "
-              f"(of {len(all_candidates)} on disk) — need >=4. "
+              f"(of {len(all_candidates)} on disk) - need >=4. "
               f"Run `commander-import --harvest {args.bracket}` first.")
         return 2
 
