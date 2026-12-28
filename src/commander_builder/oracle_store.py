@@ -130,8 +130,12 @@ def check_errata(name: str) -> dict:
     wrong_object = (cached_layout in NONPLAYABLE_LAYOUTS
                     and str(current.get("layout") or "").strip().lower()
                     not in NONPLAYABLE_LAYOUTS)
+    # A short record (the old seven-field shape: no layout, legalities or
+    # power) cannot answer legality or commander questions, so it is
+    # replaced by the full card when Scryfall returns one.
+    short_record = "layout" not in cached and bool(current.get("layout"))
     return {"name": name, "status": "ok",
-            "changed": before != after or wrong_object,
+            "changed": before != after or wrong_object or short_record,
             "before": before, "after": after}
 
 

@@ -219,3 +219,23 @@ def test_check_errata_flags_a_stored_token_even_when_the_text_matches(
 
     assert res["status"] == "ok"
     assert res["changed"] is True
+
+
+def test_check_errata_flags_a_short_record_when_the_full_card_is_available(
+        cache_dir, monkeypatch):
+    """The cache's old seven-field records carry no layout, legalities or
+    power, so a legendary Vehicle stored that way reads as unverified."""
+    fx = json.loads((Path(__file__).parent / "fixtures"
+                     / "oracle_token_under_card_name_2026-12-28.json")
+                    .read_text(encoding="utf-8"))
+    full = fx["card"]
+    short = {k: full[k] for k in ("name", "mana_cost", "cmc", "type_line",
+                                  "oracle_text", "colors", "color_identity")}
+    scryfall_client._cache_path("Ornithopter").write_text(
+        json.dumps(short), encoding="utf-8")
+    monkeypatch.setattr(scryfall_client, "lookup_card",
+                        lambda name, cache=True: full)
+
+    res = oracle_store.check_errata("Ornithopter")
+
+    assert res["changed"] is True
