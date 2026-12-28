@@ -368,6 +368,7 @@ _pad_main_to_99 = _pad_main_to_target
 
 def _apply_swaps_to_dck(
     original_text: str, recommendations, *, drop_report: Optional[dict] = None,
+    is_land=None,
 ) -> tuple[str, list[str], list[str], int]:
     """Apply add / cut recommendations to a .dck blob.
 
@@ -420,6 +421,18 @@ def _apply_swaps_to_dck(
         violate the singleton rule — else the pair is dropped under
         ``dropped_duplicate_add``. Basic lands are exempt (legal in
         multiples).
+
+    **A basic land never takes a spell's place** (2026-12-28). Basics
+    are exempt from the singleton check above, so a pair that names a
+    basic as the card coming in for a card that is not a land was an
+    ordinary swap: twelve of them fill a list with twelve basics and
+    nothing counts it as padding. ``is_land(name)`` (True, False, or
+    None for "cannot be read") turns the check on: when it says the cut
+    is NOT a land and the add is a basic, the pair is dropped under
+    ``dropped_basic_for_spell``. A cut it cannot read is applied and
+    listed under ``basic_for_unknown_cut`` so the caller can say the
+    check was not made. Land for basic and basic for basic are swaps
+    like any other. Without ``is_land`` nothing here runs.
 
     Dropping the WHOLE pair keeps adds == cuts, so the mainboard size
     is preserved no matter what the LLM proposed: an illegal proposal
@@ -499,6 +512,8 @@ def _apply_swaps_to_dck(
     dropped_unmatched_cut: list[dict] = []
     dropped_duplicate_add: list[dict] = []
     dropped_commander_add: list[dict] = []
+    dropped_basic_for_spell: list[dict] = []
+    basic_for_unknown_cut: list[dict] = []
     # Non-basic adds accepted earlier in this same proposal — a second
     # add of the same non-basic would collapse to a qty-2 line, so it
     # gets the same duplicate rejection as a card already on disk.
@@ -529,6 +544,16 @@ def _apply_swaps_to_dck(
             # dropping it is the conservative call.
             dropped_duplicate_add.append({"cut": cut, "add": add})
             continue
+        if (is_land is not None and _is_basic_land_name(add)
+                and not _is_basic_land_name(cut)):
+            cut_is_land = is_land(cut)
+            if cut_is_land is False:
+                # A basic in a spell's slot is padding under another
+                # name; the pair is dropped and the spell stays.
+                dropped_basic_for_spell.append({"cut": cut, "add": add})
+                continue
+            if cut_is_land is None:
+                basic_for_unknown_cut.append({"cut": cut, "add": add})
         remaining_qty[cut_key] -= 1
         if not _is_basic_land_name(add):
             accepted_nonbasic_add_keys.add(add_key)
@@ -540,6 +565,8 @@ def _apply_swaps_to_dck(
         drop_report["dropped_unmatched_cut"] = dropped_unmatched_cut
         drop_report["dropped_duplicate_add"] = dropped_duplicate_add
         drop_report["dropped_commander_add"] = dropped_commander_add
+        drop_report["dropped_basic_for_spell"] = dropped_basic_for_spell
+        drop_report["basic_for_unknown_cut"] = basic_for_unknown_cut
 
     add_names = valid_adds
     cuts = valid_cuts

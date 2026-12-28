@@ -18,6 +18,9 @@ Safety, in order:
   outside the commander's colour identity, or cannot be resolved from the
   local card cache (``--allow-unresolved`` turns the last one into a
   "not checked" line, for a machine with no cache).
+* A swap is refused if a basic land comes in for a card that is not a
+  land: that fills the deck with basics. A land for a basic is a swap
+  like any other.
 * The swap list itself is checked first: a missing ``deck``, ``card_out``
   or ``card_in`` column, or a row with one of them blank, stops the run.
 * The owner's own swap rules (``data/user_rules.yaml`` guards and the
@@ -199,6 +202,19 @@ def incoming_findings(text: str, swaps: list[tuple[str, str]], *,
                          f"resolved, so the incoming cards' colours were not checked")
             break
         identity |= set(ci)
+    # A basic land coming in for a card that is not a land fills the
+    # deck with basics (2026-12-28: five padded v2 files). Land for
+    # basic stays allowed: "Gemstone Caverns out, Swamp in".
+    for out, add in swaps:
+        if _key(add) not in BASICS or _key(out) in BASICS:
+            continue
+        type_line = (resolve(out) or {}).get("type_line")
+        if not type_line:
+            notes.append(f"{out} could not be resolved from the local card cache, "
+                         f"so it was not checked that {add} replaces a land")
+        elif "land" not in str(type_line).split("//")[0].lower():
+            refusals.append(f"{add} is a basic land and {out} is not a land: the "
+                            f"swap would fill the deck with basics")
     seen: set[str] = set()
     for _out, add in swaps:
         if _key(add) in seen:

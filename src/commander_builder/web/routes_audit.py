@@ -316,8 +316,14 @@ def _build_audit_payload(
             )
         except Exception:  # noqa: BLE001 — the audit must render regardless
             applied_mode = None
+    # ``is_land``: a basic land is not put in a spell's place
+    # (2026-12-28, see ``_apply_swaps_to_dck``); the refused pairs are in
+    # the payload as ``basic_for_spell_refused``.
+    from ..user_guards import default_is_land
+    swap_drops: dict = {}
     proposed_text, added, removed, kept = _apply_swaps_to_dck(
-        original, report.recommendations,
+        original, report.recommendations, drop_report=swap_drops,
+        is_land=default_is_land,
     )
     # Pad sub-100 source decks with basics mirroring the deck's color
     # distribution so Forge will load the proposed deck; ``kept`` stays
@@ -413,6 +419,8 @@ def _build_audit_payload(
         "requested_source": requested,
         "warning": warning,
         "basics_padded": padded_count,
+        "basic_for_spell_refused": list(
+            swap_drops.get("dropped_basic_for_spell", [])),
         "basics_padded_breakdown": padded_breakdown,
         "unknown_card_count": unknown_card_count,
         "skipped_for_saturation": list(

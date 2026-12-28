@@ -484,6 +484,10 @@ class Proposal:
     dropped_unmatched_cut: list[dict] = field(default_factory=list)
     dropped_duplicate_add: list[dict] = field(default_factory=list)
     dropped_commander_add: list[dict] = field(default_factory=list)
+    # 2026-12-28: pairs whose add is a basic land and whose cut is known
+    # not to be a land. Applying them fills the list with basics without
+    # any of it counting as padding, so the pair is dropped.
+    dropped_basic_for_spell: list[dict] = field(default_factory=list)
     padded_count: int = 0
     padded_breakdown: dict = field(default_factory=dict)
 
@@ -1325,8 +1329,11 @@ def apply_proposal_to_deck(
     # adds, commander adds, balance surplus) so each dropped swap can
     # be surfaced under exactly one reason below.
     drop_report: dict = {}
+    # ``is_land``: a basic land is not written in a spell's place
+    # (2026-12-28, see ``_apply_swaps_to_dck``). Local snapshots only.
     proposed_text, applied_adds, applied_cuts, kept_count = _apply_swaps_to_dck(
         text, recs, drop_report=drop_report,
+        is_land=user_guards.default_is_land,
     )
 
     # Pad the proposed deck to its mainboard target (100 minus the
@@ -1371,6 +1378,17 @@ def apply_proposal_to_deck(
     proposal.dropped_commander_add = list(
         drop_report.get("dropped_commander_add", []),
     )
+    proposal.dropped_basic_for_spell = list(
+        drop_report.get("dropped_basic_for_spell", []),
+    )
+    for pair in drop_report.get("basic_for_unknown_cut", []):
+        note = {
+            "guard": "basic_for_spell", "add": pair["add"], "cut": pair["cut"],
+            "reason": f"{pair['cut']} is not in the local card data, so it "
+                      f"was not checked that {pair['add']} replaces a land",
+        }
+        if note not in proposal.guard_not_checked:
+            proposal.guard_not_checked.append(note)
     proposal.padded_count = padded_count
     proposal.padded_breakdown = dict(padded_breakdown)
 

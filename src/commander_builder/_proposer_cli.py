@@ -861,6 +861,11 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
               f"{len(proposal.dropped_commander_add)}")
         for pair in proposal.dropped_commander_add:
             print(f"  ~ -{pair['cut']} / +{pair['add']}")
+    if getattr(proposal, "dropped_basic_for_spell", None):
+        print(f"Dropped swap pairs (a basic land in place of a card that is "
+              f"not a land): {len(proposal.dropped_basic_for_spell)}")
+        for pair in proposal.dropped_basic_for_spell:
+            print(f"  ~ -{pair['cut']} / +{pair['add']}")
     if proposal.padded_count:
         breakdown_str = ", ".join(
             f"{n}x {b}" for b, n in proposal.padded_breakdown.items()
