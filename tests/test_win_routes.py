@@ -705,3 +705,67 @@ def test_cli_is_registered_under_the_umbrella():
     cmd = cli.BY_NAME["win-routes"]
     assert cmd.script == "commander-win-routes"
     assert cli.resolve("win-routes") is win_routes.main
+
+
+# --------------------------------------------------------------------------- #
+# Required third cards and unsized creatures (2026-12-28).
+# Card data: the corpus oracle above (Narset's Reversal, Counterspell, Sol
+# Ring), tests/fixtures/oracle_audit_run_2026-12-26.json (Time Warp) and
+# tests/fixtures/oracle_local_snapshots_2026-12-28.json (Isochron Scepter,
+# Kitchen Finks, Mikaeus, Goblin Bombardment), all real snapshots.
+# --------------------------------------------------------------------------- #
+
+@pytest.fixture(scope="module")
+def wide_lookup(oracle):
+    local = json.loads((FIXTURES / "oracle_local_snapshots_2026-12-28.json")
+                       .read_text(encoding="utf-8"))["cards"]
+    audit = json.loads((FIXTURES / "oracle_audit_run_2026-12-26.json")
+                       .read_text(encoding="utf-8"))["cards"]
+
+    def _lookup(name, **_kw):
+        return local.get(name) or audit.get(name) or oracle.get(name)
+    return _lookup
+
+
+def test_a_combo_whose_required_third_card_is_missing_is_not_a_route(combos, wide_lookup):
+    pair = [c for c in combos
+            if set(c["cards"]) == {"Narset's Reversal", "Isochron Scepter"}]
+    assert pair[0]["requires"][0]["name"] == "Extra Turn Spell"
+    assert combo_outcome(pair[0])[0] == "kill"
+    base = ["Narset's Reversal", "Isochron Scepter", "Counterspell", "Sol Ring"]
+
+    without = win_routes_for_cards([], base, lookup=wide_lookup, combos=pair)
+    assert without.kill_combos == []
+    assert without.route("combo") is None
+    assert without.signals["kill_combos"] == 0
+
+    with_turn = win_routes_for_cards([], base + ["Time Warp"],
+                                     lookup=wide_lookup, combos=pair)
+    assert [k["cards"] for k in with_turn.kill_combos] == [pair[0]["cards"]]
+    assert with_turn.kill_combos[0]["requires_state"] == "met"
+    assert with_turn.route("combo") is not None
+
+
+def test_a_required_card_that_cannot_be_read_keeps_the_combo(combos, wide_lookup):
+    # Kitchen Finks here is a slim snapshot (no keywords): "Persist
+    # Creature" cannot be checked, which is not the same as missing.
+    pair = [c for c in combos
+            if set(c["cards"]) == {"Mikaeus, the Unhallowed", "Goblin Bombardment"}]
+    wr = win_routes_for_cards(
+        ["Mikaeus, the Unhallowed"], ["Goblin Bombardment", "Kitchen Finks"],
+        lookup=wide_lookup, combos=pair)
+    assert [k["requires_state"] for k in wr.kill_combos] == ["unchecked"]
+
+
+def test_a_creature_with_no_printed_power_is_unsized_not_small(wide_lookup):
+    finks = wide_lookup("Kitchen Finks")
+    assert "power" not in finks and "creature" in finks["type_line"].lower()
+    assert win_routes._stat(finks, "power") is None
+    assert win_routes._stat(wide_lookup("Mikaeus, the Unhallowed"), "power") == 5
+    wr = win_routes_for_cards(
+        ["Mikaeus, the Unhallowed"], ["Kitchen Finks", "Goblin Bombardment"],
+        lookup=wide_lookup, combos=[])
+    assert wr.signals["big"] == 1
+    assert wr.signals["creatures_not_sized"] == 1
+    assert any("1 creature(s) have no power in the local card data" in n
+               for n in wr.notes)

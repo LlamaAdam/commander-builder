@@ -350,8 +350,10 @@ def audit_deck(
     Bracket 4 POOL", whatever its tag says).
 
     ``contradicted`` is True when a rule floors the deck above its tag.
-    ``state`` is ``"contradicted"``, ``"ok"``, ``"untagged"`` or
-    ``"unreadable"``; ``estimate_note`` carries the estimator's
+    ``state`` is ``"contradicted"``, ``"ok"``, ``"untagged"``,
+    ``"unreadable"`` or ``"not_checked"`` (a rule check failed and nothing
+    it did manage to check floors the deck above its tag: ``errors`` says
+    what failed; such a deck is never reported as fitting its tag); ``estimate_note`` carries the estimator's
     confidence, including its "insufficient signal" state.
 
     ``spellbook`` (True, or a ``spellbook_bracket.SecondOpinion``) adds
@@ -395,6 +397,10 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
         "floor": None, "estimate": None, "confidence": None,
         "mismatch_level": None, "contradicted": False, "reasons": [],
         "unchecked": [], "state": "ok", "estimate_note": "",
+        # What failed, when a rule check could not run at all (the combo
+        # detector or the estimator raised). Not empty: the deck is "not
+        # checked", whatever floor was computed from the rest.
+        "errors": [],
         "combos_not_counted": [],
         # 2026-12-26: the owner's swap process step 10, one row per combo
         # (``swap_combo_check``): piece count, outcome alone, bracket
@@ -419,18 +425,25 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
                        unchecked=[f"file could not be read ({exc})"])
         return finding
     result, unchecked = _estimate(text, declared, path, online)
+    finding["errors"] = _dedupe([_plain(e) for e in result.get("errors") or []])
     finding["build_shape"] = _build_shape(text, online)
     # 2026-12-27: "possible basic padding" (``basic_padding``), a fifth
     # build shape line for a list that looks filled with basics.
     if isinstance(finding["build_shape"], dict):
         _basic_padding(finding["build_shape"], text, path, online)
     from .combo_detection import combos_missing_a_piece
+    try:
+        lacking = combos_missing_a_piece(text)
+    except Exception as exc:  # noqa: BLE001 - reported as "not checked" below
+        lacking = []
+        finding["errors"] = _dedupe(finding["errors"] + [
+            _plain(f"combo check failed ({type(exc).__name__}: {exc})")])
     finding["combos_not_counted"] = [
         f"{' + '.join(c.get('cards') or [])}: needs "
         + "; ".join(f"{d['name']}" + (f" x{d['need']}" if d.get("need", 1) > 1 else "")
                     for d in c.get("requires_detail") or [] if d.get("state") == "missing")
         + " - none in the deck"
-        for c in combos_missing_a_piece(text)
+        for c in lacking
     ]
     finding["combos_not_counted"] = _dedupe(
         [_plain(c) for c in finding["combos_not_counted"]])
@@ -469,6 +482,17 @@ def _audit_deck(path: Path, *, against: Optional[int], online: bool) -> dict:
     if declared is None:
         finding["state"] = "untagged"
         return finding
+    finding = _audit_against_tag(finding, text, declared, result, case_lines)
+    if finding["errors"] and not finding["contradicted"]:
+        # A failed check found nothing because it did not look. "ok" here
+        # would tell the owner the deck fits its tag.
+        finding["state"] = "not_checked"
+    return finding
+
+
+def _audit_against_tag(finding: dict, text: str, declared: int, result: dict,
+                       case_lines: list[tuple[int, str]]) -> dict:
+    """Set ``contradicted`` / ``reasons`` / ``floor`` for a tagged deck."""
     # A known case of the owner's that Spellbook does not list (Homer, the
     # Hermit + Hedge Shredder) floors the deck at the bracket he wrote.
     case_floor = max([r["bracket_floor"] for r in finding["combo_check"]
@@ -660,6 +684,11 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         "untagged": sum(1 for f in findings if f["state"] == "untagged"),
         "unreadable": sum(1 for f in findings if f["state"] == "unreadable"),
         "contradicted": contradicted,
+        # Decks a rule check failed on (the combo detector or the estimator
+        # raised) and that nothing else floors above their tag, tagged or
+        # not. Never counted as fitting their tag.
+        "not_checked": [f for f in findings
+                        if f.get("errors") and not f["contradicted"]],
         # Decks that fit their tag but hold a named combo pair whose
         # required extra piece is missing: shown so the owner sees why the
         # pair did not count (2026-12-22).
@@ -803,7 +832,12 @@ def format_text(report: dict, *, step10: bool = False,
         lines.append(f"  WARNING: deck directory not found: {d}")
     lines.append("")
     hits = report["contradicted"]
-    if not hits:
+    failed = report.get("not_checked") or []
+    if not hits and failed:
+        lines.append(
+            f"  No deck that could be checked breaks its declared bracket's "
+            f"rules; {len(failed)} deck(s) were NOT checked (listed below).")
+    elif not hits:
         lines.append("  No tagged deck breaks its declared bracket's rules.")
     for f in hits:
         lines.append(
@@ -824,6 +858,12 @@ def format_text(report: dict, *, step10: bool = False,
                 lines.append(f"      step 10: {r['line']}")
             else:
                 step10_hidden += 1
+    if failed:
+        lines += ["", "  Not checked (a rule check failed; these decks are not "
+                      "confirmed to fit their tag):"]
+        for f in failed:
+            lines.append(f"  {f['deck']}")
+            lines.extend(f"      - {e}" for e in f["errors"])
     lines += _banned_lines(report)
     flagged = [f for f in report["findings"] if f.get("rule_zero_flags")]
     if flagged:
@@ -840,7 +880,8 @@ def format_text(report: dict, *, step10: bool = False,
             lines.extend(f"      - {c}" for c in f["combos_not_counted"])
     lines += [
         "",
-        f"  listed: {len(hits)}   estimate differs but no rule broken "
+        f"  listed: {len(hits)}   not checked: {len(failed)}   "
+        f"estimate differs but no rule broken "
         f"(not listed): {report['estimate_differs_only']}   "
         f"insufficient signal: {report['insufficient_signal']}   "
         f"with a banned card: {len(report.get('with_banned_cards') or [])}",

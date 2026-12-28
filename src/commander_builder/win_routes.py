@@ -406,13 +406,19 @@ def _type_line(data: dict) -> str:
     return _type_line_of(data).lower()
 
 
-def _stat(data: dict, key: str) -> int:
-    """Printed power/toughness as an int; ``*`` and friends read as 0."""
+def _stat(data: dict, key: str) -> Optional[int]:
+    """Printed power/toughness as an int; ``*`` and friends read as 0.
+
+    None when the snapshot carries no value at all. Many local snapshots
+    are slim (no ``power`` / ``toughness`` keys), and reading those as 0
+    made every creature of such a deck "small": not known is not zero."""
     raw = data.get(key)
     if raw is None:
         faces = data.get("card_faces") or []
         if faces and isinstance(faces[0], dict):
             raw = faces[0].get(key)
+    if raw is None:
+        return None
     try:
         return int(str(raw))
     except (TypeError, ValueError):
@@ -525,6 +531,7 @@ def win_routes_for_cards(
         "alt_win", "drain", "burn", "poison", "mill", "overrun", "anthem",
         "tokens", "gear", "extra_combat", "big", "lock")}
     toughness_matters = any(_TOUGHNESS_MATTERS.search(t) for t in texts.values())
+    unsized: list[str] = []  # creatures whose snapshot has no power printed
     for name in names:
         if name not in texts:
             continue
@@ -551,11 +558,14 @@ def win_routes_for_cards(
         if _EXTRA_COMBAT.search(t):
             sig["extra_combat"].append(name)
         if "creature" in ty:
-            size = _stat(data_by_name[name], "power")
+            sizes = [_stat(data_by_name[name], "power")]
             if toughness_matters:
-                size = max(size, _stat(data_by_name[name], "toughness"))
-            if size >= 5:
+                sizes.append(_stat(data_by_name[name], "toughness"))
+            known = [v for v in sizes if v is not None]
+            if known and max(known) >= 5:
                 sig["big"].append(name)
+            elif len(known) < len(sizes):
+                unsized.append(name)
         try:
             if stax_categories(_oracle_of_raw(data_by_name[name])):
                 sig["lock"].append(name)
@@ -568,6 +578,7 @@ def win_routes_for_cards(
     }
 
     # ---- combos -----------------------------------------------------------
+    from .combo_requires import check_requirements
     pool = combos if combos is not None else load_combos()
     have = {n.lower() for n in names} | {_front(n).lower() for n in names}
 
@@ -588,10 +599,23 @@ def win_routes_for_cards(
         key = frozenset(c.lower() for c in ccards)
         if key in seen:
             continue
-        seen.add(key)
-        kind, needs = combo_outcome(combo)
         row = {"cards": ccards, "produces": combo.get("produces", ""),
                "popularity": combo.get("popularity", 0) or 0}
+        if not missing and combo.get("requires"):
+            # A required extra card (Narset's Reversal + Isochron Scepter
+            # needs an extra-turn spell) the deck verifiably lacks: this is
+            # not a combo here. "unchecked" keeps it, as the bracket floor
+            # does. Not marked seen: another variant of the same cards may
+            # need nothing.
+            try:
+                state = check_requirements(combo, names, data_by_name.get)["state"]
+            except Exception:  # noqa: BLE001 - the scan must not raise
+                state = "unchecked"
+            if state == "missing":
+                continue
+            row["requires_state"] = state
+        seen.add(key)
+        kind, needs = combo_outcome(combo)
         if missing:
             if kind == "kill":
                 one_away.append({**row, "missing": missing[0]})
@@ -659,6 +683,12 @@ def win_routes_for_cards(
     else:
         verdict = "none"
 
+    if oracle_ok and unsized:
+        basis = "power or toughness" if toughness_matters else "power"
+        notes.append(
+            f"{len(unsized)} creature(s) have no {basis} in the local card "
+            "data, so the count of creatures with 5+ may be low")
+
     lock = sig["lock"]
     if oracle_ok and len(lock) >= MIN_STAX_CARDS and verdict in ("thin", "none"):
         notes.append(
@@ -672,7 +702,8 @@ def win_routes_for_cards(
         loops_without_outlet=loops, lock_pieces=lock, notes=notes,
         signals={k: len(v) for k, v in sig.items()} | {
             "kill_combos": len(kills), "loops_without_outlet": len(loops),
-            "kill_combos_one_card_away": len(one_away)},
+            "kill_combos_one_card_away": len(one_away),
+            "creatures_not_sized": len(unsized)},
     )
     if verdict in ("thin", "none"):
         result.candidates = _candidates(sig, cmd_keys, one_away, routes)

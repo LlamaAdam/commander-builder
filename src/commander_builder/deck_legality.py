@@ -374,8 +374,30 @@ def snapshot_staleness(
 LookupFn = Callable[[str], Optional[dict]]
 
 
+#: Scryfall layouts that are not a deck card at all. A snapshot with one
+#: of these under a real card's name is corrupted data: a known writer bug
+#: stores a token ("Ornithopter", layout ``token``, ``not_legal``) where the
+#: card belongs. Such a snapshot says nothing about the card, so the card
+#: is unverified. Reading it made a legal card a NOT_IN_FORMAT violation.
+NOT_A_CARD_LAYOUTS = frozenset({
+    "token", "double_faced_token", "art_series", "emblem", "vanguard",
+    "scheme", "planar",
+})
+
+
+def is_corrupt_snapshot(card: Optional[dict]) -> bool:
+    """True when ``card`` is a token / emblem / art card object, which no
+    deck line can mean (see :data:`NOT_A_CARD_LAYOUTS`)."""
+    if not isinstance(card, dict):
+        return False
+    return str(card.get("layout") or "").strip().lower() in NOT_A_CARD_LAYOUTS
+
+
 class _Cards:
     """Memoizing, never-raising wrapper around a card lookup function.
+
+    A snapshot that is not a card at all (:func:`is_corrupt_snapshot`)
+    reads as no data: every check then reports the name as unverified.
 
     Mirrors ``deck_health._lookup_card_safe`` (a network blip on one
     card must not poison the whole computation) plus per-name memoing,
@@ -422,7 +444,7 @@ class _Cards:
             return self._cache[key]
         self.attempts += 1
         card = self._lookup(name)
-        if not isinstance(card, dict):
+        if not isinstance(card, dict) or is_corrupt_snapshot(card):
             card = None
         if card is None:
             self.failures += 1
@@ -662,6 +684,39 @@ _PARTNER_WITH_RE = re.compile(r"partner with ([^(\n]+)", re.IGNORECASE)
 # commanders...)"), so anchor to line start — otherwise "Partner with
 # Thrasios" and "Choose a Background" prose would both match.
 _BARE_PARTNER_RE = re.compile(r"^partner(?:\s*\(|\s*$)", re.IGNORECASE | re.MULTILINE)
+# "Partner<dash>Survivors (You can have two commanders if both have this
+# ability.)": a partner variant that pairs only with the same variant
+# (Survivors, Father & son, Character select, Friends forever in its newer
+# wording). The dash is U+2014 in Scryfall text; U+2013 and "-" are
+# accepted for hand-typed lists.
+_PARTNER_GROUP_RE = re.compile(
+    r"^partner\s*[\u2014\u2013-]\s*([^(\n]+)", re.IGNORECASE | re.MULTILINE)
+
+
+def _front_type_line(card: Optional[dict]) -> str:
+    """The FRONT face's type line, lowercased. A slim snapshot of a
+    double-faced card has no ``card_faces``, only "Front // Back"."""
+    if not card:
+        return ""
+    faces = card.get("card_faces")
+    if isinstance(faces, list) and faces and isinstance(faces[0], dict):
+        front = faces[0].get("type_line")
+        if front:
+            return str(front).lower()
+    return str(card.get("type_line") or "").split(" // ")[0].strip().lower()
+
+
+def _front_oracle_text(card: Optional[dict]) -> str:
+    """The FRONT face's oracle text, normalized like :func:`_oracle_text`.
+    Without ``card_faces`` the faces cannot be told apart and the whole
+    text is returned."""
+    if not card:
+        return ""
+    faces = card.get("card_faces")
+    if (isinstance(faces, list) and faces and isinstance(faces[0], dict)
+            and "oracle_text" in faces[0]):
+        return _oracle_text({"oracle_text": faces[0].get("oracle_text")})
+    return _oracle_text(card)
 
 
 def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
@@ -670,18 +725,20 @@ def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
     Rule 903.3: a legendary creature, or any card whose text says it
     "can be your commander" (Planeswalker commanders like Rowan/Will,
     and the Backgrounds/Doctor's-companion-adjacent designs). Both
-    signals are read across all faces so a transforming legend
-    (Delina) or an MDFC legend qualifies on its front face.
+    signals are read from the FRONT face only: the card is what it is in
+    the command zone, front face up. A Saga, Battle or Equipment whose
+    back face is a legendary creature (The Legend of Kyoshi // Avatar
+    Kyoshi) is not a commander; a legend that transforms into something
+    else still is.
     """
     if card is None:
         return None
-    type_line = _type_line(card)
-    oracle = _oracle_text(card)
-    if not type_line and not oracle:
+    if not _type_line(card) and not _oracle_text(card):
         return None
+    type_line = _front_type_line(card)
     if "legendary" in type_line and "creature" in type_line:
         return True
-    if "can be your commander" in oracle:
+    if "can be your commander" in _front_oracle_text(card):
         return True
     return False
 
@@ -691,8 +748,12 @@ def _partner_traits(card: Optional[dict]) -> dict:
     oracle = _oracle_text(card)
     type_line = _type_line(card)
     partner_with = _PARTNER_WITH_RE.search(oracle)
+    group = _PARTNER_GROUP_RE.search(oracle)
     return {
         "partner": bool(_BARE_PARTNER_RE.search(oracle)),
+        "partner_group": (
+            " ".join(group.group(1).split()).rstrip(".").lower() or None
+        ) if group else None,
         "partner_with": (
             partner_with.group(1).strip().rstrip(".") if partner_with else None
         ),
@@ -707,8 +768,11 @@ def _partner_traits(card: Optional[dict]) -> dict:
 def _pair_is_legal(name_a: str, card_a: dict, name_b: str, card_b: dict) -> bool:
     """True when two cards may legally share the command zone.
 
-    The five sanctioned pairings, all symmetric:
+    The six sanctioned pairings, all symmetric:
       - both have bare ``Partner``;
+      - both have the SAME partner variant ("Partner-Survivors" pairs
+        with "Partner-Survivors", not with bare Partner or another
+        variant);
       - ``Partner with <name>`` naming the other card;
       - both have ``Friends forever``;
       - ``Choose a Background`` + a Background enchantment;
@@ -717,6 +781,8 @@ def _pair_is_legal(name_a: str, card_a: dict, name_b: str, card_b: dict) -> bool
     a = _partner_traits(card_a)
     b = _partner_traits(card_b)
     if a["partner"] and b["partner"]:
+        return True
+    if a["partner_group"] and a["partner_group"] == b["partner_group"]:
         return True
     key_a, key_b = _dck_name_key(name_a), _dck_name_key(name_b)
     if a["partner_with"] and _dck_name_key(a["partner_with"]) == key_b:
@@ -866,7 +932,7 @@ def _check_commanders(
         elif not eligible:
             # A legal pairing legitimizes a legendary non-creature
             # second commander (Backgrounds); nothing else.
-            if pair_legal and "legendary" in _type_line(card):
+            if pair_legal and "legendary" in _front_type_line(card):
                 continue
             ineligible.append(name)
     if ineligible:

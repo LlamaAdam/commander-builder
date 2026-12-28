@@ -833,3 +833,41 @@ def test_spellbook_only_after_the_fixes(real_combos, deck_snapshots, tmp_path):
     for f in report["findings"]:
         for line in f["spellbook"]["lines"]:
             assert line == swap_process.plain(line)
+
+
+# --- the bundled ban list is read once per file stamp (2026-12-28) ----------
+
+def test_bundled_ban_list_is_cached_by_file_stamp(tmp_path, monkeypatch):
+    import os
+
+    from commander_builder import ban_list
+
+    # A copy of the shipped list, so the real file is never touched.
+    path = tmp_path / "commander_banned.json"
+    path.write_bytes(ban_list.BUNDLED_PATH.read_bytes())
+    as_of, listed = ban_list.load_bundled(path)
+    assert (as_of, listed) == ban_list.load_bundled(ban_list.BUNDLED_PATH)
+
+    reads = []
+    real_read = type(path).read_text
+
+    def counting(self, *a, **kw):
+        reads.append(self)
+        return real_read(self, *a, **kw)
+
+    monkeypatch.setattr(type(path), "read_text", counting)
+    again = ban_list.load_bundled(path)
+    assert again == (as_of, listed) and reads == []
+    # A caller may change its copy without changing the next answer.
+    again[1].clear()
+    assert ban_list.load_bundled(path)[1] == listed and reads == []
+
+    # A changed file is read again.
+    data = json.loads(real_read(path, encoding="utf-8"))
+    data["banned"] = dict(list(data["banned"].items())[:3])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    assert len(ban_list.load_bundled(path)[1]) == 3 and len(reads) == 1
+    # An unreadable file is still (None, {}).
+    assert ban_list.load_bundled(tmp_path / "absent.json") == (None, {})
