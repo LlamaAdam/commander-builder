@@ -46,7 +46,11 @@ THE MODEL (every simplification, in one place)
       as printed; Cultivate-style spells also put one in hand; a
       rebound spell (Terramorph) fetches again the next turn.
     - mana rocks (noncreature artifact with a mana ability): mana the
-      turn they are cast; Sol Ring counts two.
+      turn they are cast; Sol Ring counts two. Every "{T}: Add" line is
+      read and the colours merged (a Talisman makes either colour); mana
+      in the activation cost is taken off (a Signet nets one); a rock
+      that "doesn't untap during your untap step" (Mana Vault, Grim
+      Monolith) gives its mana once, the turn it is cast.
     - mana creatures: mana from the following turn.
     - land auras (Wild Growth, Utopia Sprawl) and "whenever you tap a
       land for mana, add one" permanents: extra mana from the following
@@ -65,7 +69,9 @@ THE MODEL (every simplification, in one place)
   a wipe or protection are never cast (a goldfish has nothing to answer
   and nothing to protect from). They stay in hand and are counted.
 * Card draw. A one-shot "draw N cards" (or "draw a card") on a spell or
-  on a permanent's own enters trigger is drawn. Repeatable draw
+  on a permanent's own enters trigger is drawn. Looting (a draw with a
+  discard of as many, ``looting.is_looting``) draws nothing: the card
+  count is right, the card quality is not modelled. Repeatable draw
   (Elemental Bond, Skullclamp) and "draw a card for each" are not
   modelled, so cards in hand is a FLOOR for a deck with draw engines.
 * Costs are the printed mana cost. Alternative and reduced costs
@@ -124,6 +130,7 @@ from .consistency import (
     _make_lookup_cache,
 )
 from .deck_builder_manabase import land_color_sources
+from .looting import is_looting
 from .staples import is_basic_land
 
 __all__ = [
@@ -208,6 +215,7 @@ class _GCard:
     ramp: str = ""
     mana: tuple = ()                     # colour sets of the mana a rock / dork / aura adds
     rock_tapped: bool = False
+    rock_once: bool = False              # "doesn't untap during your untap step"
     fetch_count: int = 0                 # lands a land-ramp spell puts onto the battlefield
     fetch_to_hand: int = 0
     fetch_tapped: bool = False
@@ -258,7 +266,9 @@ def _oracle(card: dict) -> str:
     return _REMINDER.sub("", text).lower()
 
 
-_ADD = re.compile(r"\{t\}[^:\n]*: add (?P<what>[^.\n]*)")
+#: One mana ability that taps the card: its whole cost and what it adds.
+_ADD = re.compile(r"(?P<cost>[^:\n]*\{t\}[^:\n]*): add (?P<what>[^.\n]*)")
+_STAYS_TAPPED = re.compile(r"doesn't untap during your untap step")
 _SEARCH_LAND = re.compile(
     r"search your library for (?P<what>[^.\n]*?) cards?(?P<mid>[^.\n]*?)"
     r"put (?P<which>[^.\n]*?) onto the battlefield(?P<tapped> tapped)?")
@@ -281,6 +291,51 @@ def _mana_from(what: str, identity: frozenset) -> tuple:
         return (identity,)
     colours = frozenset(ch for s in symbols for ch in s if ch in _WUBRG)
     return (colours,)
+
+
+def _cost_mana(cost: str) -> int:
+    """Mana in an activation cost: "{1}, {T}" is 1, "{T}" is 0."""
+    total = 0
+    for token in _SYMBOL.findall(cost.upper()):
+        if token.isdigit():
+            total += int(token)
+        elif token not in ("T", "Q", "X", "E"):
+            total += 1
+    return total
+
+
+def _tap_mana(text: str, identity: frozenset, skip_sacrifice: bool) -> tuple:
+    """Colour sets for the mana a rock or a mana creature nets per turn.
+
+    Every "{T}: Add ..." line is read, not only the first. Each ability
+    nets what it adds minus the mana in its own cost (a Signet's "{1},
+    {T}: Add {U}{B}" nets one). The card taps once a turn, so the count
+    is that of the first ability that nets any mana, and the colours of
+    the later ones are merged into it, position by position (a
+    Talisman's "{T}: Add {C}" and "{T}: Add {U} or {B}" make one mana
+    that can be blue or black). A later ability never raises the count:
+    it is often conditional (Fanatic of Rhonas, "Ferocious - {T}: Add
+    {G}{G}{G}{G}").
+
+    Not read: a mana ability inside quotes (one the card gives a token)
+    and, with ``skip_sacrifice``, one that sacrifices the card.
+    """
+    merged: Optional[list] = None
+    for add in _ADD.finditer(text):
+        if '"' in text[text.rfind("\n", 0, add.start()) + 1:add.start()] \
+                or '"' in add.group("cost"):
+            continue                  # a mana ability of a TOKEN the card makes
+        if skip_sacrifice and "sacrifice" in add.group("cost"):
+            continue
+        made = _mana_from(add.group("what"), identity)
+        net = made[:max(0, len(made) - _cost_mana(add.group("cost")))]
+        if merged is None:
+            if net:
+                merged = list(net)
+            continue
+        for i, colours in enumerate(net[:len(merged)]):
+            merged[i] = merged[i] | colours
+    return tuple(merged or ())
 
 
 def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCard:
@@ -317,9 +372,6 @@ def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCa
             fields["generic"] = generic + extra_generic
             fields["mv"] = float(len(fields["pips"]) + fields["generic"])
     else:
-        add = _ADD.search(text)
-        if add and '"' in text[text.rfind("\n", 0, add.start()) + 1:add.start()]:
-            add = None                # a mana ability of a TOKEN the card makes
         aura = _LAND_AURA.search(text)
         if aura:
             what = text[aura.end():].split(".")[0]
@@ -328,14 +380,23 @@ def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCa
                           needs_land_type="forest" if aura.group("what") == "forest" else "")
         elif _LAND_DOUBLER.search(text):
             fields.update(ramp="doubler")
-        elif add and "creature" in type_line:
-            fields.update(ramp="dork", mana=_mana_from(add.group("what"), identity))
-        elif add and "artifact" in type_line and "sacrifice" not in text[add.start():add.end()]:
-            fields.update(ramp="rock", mana=_mana_from(add.group("what"), identity),
-                          rock_tapped=bool(re.search(r"(?:~|this artifact) enters tapped", text)))
+        elif "creature" in type_line:
+            mana = _tap_mana(text, identity, skip_sacrifice=False)
+            if mana:
+                fields.update(ramp="dork", mana=mana)
+        elif "artifact" in type_line:
+            mana = _tap_mana(text, identity, skip_sacrifice=True)
+            if mana:
+                fields.update(ramp="rock", mana=mana,
+                              rock_tapped=bool(re.search(r"(?:~|this artifact) enters tapped", text)),
+                              rock_once=bool(_STAYS_TAPPED.search(text)))
     # -- one-shot draw ----------------------------------------------------
+    # Looting ("Draw two cards, then discard two cards") gains no card:
+    # the same reading the draw count uses (``looting.is_looting``). The
+    # spell leaves the hand and nothing is added.
     draws = 0
-    for line in text.split("\n"):
+    looting = is_looting(raw, card.get("type_line") or type_line)
+    for line in () if looting else text.split("\n"):
         dm = _DRAW.search(line)
         if not dm:
             continue
@@ -349,20 +410,11 @@ def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCa
 
 
 def _is_mdfc_land(name: str, card: Optional[dict]) -> bool:
-    """A spell on the front, a land on the back, playable as either:
-    ``deck_health``'s curated list, or a modal double-faced card whose
-    back face is a land (a transforming card is not: Ojer Taq)."""
-    from .deck_health import _MDFC_LANDS
-    if name.split(" // ", 1)[0].strip().lower() in _MDFC_LANDS:
-        return True
-    if not card or card.get("layout") != "modal_dfc":
-        return False
-    type_line = card.get("type_line") or ""
-    if " // " not in type_line:
-        faces = card.get("card_faces") or []
-        type_line = " // ".join((f or {}).get("type_line", "") for f in faces)
-    back = type_line.split(" // ", 1)[1] if " // " in type_line else ""
-    return "land" in back.lower()
+    """A spell on the front, a land on the back, playable as either.
+    The one definition lives in ``deck_health.is_mdfc_land`` so that the
+    land count, the consistency check and this model agree."""
+    from .deck_health import is_mdfc_land
+    return is_mdfc_land(name, card)
 
 
 def _classify_land(name: str, card: Optional[dict], identity: frozenset,
@@ -411,7 +463,11 @@ def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
             elif re.search(r"\btreasure tokens?\b|\badd three mana\b", text) and not entry.ramp:
                 not_modelled[name] = "one-shot mana"
             elif re.search(r"\bdraw\b", text) and not entry.draws:
-                not_modelled[name] = "repeatable or scaling card draw"
+                not_modelled[name] = (
+                    "looting (draw then discard), no card gained"
+                    if is_looting(re.split(r"\n//\n", (card or {}).get("oracle_text") or "",
+                                           maxsplit=1)[0], (card or {}).get("type_line") or "")
+                    else "repeatable or scaling card draw")
         cards.extend([entry] * qty)
     if not lines or failed * 2 > lines:
         return None
@@ -474,6 +530,15 @@ def _take_land(library: list, start: int, spell: _GCard) -> Optional[_GCard]:
         if ok:
             return library.pop(i)
     return None
+
+
+def _aura_has_land(card: _GCard, lands: list) -> bool:
+    """False for a land Aura with no land in play it can enchant (Utopia
+    Sprawl with no Forest): it cannot be cast. True for any other card."""
+    if card.ramp != "aura":
+        return True
+    return any((not card.needs_land_type) or card.needs_land_type in l.land_types
+               for l in lands)
 
 
 def _play_game(library: list, hand: list, commander: Optional[_GCard],
@@ -561,7 +626,8 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
             choice = None
             if commander is not None and commander_cast is None and (
                     commander_first or not any(
-                        c.ramp and not c.is_land and _pay(c, pool) is not None for c in hand)):
+                        c.ramp and not c.is_land and _aura_has_land(c, lands)
+                        and _pay(c, pool) is not None for c in hand)):
                 rest = _pay(commander, pool)
                 if rest is not None:
                     choice, after = commander, rest
@@ -570,9 +636,7 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
                 for i, c in enumerate(hand):
                     if c.is_land or c.held or not c.resolved:
                         continue
-                    if c.ramp == "aura" and not any(
-                            (not c.needs_land_type) or c.needs_land_type in l.land_types
-                            for l in lands):
+                    if not _aura_has_land(c, lands):
                         continue
                     rest = _pay(c, pool)
                     if rest is None:
@@ -602,7 +666,12 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
                 if choice.rebound:
                     rebounds.append(choice)
             elif choice.ramp == "rock":
-                if choice.rock_tapped:
+                if choice.rock_once:
+                    # Mana Vault, Grim Monolith: it stays tapped, so the
+                    # mana comes once (the untap cost is not paid).
+                    if not choice.rock_tapped:
+                        pool += list(choice.mana)
+                elif choice.rock_tapped:
                     pending += list(choice.mana)
                 else:
                     extra += list(choice.mana)

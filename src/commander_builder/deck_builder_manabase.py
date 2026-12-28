@@ -444,8 +444,12 @@ def land_color_sources(
       3. the advisor's color-gated tiers (ABU / fetch / shock / bond) →
          exactly the colors that land spans, intersected with the identity;
       4. anything else — ``lookup`` for ``produced_mana`` then the land's
-         own color identity; failing both, no colored source (a colorless
-         utility land like Ancient Tomb).
+         own color identity, plus every color of a basic land it can
+         fetch (Evolving Wilds, Terramorphic Expanse, Fabled Passage,
+         Prismatic Vista: "search your library for a basic land card" →
+         the whole identity; a Panorama's "basic Forest, Plains, or
+         Island card" → those three); failing all of that, no colored
+         source (a colorless utility land like Ancient Tomb).
 
     A dual counts for BOTH its colors (that's the whole point of running it),
     which is why each source set can have more than one letter.
@@ -474,9 +478,43 @@ def land_color_sources(
                 c.upper() for c in (card.get("color_identity") or [])
                 if isinstance(c, str) and c.upper() in _WUBRG
             }
+        fetched = _basic_fetch_colors(card, identity)
+        if fetched is not None:
+            produced = (produced & identity if identity else produced) | fetched
+            return produced
         if produced:
             return (produced & identity) if identity else produced
     return set()  # colorless utility land — real, just not a colored source.
+
+
+#: "Search your library for a basic land card" (Evolving Wilds), "for up
+#: to two basic land cards" (Myriad Landscape), "for a basic Forest,
+#: Plains, or Island card" (Bant Panorama).
+_BASIC_FETCH = re.compile(
+    r"search your library for (?:a|an|up to \w+) basic (?P<what>[^.\n]*?) cards?\b")
+_COLOR_FOR_BASIC_TYPE = {"plains": "W", "island": "U", "swamp": "B",
+                         "mountain": "R", "forest": "G"}
+
+
+def _basic_fetch_colors(card: dict, identity: set[str]) -> Optional[set[str]]:
+    """Colors of the basics a land can fetch, or ``None`` when it fetches
+    none. "A basic land card" is every color of the deck's identity (the
+    land becomes whichever basic the deck needs); named basic types are
+    those colors, kept to the identity when one is known."""
+    text = card.get("oracle_text")
+    if text is None:
+        faces = card.get("card_faces") or []
+        text = (faces[0] or {}).get("oracle_text", "") if faces else ""
+    text = re.split(r"\n//\n", text or "", maxsplit=1)[0].lower()
+    text = re.sub(r"\([^)]*\)", "", text)   # not basic landcycling's reminder
+    found = _BASIC_FETCH.search(text)
+    if not found:
+        return None
+    what = found.group("what")
+    named = {color for word, color in _COLOR_FOR_BASIC_TYPE.items() if word in what}
+    if named:
+        return (named & identity) if identity else named
+    return set(identity) if "land" in what else None
 
 
 def _largest_remainder(

@@ -148,6 +148,35 @@ _MDFC_LANDS = frozenset(name for name in _MDFC_LANDS if name not in {
 _MDFC_LANDS = _MDFC_LANDS | frozenset({"glasspool mimic"})
 
 
+def front_name_key(name: str) -> str:
+    """Lowercased front-face name: a deck file may write a double-faced
+    card as "Front // Back" (Moxfield and Archidekt exports do), and the
+    curated lists hold front names only."""
+    return (name or "").split(" // ", 1)[0].strip().lower()
+
+
+def is_mdfc_land(name: str, card: Optional[dict] = None) -> bool:
+    """A spell on the front, a land on the back, playable as either:
+    the curated ``_MDFC_LANDS`` list (matched on the front name), or a
+    modal double-faced card whose back face is a land. A transforming
+    card is not one (Ojer Taq: it cannot be played as its land face).
+
+    The single definition for ``_mana_health_signal``, ``consistency``
+    and ``goldfish``. Callers check for a land FRONT face first; a
+    Pathway (land on both faces) is a land, not a spell-front MDFC.
+    """
+    if front_name_key(name) in _MDFC_LANDS:
+        return True
+    if not card or card.get("layout") != "modal_dfc":
+        return False
+    type_line = card.get("type_line") or ""
+    if " // " not in type_line:
+        faces = card.get("card_faces") or []
+        type_line = " // ".join((f or {}).get("type_line") or "" for f in faces)
+    back = type_line.split(" // ", 1)[1] if " // " in type_line else ""
+    return "land" in back.lower()
+
+
 # Wincon-specific protection -- cards that prevent interaction
 # during a combo turn or stop opponents from breaking up your
 # wincon. Distinct from generic "hexproof on my creatures" (which
@@ -309,6 +338,8 @@ def _count_named_matches(
     seen_lower: set[str] = set()
     for qty, name in _iter_main_cards(deck_text):
         key = name.lower()
+        if key not in known_set:
+            key = front_name_key(name)       # "Front // Back" in the file
         if key in known_set:
             total += qty
             if key not in seen_lower:
@@ -906,7 +937,7 @@ def _mana_health_signal(deck_text: str, lookup=None) -> Optional[dict]:
         front = type_line.split("//")[0].lower()
         if "land" in front:
             lands += qty
-        elif name.lower() in _MDFC_LANDS:
+        elif is_mdfc_land(name, card):
             # Spell-front MDFC (Bala Ged Recovery class): half a land.
             mdfc_spell_fronts += qty
     if not lines:
