@@ -194,31 +194,37 @@ def _parallel_ab_profiles(
     fillers: Optional[list[str]],
     game_format: str,
     parallel: Optional[bool],
-) -> "Optional[list[Path]]":
-    """The free Forge profiles a runner-less ``run_ab_simulation`` should
-    spread its games over, or None to play them one after another.
+) -> "Optional[tuple[list[Path], Optional[int]]]":
+    """How a runner-less ``run_ab_simulation`` checks out Forge profiles:
+    ``(profiles, max_workers)`` for ``run_ab_parallel``, or None for the
+    old path (the located runner, no lock).
 
     WHY: every production A/B caller (commander-improve, the proposer, the
     bandit, the calibration script) calls ``run_ab_simulation`` with no
     runner and so played every game on one core in ``vendor/forge``, with
     no profile lock, while ``run_ab_parallel`` sat unused. The games are
     independent, so with more than one free profile they are split over
-    the profiles (each locked for the run).
+    the free profiles (each locked for the run).
 
-    None, i.e. serial exactly as before, when:
-      * ``parallel`` is False or ``COMMANDER_BUILDER_AB_SERIAL`` is set;
-      * there is one game, or the run is about to be skipped (a commander
-        run with fewer than two fillers);
+    With one free profile, a one-game run, ``parallel=False`` or
+    ``COMMANDER_BUILDER_AB_SERIAL`` set, the games run one after another
+    in ONE profile: the first free one, under its lock (``max_workers``
+    1). When every profile is held by another run the result is ``failed``
+    with the "all locked" message; a run never starts in a busy profile.
+
+    None, i.e. the located runner with no lock exactly as before, when:
+      * the run is about to be skipped (a commander run with fewer than
+        two fillers) or has no game to play;
       * Forge cannot be located, or the located runner is not a plain
         ``ForgeRunner`` for one of the ``vendor/forge*`` profiles (a test
-        or e2e stand-in, or a jar override outside ``vendor``);
-      * fewer than two profiles are free.
+        or e2e stand-in, or a jar override outside ``vendor``).
     """
-    if parallel is False or games < 2:
+    if games < 1:
         return None
-    if parallel is None and os.environ.get(AB_SERIAL_ENV, "").strip().lower() in (
-            "1", "true", "yes", "on"):
-        return None
+    serial = parallel is False or games < 2 or (
+        parallel is None
+        and os.environ.get(AB_SERIAL_ENV, "").strip().lower()
+        in ("1", "true", "yes", "on"))
     if game_format == "commander" and (fillers is None or len(fillers) < 2):
         return None
     # Lazy and late-bound through forge_runner (see module docstring).
@@ -231,12 +237,17 @@ def _parallel_ab_profiles(
     if not isinstance(located, _fr.ForgeRunner):
         return None
     try:
-        if Path(located.forge_dir) not in _discover_profiles(skip_locked=False):
+        every = _discover_profiles(skip_locked=False)
+        if Path(located.forge_dir) not in every:
             return None
-        free = _discover_profiles()
+        free = [p for p in every if not is_profile_locked(p)]
     except OSError:
         return None
-    return free if len(free) >= 2 else None
+    if not serial and len(free) >= 2:
+        return free, None
+    # One profile: the first that is free at acquisition (the full list is
+    # passed so "every profile busy" is reported as such).
+    return every, 1
 
 
 def run_ab_simulation(
@@ -258,20 +269,21 @@ def run_ab_simulation(
     more than one free Forge profile, the games are split over the free
     profiles by ``run_ab_parallel``: same scoring, same ``ABResult`` fields,
     one locked profile per worker. ``parallel=False`` (or
-    ``COMMANDER_BUILDER_AB_SERIAL=1``) keeps the serial path; see
-    ``_parallel_ab_profiles`` for every case that does.
+    ``COMMANDER_BUILDER_AB_SERIAL=1``) plays the games one after another
+    in one locked free profile; see ``_parallel_ab_profiles``.
 
     Never raises: every failure lands in the returned ABResult.
     """
     if runner is None:
-        profiles = _parallel_ab_profiles(games, fillers, game_format, parallel)
-        if profiles is not None:
+        plan = _parallel_ab_profiles(games, fillers, game_format, parallel)
+        if plan is not None:
+            profiles, workers = plan
             try:
                 return run_ab_parallel(
                     deck_a_path, deck_b_path, games,
                     fillers=fillers, game_format=game_format,
                     timeout_per_game=timeout_per_game, profiles=profiles,
-                    _sim_fn=_run_ab_serial,
+                    max_workers=workers, _sim_fn=_run_ab_serial,
                 )
             except Exception as exc:  # noqa: BLE001 - never raise from background
                 failed = ABResult(deck_a=deck_a_path.name, deck_b=deck_b_path.name,

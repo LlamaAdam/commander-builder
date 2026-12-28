@@ -772,24 +772,43 @@ def test_run_ab_simulation_with_a_runner_stays_serial(tmp_path, monkeypatch):
     assert result.games == 4 and len(mine) == 4 and calls == []
 
 
-def test_run_ab_simulation_with_one_free_profile_stays_serial(tmp_path, monkeypatch):
+def test_run_ab_simulation_with_one_free_profile_plays_serially_in_it(
+        tmp_path, monkeypatch):
+    """One free profile: the games run one after another in THAT profile,
+    under its lock, not in vendor/forge whoever holds it."""
     from commander_builder.forge_batch import run_ab_simulation
 
     deck_a, deck_b = _decks(tmp_path)
     profiles, calls = _routing_world(tmp_path, monkeypatch, 3)
+    _foreign_lock(profiles[0])
     _foreign_lock(profiles[1])
-    _foreign_lock(profiles[2])
     result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
-    assert result.games == 4
-    assert [tag for tag, _ in calls] == ["located"] * 4
+    assert result.status == "done" and result.games == 4
+    assert [tag for tag, _ in calls] == [profiles[2]] * 4
+    assert not _lock_file(profiles[2]).exists()
+    assert _lock_file(profiles[0]).exists() and _lock_file(profiles[1]).exists()
+
+
+def test_run_ab_simulation_with_every_profile_busy_fails_instead_of_sharing(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 2)
+    for p in profiles:
+        _foreign_lock(p)
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+    assert result.status == "failed" and "all locked" in result.error
+    assert calls == [] and result.games == 0
 
 
 @pytest.mark.parametrize("how", ["env", "kwarg", "one_game", "stub_locate",
                                  "no_fillers"])
 def test_run_ab_simulation_serial_cases(tmp_path, monkeypatch, how):
-    """The switch (environment or keyword), a one-game run, a located
-    runner that is not a real ForgeRunner (a test or e2e stand-in) and a
-    run that is going to be skipped all keep the serial path."""
+    """The switch (environment or keyword) and a one-game run play one
+    game after another in ONE locked profile. A located runner that is not
+    a real ForgeRunner (a test or e2e stand-in) and a run that is going to
+    be skipped keep the old path through the located runner."""
     from commander_builder.forge_batch import run_ab_simulation
 
     deck_a, deck_b = _decks(tmp_path)
@@ -810,7 +829,9 @@ def test_run_ab_simulation_serial_cases(tmp_path, monkeypatch, how):
         assert result.error.startswith("commander A/B sim needs")
     else:
         assert result.status == "done"
-        assert [tag for tag, _ in calls] == ["located"] * kwargs["games"]
+        where = "located" if how == "stub_locate" else _profiles_[0]
+        assert [tag for tag, _ in calls] == [where] * kwargs["games"]
+        assert not any(_lock_file(p).exists() for p in _profiles_)
 
 
 # --- independent runs over the free profiles (round 2) ----------------------
