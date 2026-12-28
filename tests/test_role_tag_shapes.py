@@ -505,7 +505,12 @@ def test_other_tags_against_scryfalls_tags():
     # damage to target player or planeswalker"), Ral, Storm Conduit
     # ("to target opponent or planeswalker") and Urabrask ("to target
     # opponent").
-    assert tagged("f:commander otag:removal", "removal") == 423
+    # 423 until the flicker fix of the same day. Two cards whose only
+    # "removal" was an exile that returns the card are no longer counted:
+    # Eldrazi Confluence ("Exile target nonland permanent, then return it
+    # to the battlefield") and The Eternal Wanderer ("Exile up to one
+    # target artifact or creature. Return that card to the battlefield").
+    assert tagged("f:commander otag:removal", "removal") == 421
     assert len(in_search("f:commander otag:board-wipe")) == 347
     assert tagged("f:commander otag:board-wipe", "wipe") == 254
     assert len(in_search("f:commander otag:graveyard-hate")) == 344

@@ -15,6 +15,16 @@ applies once we tag a 1.0.
   stop early like the sequential path. Each pod keeps its own
   `forge.log` tail (the "tail unavailable" marker is gone). Hosts with
   a profile per worker run their pods at the same time, as before.
+- `classify_role` no longer calls a flicker removal: an exile that
+  returns the same card to the battlefield, in the same sentence
+  (Eldrazi Displacer) or the next one (Flickerwisp, Phelia, The Eternal
+  Wanderer, Disorder in the Court), answers nothing. This matches the
+  interaction rows. Still removal: a return on a leaves-the-battlefield
+  trigger (Oblivion Ring, Fiend Hunter, Journey to Nowhere), "until
+  this leaves the battlefield" (Banishing Light, Grasp of Fate) and a
+  return that depends on a condition (Parting Gust). Of Scryfall's
+  removal pool the tag now reads 421 of 684 (423 before: Eldrazi
+  Confluence and The Eternal Wanderer were counted for their flicker).
 
 ### 2026-12-28 - second fix round (everything outside the sim runner)
 

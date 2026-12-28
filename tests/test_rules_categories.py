@@ -13,6 +13,7 @@ snapshots copied whole from the local Scryfall cache (its
 """
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 
@@ -286,6 +287,62 @@ def test_fiend_hunter_answers_a_creature_only():
 def test_blink_and_graveyard_exile_are_not_removal(name):
     c = card(name)
     assert not REMOVAL_ROWS & oracle_categories(c["oracle_text"], c["type_line"])
+
+
+@pytest.mark.parametrize("name", [
+    "Flickerwisp",                  # a later sentence returns the card
+    "Phelia, Exuberant Shepherd",   # "At the beginning of the next end step, return that card"
+    "Eldrazi Displacer",            # "..., then return it to the battlefield"
+])
+def test_flicker_of_any_permanent_is_not_the_removal_role(name):
+    """``classify_role`` agrees with the interaction rows: an exile that
+    returns the same card to the battlefield answers nothing."""
+    c = card(name)
+    assert "you control" not in c["oracle_text"].lower()
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) != "removal"
+
+
+def test_fiend_hunter_is_still_the_removal_role():
+    """Its return is a leaves-the-battlefield trigger, as on Oblivion Ring."""
+    c = card("Fiend Hunter")
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) == "removal"
+
+
+def test_swords_to_plowshares_is_still_the_removal_role():
+    c = json.loads((FIXTURES / "oracle_miku_lists_2026-12-20.json").read_text(
+        "utf-8"))["cards"]["Swords to Plowshares"]
+    assert c["oracle_text"].startswith("Exile target creature.")
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) == "removal"
+
+
+def _pool_card(fixture: str, name: str) -> dict:
+    """A card from one of the gzipped Scryfall pools (real snapshots)."""
+    raw = gzip.open(FIXTURES / fixture).read().decode("utf-8")
+    return json.loads(raw)["cards"][name]
+
+
+@pytest.mark.parametrize("name", [
+    "The Eternal Wanderer",     # +1: "Exile up to one target ... Return that card"
+    "Disorder in the Court",    # "Exile X target creatures ... Return the exiled cards"
+])
+def test_flicker_in_the_role_tag_pool_is_not_the_removal_role(name):
+    c = _pool_card("scryfall_role_tag_pools_2026-12-26.json.gz", name)
+    assert "to the battlefield" in c["oracle_text"]
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) != "removal"
+
+
+def test_exile_that_returns_only_on_a_condition_is_still_removal():
+    """Parting Gust: "If the gift wasn't promised, return that card". With
+    the gift the creature stays exiled; the interaction rows count it."""
+    c = _pool_card("scryfall_role_tag_pools_2026-12-26.json.gz", "Parting Gust")
+    assert "creature_removal" in oracle_categories(c["oracle_text"], c["type_line"])
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) == "removal"
+
+
+def test_journey_to_nowhere_is_still_the_removal_role():
+    c = _pool_card("scryfall_owner_decision_pools_2026-12-26.json.gz",
+                   "Journey to Nowhere")
+    assert staples.classify_role(c["oracle_text"], c["type_line"]) == "removal"
 
 
 def test_graveyard_exile_stays_graveyard_hate_only():
