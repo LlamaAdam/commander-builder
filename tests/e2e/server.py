@@ -345,7 +345,9 @@ def _seed_knowledge_log(db_path: Path) -> None:
     created_at-derived default — so the seeding needs no raw SQL and no
     clock games.
     """
-    from commander_builder.knowledge_log import Iteration, record_iteration
+    from commander_builder.knowledge_log import (
+        MIN_COMPARABLE_VERDICT_ERA, Iteration, record_iteration,
+    )
 
     def _row(deck_stem, verdict, era, version="v4"):
         return Iteration(
@@ -373,7 +375,8 @@ def _seed_knowledge_log(db_path: Path) -> None:
     # reason (no panel at all).
     pure = "[USER] Era Pure [B3]"
     for verdict in ("kept", "kept", "reverted", "neutral", "pending"):
-        record_iteration(_row(pure, verdict, 4), db_path=db_path)
+        record_iteration(_row(pure, verdict, MIN_COMPARABLE_VERDICT_ERA),
+                         db_path=db_path)
 
 
 # ---------------------------------------------------------------------------

@@ -3373,8 +3373,8 @@ async function loadVerdictBreakdown(deckId, dashContainer) {
         const note = el("li", { class: "muted", style: "font-size: 12px;" });
         note.textContent =
           `↳ ${parts.join(" · ")} - only era ${comparable} verdicts are `
-          + "significance-tested; earlier eras used a different rule and "
-          + "do not pool with them.";
+          + "comparable (significance-tested, finished games only); earlier "
+          + "eras used a different rule and do not pool with them.";
         ul.appendChild(note);
       }
     }

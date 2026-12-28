@@ -39,14 +39,14 @@ test("a deck whose rows span eras renders the era sub-line", async ({
   // Seeded: 2 kept / 3 total in era 3, 1 kept / 2 total in era 4.
   expect(text).toContain("era 3: 2/3 kept");
   expect(text).toContain("era 4: 1/2 kept");
-  expect(text).toContain("only era 4 verdicts are significance-tested");
+  expect(text).toContain("only era 5 verdicts are comparable");
 
   // The pooled pill is still there — the sub-line sits beside it, so
   // the pooled number is never the only number on screen.
   await expect(panel.locator(".iteration .delta")).toHaveText("3/5 kept (60%)");
 });
 
-test("an all-era-4 deck renders the breakdown without an era sub-line", async ({
+test("a deck all in the comparable era renders the breakdown without an era sub-line", async ({
   page,
 }) => {
   await gotoApp(page);

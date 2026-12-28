@@ -939,6 +939,10 @@ def test_curate_bracket_without_a_runner_uses_the_free_profiles(tmp_path, monkey
                              stdout=game, stderr="", timed_out=False, error=None)
 
     monkeypatch.setattr(fr, "_runner_for", ProfileRunner)
+    # The worker cap defaults to physical cores; a 2-core CI runner would
+    # otherwise use two of the three profiles.
+    import commander_builder.forge_batch as fb
+    monkeypatch.setattr(fb, "_default_max_workers", lambda: len(profiles))
 
     def curate(runner, sub):
         d = _curate(candidates, runner, tmp_path / sub, monkeypatch,
