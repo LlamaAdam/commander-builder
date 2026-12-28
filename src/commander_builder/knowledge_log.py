@@ -249,7 +249,7 @@ MEASUREMENT_ERAS: dict[int, str] = {
         "NEUTRAL swaps confidently at 20 decisive games."
     ),
     4: (
-        "significance-based verdicts (2026-08-14 … 2026-12-25). Same "
+        "significance-based verdicts (2026-08-14 to 2026-12-25). Same "
         "decisive denominator as era 3, plus kept/reverted now requires "
         "an exact two-sided binomial test vs p=0.5 at alpha 0.05 over "
         ">= 20 decisive head-to-head games; everything else is "
@@ -258,12 +258,12 @@ MEASUREMENT_ERAS: dict[int, str] = {
         "stopped."
     ),
     5: (
-        "played-only scoring (2026-12-26 …). Same denominator and "
+        "played-only scoring (from 2026-12-26). Same denominator and "
         "significance test as era 4, but only finished games score: a "
         "win credited for a timed-out or clock-stopped game is nobody's "
         "win (sim_outcomes, 'played_only'). An era-4 win count can hold "
         "credits an era-5 count never does, so margins and verdicts of "
-        "the two are different quantities. Rows written 2026-12-26 … "
+        "the two are different quantities. Rows written 2026-12-26 to "
         "2026-12-28, before this era existed, were stamped 4 and keep "
         "it (a stored stamp is never rewritten): that tail of era 4 is "
         "played-only scored. A run with "
@@ -783,7 +783,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
         versions = sorted(r["version"] for r in rows)
         raise RuntimeError(
             f"schema_version has {len(rows)} rows {versions}; expected "
-            f"exactly one. The table was edited by hand — keep the "
+            f"exactly one. The table was edited by hand - keep the "
             f"row you mean (DELETE the others) and rerun."
         )
     row = rows[0] if rows else None

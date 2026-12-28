@@ -759,7 +759,7 @@ def main(argv=None) -> int:
                    help="ab (default): legacy v1-vs-v2 in ONE pod with random "
                         "fillers (the two decks race each other; noisy field). "
                         "gauntlet: each test deck vs a FIXED 3-deck gauntlet, "
-                        "rotating all 4 seats — isolates the deck change so a "
+                        "rotating all 4 seats - isolates the deck change so a "
                         "v1-vs-v2 win-rate delta is attributable to the edit "
                         "(4-player, baseline 25%%).")
     p.add_argument("--hours", type=float, default=24.0)
@@ -767,7 +767,7 @@ def main(argv=None) -> int:
     p.add_argument("--max", type=int, default=6)
     p.add_argument("--start", type=int, default=6)
     p.add_argument("--games", type=int, default=40,
-                   help="Games per sim (default 40 — operator directive: "
+                   help="Games per sim (default 40 - operator directive: "
                         "40-game sims for high-confidence verdicts; never 5).")
     p.add_argument("--phase2-games", type=int, default=40,
                    help="Phase-2 games/sim (high-confidence verdict pass).")
@@ -782,7 +782,7 @@ def main(argv=None) -> int:
                         "isn't killed under lane contention.")
     p.add_argument("--append", action="store_true",
                    help="Append to the output JSONL instead of truncating on "
-                        "start — preserves prior rows across a restart (e.g. "
+                        "start - preserves prior rows across a restart (e.g. "
                         "when switching game count to chase a row-count gate).")
     p.add_argument("--label", default=socket.gethostname(),
                    help="Provenance tag written as 'host' on every row "

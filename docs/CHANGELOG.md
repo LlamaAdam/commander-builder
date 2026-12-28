@@ -6,6 +6,54 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - second fix round (everything outside the sim runner)
+
+Owner decisions (2026-12-28)
+
+- Measurement era 5 (finished games only) is the comparable era:
+  `MIN_COMPARABLE_VERDICT_ERA = 5`. Older verdicts stay stored and leave
+  the comparable figure until the deck is re-run.
+- A mana artifact that draws without being sacrificed is draw (The Great
+  Henge, Coveted Jewel, Dragon's Hoard). A rock cashed in once for a card
+  (Mind Stone, Commander's Sphere, Hedron Archive) stays ramp.
+- The twelve snapshots in the shared card cache that held a token were
+  re-fetched. `commander-oracle-refresh` now replaces a stored token even
+  when its text matches the card (Ornithopter, Kobolds of Kher Keep).
+
+Rules and categories
+
+- A legendary Vehicle or Spacecraft with power and toughness can be a
+  commander; a short snapshot reads as unverified.
+- The goldfish casts both commanders of a pair; decks with one commander
+  give the same output as before.
+- "Exile another / up to N target ..." removal (Oblivion Ring, Grasp of
+  Fate, Skyclave Apparition) is counted in the interaction rows; flicker
+  effects are kept out.
+
+Deck writing and lists
+
+- Temporary probe decks are hidden from every deck list through one
+  helper, and leftovers older than six hours are swept.
+- A basic land is never written in place of a card that is not a land
+  (swap writer, audit preview, `apply_bracket_swaps.py`). The detune
+  experiment stamps `BasicsPadded=` and never writes over a v2: it is the
+  likely source of the padded v2 lists.
+- The soak locks the Forge profiles it uses.
+
+Speed (same results, measured): category memo, `SpecChecker` tags, YAML
+parse memo, combo index by card name, knowledge-log setup on the caller's
+connection, lighter imports, opening-hand simulation, cut candidates.
+
+Windows: the seven tests that failed only on Windows pass. Two were real
+bugs (the instance lock hid its own pid; the bracket audit listed decks in
+a different order than on Linux). `.gitattributes` pins the swap ledger
+fixture to LF.
+
+Output: printed, written and returned text is plain ASCII, enforced by
+`tests/test_ascii_output.py` with an allow-list for card data and parsing.
+`JUDGE_PROMPT_VERSION` moved to `2026-12-28.r4-ascii` because the prompt
+bytes changed.
+
 ### 2026-12-28 - sims: second review round (correctness and speed)
 
 Scoring is unchanged throughout: finished games only, a game Forge's

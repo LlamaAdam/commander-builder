@@ -1246,7 +1246,7 @@ def format_report(result: Optional[dict], *, title: str = "") -> str:
                 f"  first cast on turn {first if first is not None else '-'} on average "
                 f"({timing['p_cast_within_horizon']}% of games cast it within {r['turns']} turns)"]
     elif r["commander"]:
-        out += ["", f"Commander — {r['commander']}: no oracle text available; timing not measured."]
+        out += ["", f"Commander - {r['commander']}: no oracle text available; timing not measured."]
     out += _format_partner(r)
     out += _format_mana_stats(r.get("mana_stats"))
     out += ["", "Flags"]

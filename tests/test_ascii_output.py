@@ -85,12 +85,6 @@ ALLOWED: dict[str, tuple[str, int, str]] = {
         ELLIPSIS, 1,
         "API-key hint shown in the browser only, never printed to a "
         "console; neither a dash nor a quote"),
-    # Not data: these two files were being edited on another branch when
-    # the rest was cleaned (2026-12-28). Clean them and delete the entries.
-    "src/commander_builder/pool_curator.py": (
-        EM_DASH, 6, "PENDING CLEANUP: printed messages, edited elsewhere"),
-    "scripts/soak_pool.py": (
-        EM_DASH, 3, "PENDING CLEANUP: argparse help, edited elsewhere"),
 }
 
 _STRING_TYPES = {tokenize.STRING}
