@@ -266,19 +266,20 @@ def stamp_summary(
     db_path: Optional[Path] = None, *, deck_ids: Optional[Iterable[str]] = None,
 ) -> dict:
     """``summarize`` over the knowledge log (optionally only some decks)."""
-    from .knowledge_log import _connect, _resolve_db_path, init_db
+    from .knowledge_log import _connect_ready, _resolve_db_path, init_db
 
     path = _resolve_db_path(db_path)
-    init_db(path)
     sql = "SELECT bracket, bracket_rules_as_of, sim_pilot FROM iterations"
     params: list = []
     if deck_ids is not None:
         ids = list(deck_ids)
         if not ids:
+            init_db(path)  # nothing to read; the log is still set up
             return summarize([])
         sql += f" WHERE deck_id IN ({','.join('?' for _ in ids)})"
         params = ids
-    with _connect(path) as conn:
+    # Schema setup and the read share one connection (see _connect_ready).
+    with _connect_ready(path) as conn:
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
     return summarize(rows)
 

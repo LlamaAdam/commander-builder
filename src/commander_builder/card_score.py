@@ -710,6 +710,14 @@ class DeckContext:
         # "computed, and legitimately unavailable" (the outage
         # contract) — distinct from "not computed yet" (key absent).
         self._memo: dict[str, object] = {}
+        # The slots that do not depend on which cards are in the deck:
+        # the combo pool and its three-card index, the salt map, the
+        # Game Changers list and the MDFC land set. :meth:`without`
+        # hands this SAME dict to the context it derives, so cut scoring
+        # (one derived context per deck card) works these out once and
+        # not once per card. Whichever context asks first fills the slot
+        # for the family; nothing is computed that was not asked for.
+        self._shared_memo: dict[str, object] = {}
         # Set by :meth:`without` so a derived context can subtract one
         # card from its parent's role report instead of re-walking.
         self._parent_report: Optional[dict] = None
@@ -765,6 +773,10 @@ class DeckContext:
         # Share the resolved-card memo: the deck differs by one name, the
         # Scryfall answers do not.
         ctx._cache = self._cache
+        # ...and the card-independent slots (see ``_shared_memo``). The
+        # derived context was built from the same ``_init_kwargs``, so
+        # its combo list, salt map and Game Changers source are ours.
+        ctx._shared_memo = self._shared_memo
         # Let the child derive its role report from ours by subtracting
         # the removed card, instead of re-walking the whole deck. Cut
         # ordering builds one child per card, so a fresh walk each time
@@ -790,6 +802,17 @@ class DeckContext:
             except Exception:  # noqa: BLE001 — scoring must never raise
                 self._memo[key] = None
         return self._memo[key]
+
+    def _lazy_shared(self, key: str, fn):
+        """``_lazy`` for a slot that is the same for this deck with or
+        without any one card (see ``_shared_memo``)."""
+        memo = self._shared_memo
+        if key not in memo:
+            try:
+                memo[key] = fn()
+            except Exception:  # noqa: BLE001 - scoring must never raise
+                memo[key] = None
+        return memo[key]
 
     @property
     def color_identity(self) -> Optional[frozenset[str]]:
@@ -898,7 +921,24 @@ class DeckContext:
                 return self.combos
             from .combo_detection import load_combos
             return load_combos()
-        return self._lazy("combo_pool", _compute) or []
+        return self._lazy_shared("combo_pool", _compute) or []
+
+    @property
+    def three_card_combos_by_card(self) -> dict[str, list[dict]]:
+        """The pool's three-card combos under each card's key, in pool
+        order. ``_mod_combo`` asks "which three-card lines hold this
+        card" once per scored card; walking the whole pool for that was
+        the largest single cost of a cut ordering."""
+        def _compute():
+            index: dict[str, list[dict]] = {}
+            for combo in self.combo_pool:
+                cards = combo.get("cards") or []
+                if len(cards) != 3:
+                    continue
+                for key in {_key(c) for c in cards}:
+                    index.setdefault(key, []).append(combo)
+            return index
+        return self._lazy_shared("three_card_combos_by_card", _compute) or {}
 
     @property
     def one_piece_away(self) -> list[dict]:
@@ -954,7 +994,7 @@ class DeckContext:
             if not isinstance(data, dict) or not data:
                 return None
             return {_key(k): float(v or 0) for k, v in data.items()}
-        return self._lazy("salt_scores", _compute)
+        return self._lazy_shared("salt_scores", _compute)
 
     def is_game_changer(self, name: str) -> bool:
         if self._game_changers is not None:
@@ -963,7 +1003,7 @@ class DeckContext:
         def _compute():
             from .game_changers import load_game_changers
             return frozenset(_key(n) for n in load_game_changers())
-        loaded = self._lazy("game_changers", _compute) or frozenset()
+        loaded = self._lazy_shared("game_changers", _compute) or frozenset()
         return _key(name) in loaded
 
     @property
@@ -1032,7 +1072,7 @@ class DeckContext:
         def _compute():
             from .deck_health import _MDFC_LANDS
             return _MDFC_LANDS
-        pool = self._lazy("mdfc_lands", _compute) or frozenset()
+        pool = self._lazy_shared("mdfc_lands", _compute) or frozenset()
         return _key(name) in pool
 
     def role_of(self, name: str) -> str:
@@ -1480,10 +1520,10 @@ def _mod_combo(name: str, ctx: DeckContext) -> Optional[Modifier]:
                 f"completes a known combo with {have} "
                 f"({row.get('produces', 'combo')})",
             )
-    for combo in ctx.combo_pool:
+    # Only the three-card combos that hold this card, in pool order: the
+    # same rows the whole-pool walk kept, so the first match is the same.
+    for combo in ctx.three_card_combos_by_card.get(key, ()):
         cards = combo.get("cards") or []
-        if len(cards) != 3 or key not in {_key(c) for c in cards}:
-            continue
         present = [c for c in cards
                    if _key(c) != key and _key(c) in ctx.deck_keys]
         if len(present) == 1:

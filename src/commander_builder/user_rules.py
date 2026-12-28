@@ -30,6 +30,8 @@ offending rule id (or its position when it has none).
 """
 from __future__ import annotations
 
+import copy
+import functools
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -131,8 +133,32 @@ def _parse_section(doc: dict, section: str, seen: dict[str, str]) -> tuple[Rule,
     return tuple(out)
 
 
+#: Distinct file texts whose parse is remembered (the packaged file, an
+#: override, a few test variants).
+_PARSE_MEMO_SIZE = 8
+
+
 def parse_user_rules(text: str) -> UserRules:
-    """Parse + validate rules YAML text. Raises ``UserRulesError``."""
+    """Parse + validate rules YAML text. Raises ``UserRulesError``.
+
+    The parsed result is remembered per distinct TEXT (the YAML parse is
+    about 5 ms and the same file is loaded for every advisor prompt and
+    guard run). The file is still read on every load, so an edit or an
+    override changes the text and gets its own parse. Each call returns
+    its own deep copy (``sources`` is a dict). A text that fails to
+    parse is not remembered.
+    """
+    if not isinstance(text, str):  # a stream or bytes: nothing to key on
+        return _parse_user_rules_uncached(text)
+    return copy.deepcopy(_parse_user_rules_cached(text))
+
+
+@functools.lru_cache(maxsize=_PARSE_MEMO_SIZE)
+def _parse_user_rules_cached(text: str) -> UserRules:
+    return _parse_user_rules_uncached(text)
+
+
+def _parse_user_rules_uncached(text: str) -> UserRules:
     try:
         import yaml
     except ImportError as exc:  # pragma: no cover - core dependency

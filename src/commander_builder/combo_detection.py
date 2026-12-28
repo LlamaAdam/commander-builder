@@ -20,9 +20,9 @@ exactly ONE card short of?
 from __future__ import annotations
 
 import json
+import operator
 import re
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -190,6 +190,71 @@ def in_deck_keys(card: str, keys: set[str]) -> bool:
     return str(card).lower() in keys or front_face(card).lower() in keys
 
 
+# Index of the cached combo list by card name, so a deck scan looks at
+# the combos that share a card with the deck and not at all ~2,500.
+# ``(the cached list itself, by first card, by any card)``; each table
+# maps a lower-cased name (as written, and its front face) to the
+# positions in the list of the combos that hold it. Tied to the list
+# OBJECT held in ``_COMBOS_CACHE``, so a reload (new list) or a cleared
+# cache drops it with no reset hook of its own.
+_COMBO_INDEX: tuple[list[dict], dict[str, list[int]], dict[str, list[int]]] | None = None
+
+
+def _card_keys(card) -> tuple[str, str]:
+    """The two names :func:`in_deck_keys` tests ``card`` under."""
+    return str(card).lower(), front_face(card).lower()
+
+
+def _build_combo_index(pool: list[dict]) -> tuple[dict[str, list[int]], dict[str, list[int]]]:
+    by_first: dict[str, list[int]] = {}
+    by_any: dict[str, list[int]] = {}
+    for pos, combo in enumerate(pool):
+        cards = combo.get("cards") or []
+        if len(cards) < 2:
+            continue  # never a combo for either scan
+        for key in set(_card_keys(next(iter(cards)))):
+            by_first.setdefault(key, []).append(pos)
+        for key in {k for card in cards for k in _card_keys(card)}:
+            by_any.setdefault(key, []).append(pos)
+    return by_first, by_any
+
+
+def _rows_sharing_a_card(pool: list[dict], have: set[str], *,
+                         every_card_needed: bool) -> list[dict]:
+    """The combos of ``pool`` a scan against ``have`` has to look at, in
+    pool order.
+
+    Only a narrowing: the caller still tests every row it gets exactly
+    as before. With ``every_card_needed`` (all of a combo's cards must be
+    in the deck) a combo whose first card is absent is left out; without
+    it, only combos that share no card with the deck are.
+
+    The index serves the process's own cached list and nothing else,
+    because that list's combo dicts are the ones :func:`load_combos`
+    documents as never changed. ``pool`` is that list when it has the
+    same dicts in the same order (the copies ``load_combos`` hands out
+    do). Any other pool (a test's list, a filtered list, the 20-entry
+    fallback) is returned whole and scanned as before.
+    """
+    cached = _COMBOS_CACHE
+    if cached is None:
+        return pool
+    shared = cached[1]
+    if len(pool) != len(shared) or not all(map(operator.is_, pool, shared)):
+        return pool
+    global _COMBO_INDEX
+    index = _COMBO_INDEX
+    if index is None or index[0] is not shared:
+        index = _COMBO_INDEX = (shared, *_build_combo_index(shared))
+    table = index[1] if every_card_needed else index[2]
+    hits: set[int] = set()
+    for key in have:
+        rows = table.get(key)
+        if rows:
+            hits.update(rows)
+    return [shared[pos] for pos in sorted(hits)]
+
+
 def _split_by_requirements(deck_text: str, combos: list[dict] | None,
                            lookup: "CardLookup | None") -> tuple[list[dict], list[dict]]:
     """(counted, not_counted) combos whose named cards are all in the deck.
@@ -211,7 +276,7 @@ def _split_by_requirements(deck_text: str, combos: list[dict] | None,
     counted: list[dict] = []
     not_counted: list[dict] = []
     seen_rows: set[tuple] = set()
-    for combo in pool:
+    for combo in _rows_sharing_a_card(pool, have, every_card_needed=True):
         cards = combo.get("cards") or []
         if len(cards) < 2 or not all(in_deck_keys(c, have) for c in cards):
             continue
@@ -779,7 +844,7 @@ def one_piece_away(deck_text: str, combos: list[dict] | None = None,
     pool = combos if combos is not None else load_combos()
     resolver = lookup or _cached_scryfall
     out: list[dict] = []
-    for combo in pool:
+    for combo in _rows_sharing_a_card(pool, have, every_card_needed=False):
         cards = combo.get("cards") or []
         # Same >= 2 guard detect_combos_in_deck applies: a 1-card "combo" is
         # a data artifact, and "one piece away" from it is just "you don't
@@ -845,6 +910,10 @@ def refresh_combos(top_n: int = 1500, page_size: int = 500,
     ``data/combos.json``. Returns the count written. ``_opener`` is
     injectable for tests (defaults to urllib)."""
     def _default_opener(url: str) -> bytes:
+        # Imported here, not at the top of the module: urllib.request
+        # pulls in http.client, email and ssl (35 to 45 ms), and only a
+        # --refresh ever makes a request from this module.
+        import urllib.request
         req = urllib.request.Request(
             url, headers={"User-Agent": USER_AGENT,
                           "Accept": "application/json"})

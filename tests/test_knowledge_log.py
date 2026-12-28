@@ -1316,3 +1316,61 @@ def test_stats_summary_counts_inconclusive(db):
     s = stats_summary(db_path=db)
     assert s["inconclusive"] == 1
     assert s["pending"] == 1 and s["total"] == 2
+
+
+# --- one connection per call (schema setup shares the caller's) -------------
+
+def _count_connections(monkeypatch):
+    import sqlite3
+    from commander_builder import knowledge_log as kl
+    real = sqlite3.connect
+    opened = []
+
+    def counting(*args, **kwargs):
+        opened.append(args)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(kl.sqlite3, "connect", counting)
+    return opened
+
+
+def test_a_read_and_a_write_each_open_one_connection(db, monkeypatch):
+    """Schema setup runs on the connection that serves the call. Each
+    call used to open two (init_db, then its own)."""
+    opened = _count_connections(monkeypatch)
+    rid = record_iteration(Iteration(deck_id="d", deck_name="x", bracket=3), db_path=db)
+    assert len(opened) == 1
+    assert get_iteration(rid, db_path=db).deck_id == "d"
+    assert len(opened) == 2
+    assert [it.id for it in recent_iterations(5, db_path=db)] == [rid]
+    assert len(opened) == 3
+
+
+def test_a_read_still_sets_up_a_database_that_does_not_exist_yet(tmp_path):
+    """No init_db first: the read itself creates the file and the schema."""
+    import sqlite3
+    p = tmp_path / "fresh.sqlite"
+    assert recent_iterations(5, db_path=p) == []
+    with sqlite3.connect(p) as conn:
+        assert conn.execute("SELECT version FROM schema_version").fetchall() \
+            == [(SCHEMA_VERSION,)]
+
+
+def test_a_read_still_classifies_a_row_whose_era_was_cleared_by_hand(db):
+    """The era backfill runs on every call, not once per process: a row
+    left NULL by hand is classified by the very next read."""
+    import sqlite3
+    rid = record_iteration(Iteration(deck_id="d", deck_name="x", bracket=3), db_path=db)
+    stamped = get_iteration(rid, db_path=db).measurement_era
+    assert stamped is not None
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE iterations SET measurement_era = NULL WHERE id = ?", (rid,))
+    assert get_iteration(rid, db_path=db).measurement_era == stamped
+
+
+def test_a_read_refuses_a_two_row_schema_version_table_like_init_db(db):
+    import sqlite3
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO schema_version (version) VALUES (3)")
+    with pytest.raises(RuntimeError, match="schema_version has 2 rows"):
+        recent_iterations(5, db_path=db)
+

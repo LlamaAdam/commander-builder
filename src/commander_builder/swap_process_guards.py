@@ -382,6 +382,8 @@ class SpecChecker:
         self.bracket = bracket
         self._lookup = lookup or default_lookup
         self._cards: dict[str, Optional[dict]] = {}
+        #: ``tags`` answers, by the name as asked (see ``tags``).
+        self._tags: dict[str, Optional[frozenset[str]]] = {}
         self.commanders = [c for c in commanders if c]
         self._readings = []
         for name in self.commanders:
@@ -439,6 +441,22 @@ class SpecChecker:
         return None
 
     def tags(self, name: str) -> Optional[frozenset[str]]:
+        """Role tags for ``name``, read once per name for the batch.
+
+        ``count`` asks for the tags of every card in the deck once per
+        category floor per swap, so the same ~100 names come round
+        dozens of times. The answer depends only on the name, this
+        checker's own card cache and its commander readings, all fixed
+        once the checker is built, so it is kept on the instance. The
+        value is a frozenset (or None) and cannot be changed by a caller.
+        """
+        try:
+            return self._tags[name]
+        except KeyError:
+            tags = self._tags[name] = self._tags_uncached(name)
+            return tags
+
+    def _tags_uncached(self, name: str) -> Optional[frozenset[str]]:
         card = self.card(name)
         if card is None:
             from .staples import is_basic_land
