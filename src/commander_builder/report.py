@@ -188,8 +188,9 @@ def render_deck_history(
         ]
         lines.append(
             f"**Measurement eras**: {', '.join(era_parts)} "
-            f"— verdicts are only comparable within an era "
-            f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested)"
+            f"- verdicts are only comparable within an era "
+            f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested, "
+            f"finished games only)"
         )
     # 2026-12-20 (BR-D1): same idea for the two provenance stamps — the
     # tally and the trajectory below pool rows across the 2026-12-14

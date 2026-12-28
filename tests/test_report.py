@@ -8,6 +8,7 @@ from commander_builder.knowledge_log import (
     record_iteration,
     update_verdict,
 )
+from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
 from commander_builder.report import (
     _format_card_diff,
     _format_sim_summary,
@@ -271,9 +272,10 @@ def test_history_names_the_eras_its_verdict_tally_pooled(tmp_path):
 
 
 def test_history_omits_the_era_line_when_every_row_is_current(tmp_path):
-    """No noise on the common case: a deck whose rows are all era 4."""
+    """No noise on the common case: a deck whose rows are all in the
+    current comparable era."""
     db = tmp_path / "kl.sqlite"
-    _seed_iteration(db, verdict="kept", measurement_era=4)
+    _seed_iteration(db, verdict="kept", measurement_era=MIN_COMPARABLE_VERDICT_ERA)
     md = render_deck_history("abc-123", db_path=db)
     assert "**Measurement eras**:" not in md
 

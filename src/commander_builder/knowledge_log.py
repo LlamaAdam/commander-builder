@@ -289,7 +289,11 @@ MIN_COMPARABLE_RATE_ERA = 3
 #: instead of "|margin| >= 4" — an era-3 'kept' and an era-4 'kept' are
 #: different claims, so verdict tallies have to name the era they counted.
 #: 2026-08-20: added for verdict_breakdown_for_deck's era split.
-MIN_COMPARABLE_VERDICT_ERA = 4
+#: 2026-12-28 (owner decision): raised to 5. Era 5 scores finished games
+#: only, so an era-4 verdict can rest on wins credited for a timed-out or
+#: clock-stopped game; older verdicts stay stored but leave the comparable
+#: figure until the deck is re-run.
+MIN_COMPARABLE_VERDICT_ERA = 5
 
 #: Key under which a sim_report carries the verdict parameters that
 #: produced its row's verdict (see ``verdict_provenance``).

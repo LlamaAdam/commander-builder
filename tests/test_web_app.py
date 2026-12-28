@@ -6318,7 +6318,7 @@ def test_verdict_breakdown_route_single_era_is_not_flagged(save_client):
     })
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
     assert body["spans_multiple_eras"] is False
-    assert body["eras_present"] == ["4"]
+    assert body["eras_present"] == ["5"]
 
 
 # --- R2-P06: web-saved rows record the rule their verdict was offered
