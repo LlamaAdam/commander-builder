@@ -316,12 +316,16 @@ _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     # ``(?![^.]*graveyard)`` keeps Scavenging Ooze ("exile target
     # creature card FROM A GRAVEYARD") in the graveyard row only -- it
     # answers a graveyard, not a creature on the battlefield.
-    r"exile target(?![^.]*graveyard)[^.]{0,40}\bcreature",
+    # ``(?![^.]*\byou (?:control|own)\b)`` keeps your own flicker out
+    # (Cloudshift, Ephemerate: "Exile target creature you control, then
+    # return it"); "you don't control" is still read.
+    r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)[^.]{0,40}\bcreature",
     # ``(?!...noncreature)`` keeps "destroy target NONcreature permanent"
     # (Vandalblast-adjacent templating) out of the creature row while
     # leaving it in the artifact/enchantment row below, where it belongs.
     r"destroy target(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
-    r"exile target(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
+    r"exile target(?![^.]*\bnoncreature\b)(?![^.]*graveyard)"
+    r"(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",  # Chaos Warp class
     r"target creature gets -\d+/-\d+",
     r"deals \d+ damage to target creature",
@@ -336,12 +340,15 @@ _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
 
 _ARTIFACT_ENCHANTMENT_PATTERNS: tuple[str, ...] = (
     r"destroy target[^.]{0,40}\b(?:artifact|enchantment)",
-    r"exile target(?![^.]*graveyard)[^.]{0,40}\b(?:artifact|enchantment)",
+    r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
+    r"[^.]{0,40}\b(?:artifact|enchantment)",
     r"destroy target[^.]{0,30}\bpermanent",
-    r"exile target[^.]{0,30}\bpermanent",
+    r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",
-    r"destroy all \bartifacts",
-    r"destroy all \benchantments",
+    # "Exile all artifacts" / "Exile all enchantments" (Farewell,
+    # Merciless Eviction) answer them as surely as "Destroy all".
+    r"(?:destroy|exile) all \bartifacts",
+    r"(?:destroy|exile) all \benchantments",
     r"return target[^.]{0,30}\b(?:artifact|enchantment)[^.]{0,40}owner'?s hand",
 )
 
@@ -429,7 +436,7 @@ def oracle_categories(oracle_text: str, type_line: str = "") -> set[str]:
     # other four categories' patterns entirely (~30 wasted searches per
     # land per report) — the result is identical to computing all five
     # and intersecting with {"graveyard_hate"}.
-    if "land" in types:
+    if "land" in types.split("//", 1)[0]:
         if any(p.search(text) for p in _COMPILED["graveyard_hate"]):
             return {"graveyard_hate"}
         return set()

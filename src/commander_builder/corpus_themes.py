@@ -338,7 +338,10 @@ def _facts(entries, lookup, commander_keys: Optional[set[str]] = None) -> dict:
         type_line = (card.get("type_line") or "").lower()
         oracle = (card.get("oracle_text") or "").lower()
         colors.update(card.get("color_identity") or [])
-        if "land" in type_line:
+        # Front face only: "Sorcery // Land" (a spell you may play as a
+        # land) and "Enchantment // Land" (it enters as an enchantment)
+        # are nonland cards with a role, a curve slot and a type count.
+        if "land" in type_line.split("//", 1)[0]:
             land_count += qty
             continue
         is_commander = key in commander_keys
