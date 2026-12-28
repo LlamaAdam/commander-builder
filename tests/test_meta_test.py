@@ -799,3 +799,155 @@ def test_parse_main_card_names_tolerates_a_cp1252_deck(tmp_path, capsys):
     p.write_bytes("[Main]\n1 Sol Ring\n1 Jötun Grunt\n".encode("cp1252"))
     assert _parse_main_card_names(p)[0] == "Sol Ring"
     assert "not valid UTF-8" in capsys.readouterr().err
+
+
+# --- references compared over the free Forge profiles (round 2) -------------
+
+def _refs_world(tmp_path, monkeypatch, n_refs, n_profiles):
+    """A user deck, ``n_refs`` references, ``n_profiles`` real profile dirs
+    and a compare() stand-in that records how it was called. Returns
+    ``(mt, user filename, deck_dir, profiles, calls)``."""
+    import threading
+    import time
+
+    from commander_builder import forge_runner as fr
+    from commander_builder import meta_test as mt
+    from commander_builder.compare_versions import ComparisonReport, VersionStats
+    from commander_builder.forge_batch import _PROFILE_LOCK_NAME
+
+    deck_dir = tmp_path / "decks"
+    deck_dir.mkdir(parents=True)
+    user = deck_dir / "[USER] Mine [B3].dck"
+    user.write_text(
+        "[metadata]\nName=Mine\n[Commander]\n1 Cmdr\n[Main]\n1 Forest\n",
+        encoding="utf-8")
+    refs = [mt.ReferenceDeck(source="manual", moxfield_id=None, name=f"Ref{i}",
+                             bracket=3, deck_filename=f"[REF] Ref{i} [B3].dck",
+                             main_cards=["Forest"]) for i in range(n_refs)]
+    monkeypatch.setattr(mt, "_parse_commander_names_from_dck", lambda p: ["Cmdr"])
+    monkeypatch.setattr(mt, "fetch_reference_decks", lambda *a, **kw: refs)
+    profiles = []
+    for i in range(n_profiles):
+        prof = tmp_path / "vendor" / ("forge" if i == 0 else f"forge{i + 1}")
+        prof.mkdir(parents=True)
+        profiles.append(prof)
+    monkeypatch.setattr(fr, "VENDOR_FORGE", profiles[0])
+
+    class ProfileRunner:
+        def __init__(self, profile):
+            self.forge_dir = profile
+
+    monkeypatch.setattr(fr, "_runner_for", ProfileRunner)
+    mu = threading.Lock()
+    calls = []
+    active = {}
+
+    def fake_compare(**kwargs):
+        runner = kwargs.get("runner")
+        key = str(getattr(runner, "forge_dir", None))
+        with mu:
+            active[key] = active.get(key, 0) + 1
+            calls.append({
+                "kwargs": kwargs, "profile": getattr(runner, "forge_dir", None),
+                "locked": (runner is not None
+                           and (runner.forge_dir / _PROFILE_LOCK_NAME).exists()),
+                "shared": active[key] > 1 and runner is not None,
+            })
+        time.sleep(0.05)
+        with mu:
+            active[key] -= 1
+        # Reference i wins i games; the user always wins one.
+        ref_wins = int(kwargs["new_deck"].split("Ref")[1].split(" ")[0])
+        return ComparisonReport(
+            old_deck=kwargs["old_deck"], new_deck=kwargs["new_deck"],
+            bracket=3, timestamp="x", mode="pod",
+            games_per_pod=kwargs["games_per_pod"], total_games=1 + ref_wins,
+            old_stats=VersionStats(deck_filename=kwargs["old_deck"], wins=1),
+            new_stats=VersionStats(deck_filename=kwargs["new_deck"], wins=ref_wins),
+        )
+
+    monkeypatch.setattr(mt, "compare", fake_compare)
+    return mt, user.name, deck_dir, profiles, calls
+
+
+def test_run_meta_test_spreads_references_over_free_profiles(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import _PROFILE_LOCK_NAME
+
+    mt, user, deck_dir, profiles, calls = _refs_world(tmp_path, monkeypatch, 4, 2)
+    report = mt.run_meta_test(user_deck=user, bracket=3, workers=0,
+                              out_dir=tmp_path / "_meta", deck_dir=deck_dir)
+
+    assert len(calls) == 4
+    # Each compare ran in a profile this run had locked, alone in it, and
+    # was told so; it must then keep to that one runner.
+    assert {c["profile"] for c in calls} == set(profiles)
+    assert all(c["locked"] and not c["shared"] for c in calls)
+    assert all(c["kwargs"]["runner_profile_locked"] is True for c in calls)
+    assert all(c["kwargs"]["parallel"] is False for c in calls)
+    assert not any((p / _PROFILE_LOCK_NAME).exists() for p in profiles)
+    # Seat parity still follows the reference's index, whatever order the
+    # comparisons finished in, and the report lists them in that order.
+    parity = {c["kwargs"]["new_deck"]: c["kwargs"]["seat_parity"] for c in calls}
+    assert parity == {f"[REF] Ref{i} [B3].dck": i % 2 for i in range(4)}
+    assert [c["new_deck"] for c in report.comparisons] == [
+        f"[REF] Ref{i} [B3].dck" for i in range(4)]
+    rec = report.user_record
+    assert (rec["user_wins"], rec["user_losses"], rec["total_games"]) == (4, 6, 10)
+
+
+def test_run_meta_test_default_is_one_reference_after_another(tmp_path, monkeypatch):
+    """The function default (workers=1) is the path it always had: no
+    runner is handed to compare() and no profile is checked out."""
+    mt, user, deck_dir, profiles, calls = _refs_world(tmp_path, monkeypatch, 3, 3)
+    mt.run_meta_test(user_deck=user, bracket=3,
+                     out_dir=tmp_path / "_meta", deck_dir=deck_dir)
+    assert [c["kwargs"]["seat_parity"] for c in calls] == [0, 1, 0]
+    assert all(set(c["kwargs"]) == {
+        "old_deck", "new_deck", "bracket", "games_per_pod", "filler_pairs",
+        "seat_parity", "suppress_seat_note"} for c in calls)
+
+
+@pytest.mark.parametrize("n_refs, n_profiles, busy", [(3, 1, 0), (1, 3, 0), (3, 3, 2)])
+def test_run_meta_test_auto_workers_falls_back_to_sequential(
+        tmp_path, monkeypatch, n_refs, n_profiles, busy):
+    """One profile on the host, one reference, or one free profile: the
+    references run one after another exactly as with workers=1."""
+    from commander_builder.forge_batch import _PROFILE_LOCK_NAME
+
+    mt, user, deck_dir, profiles, calls = _refs_world(
+        tmp_path, monkeypatch, n_refs, n_profiles)
+    for p in profiles[:busy]:
+        (p / _PROFILE_LOCK_NAME).write_text("pid=999999\n", encoding="utf-8")
+    mt.run_meta_test(user_deck=user, bracket=3, workers=0,
+                     out_dir=tmp_path / "_meta", deck_dir=deck_dir)
+    assert len(calls) == n_refs
+    assert all("runner" not in c["kwargs"] for c in calls)
+    # Nothing of ours is left behind; the other run's locks are untouched.
+    assert [(p / _PROFILE_LOCK_NAME).exists() for p in profiles] == (
+        [True] * busy + [False] * (n_profiles - busy))
+
+
+def test_meta_test_cli_compares_references_over_free_profiles_by_default(monkeypatch):
+    from commander_builder import meta_test as mt
+
+    seen = {}
+
+    def fake_run(**kwargs):
+        seen.update(kwargs)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(mt, "run_meta_test", fake_run)
+    with pytest.raises(SystemExit):
+        mt.main(["--user", "x.dck", "--bracket", "3"])
+    assert seen["workers"] == 0
+    seen.clear()
+    with pytest.raises(SystemExit):
+        mt.main(["--user", "x.dck", "--bracket", "3", "--workers", "1"])
+    assert seen["workers"] == 1
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

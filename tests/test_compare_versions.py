@@ -1258,11 +1258,17 @@ def test_compare_timeout_salvages_partial_games_via_synthesis(
     )
 
     class FakeRunner:
+        calls = 0
+
         def run(self, *args, **kwargs):
+            # The first Forge call finishes two games and hangs in the
+            # third; the follow-up calls for the remaining games (the pod
+            # goes on after a timeout) hang with nothing finished.
+            FakeRunner.calls += 1
             return SimResult(
                 cmd=["x"], returncode=None, duration_sec=600.0,
-                stdout=partial, stderr="", timed_out=True,
-                error="Timed out after 600s",
+                stdout=partial if FakeRunner.calls == 1 else "", stderr="",
+                timed_out=True, error="Timed out after 600s",
             )
 
     report = cv.compare(
@@ -2816,3 +2822,497 @@ def test_compare_single_busy_profile_fails_instead_of_sharing_it(
             filler_pairs=2, runner=_injected_for(p1),
             out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
         )
+
+
+# --- a salvaged pod counts every seated deck's games (round 2) --------------
+# Forge lines come from the captured logs under tests/fixtures/replays.
+
+ALPHA = "Alpha Ramp [B3].dck"
+BETA = "Beta Control [B3].dck"
+GAMMA = "Gamma Aggro [B3].dck"
+DELTA = "Delta Combo [B3].dck"
+
+
+def _fixture_text(rel):
+    return (_FIXTURES / rel).read_text(encoding="utf-8")
+
+
+def _fixture_world(tmp_path, monkeypatch):
+    """A compare world whose four decks are the ones seated in the
+    captured replay logs (one filler pair: Gamma + Delta)."""
+    from commander_builder import compare_versions as cv
+    deck_dir = tmp_path / "decks" / "commander"
+    for name in (ALPHA, BETA, GAMMA, DELTA):
+        _staged_deck_min(deck_dir / name)
+    monkeypatch.setattr(cv, "DECK_DIR", deck_dir)
+    monkeypatch.setattr(cv, "COMPARE_OUT_DIR", tmp_path / "_compare")
+    monkeypatch.setattr(
+        cv, "_pick_filler_pairs",
+        lambda bracket, exclude, num_pairs: [[GAMMA, DELTA]
+                                             for _ in range(num_pairs)])
+    return cv
+
+
+def _sim(stdout, *, timed_out=False, returncode=0, error=None):
+    from commander_builder.forge_runner import SimResult
+    return SimResult(cmd=["x"], returncode=returncode, duration_sec=1.0,
+                     stdout=stdout, stderr="", timed_out=timed_out, error=error)
+
+
+def test_aggregate_pod_counts_games_for_a_seated_deck_with_no_wins():
+    """A rebuilt Match Result names only the seats that won a game. The
+    deck that won nothing still played those games."""
+    from commander_builder.compare_versions import (
+        _aggregate_pod, _salvage_wins_from_stdout, _synthesize_match_result,
+    )
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import _normalize, parse
+
+    killed = _fixture_text("replays/multi_game.log")
+    assert "Match Result:" not in killed
+    stdout = killed + _synthesize_match_result(_salvage_wins_from_stdout(killed))
+    parsed = parse(stdout)
+    assert [d.name for d in parsed.deck_results] == ["Alpha Ramp [B3]"]
+    old_stats, new_stats = VersionStats(BETA), VersionStats(ALPHA)
+    buckets = [{"old": [], "new": []} for _ in range(4)]
+    _aggregate_pod(old_stats, new_stats, parsed, analyze(stdout),
+                   _normalize(BETA), _normalize(ALPHA), *buckets,
+                   pod=[BETA, ALPHA, GAMMA, DELTA])
+    assert (new_stats.wins, new_stats.games) == (1, 2)
+    assert (old_stats.wins, old_stats.games) == (0, 2)
+
+
+def test_aggregate_pod_does_not_count_games_for_a_deck_not_seated():
+    from commander_builder.compare_versions import _aggregate_pod
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import _normalize, parse
+
+    stdout = _fixture_text("replays/complete_game.log")
+    old_stats, new_stats = VersionStats("Nobody [B3].dck"), VersionStats(ALPHA)
+    buckets = [{"old": [], "new": []} for _ in range(4)]
+    _aggregate_pod(old_stats, new_stats, parse(stdout), analyze(stdout),
+                   _normalize("Nobody [B3].dck"), _normalize(ALPHA), *buckets,
+                   pod=[ALPHA, BETA, GAMMA, DELTA])
+    assert new_stats.games == 1 and old_stats.games == 0
+
+
+def test_compare_timed_out_pod_counts_the_winless_decks_games(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    killed = _fixture_text("replays/multi_game.log")
+
+    class FakeRunner:
+        def run(self, pod, *args, **kwargs):
+            return _sim(killed, timed_out=True, returncode=None,
+                        error="Timed out after 600s")
+
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=2,
+        filler_pairs=1, runner=FakeRunner(), out_dir=tmp_path / "_compare",
+        parallel=False, suppress_seat_note=True)
+    assert report.total_games == 2 and report.timed_out_pods == 1
+    assert (report.new_stats.wins, report.new_stats.games) == (1, 2)
+    assert (report.old_stats.wins, report.old_stats.games) == (0, 2)
+
+
+# --- the sequential and shared-profile paths take the profile lock ----------
+
+def _lock_watching_runner(profile, stdout, *, explode=False):
+    """A caller-configured runner bound to ``profile`` (a real dir). Each
+    run() records whether the profile's lockfile exists at that moment."""
+    class Runner:
+        forge_dir = profile
+        forge_jar = Path("pinned-by-caller.jar")
+        java_path = Path("caller-java")
+
+        def __init__(self):
+            self.locked_during = []
+
+        def run(self, pod, *args, **kwargs):
+            self.locked_during.append(_lockfile(profile).exists())
+            if explode:
+                raise OSError("disk went away")
+            return _sim(stdout)
+
+    return Runner()
+
+
+def test_compare_sequential_holds_the_profile_lock_and_releases_it(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=False, early_stop=False)
+    assert len(report.pods) == 2
+    assert runner.locked_during == [True, True]
+    assert not _lockfile(p1).exists()
+
+
+def test_compare_sequential_refuses_a_profile_another_sim_holds(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    _hold_profile(p1)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=False, suppress_seat_note=True)
+    assert runner.locked_during == []          # no pod ran in the busy profile
+    assert _lockfile(p1).exists()              # the other sim keeps its lock
+
+
+def test_compare_sequential_releases_the_lock_when_a_pod_raises(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    runner = _lock_watching_runner(p1, "", explode=True)
+    with pytest.raises(OSError):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=False, suppress_seat_note=True)
+    assert runner.locked_during == [True]
+    assert not _lockfile(p1).exists()
+
+
+def test_compare_shared_profile_path_holds_the_profile_lock(
+        tmp_path, monkeypatch):
+    """A caller-configured runner makes parallel compare() share that one
+    runner between its pods. The profile is still fenced against OTHER
+    runs for the whole dispatch."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    runner_for, tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=True, early_stop=False)
+    assert len(report.pods) == 2 and tracker["profiles_used"] == []
+    assert runner.locked_during == [True, True]
+    assert not _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_shared_profile_path_refuses_a_busy_profile(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=True, early_stop=False)
+    assert runner.locked_during == []
+
+
+def test_compare_default_runner_sequential_takes_a_free_profile(
+        tmp_path, monkeypatch):
+    """No runner injected, one pod, and vendor/forge is busy: the run moves
+    to a free profile instead of sharing the busy one."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    used = []
+
+    def runner_for(profile):
+        r = _lock_watching_runner(profile, _fixture_text("replays/complete_game.log"))
+        used.append(r)
+        return r
+
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    monkeypatch.setattr(cv.ForgeRunner, "locate", classmethod(lambda cls: runner_for(p1)))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=1, out_dir=tmp_path / "_compare", suppress_seat_note=True)
+    assert report.total_games == 1
+    ran = [r for r in used if r.locked_during]
+    assert [r.forge_dir for r in ran] == [p2] and ran[0].locked_during == [True]
+    assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_runner_profile_locked_skips_the_lock_the_caller_holds(
+        tmp_path, monkeypatch):
+    """A batch driver that already holds the runner's profile lock says so;
+    compare() must not try to take it a second time (not re-entrant)."""
+    from commander_builder.forge_batch import acquire_profile_pool, release_profile_pool
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    held = acquire_profile_pool([p1], 1)
+    try:
+        runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+        report = cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            suppress_seat_note=True, runner_profile_locked=True)
+        assert report.total_games == 1
+        assert _lockfile(p1).exists()          # still the caller's to release
+    finally:
+        release_profile_pool(held)
+
+
+# --- owner style rule: no em dash, en dash or curly quote in tool output ----
+
+@pytest.mark.parametrize("module", [
+    "compare_versions", "forge_batch", "run_match", "meta_test",
+    "pool_curator", "forge_runner",
+])
+def test_sim_modules_have_no_banned_glyph_in_a_string_literal(module):
+    """Every string literal of the sim modules (docstrings aside: they are
+    never printed) is plain: these strings are what the tools print."""
+    import ast
+
+    from commander_builder.swap_process import breaks_style
+
+    src_dir = Path(__file__).resolve().parents[1] / "src" / "commander_builder"
+    tree = ast.parse((src_dir / f"{module}.py").read_text(encoding="utf-8"))
+    docstrings = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef,
+                             ast.AsyncFunctionDef)):
+            body = node.body
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                docstrings.add(id(body[0].value))
+    offenders = [
+        (node.lineno, breaks_style(node.value))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        and id(node) not in docstrings and breaks_style(node.value)
+    ]
+    assert offenders == []
+
+
+# --- a pod goes on after a game that timed out (round 2) --------------------
+# All games of a pod used to be one Forge call: the first hang ended the pod
+# and the games not yet started were never played. Forge output below is the
+# captured logs: multi_game.log (two finished games, no Match Result: what a
+# killed pod leaves), truncated_game.log (killed inside its first game) and
+# complete_game.log (one finished game with its Match Result).
+
+class _ScriptedPodRunner:
+    """Returns the scripted SimResults in order (the last one repeats) and
+    records the ``num_games`` of every Forge call."""
+
+    def __init__(self, *sims):
+        self.sims = list(sims)
+        self.num_games = []
+
+    def run(self, pod, *args, num_games=None, **kwargs):
+        self.num_games.append(num_games)
+        return self.sims[min(len(self.num_games), len(self.sims)) - 1]
+
+
+def _killed(rel):
+    return _sim(_fixture_text(rel), timed_out=True, returncode=None,
+                error="Timed out after 600s")
+
+
+def _one_pod_compare(cv, tmp_path, runner, games):
+    return cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=games,
+        filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=False, suppress_seat_note=True)
+
+
+def test_compare_pod_plays_its_remaining_games_after_a_timeout(
+        tmp_path, monkeypatch, capsys):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"),
+                                _sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=4)
+
+    # 4 asked: 2 finished, the third hung (dropped), 1 left to play.
+    assert runner.num_games == [4, 1]
+    assert report.total_games == 3
+    assert (report.new_stats.wins, report.new_stats.games) == (2, 3)
+    assert (report.old_stats.wins, report.old_stats.games) == (0, 3)
+    # The clock-stopped game stays a draw with no credit.
+    assert report.clock_draws == 1 and report.draws == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    (pod,) = report.pods
+    assert pod["timed_out"] is True and pod["timeout_salvaged"] is True
+    assert (pod["games_requested"], pod["timeouts"], pod["forge_calls"]) == (4, 1, 2)
+    assert pod["stopped_on_timeouts"] is False
+    assert pod["match"]["total_games"] == 3
+    assert "salvaged 3 finished game(s) of 4 requested" in capsys.readouterr().out
+
+
+def test_compare_pod_whose_first_game_hangs_still_plays_the_rest(
+        tmp_path, monkeypatch):
+    """Before: the pod failed and was excluded with nothing played."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/truncated_game.log"),
+                                _sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=2)
+    assert runner.num_games == [2, 1]
+    assert report.total_games == 1 and report.new_stats.wins == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    assert report.pods[0]["timeouts"] == 1
+
+
+def test_compare_pod_stops_after_three_timeouts_in_a_row(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import _AB_MAX_CONSECUTIVE_TIMEOUTS
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/truncated_game.log"))
+    report = _one_pod_compare(cv, tmp_path, runner, games=6)
+    assert _AB_MAX_CONSECUTIVE_TIMEOUTS == 3
+    assert runner.num_games == [6, 5, 4]
+    assert report.total_games == 0 and report.failed_pods == 1
+    (pod,) = report.pods
+    assert pod["stopped_on_timeouts"] is True and pod["timeouts"] == 3
+    assert "Timed out" in report.pod_failures[0]["reason"]
+
+
+def test_compare_pod_timeout_streak_restarts_after_a_finished_game(
+        tmp_path, monkeypatch):
+    """Each call below finishes games before it hangs, so no two timeouts
+    are in a row: the pod goes on until its games are used up."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"))
+    report = _one_pod_compare(cv, tmp_path, runner, games=10)
+    # 10 -> (2 finished + 1 hung) -> 7 -> 4 -> 1 -> done.
+    assert runner.num_games == [10, 7, 4, 1]
+    assert report.total_games == 8 and report.new_stats.wins == 4
+    assert report.clock_draws == 4
+    assert report.pods[0]["timeouts"] == 4
+    assert report.pods[0]["stopped_on_timeouts"] is False
+
+
+def test_compare_pod_keeps_the_salvaged_games_when_the_follow_up_call_crashes(
+        tmp_path, monkeypatch, capsys):
+    """A crash is never salvaged: the crashed call adds nothing, and the
+    games finished before the timeout count exactly as they did before."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    crashed = _sim(_fixture_text("replays/multi_game.log"), returncode=1)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"), crashed)
+    report = _one_pod_compare(cv, tmp_path, runner, games=6)
+    assert runner.num_games == [6, 3]
+    assert report.total_games == 2 and report.new_stats.wins == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    assert report.pods[0]["continuation_error"] == "Forge exited with code 1"
+    assert "Forge exited with code 1" in capsys.readouterr().out
+
+
+def test_compare_pod_with_no_timeout_is_one_forge_call(tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=1)
+    assert runner.num_games == [1]
+    (pod,) = report.pods
+    assert (pod["games_requested"], pod["timeouts"], pod["forge_calls"]) == (1, 0, 1)
+    assert pod["stopped_on_timeouts"] is False and pod["continuation_error"] is None
+
+
+def test_pod_abort_check_counts_a_dropped_game_as_no_longer_to_play():
+    """A game that timed out will not be played: the abort rule must not
+    wait for it."""
+    from commander_builder.compare_versions import _make_pod_abort_check
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=5)
+    assert [check(win), check(win)] == [False, False]      # 2-0, 3 left
+    check2, state2 = _make_pod_abort_check([old, new], old, new, games_per_pod=5)
+    state2["games_dropped"] = 2
+    assert [check2(win), check2(win)] == [False, True]     # 2-0, 1 left
+
+
+def test_pod_merge_drops_the_unfinished_game_of_a_killed_call():
+    """A call killed inside a game leaves that game's start in its output:
+    here the captured clock-stopped game cut off before its result lines,
+    'Stopping slow match as draw' included. None of it may be read as part
+    of the first game of the follow-up call (the captured stock game)."""
+    from commander_builder.compare_versions import _run_pod_games
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import parse
+
+    cut_off = _fixture_lines("forge_cut_off_game_2026-12-20.txt")
+    first_result = min(i for i, l in enumerate(cut_off)
+                       if l.startswith(("Match Result:", "Game Result:")))
+    hung = "\n".join(cut_off[:first_result]) + "\n"
+    assert "Stopping slow match as draw" in hung and "Game Result:" not in hung
+    stock = _fixture_text("forge_stock_game_2026-12-19.txt")
+
+    state = {"aborted": False, "games_dropped": 0, "clock_stop_pending": False}
+
+    class Runner:
+        calls = 0
+
+        def run(self, pod, num_games, **kwargs):
+            Runner.calls += 1
+            if Runner.calls == 1:
+                state["clock_stop_pending"] = True    # the check saw the stop line
+                return _sim(hung, timed_out=True, returncode=None,
+                            error="Timed out after 600s")
+            assert state["clock_stop_pending"] is False
+            return _sim(stock)
+
+    result, info = _run_pod_games(Runner(), ["a", "b", "c", "d"], 2, {}, state)
+    assert (info["forge_calls"], info["timeouts"]) == (2, 1)
+    parsed = parse(result.stdout)
+    assert (parsed.games_completed, parsed.clock_draws) == (1, 0)
+    assert {d.name: d.wins for d in parsed.deck_results}[
+        "[USER] Miku Current [B3]"] == 1
+    merged_game, = analyze(result.stdout).games
+    stock_game, = analyze(stock).games
+    assert merged_game.is_draw is False
+    assert merged_game.end_turn == stock_game.end_turn
+    assert "Stopping slow match as draw" not in result.stdout
+
+
+def test_compare_runner_profile_locked_keeps_every_pod_on_that_runner(
+        tmp_path, monkeypatch):
+    """parallel=True and other free profiles do not matter: the caller
+    checked out ONE profile for this comparison, so the pods run in it one
+    after another and no other profile is touched."""
+    import threading
+
+    from commander_builder.forge_batch import acquire_profile_pool, release_profile_pool
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+
+    def _never(profile):
+        raise AssertionError("no other profile may be checked out")
+
+    monkeypatch.setattr(cv, "_runner_for", _never)
+    held = acquire_profile_pool([p1], 1)
+    try:
+        runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+        threads = []
+        inner = runner.run
+
+        def run(pod, *a, **k):
+            threads.append(threading.current_thread())
+            return inner(pod, *a, **k)
+
+        runner.run = run
+        report = cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=True, early_stop=False, runner_profile_locked=True)
+        assert len(report.pods) == 2
+        assert set(threads) == {threading.current_thread()}
+        assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+    finally:
+        release_profile_pool(held)

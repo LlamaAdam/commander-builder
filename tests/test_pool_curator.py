@@ -884,3 +884,80 @@ def test_a_pod_that_finished_is_not_touched_by_the_salvage():
     done = SimResult(cmd=["x"], returncode=0, duration_sec=60.0,
                      stdout=_TRUNCATED_POD, stderr="", timed_out=False, error=None)
     assert pc._qualifier_stdout(done) == (_TRUNCATED_POD, False)
+
+
+# --- pods spread over the free Forge profiles (round 2) ---------------------
+# Every pod below plays the captured game tests/fixtures/replays/complete_game.log
+# (its four decks are the four candidates).
+
+def test_curate_bracket_without_a_runner_uses_the_free_profiles(tmp_path, monkeypatch):
+    import threading
+    import time
+    from pathlib import Path
+
+    from commander_builder import forge_runner as fr
+    from commander_builder.forge_batch import _PROFILE_LOCK_NAME
+
+    import commander_builder.pool_curator as pc
+
+    candidates = ["Alpha Ramp [B3].dck", "Beta Control [B3].dck",
+                  "Gamma Aggro [B3].dck", "Delta Combo [B3].dck"]
+    game = (Path(__file__).parent / "fixtures" / "replays"
+            / "complete_game.log").read_text(encoding="utf-8")
+    # The captured game holds one unsupported-card line; the smoke gate is
+    # not what this test is about.
+    monkeypatch.setattr(pc, "MAX_UNSUPPORTED_CARDS_SMOKE", 1)
+    profiles = []
+    for name in ("forge", "forge2", "forge3"):
+        (tmp_path / "vendor" / name).mkdir(parents=True)
+        profiles.append(tmp_path / "vendor" / name)
+    monkeypatch.setattr(fr, "VENDOR_FORGE", profiles[0])
+    mu = threading.Lock()
+    seen = {"profiles": set(), "active": {}, "shared": False, "unlocked": False,
+            "most_at_once": 0}
+
+    class ProfileRunner:
+        def __init__(self, profile=None):
+            self.forge_dir = profile
+
+        def run(self, decks, num_games=1, **kwargs):
+            key = str(self.forge_dir)
+            with mu:
+                if self.forge_dir is not None:
+                    seen["profiles"].add(key)
+                    if not (self.forge_dir / _PROFILE_LOCK_NAME).exists():
+                        seen["unlocked"] = True
+                seen["active"][key] = seen["active"].get(key, 0) + 1
+                if seen["active"][key] > 1:
+                    seen["shared"] = True
+                seen["most_at_once"] = max(seen["most_at_once"],
+                                           sum(seen["active"].values()))
+            time.sleep(0.03)
+            with mu:
+                seen["active"][key] -= 1
+            return SimResult(cmd=["x"], returncode=0, duration_sec=1.0,
+                             stdout=game, stderr="", timed_out=False, error=None)
+
+    monkeypatch.setattr(fr, "_runner_for", ProfileRunner)
+
+    def curate(runner, sub):
+        d = _curate(candidates, runner, tmp_path / sub, monkeypatch,
+                    games_per_pod=1, pods_per_deck=4).to_dict()
+        d.pop("created_at")
+        return d
+
+    pooled = curate(None, "pooled")
+    assert seen["profiles"] == {str(p) for p in profiles}
+    assert not seen["shared"] and not seen["unlocked"]
+    assert 2 <= seen["most_at_once"] <= len(profiles)
+    assert not any((p / _PROFILE_LOCK_NAME).exists() for p in profiles)
+    # Same pool as every pod played one after another through one runner.
+    assert pooled == curate(ProfileRunner(), "serial")
+    assert sum(s["games_played"] for s in pooled["scores"]) == 16
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

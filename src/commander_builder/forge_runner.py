@@ -75,6 +75,39 @@ def forge_game_clock_sec() -> int:
         raise ValueError(f"{FORGE_CLOCK_ENV}={raw!r}: expected seconds, a whole number >= 1.")
     return value
 
+# Stall watchdog (2026-12-28).
+# WHY: a sim of several games has one timeout for the whole run (games *
+# per-game budget), so a game that hangs at the start of a ten-game pod
+# held its Forge profile for an hour. Forge prints a game's log when the
+# game ends and its own clock ends a game after FORGE_GAME_CLOCK_SEC, so
+# a healthy run never goes longer than one game's budget without output.
+# A streamed multi-game run that does is killed and reported as timed out
+# (the output printed so far is kept, so finished games are salvaged as
+# for any timeout). COMMANDER_BUILDER_FORGE_STALL sets the limit in
+# seconds; 0 switches the watchdog off.
+FORGE_STALL_ENV = "COMMANDER_BUILDER_FORGE_STALL"
+_STALL_POLL_SEC = 1.0
+
+
+def forge_stall_limit_sec(num_games: int, clock: int) -> Optional[int]:
+    """Seconds without output after which a streamed sim is killed, or
+    None for no watchdog (a one-game run, whose limit would equal its own
+    timeout, or the environment switch set to 0)."""
+    raw = os.environ.get(FORGE_STALL_ENV, "").strip()
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError:
+            value = -1
+        if value < 0:
+            raise ValueError(
+                f"{FORGE_STALL_ENV}={raw!r}: expected seconds, a whole number >= 0.")
+        return value or None
+    if num_games < 2:
+        return None
+    return clock + 60
+
+
 # Anthropic credential vars that must NEVER reach a child process spawned
 # here. `_secrets.load_credentials()` exports ANTHROPIC_API_KEY into
 # os.environ for the SDK's benefit, and subprocesses inherit the parent env
@@ -299,6 +332,7 @@ def _run_streaming(
     stream: bool = True,
     on_line: Optional[Callable[[str], None]] = None,
     abort_check: Optional[Callable[[str], bool]] = None,
+    stall_timeout: Optional[float] = None,
 ) -> tuple[str, str, Optional[int], bool, Optional[str]]:
     """Streaming variant: spawn the process with `Popen`, read stdout
     line-by-line on a worker thread, optionally echoing each line to stdout
@@ -315,7 +349,12 @@ def _run_streaming(
 
     Stderr is captured to a separate buffer in the same thread so we don't
     deadlock on a full pipe. Timeout enforcement uses `proc.wait(timeout=)`
-    after EOF — the streaming path doesn't add anything timeout-wise."""
+    after EOF — the streaming path doesn't add anything timeout-wise.
+
+    ``stall_timeout`` (seconds, default None = off) is the stall watchdog:
+    when no stdout line has arrived for that long the process is killed
+    and the run is reported as timed out, with the output so far kept.
+    The whole-run ``timeout`` applies as before."""
     stdout_lines: list[str] = []
     stderr_buf: list[str] = []
     returncode: Optional[int] = None
@@ -341,10 +380,14 @@ def _run_streaming(
         return "", "", None, False, error
 
     aborted = {"flag": False}
+    # Time of the last stdout line (the start counts as one), read by the
+    # stall watchdog below.
+    last_output = [time.monotonic()]
 
     def _consume_stdout():
         for line in proc.stdout:  # type: ignore[union-attr]
             stdout_lines.append(line)
+            last_output[0] = time.monotonic()
             if stream:
                 # Re-encode for the terminal — Windows cp1252 chokes on emoji
                 # in some Forge log lines. Match the buffer write convention
@@ -387,11 +430,38 @@ def _run_streaming(
     t_out.start()
     t_err.start()
 
-    try:
-        returncode = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        error = f"Timed out after {timeout}s"
+    if stall_timeout is None:
+        try:
+            returncode = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            error = f"Timed out after {timeout}s"
+    else:
+        # Same wait, in short slices, so silence can be noticed.
+        deadline = time.monotonic() + timeout
+        while True:
+            if proc.poll() is not None:
+                # Ended between two waits: finished, not timed out.
+                returncode = proc.returncode
+                break
+            now = time.monotonic()
+            idle = now - last_output[0]
+            if now >= deadline:
+                timed_out = True
+                error = f"Timed out after {timeout}s"
+                break
+            if idle >= stall_timeout:
+                timed_out = True
+                error = (f"Timed out: no output for {int(stall_timeout)}s "
+                         f"(stalled; the run's limit was {timeout}s)")
+                break
+            wait_for = min(deadline - now, stall_timeout - idle, _STALL_POLL_SEC)
+            try:
+                returncode = proc.wait(timeout=max(wait_for, 0.01))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    if timed_out:
         proc.kill()
         try:
             returncode = proc.wait(timeout=10)
@@ -531,6 +601,7 @@ class ForgeRunner:
         abort_check: Optional["Callable[[str], bool]"] = None,
         keep_partial_output: bool = False,
         seed: Optional[int] = None,
+        stall_timeout_sec: Optional[int] = None,
     ) -> SimResult:
         """Run one Forge sim. Returns a SimResult with full stdout captured.
 
@@ -561,6 +632,13 @@ class ForgeRunner:
         WHY: a before/after of an AI change should start both arms from the
         same shuffles. It fixes the starting randomness only: games diverge
         as soon as the two arms decide differently. None = Forge's default.
+
+        `stall_timeout_sec` (2026-12-28) is the stall watchdog of the
+        streaming path: seconds without a stdout line after which the
+        process is killed and the sim reported as timed out (output so far
+        kept). None = the default from `forge_stall_limit_sec` (one game's
+        budget for a run of several games, none for a one-game run); 0 =
+        off. The blocking path has no watchdog.
 
         When none of `stream` / `on_line` / `abort_check` /
         `keep_partial_output` is set, falls back to the battle-tested
@@ -603,9 +681,16 @@ class ForgeRunner:
 
         if (stream or on_line is not None or abort_check is not None
                 or keep_partial_output):
+            stall = (forge_stall_limit_sec(num_games, clock)
+                     if stall_timeout_sec is None else (stall_timeout_sec or None))
+            # Passed only when set: a limit at or past the run's own
+            # timeout adds nothing.
+            stall_kw = ({"stall_timeout": stall}
+                        if stall is not None and stall < timeout else {})
             stdout, stderr, returncode, timed_out, error = _run_streaming(
                 cmd, timeout, str(self.forge_dir),
                 stream=stream, on_line=on_line, abort_check=abort_check,
+                **stall_kw,
             )
         else:
             stdout, stderr, returncode, timed_out, error = _run_blocking(
