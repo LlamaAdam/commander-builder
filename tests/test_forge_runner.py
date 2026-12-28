@@ -1761,3 +1761,38 @@ def test_run_stall_limit_can_be_set_or_switched_off(tmp_path, monkeypatch):
         tmp_path, monkeypatch, num_games=10, stall_timeout_sec=450)["stall"] == 450
     with pytest.raises(ValueError):
         _stall_seen_by_streaming(tmp_path, monkeypatch, num_games=10, env="soon")
+
+
+def test_run_streaming_watchdog_does_not_flag_a_process_that_already_ended(
+        tmp_path, monkeypatch):
+    """The process ends while the watchdog is between two waits and the
+    silence limit has passed by the next look: that is a finished run."""
+    from commander_builder import forge_runner as fr
+
+    monkeypatch.setattr(fr, "_STALL_POLL_SEC", 0.05)
+
+    class Proc:
+        stdout = iter(["only line\n"])
+        stderr = iter([])
+        returncode = 0
+        looks = 0
+
+        def poll(self):
+            Proc.looks += 1
+            return None if Proc.looks == 1 else 0
+
+        def wait(self, timeout=None):
+            import subprocess
+            import time
+            time.sleep(0.3)             # outlasts the 0.1 s silence limit
+            raise subprocess.TimeoutExpired(cmd="x", timeout=timeout)
+
+        def kill(self):
+            raise AssertionError("a finished process must not be killed")
+
+    with patch("commander_builder.forge_runner.subprocess.Popen", return_value=Proc()):
+        stdout, _stderr, rc, timed_out, error = _run_streaming(
+            ["fake"], timeout=60, cwd=str(tmp_path), stream=False,
+            stall_timeout=0.1)
+    assert (rc, timed_out, error) == (0, False, None)
+    assert stdout == "only line\n"

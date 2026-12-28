@@ -1546,6 +1546,25 @@ def checked_out_profile_runners(want: int, *, max_workers: Optional[int] = None)
     from . import forge_runner as _fr
 
     profiles = _discover_profiles(skip_locked=False)
+    # A jar override outside vendor/forge* makes the located runner work
+    # in the jar's own folder, which is none of the profiles: locking and
+    # pooling vendor/forge* would then fence the wrong folders and split
+    # one job over different installs. Keep to that one runner, locked on
+    # the folder it really uses (what these callers did before pooling).
+    located = None
+    if os.environ.get(_fr.FORGE_JAR_ENV, "").strip():
+        try:
+            located = _fr.ForgeRunner.locate()
+        except Exception:  # noqa: BLE001 - _runner_for below reports it
+            located = None
+    if (isinstance(located, _fr.ForgeRunner)
+            and Path(located.forge_dir) not in profiles):
+        usable, own_locks = _lock_runner_pool([located])
+        try:
+            yield usable
+        finally:
+            release_profile_pool(own_locks)
+        return
     cap = max(1, min(int(want), max_workers or _default_max_workers(),
                      len(profiles)))
     locks = acquire_profile_pool(profiles, cap)
@@ -1585,6 +1604,32 @@ def map_over_runners(items: list, fn: "Callable", runners: list) -> list:
         return [f.result() for f in futures]
 
 
+@contextmanager
+def profile_runner_pool(
+    want: int,
+    *,
+    runner: "Optional[ForgeRunner]" = None,
+    max_workers: Optional[int] = None,
+):
+    """Yield the runners a job may use, locked for the whole block.
+
+    With an injected ``runner``: that one runner, under its profile lock
+    (a runner with no ``forge_dir``, i.e. a test double, has no profile to
+    lock). With none: up to ``want`` free Forge profiles (see
+    ``checked_out_profile_runners``). Use with ``map_over_runners``; hold
+    one pool across the stages of a job so another run cannot take the
+    profiles between them."""
+    if runner is not None:
+        usable, locks = _lock_runner_pool([runner])
+        try:
+            yield usable
+        finally:
+            release_profile_pool(locks)
+        return
+    with checked_out_profile_runners(want, max_workers=max_workers) as runners:
+        yield runners
+
+
 def run_over_profiles(
     items: list,
     fn: "Callable",
@@ -1595,20 +1640,14 @@ def run_over_profiles(
     """``fn(runner, item)`` for every item; results in ``items`` order.
 
     With an injected ``runner`` every item runs through it, one after
-    another, under that runner's profile lock (a runner with no
-    ``forge_dir``, i.e. a test double, has no profile to lock). With no
-    runner the items are spread over the free Forge profiles (see
-    ``checked_out_profile_runners``); on a host with one profile that is
-    one locked profile and the items run one after another."""
+    another, under that runner's profile lock. With no runner the items
+    are spread over the free Forge profiles; on a host with one profile
+    that is one locked profile and the items run one after another. See
+    ``profile_runner_pool``."""
     if not items:
         return []
-    if runner is not None:
-        usable, locks = _lock_runner_pool([runner])
-        try:
-            return [fn(usable[0], item) for item in items]
-        finally:
-            release_profile_pool(locks)
-    with checked_out_profile_runners(len(items), max_workers=max_workers) as runners:
+    with profile_runner_pool(len(items), runner=runner,
+                             max_workers=max_workers) as runners:
         return map_over_runners(items, fn, runners)
 
 

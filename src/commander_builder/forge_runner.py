@@ -440,6 +440,10 @@ def _run_streaming(
         # Same wait, in short slices, so silence can be noticed.
         deadline = time.monotonic() + timeout
         while True:
+            if proc.poll() is not None:
+                # Ended between two waits: finished, not timed out.
+                returncode = proc.returncode
+                break
             now = time.monotonic()
             idle = now - last_output[0]
             if now >= deadline:

@@ -479,3 +479,10 @@ def test_run_matchup_without_a_runner_uses_the_free_profiles(tmp_path, monkeypat
     assert (pooled["games_played"], pooled["user_wins"]) == (4, 4)
     assert [pod["pod_index"] for pod in pooled["pods"]] == [1, 2, 3, 4]
     assert pooled == play(runner=ProfileRunner())
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

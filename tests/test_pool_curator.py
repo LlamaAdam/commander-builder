@@ -954,3 +954,10 @@ def test_curate_bracket_without_a_runner_uses_the_free_profiles(tmp_path, monkey
     # Same pool as every pod played one after another through one runner.
     assert pooled == curate(ProfileRunner(), "serial")
     assert sum(s["games_played"] for s in pooled["scores"]) == 16
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

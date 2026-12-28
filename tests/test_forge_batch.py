@@ -958,3 +958,54 @@ def test_run_over_profiles_without_a_runner_spreads_over_free_profiles(
     assert fn.max_per_runner == 1 and fn.max_overall <= 3
     assert {key for key, _ in fn.served} == {str(p1), str(p2), str(p3)}
     assert not any(_lock_file(p).exists() for p in (p1, p2, p3))
+
+
+def test_checked_out_profile_runners_keeps_to_a_jar_override_outside_vendor(
+        tmp_path, monkeypatch):
+    """The located runner works in a folder that is none of the profiles
+    (a jar override): that one runner is used, locked on its own folder,
+    and vendor/forge* is left alone."""
+    from commander_builder import forge_runner as fr
+
+    p1, p2 = _profiles(tmp_path, 2)
+    patched = tmp_path / "forge-patched"
+    patched.mkdir()
+    monkeypatch.setattr(fr, "VENDOR_FORGE", p1)
+    monkeypatch.setenv(fr.FORGE_JAR_ENV, str(patched / "f.jar"))
+    located = fr.ForgeRunner(java_path=Path("java"), forge_jar=patched / "f.jar",
+                             forge_dir=patched)
+    monkeypatch.setattr(fr.ForgeRunner, "locate", classmethod(lambda cls: located))
+
+    def _never(profile):
+        raise AssertionError("vendor profiles must not be pooled")
+
+    monkeypatch.setattr(fr, "_runner_for", _never)
+    with fb.checked_out_profile_runners(4, max_workers=8) as runners:
+        assert runners == [located]
+        assert _lock_file(patched).exists()
+        assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    assert not _lock_file(patched).exists()
+
+
+def test_profile_runner_pool_holds_one_checkout_for_the_whole_block(
+        tmp_path, monkeypatch):
+    p1, p2 = _profiles(tmp_path, 2)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    with fb.profile_runner_pool(2, max_workers=8) as runners:
+        first = fb.map_over_runners([1, 2], lambda r, i: r.forge_dir, runners)
+        assert _lock_file(p1).exists() and _lock_file(p2).exists()   # between stages
+        second = fb.map_over_runners([1, 2], lambda r, i: r.forge_dir, runners)
+    assert set(first) | set(second) == {p1, p2}
+    assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    mine = _ProfileRunner(p1)
+    with fb.profile_runner_pool(5, runner=mine) as runners:
+        assert runners == [mine] and _lock_file(p1).exists()
+    assert not _lock_file(p1).exists()
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

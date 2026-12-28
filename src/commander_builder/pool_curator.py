@@ -343,20 +343,19 @@ def _preflight_failure_reason(pre: PreflightResult) -> Optional[str]:
     return None
 
 
-def _run_pods(runner: Optional[ForgeRunner], jobs: list, fn) -> list:
-    """``fn(runner, job)`` for every job, results in job order.
-
-    With an injected ``runner`` the jobs run one after another through it;
-    with none they are spread over the free Forge profiles, one locked
-    profile per worker (``forge_batch.run_over_profiles``)."""
+def _run_pods(runners: list, jobs: list, fn) -> list:
+    """``fn(runner, job)`` for every job, results in job order, over the
+    runners ``curate_bracket`` checked out: one runner means one job after
+    another, several mean one job per runner at a time
+    (``forge_batch.map_over_runners``)."""
     # Lazy: forge_batch is re-exported by forge_runner (import order).
-    from .forge_batch import run_over_profiles
+    from .forge_batch import map_over_runners
 
-    return run_over_profiles(jobs, fn, runner=runner)
+    return map_over_runners(jobs, fn, runners)
 
 
 def _preflight_pool(
-    runner: Optional[ForgeRunner],
+    runners: list,
     candidates: list[str],
     scores: dict[str, CandidateScore],
 ) -> int:
@@ -412,7 +411,7 @@ def _preflight_pool(
         scores[f].preflight_pods.append(list(fillers))
         first_pass.append((f, fillers))
     for (f, fillers), pre in zip(first_pass,
-                                 _run_pods(runner, first_pass, _smoke)):
+                                 _run_pods(runners, first_pass, _smoke)):
         games += 1
         scores[f].unsupported_cards = pre.unsupported
         reason = _preflight_failure_reason(pre)
@@ -457,7 +456,7 @@ def _preflight_pool(
             f"new fillers: {alt})",
             flush=True,
         )
-        (pre2,) = _run_pods(runner, [(f, alt)], _smoke)
+        (pre2,) = _run_pods(runners, [(f, alt)], _smoke)
         games += 1
         scores[f].unsupported_cards = pre2.unsupported
         second_reason = _preflight_failure_reason(pre2)
@@ -680,16 +679,37 @@ def curate_bracket(
     With an injected ``runner`` every pod runs through it, one after
     another. With none, the first-pass smoke pods and the qualifier pods
     are spread over the free Forge profiles (one locked profile per
-    worker); scores are folded in pod order either way.
+    worker); scores are folded in pod order either way. The profiles are
+    checked out once and held for the whole curation, so another run
+    cannot take them between the smoke pass and the qualifier.
     """
+    # Lazy: forge_batch is re-exported by forge_runner (import order).
+    from .forge_batch import profile_runner_pool
 
+    with profile_runner_pool(len(candidate_filenames), runner=runner) as runners:
+        return _curate_with_runners(
+            bracket, candidate_filenames, runners, games_per_pod,
+            pods_per_deck, classifier, seed, pool_dir)
+
+
+def _curate_with_runners(
+    bracket: int,
+    candidate_filenames: list[str],
+    runners: list,
+    games_per_pod: int,
+    pods_per_deck: int,
+    classifier: ArchetypeClassifier,
+    seed: int,
+    pool_dir: Path,
+) -> CuratedPool:
+    """``curate_bracket``'s pipeline over the checked-out ``runners``."""
     scores: dict[str, CandidateScore] = {
         f: CandidateScore(filename=f) for f in candidate_filenames
     }
 
     # 1. Pre-flight smoke — blame-isolated (rotated fillers + one retry per
     #    failed pod; see _preflight_pool for the full protocol and cost bound).
-    _preflight_pool(runner, candidate_filenames, scores)
+    _preflight_pool(runners, candidate_filenames, scores)
 
     survivors = [f for f, s in scores.items() if s.rejected_reason is None]
 
@@ -753,7 +773,7 @@ def curate_bracket(
         return pod_runner.run(pod, num_games=games_per_pod,
                               keep_partial_output=True)
 
-    qualifier_results = _run_pods(runner, list(enumerate(pods)), _play_qualifier)
+    qualifier_results = _run_pods(runners, list(enumerate(pods)), _play_qualifier)
     for pod_idx, pod in enumerate(pods):
         result = qualifier_results[pod_idx]
         stdout, salvaged = _qualifier_stdout(result)

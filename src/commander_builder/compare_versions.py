@@ -1185,10 +1185,11 @@ def compare(
 
     ``runner_profile_locked`` (default False): the caller already holds the
     profile lock of the injected ``runner`` (a batch driver that checked
-    out one profile per worker, such as meta_test). compare() then does
-    not take that lock again where it would run every pod through that
-    runner (the locks are not re-entrant). Leave it False otherwise: those
-    paths then take the lock themselves and release it on every exit.
+    out one profile per worker, such as meta_test). compare() then runs
+    every pod through that runner, one after another whatever ``parallel``
+    says, and does not take the lock again (the locks are not
+    re-entrant). Leave it False otherwise: compare() then takes the locks
+    it needs itself and releases them on every exit.
     """
     if mode not in {"pod", "1v1"}:
         raise ValueError(f"mode must be 'pod' or '1v1', got {mode!r}")
@@ -1308,7 +1309,11 @@ def compare(
     # (sim_card_use); a one-slot list so _absorb can rebind it.
     from .sim_card_use import merge_tallies as _merge_card_use
     new_use: list = [None]
-    use_parallel = parallel and len(pods) > 1
+    # A caller that holds the runner's profile lock gets every pod on that
+    # one runner, one after another: the parallel paths would either check
+    # out other profiles (and trip over the caller's own lock) or run
+    # several Forge processes in the one profile.
+    use_parallel = parallel and len(pods) > 1 and not runner_profile_locked
 
     # Finished pods' final tallies, read by every running pod's abort
     # check: a pod stops early only when the lead across ALL pods exceeds

@@ -3277,3 +3277,42 @@ def test_pod_merge_drops_the_unfinished_game_of_a_killed_call():
     assert merged_game.is_draw is False
     assert merged_game.end_turn == stock_game.end_turn
     assert "Stopping slow match as draw" not in result.stdout
+
+
+def test_compare_runner_profile_locked_keeps_every_pod_on_that_runner(
+        tmp_path, monkeypatch):
+    """parallel=True and other free profiles do not matter: the caller
+    checked out ONE profile for this comparison, so the pods run in it one
+    after another and no other profile is touched."""
+    import threading
+
+    from commander_builder.forge_batch import acquire_profile_pool, release_profile_pool
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+
+    def _never(profile):
+        raise AssertionError("no other profile may be checked out")
+
+    monkeypatch.setattr(cv, "_runner_for", _never)
+    held = acquire_profile_pool([p1], 1)
+    try:
+        runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+        threads = []
+        inner = runner.run
+
+        def run(pod, *a, **k):
+            threads.append(threading.current_thread())
+            return inner(pod, *a, **k)
+
+        runner.run = run
+        report = cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=True, early_stop=False, runner_profile_locked=True)
+        assert len(report.pods) == 2
+        assert set(threads) == {threading.current_thread()}
+        assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+    finally:
+        release_profile_pool(held)

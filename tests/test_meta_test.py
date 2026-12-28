@@ -944,3 +944,10 @@ def test_meta_test_cli_compares_references_over_free_profiles_by_default(monkeyp
     with pytest.raises(SystemExit):
         mt.main(["--user", "x.dck", "--bracket", "3", "--workers", "1"])
     assert seen["workers"] == 1
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)
