@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
@@ -98,6 +100,46 @@ _SIM_JOBS_LOCK = threading.Lock()
 # sidecar bridges job_id -> the response body we already built.
 _SIM_JOBS_SUBDIR = "_sim_jobs"
 
+# A job id is exactly what ``_new_job`` mints: uuid4().hex, 32 lowercase hex
+# characters. The id comes back from the browser in the URL path and names a
+# file under ``_sim_jobs/``, so anything else is refused before it can reach
+# the filesystem. Without this a backslash id (``..\..\..\config``, sent as
+# ``..%5C..%5C..%5Cconfig``) walked out of the job directory on Windows and
+# returned any ``.json`` file the process could read.
+_JOB_ID_RE = re.compile(r"[0-9a-f]{32}")
+
+# Finished jobs stay in the in-memory registry this long, then are dropped
+# the next time a job is created. A running or queued job is never dropped.
+# A dropped sim job is still served from its sidecar file.
+_JOB_RETENTION_SEC = 3600.0
+_TERMINAL_STATUSES = ("done", "failed")
+# job_id -> time.monotonic() at which the job reached a terminal status.
+# Kept beside the registry (not inside the record) so the JSON the poll
+# returns is unchanged. Guarded by _SIM_JOBS_LOCK.
+_SIM_JOBS_FINISHED: dict[str, float] = {}
+
+
+def _is_valid_job_id(job_id) -> bool:
+    return isinstance(job_id, str) and _JOB_ID_RE.fullmatch(job_id) is not None
+
+
+def _evict_finished_jobs_locked(now: Optional[float] = None) -> int:
+    """Drop finished jobs older than ``_JOB_RETENTION_SEC``. The caller
+    holds ``_SIM_JOBS_LOCK``. Returns how many were dropped."""
+    now = time.monotonic() if now is None else now
+    stale = [
+        job_id for job_id, finished in _SIM_JOBS_FINISHED.items()
+        if now - finished > _JOB_RETENTION_SEC
+        and (_SIM_JOBS.get(job_id) or {}).get("status") in _TERMINAL_STATUSES
+    ]
+    for job_id in stale:
+        _SIM_JOBS.pop(job_id, None)
+        _SIM_JOBS_FINISHED.pop(job_id, None)
+    # A finish time whose job is gone (popped elsewhere) is just leftover.
+    for job_id in [j for j in _SIM_JOBS_FINISHED if j not in _SIM_JOBS]:
+        _SIM_JOBS_FINISHED.pop(job_id, None)
+    return len(stale)
+
 
 class SimExecutionError(Exception):
     """Raised by :func:`_execute_swap` when compare() itself fails.
@@ -118,6 +160,7 @@ def _new_job() -> str:
     """
     job_id = uuid4().hex
     with _SIM_JOBS_LOCK:
+        _evict_finished_jobs_locked()
         _SIM_JOBS[job_id] = {
             "status": "queued",
             # ISO-8601 UTC so a reloaded client can sort/age jobs.
@@ -139,6 +182,8 @@ def _set_job(job_id: str, **fields) -> None:
         rec = _SIM_JOBS.get(job_id)
         if rec is not None:
             rec.update(fields)
+            if rec.get("status") in _TERMINAL_STATUSES:
+                _SIM_JOBS_FINISHED.setdefault(job_id, time.monotonic())
 
 
 def _get_job(job_id: str) -> Optional[dict]:
@@ -152,6 +197,10 @@ def _get_job(job_id: str) -> Optional[dict]:
 
 
 def _job_file(deck_dir: Path, job_id: str) -> Path:
+    """Sidecar path for a job. Raises ``ValueError`` for anything that is
+    not a job id, so no caller can build a path from an unchecked string."""
+    if not _is_valid_job_id(job_id):
+        raise ValueError(f"not a sim job id: {job_id!r}")
     return deck_dir / _SIM_JOBS_SUBDIR / f"{job_id}.json"
 
 
@@ -170,7 +219,7 @@ def _persist_record(deck_dir: Path, job_id: str, record: dict) -> None:
         payload = dict(record)
         payload["job_id"] = job_id
         path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         print(
             f"WARN: could not persist sim job {job_id}: {exc}",
             flush=True,
@@ -206,9 +255,10 @@ def _get_job_persisted(deck_dir: Path, job_id: str) -> Optional[dict]:
     The re-attach fallback: when a job id isn't in the in-memory registry
     (server was restarted, or this worker never saw it) but the sim had
     already finished, its sidecar json still holds the full response."""
-    path = _job_file(deck_dir, job_id)
+    if not _is_valid_job_id(job_id):
+        return None
     try:
-        return json.loads(read_deck_text(path))
+        return json.loads(read_deck_text(_job_file(deck_dir, job_id)))
     except (OSError, ValueError):
         return None
 
@@ -791,6 +841,11 @@ def make_sim_blueprint(
         ``_sim_jobs/<id>.json`` sidecar so a finished sim's report is still
         fetchable. Unknown id (neither in memory nor on disk) -> 404.
         """
+        if not _is_valid_job_id(job_id):
+            # Not an id this server could have issued. Refused before the
+            # registry or the sidecar directory is consulted, and the
+            # value is not echoed back.
+            return jsonify({"error": "job not found"}), 404
         rec = _get_job(job_id)
         if rec is None:
             # Re-attach fallback: the job may have finished before a server
@@ -847,15 +902,21 @@ def make_sim_blueprint(
         # Only a filename-shaped id is resolved — an explicit id passes
         # through untouched. The readers merge stem + stable id (A-02),
         # so the UI still finds rows under either key.
-        if is_filename_shaped_deck_id(deck_id):
-            deck_file = _resolve_deck_path(deck_dir, deck_id, None)
-            if deck_file is not None:
-                try:
-                    deck_id = resolve_deck_id(
-                        deck_file, fallback=stable_deck_stem(deck_id),
-                    )
-                except (OSError, ValueError):
-                    pass
+        #
+        # The deck FILE is resolved once, here, from the stem as posted:
+        # after the rewrite below ``deck_id`` no longer names a file
+        # (``<Moxfield id>.dck`` does not exist), and the snapshot default
+        # further down used to look it up again by the rewritten id, find
+        # nothing, and store a NULL snapshot for every imported or
+        # versioned deck.
+        deck_file = _resolve_deck_path(deck_dir, deck_id, None)
+        if is_filename_shaped_deck_id(deck_id) and deck_file is not None:
+            try:
+                deck_id = resolve_deck_id(
+                    deck_file, fallback=stable_deck_stem(deck_id),
+                )
+            except (OSError, ValueError):
+                pass
 
         try:
             bracket = int(payload.get("bracket", 3))
@@ -1017,8 +1078,14 @@ def make_sim_blueprint(
             # provenance. The client's copy, when it sent one, is kept
             # under its own key for diagnostics and never read.
             client_copy = sim_report.get("suggested_verdict")
+            # The never-cast rule needs the report's card-use block: the
+            # sim response applied it, so recomputing without it stored
+            # "reverted" for a swap whose added card was never cast and
+            # flagged the accepted "inconclusive" as an override.
+            card_use = sim_report.get("added_card_use")
             suggestion = suggested_verdict(
                 sim_report.get("old_wins"), sim_report.get("new_wins"),
+                added_card_use=card_use if isinstance(card_use, dict) else None,
             )
             sim_report["suggested_verdict"] = suggestion
             if isinstance(client_copy, dict) and client_copy != suggestion:
@@ -1044,13 +1111,13 @@ def make_sim_blueprint(
         # iterations without round-tripping the deck text through the
         # browser.
         deck_snapshot = payload.get("deck_snapshot")
-        if deck_snapshot is None:
-            path = _resolve_deck_path(deck_dir, deck_id, None)
-            if path is not None:
-                try:
-                    deck_snapshot = read_deck_text(path)
-                except OSError:
-                    deck_snapshot = None
+        if deck_snapshot is None and deck_file is not None:
+            # ``deck_file`` was resolved from the POSTED stem, before
+            # deck_id became the stable id (see above).
+            try:
+                deck_snapshot = read_deck_text(deck_file)
+            except OSError:
+                deck_snapshot = None
 
         it = Iteration(
             deck_id=deck_id,
