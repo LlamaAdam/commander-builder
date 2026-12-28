@@ -686,3 +686,92 @@ def test_one_piece_away_reads_a_double_faced_piece_by_its_front_face():
     # Holding both, the deck is not "one card short" of it.
     assert combo_detection.one_piece_away(
         _dfc_deck("Ondu Spiritdancer", "Secret Arcade"), [combo]) == []
+
+
+# --------------------------------------------------------------------------- #
+# The by-card index over the cached list. Combo data: the two shipped
+# files, read through load_combos. Decks: the real fixture decks, plus
+# name lists drawn from the combo data itself.
+# --------------------------------------------------------------------------- #
+
+def _use_shipped_files(monkeypatch):
+    from pathlib import Path
+    data = Path(__file__).resolve().parents[1] / "data"
+    monkeypatch.setattr(combo_detection, "SHIPPED_COMBO_PATH",
+                        data / "combos_top1500.json")
+    monkeypatch.setattr(combo_detection, "SUPPLEMENT_COMBO_PATH",
+                        data / "combos_two_card_supplement.json")
+
+
+def _index_decks(pool):
+    import random
+    from pathlib import Path
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    decks = [p.read_text(encoding="utf-8") for p in sorted(fixtures.glob("*.dck"))]
+    names = sorted({str(c) for combo in pool for c in combo.get("cards") or []})
+    rng = random.Random(20261228)
+    for _ in range(40):
+        pick = rng.sample(names, rng.randint(5, 120))
+        pick = [combo_detection.front_face(n) if rng.random() < 0.5 else n for n in pick]
+        decks.append("[Main]\n" + "".join(f"1 {n}\n" for n in pick))
+    return decks
+
+
+def test_the_card_index_gives_the_scan_the_same_answers(monkeypatch):
+    """The index only narrows which combos a scan looks at. Every answer
+    must equal the whole-list scan's, row for row and in the same order."""
+    _use_shipped_files(monkeypatch)
+    pool = combo_detection.load_combos()
+    assert len(pool) > 2000
+    no_lookup = lambda name: None  # noqa: E731 - no card data in this test
+    found = away = 0
+    for deck in _index_decks(pool):
+        with_index = (
+            combo_detection.detect_combos_in_deck(deck, lookup=no_lookup),
+            combo_detection.combos_missing_a_piece(deck, lookup=no_lookup),
+            combo_detection.one_piece_away(deck, lookup=no_lookup),
+        )
+        assert combo_detection._COMBO_INDEX is not None
+        with monkeypatch.context() as whole:
+            whole.setattr(combo_detection, "_rows_sharing_a_card",
+                          lambda pool, have, **_kw: pool)
+            whole_list = (
+                combo_detection.detect_combos_in_deck(deck, lookup=no_lookup),
+                combo_detection.combos_missing_a_piece(deck, lookup=no_lookup),
+                combo_detection.one_piece_away(deck, lookup=no_lookup),
+            )
+        assert with_index == whole_list
+        found += len(with_index[0])
+        away += len(with_index[2])
+    assert found > 0 and away > 0  # the comparison was not of empty lists
+
+
+def test_the_card_index_is_only_used_for_the_cached_list(monkeypatch):
+    """A caller's own list, a filtered copy, or a reordered copy is
+    scanned whole: the index belongs to the cached list alone."""
+    _use_shipped_files(monkeypatch)
+    pool = combo_detection.load_combos()
+    have = combo_detection.deck_name_keys(["Sol Ring"])
+    narrowed = combo_detection._rows_sharing_a_card(pool, have, every_card_needed=False)
+    assert 0 < len(narrowed) < len(pool)
+    for other in (pool[:-1], pool[::-1], [dict(c) for c in pool]):
+        assert combo_detection._rows_sharing_a_card(
+            other, have, every_card_needed=False) is other
+
+
+def test_the_card_index_follows_a_rewritten_combo_file(tmp_path, monkeypatch):
+    """A reload makes a new cached list; the old list's index is not used
+    for it."""
+    _use_shipped_files(monkeypatch)
+    pair = next(c for c in combo_detection.load_combos()
+                if len(c["cards"]) == 2 and not c.get("requires"))
+    deck = "[Main]\n" + "".join(f"1 {n}\n" for n in pair["cards"])
+    assert pair["cards"] in [c["cards"] for c in combo_detection.detect_combos_in_deck(deck)]
+    out = tmp_path / "combos.json"
+    out.write_text(json.dumps({"combos": [
+        {"cards": ["Card One", "Card Two"], "produces": "X"}]}), encoding="utf-8")
+    monkeypatch.setattr(combo_detection, "COMBO_DATA_PATH", out)
+    monkeypatch.setattr(combo_detection, "SUPPLEMENT_COMBO_PATH", tmp_path / "none.json")
+    assert combo_detection.detect_combos_in_deck(deck) == []
+    assert [c["produces"] for c in combo_detection.detect_combos_in_deck(
+        "[Main]\n1 Card One\n1 Card Two\n")] == ["X"]
