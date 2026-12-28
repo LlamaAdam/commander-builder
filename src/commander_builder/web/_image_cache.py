@@ -42,6 +42,7 @@ import re
 import urllib.parse
 from pathlib import Path
 from typing import Callable, Optional
+from uuid import uuid4
 
 
 # Scryfall's published version strings. Anything outside this set
@@ -275,6 +276,14 @@ def _enforce_quota(root: Optional[Path] = None,
     return deleted
 
 
+def _discard(tmp: Path) -> None:
+    """Remove a temp file, ignoring one that is already gone."""
+    try:
+        tmp.unlink()
+    except OSError:
+        pass
+
+
 def fetch_and_cache(
     name: str,
     size: str,
@@ -307,9 +316,22 @@ def fetch_and_cache(
         )
     path = cache_path(name, size, root=root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(path)
+    # One temp name per write. A single ``<path>.tmp`` let two threads
+    # fetching the same image write the same temp file: one renamed the
+    # other's half-written bytes into place, or failed because the temp
+    # file was already gone. The name still ends in ``.tmp`` so the quota
+    # pass keeps skipping writes in flight.
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except OSError:
+        _discard(tmp)
+        # Windows refuses the rename while another thread has the finished
+        # file open. If that file is there, the other fetch already cached
+        # this image and there is nothing left to do.
+        if not path.is_file():
+            raise
     if enforce_quota:
         _enforce_quota(root=root)
     return data

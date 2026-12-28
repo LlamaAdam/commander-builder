@@ -426,7 +426,13 @@ def make_dashboard_blueprint(
     def _ids_for_stem(deck_id: str) -> list[str]:
         # The stem the browser posts plus the stable id rows are keyed
         # under (R4 A-02, 2026-09-16; see deck_identity.candidate_deck_ids).
-        return candidate_deck_ids(deck_id, deck_dir / f"{deck_id}.dck")
+        # The file is located through _resolve_deck_path so a stem with
+        # path separators can never name a .dck outside the deck dir; an
+        # unknown stem resolves to the posted id alone.
+        deck_file = _resolve_deck_path(deck_dir, deck_id, None)
+        if deck_file is None:
+            return [deck_id]
+        return candidate_deck_ids(deck_id, deck_file)
 
     @bp.route("/api/decks")
     def decks():
@@ -695,8 +701,8 @@ def make_dashboard_blueprint(
         try:
             graph = iteration_graph_for_deck(deck_id, db_path=knowledge_db)
             if not graph.get("nodes"):
-                candidate = (deck_dir / f"{deck_id}.dck")
-                if candidate.exists():
+                candidate = _resolve_deck_path(deck_dir, deck_id, None)
+                if candidate is not None:
                     from ..iteration_loop import resolve_deck_id
                     try:
                         public_id = resolve_deck_id(
