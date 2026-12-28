@@ -367,3 +367,43 @@ def test_fallback_opponents_skip_a_deck_named_like_the_excluded_one(
         encoding="utf-8")
     got = rm._fallback_opponents(3, exclude="[USER] Hero [B3].dck", n=10)
     assert got == ["OppA [B3].dck", "OppB [B3].dck", "OppC [B3].dck"]
+
+
+# --- a salvaged pod lists every opponent seated in it (round 2) -------------
+# Forge lines come from the captured log tests/fixtures/replays/multi_game.log.
+
+def test_run_matchup_salvaged_pod_counts_winless_opponents(tmp_path, monkeypatch):
+    """A rebuilt Match Result names only the seats that won. The opponents
+    that won nothing still played the pod's games against the user."""
+    from commander_builder import run_match as rm
+    from commander_builder.forge_runner import SimResult
+
+    decks = ["Beta Control [B3].dck", "Alpha Ramp [B3].dck",
+             "Gamma Aggro [B3].dck", "Delta Combo [B3].dck"]
+    deck_dir = tmp_path / "decks" / "commander"
+    deck_dir.mkdir(parents=True)
+    for name in decks:
+        (deck_dir / name).write_text(
+            "[metadata]\nName=" + Path(name).stem + "\n[Main]\n1 Forest\n",
+            encoding="utf-8")
+    monkeypatch.setattr(rm, "DECK_DIR", deck_dir)
+    monkeypatch.setattr(rm, "_load_pool", lambda bracket: decks[1:])
+    killed = (Path(__file__).parent / "fixtures" / "replays"
+              / "multi_game.log").read_text(encoding="utf-8")
+    assert "Match Result:" not in killed
+
+    class FakeRunner:
+        def run(self, *args, **kwargs):
+            return SimResult(cmd=["x"], returncode=None, duration_sec=600.0,
+                             stdout=killed, stderr="", timed_out=True,
+                             error="Timed out after 600s")
+
+    report = rm.run_matchup(user_deck=decks[0], bracket=3, games_per_pod=3,
+                            num_pods=1, runner=FakeRunner(),
+                            out_dir=tmp_path / "_matches")
+    assert report.games_played == 2 and report.user_wins == 0
+    assert report.per_opponent_record == {
+        "Alpha Ramp": {"games": 2, "wins_vs_user": 1},
+        "Gamma Aggro": {"games": 2, "wins_vs_user": 0},
+        "Delta Combo": {"games": 2, "wins_vs_user": 0},
+    }

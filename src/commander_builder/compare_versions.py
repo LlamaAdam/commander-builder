@@ -429,16 +429,33 @@ def _aggregate_pod(
     lost_turns: dict[str, list[int]],
     ending_lives: dict[str, list[int]],
     damages: dict[str, list[int]],
+    *,
+    pod: Optional[list[str]] = None,
 ) -> None:
-    """Fold one pod's parsed result + match analysis into both VersionStats."""
+    """Fold one pod's parsed result + match analysis into both VersionStats.
+
+    ``pod`` is the list of deck filenames seated in the pod. A Match Result
+    line rebuilt for a killed pod (timeout salvage, intra-pod abort) names
+    only the seats that WON a game, so a compared deck with no win is
+    missing from ``parsed.deck_results``. It still played every finished
+    game: with ``pod`` given, a seated compared deck that the match line
+    does not name gets the pod's game count (and no win). Without ``pod``
+    only the decks the match line names are counted, as before."""
     # Wins come from log_parser (the authoritative match line).
+    named: set[str] = set()
     for d in parsed.deck_results:
         if d.normalized_name == old_norm:
             stats_old.wins += d.wins
             stats_old.games += parsed.games_completed
+            named.add(old_norm)
         elif d.normalized_name == new_norm:
             stats_new.wins += d.wins
             stats_new.games += parsed.games_completed
+            named.add(new_norm)
+    seated = {_normalize(deck) for deck in pod or []}
+    for norm, stats in ((old_norm, stats_old), (new_norm, stats_new)):
+        if norm in seated and norm not in named:
+            stats.games += parsed.games_completed
 
     # Per-game telemetry from game_analyzer.
     for game in ma.games:
@@ -1180,6 +1197,7 @@ def compare(
             report.old_stats, report.new_stats,
             parsed, ma, old_norm, new_norm,
             won_turns, lost_turns, ending_lives, damages,
+            pod=pr["pod"],
         )
 
     def _check_early_stop() -> bool:

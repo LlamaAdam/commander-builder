@@ -395,6 +395,18 @@ def run_matchup(
             )
             row["games"] += parsed.games_completed
             row["wins_vs_user"] += d.wins
+        # A Match Result rebuilt for a killed pod names only the seats
+        # that won a game. Every other opponent seated here played those
+        # games too: list it with the pod's game count and no win.
+        named = {d.normalized_name for d in parsed.deck_results}
+        for deck in pod:
+            norm = _normalize(deck)
+            if norm == user_norm or norm in named:
+                continue
+            row = report.per_opponent_record.setdefault(
+                norm, {"games": 0, "wins_vs_user": 0},
+            )
+            row["games"] += parsed.games_completed
 
     # User wins are a subset of games_played; losses = decisive - wins.
     # games_played only counts ATTRIBUTED games — failed pods were excluded

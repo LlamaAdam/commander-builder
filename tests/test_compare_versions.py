@@ -2816,3 +2816,94 @@ def test_compare_single_busy_profile_fails_instead_of_sharing_it(
             filler_pairs=2, runner=_injected_for(p1),
             out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
         )
+
+
+# --- a salvaged pod counts every seated deck's games (round 2) --------------
+# Forge lines come from the captured logs under tests/fixtures/replays.
+
+ALPHA = "Alpha Ramp [B3].dck"
+BETA = "Beta Control [B3].dck"
+GAMMA = "Gamma Aggro [B3].dck"
+DELTA = "Delta Combo [B3].dck"
+
+
+def _fixture_text(rel):
+    return (_FIXTURES / rel).read_text(encoding="utf-8")
+
+
+def _fixture_world(tmp_path, monkeypatch):
+    """A compare world whose four decks are the ones seated in the
+    captured replay logs (one filler pair: Gamma + Delta)."""
+    from commander_builder import compare_versions as cv
+    deck_dir = tmp_path / "decks" / "commander"
+    for name in (ALPHA, BETA, GAMMA, DELTA):
+        _staged_deck_min(deck_dir / name)
+    monkeypatch.setattr(cv, "DECK_DIR", deck_dir)
+    monkeypatch.setattr(cv, "COMPARE_OUT_DIR", tmp_path / "_compare")
+    monkeypatch.setattr(
+        cv, "_pick_filler_pairs",
+        lambda bracket, exclude, num_pairs: [[GAMMA, DELTA]
+                                             for _ in range(num_pairs)])
+    return cv
+
+
+def _sim(stdout, *, timed_out=False, returncode=0, error=None):
+    from commander_builder.forge_runner import SimResult
+    return SimResult(cmd=["x"], returncode=returncode, duration_sec=1.0,
+                     stdout=stdout, stderr="", timed_out=timed_out, error=error)
+
+
+def test_aggregate_pod_counts_games_for_a_seated_deck_with_no_wins():
+    """A rebuilt Match Result names only the seats that won a game. The
+    deck that won nothing still played those games."""
+    from commander_builder.compare_versions import (
+        _aggregate_pod, _salvage_wins_from_stdout, _synthesize_match_result,
+    )
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import _normalize, parse
+
+    killed = _fixture_text("replays/multi_game.log")
+    assert "Match Result:" not in killed
+    stdout = killed + _synthesize_match_result(_salvage_wins_from_stdout(killed))
+    parsed = parse(stdout)
+    assert [d.name for d in parsed.deck_results] == ["Alpha Ramp [B3]"]
+    old_stats, new_stats = VersionStats(BETA), VersionStats(ALPHA)
+    buckets = [{"old": [], "new": []} for _ in range(4)]
+    _aggregate_pod(old_stats, new_stats, parsed, analyze(stdout),
+                   _normalize(BETA), _normalize(ALPHA), *buckets,
+                   pod=[BETA, ALPHA, GAMMA, DELTA])
+    assert (new_stats.wins, new_stats.games) == (1, 2)
+    assert (old_stats.wins, old_stats.games) == (0, 2)
+
+
+def test_aggregate_pod_does_not_count_games_for_a_deck_not_seated():
+    from commander_builder.compare_versions import _aggregate_pod
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import _normalize, parse
+
+    stdout = _fixture_text("replays/complete_game.log")
+    old_stats, new_stats = VersionStats("Nobody [B3].dck"), VersionStats(ALPHA)
+    buckets = [{"old": [], "new": []} for _ in range(4)]
+    _aggregate_pod(old_stats, new_stats, parse(stdout), analyze(stdout),
+                   _normalize("Nobody [B3].dck"), _normalize(ALPHA), *buckets,
+                   pod=[ALPHA, BETA, GAMMA, DELTA])
+    assert new_stats.games == 1 and old_stats.games == 0
+
+
+def test_compare_timed_out_pod_counts_the_winless_decks_games(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    killed = _fixture_text("replays/multi_game.log")
+
+    class FakeRunner:
+        def run(self, pod, *args, **kwargs):
+            return _sim(killed, timed_out=True, returncode=None,
+                        error="Timed out after 600s")
+
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=2,
+        filler_pairs=1, runner=FakeRunner(), out_dir=tmp_path / "_compare",
+        parallel=False, suppress_seat_note=True)
+    assert report.total_games == 2 and report.timed_out_pods == 1
+    assert (report.new_stats.wins, report.new_stats.games) == (1, 2)
+    assert (report.old_stats.wins, report.old_stats.games) == (0, 2)
