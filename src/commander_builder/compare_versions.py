@@ -1427,7 +1427,8 @@ def _refuse_jar_override_outside_vendor() -> None:
     under ``vendor/forge/userdata``. Forge would then start in a directory
     with none of the decks and every pod would end as a start-up exit. To
     compare on the patched build, build it INTO ``vendor/forge`` (the
-    patched-forge action's ``dest``); then no override is needed."""
+    patched-forge action's ``dest``) and keep the override pointed at the
+    jar there: it is what stamps the rows as patched games."""
     override = os.environ.get(FORGE_JAR_ENV, "").strip()
     if not override:
         return
@@ -1435,7 +1436,7 @@ def _refuse_jar_override_outside_vendor() -> None:
         raise RuntimeError(
             f"{FORGE_JAR_ENV} selects a jar outside {VENDOR_FORGE}; commander-compare "
             "keeps its decks there. Build or copy the patched Forge (jar and res/) into "
-            f"{VENDOR_FORGE} and unset {FORGE_JAR_ENV}."
+            f"{VENDOR_FORGE} and keep {FORGE_JAR_ENV} pointed at the jar inside it."
         )
 
 

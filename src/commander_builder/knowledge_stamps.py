@@ -21,9 +21,10 @@ a change of measurement METHOD):
     ``patched+ai`` (``COMMANDER_BUILDER_FORGE_AI=1`` as well; a list of fix
     names or ``COMMANDER_BUILDER_FORGE_AI_ONLY`` is spelled out in
     brackets, e.g. ``patched+ai(engines,commander; only=[USER])``). The
-    stamp reads the jar variable: a patched build laid out as
-    ``vendor/forge`` WITHOUT that variable is stamped ``stock``, so set
-    it. The owner
+    AI variable alone is enough for ``patched+ai`` (the launcher passes
+    ``-Dcb.ai`` whenever it is set); with neither variable a patched
+    build laid out as ``vendor/forge`` is stamped ``stock``, so keep the
+    jar variable set. The owner
     asked whether sims run before the AI fixes are still useful; they
     are, as long as they stay distinguishable from sims run on the
     improved AI. NULL = the row predates the stamp, i.e. stock.
@@ -80,16 +81,16 @@ STAMP_COLUMNS = ("bracket_rules_as_of", "sim_pilot")
 def current_sim_pilot(env: Optional[Mapping[str, str]] = None) -> str:
     """The pilot this process's Forge launches use, from the environment.
 
-    ``patched+ai`` needs BOTH variables: the AI switch is a property of
-    the patched jar, so setting it while the stock jar runs changes
-    nothing and the games are stock games.
+    The AI variable decides on its own: ``forge_runner`` passes
+    ``-Dcb.ai`` whenever it is set, with or without the jar variable (a
+    patched build laid out as ``vendor/forge`` needs no jar override), so
+    games launched with the switch are never stamped ``stock``.
     """
     env = os.environ if env is None else env
-    if not str(env.get(FORGE_JAR_ENV) or "").strip():
-        return SIM_PILOT_STOCK
+    has_jar = bool(str(env.get(FORGE_JAR_ENV) or "").strip())
     raw = str(env.get(FORGE_AI_ENV) or "").strip().lower().replace(" ", "")
     if raw in _FALSY:
-        return SIM_PILOT_PATCHED
+        return SIM_PILOT_PATCHED if has_jar else SIM_PILOT_STOCK
     # A subset of the fixes, or fixes limited to some seats, is a different
     # pilot from "every fix, every seat": say which, so the rows never pool
     # silently. (A malformed value never gets here on a real run:
