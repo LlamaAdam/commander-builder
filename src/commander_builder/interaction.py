@@ -71,6 +71,7 @@ as "this deck has no interaction" on a deck we simply couldn't see.
 
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -411,6 +412,11 @@ _PATTERNS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
     "board_wipe": _WIPE_PATTERNS,
 }
 
+#: Distinct (oracle text, type line) pairs remembered by
+#: ``oracle_categories``. A deck is ~100 cards and a long web session
+#: sees a few thousand; past the bound the oldest verdicts are dropped.
+_ORACLE_CATEGORIES_MEMO_SIZE = 16384
+
 _COMPILED: dict[str, tuple] = {
     category: tuple(re.compile(p, re.IGNORECASE) for p in patterns)
     for category, patterns in _PATTERNS_BY_CATEGORY.items()
@@ -423,7 +429,24 @@ def oracle_categories(oracle_text: str, type_line: str = "") -> set[str]:
     A card may land in several rows at once, and should: "destroy target
     permanent" answers a creature AND an artifact, and the matrix would
     lie if it had to pick one.
+
+    The verdict is a pure function of the two strings, so it is kept per
+    (oracle text, type line) for the life of the process: a swap batch
+    asks about the same ~100 cards once per candidate pair. The memo is
+    keyed on the text itself, never on a card name, so a test (or a
+    refreshed snapshot) that gives a name different text gets a fresh
+    verdict. Every call returns a NEW set; callers may change it.
     """
+    return set(_oracle_categories_cached(oracle_text or "", type_line or ""))
+
+
+@functools.lru_cache(maxsize=_ORACLE_CATEGORIES_MEMO_SIZE)
+def _oracle_categories_cached(oracle_text: str, type_line: str) -> frozenset[str]:
+    return frozenset(_oracle_categories_uncached(oracle_text, type_line))
+
+
+def _oracle_categories_uncached(oracle_text: str, type_line: str = "") -> set[str]:
+    """The regex pass behind :func:`oracle_categories`, with no memo."""
     text = (oracle_text or "").lower()
     if not text:
         return set()
