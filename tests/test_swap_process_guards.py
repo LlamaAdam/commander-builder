@@ -256,6 +256,10 @@ def test_face_only_cards_have_roles():
     assert tags[agadeem["name"]] is not None and "land" not in tags[agadeem["name"]]
     assert not spg.is_fixing(agadeem) and not spg.is_mana_rock(agadeem)
     assert spg.is_fixing(FACES["Esika, God of the Tree // The Prismatic Bridge"])
+    # The same rows stored with an EMPTY top-level text (set here, in
+    # code) still read from their faces.
+    for name, card in FACES.items():
+        assert role_tags({**card, "oracle_text": ""}) == tags[name], name
 
 
 def test_a_card_with_no_readable_text_is_not_checked_not_roleless():

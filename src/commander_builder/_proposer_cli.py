@@ -669,6 +669,22 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
         # the applier (tests, wrappers) keep its two-argument shape.
         _pad_kw = ({"allow_basic_padding": True}
                    if getattr(args, "allow_basic_padding", False) else {})
+        # The deck writer runs every owner guard (2026-12-28). It reads
+        # the bracket from the file name's [B<n>] tag and the protected
+        # cards from the deck's own Protect= lines, so it is told when
+        # this run differs from either: --bracket is not the tag (a swap
+        # the curator made for bracket 4 must not be refused as bracket
+        # 3), or names were protected by --protect / --protect-from (the
+        # manabase rebuild's land swaps are appended after the curator
+        # and were never checked against those). Same "keyword only when
+        # needed" rule as the padding flag above.
+        from .web._helpers import _bracket_from_filename
+        if _bracket_from_filename(Path(args.deck_path).name) != args.bracket:
+            _pad_kw["bracket"] = args.bracket
+        _own_protect = {c.strip().lower()
+                        for c in read_protected_cards(deck_text_for_protect)}
+        if any(c.strip().lower() not in _own_protect for c in protected_combined):
+            _pad_kw["protected"] = list(protected_combined)
         out_path = apply_proposal_to_deck(
             args.deck_path, proposal, dry_run=args.dry_run, **_pad_kw,
         )
@@ -710,8 +726,10 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     # the deck against itself and wrote a verdict (now and then even
     # 'kept') for a change that was never made. The sim is skipped and no
     # verdict is recorded; the iteration row keeps its 'pending'.
+    # A deck that was only padded with basics is a changed deck.
     nothing_applied = not (list(getattr(proposal, "applied_adds", None) or [])
-                           or list(getattr(proposal, "applied_cuts", None) or []))
+                           or list(getattr(proposal, "applied_cuts", None) or [])
+                           or getattr(proposal, "padded_count", 0))
     if (args.run_sim and nothing_applied
             and not args.dry_run and not args.no_log):
         sim_error = ("skipped: no swap was applied, so the new deck is the "

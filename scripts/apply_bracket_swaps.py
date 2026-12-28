@@ -107,55 +107,58 @@ def apply_to_text(text: str, swaps: list[tuple[str, str]]) -> tuple[str, list[st
     """
     # Each original line is a slot holding the lines written for it:
     # one, none (removed) or two (a new line added after it).
-    slots: list[list[str]] = [[raw] for raw in text.splitlines()]
+    slots: list[list] = [[raw] for raw in text.splitlines()]
     problems: list[str] = []
-    present: dict[str, tuple[int, int]] = {}
+    card_slot: list[bool] = []
     in_cards = False
-    for i, (raw,) in enumerate(slots):
+    for (raw,) in slots:
         s = raw.strip()
         if s.startswith("[") and s.endswith("]"):
             in_cards = s.lower() in CARD_SECTIONS
-            continue
-        if in_cards:
-            parsed = parse_card_line(s)
-            if parsed and parsed[1] and _QTY_LINE.match(raw):
-                present.setdefault(_key(parsed[1]), (i, 0))
+            card_slot.append(False)
+        else:
+            card_slot.append(in_cards)
+
+    def locate(name: str):
+        """``(slot, position, quantity)`` of the first line holding
+        ``name`` as the deck now stands, or None. Looked up afresh for
+        every swap, so a card written on two lines (two printings) can
+        be cut twice."""
+        for i, slot in enumerate(slots):
+            if not card_slot[i]:
+                continue
+            for j, line in enumerate(slot):
+                if line is None or not _QTY_LINE.match(line):
+                    continue
+                parsed = parse_card_line(line.strip())
+                if parsed and parsed[1] and _key(parsed[1]) == _key(name):
+                    return i, j, parsed[0]
+        return None
+
     for out, add in swaps:
         basic = _key(add) in BASICS
-        if _key(add) in present and not basic:
+        if locate(add) is not None and not basic:
             problems.append(f"{add} is already in the deck")
             continue
-        where = present.get(_key(out))
+        where = locate(out)
         if where is None:
             problems.append(f"{out} is not in the deck")
             continue
         if _key(out) == _key(add):
             continue
-        i, j = where
-        qty_out = parse_card_line(slots[i][j].strip())[0]
-        if basic and _key(add) in present:
-            ai, aj = present[_key(add)]
-            qty_add = parse_card_line(slots[ai][aj].strip())[0]
+        i, j, qty_out = where
+        existing = locate(add) if basic else None
+        if existing is not None:
+            ai, aj, qty_add = existing
             slots[ai][aj] = _with_qty(slots[ai][aj], qty_add + 1)
-            placed = True
-        else:
-            placed = False
         if qty_out > 1:
             slots[i][j] = _with_qty(slots[i][j], qty_out - 1)
-            if not placed:
+            if existing is None:
                 slots[i].insert(j + 1, f"1 {add}")
-                present[_key(add)] = (i, j + 1)
-                # Lines of this slot after the new one moved down by one.
-                for key, (pi, pj) in list(present.items()):
-                    if pi == i and pj > j and key != _key(add):
-                        present[key] = (pi, pj + 1)
+        elif existing is None:
+            slots[i][j] = f"1 {add}"
         else:
-            del present[_key(out)]
-            if placed:
-                slots[i][j] = None
-            else:
-                slots[i][j] = f"1 {add}"
-                present[_key(add)] = (i, j)
+            slots[i][j] = None
     trailing = "\n" if text.endswith("\n") else ""
     new_text = "\n".join(l for slot in slots for l in slot if l is not None) + trailing
     before, after = card_total(text), card_total(new_text)

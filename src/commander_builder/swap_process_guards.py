@@ -146,11 +146,13 @@ def face_readings(card: dict) -> Optional[list[tuple[str, str]]]:
     None, which callers must report as "not checked".
     """
     top = card.get("oracle_text")
-    if top is not None:
+    faces = [(str(f["oracle_text"]), str(f.get("type_line") or ""))
+             for f in _faces(card) if f.get("oracle_text") is not None]
+    # An empty top-level string beside faces that do carry text is a
+    # card stored without its merged text, not a vanilla card.
+    if top is not None and (str(top).strip() or not any(t.strip() for t, _ in faces)):
         return [(str(top), str(card.get("type_line") or ""))]
-    out = [(str(f["oracle_text"]), str(f.get("type_line") or ""))
-           for f in _faces(card) if f.get("oracle_text") is not None]
-    return out or None
+    return faces or None
 
 
 def text_readable(card: Optional[dict]) -> bool:
@@ -161,7 +163,7 @@ def merged_card(card: Optional[dict]) -> Optional[dict]:
     """``card`` with ``oracle_text`` / ``type_line`` filled from its faces
     when the top level has none (faces joined the way the capture lane
     writes them), for readers that only know the top-level fields."""
-    if not card or card.get("oracle_text") is not None:
+    if not card or str(card.get("oracle_text") or "").strip():
         return card
     readings = face_readings(card)
     if readings is None:

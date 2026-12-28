@@ -3327,8 +3327,11 @@ def _run_sim_once(tmp_path, monkeypatch, reply, ab):
 
     monkeypatch.setattr("commander_builder.forge_runner.run_ab_simulation", fake_ab_sim)
     deck = tmp_path / "[USER] SimDeck [B3].dck"
+    # A full 99-card main, so nothing is padded: a deck that only gained
+    # basics is a changed deck and is still simulated.
     deck.write_text("[metadata]\nName=SimDeck\nMoxfield=sim-id\n"
-                    "[Commander]\n1 Test\n[Main]\n1 OldCard\n", encoding="utf-8")
+                    "[Commander]\n1 Test\n[Main]\n1 OldCard\n98 Forest\n",
+                    encoding="utf-8")
     (tmp_path / "Filler A.dck").write_text("a", encoding="utf-8")
     (tmp_path / "Filler B.dck").write_text("a", encoding="utf-8")
     db = tmp_path / "knowledge_log.sqlite"
@@ -3380,6 +3383,33 @@ def test_auto_curate_main_prints_and_logs_the_scored_wins(
     assert "stored wins were old=14 new=26" in row.verdict_notes
     out = capsys.readouterr().out
     assert "A/B sim (done): old=14 wins, new=16 wins (40 games)" in out
+
+
+def test_auto_curate_main_tells_the_writer_a_different_bracket_and_extra_protects(
+    tmp_path, monkeypatch,
+):
+    """The deck writer judges swaps at the file name's [B<n>] and against
+    the deck's own Protect= lines. A run at another --bracket, or with
+    --protect names, hands both on; a run that matches the file does not
+    (the applier keeps its two-argument shape for those)."""
+    from commander_builder.proposer import Proposal, auto_curate_main
+    _patch_advisor(monkeypatch, _stub_advice_report())
+    monkeypatch.setattr("commander_builder._proposer_cli.auto_propose",
+                        lambda **kw: Proposal(adds=[], cuts=[], rationale="stub"))
+    seen: list = []
+
+    def fake_apply(deck_path, proposal, dry_run=False, **kw):
+        seen.append(kw)
+        return deck_path
+
+    monkeypatch.setattr("commander_builder._proposer_cli.apply_proposal_to_deck", fake_apply)
+    deck = tmp_path / "[USER] Foo [B3].dck"
+    deck.write_text("[metadata]\nName=Foo\nProtect=Kept Card\n[Commander]\n1 Test\n"
+                    "[Main]\n1 OldCard\n98 Forest\n", encoding="utf-8")
+    assert auto_curate_main([str(deck), "--bracket", "3", "--dry-run"]) == 0
+    assert auto_curate_main([str(deck), "--bracket", "4", "--dry-run",
+                             "--protect", "OldCard"]) == 0
+    assert seen == [{}, {"bracket": 4, "protected": ["Kept Card", "OldCard"]}]
 
 
 def test_auto_curate_main_run_sim_skipped_when_no_fillers(

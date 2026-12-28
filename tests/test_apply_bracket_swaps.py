@@ -225,6 +225,13 @@ def test_cutting_one_copy_of_a_stack_lowers_the_quantity_by_one():
     # The last copy of a stack: the line goes, as before.
     new, _ = mod.apply_to_text("[Main]\n1 Forest\n2 Swamp\n", [("Forest", "Swamp")])
     assert new == "[Main]\n3 Swamp\n"
+    # One card on two lines (two printings) can be cut twice; a sideboard
+    # line is never touched.
+    new, problems = mod.apply_to_text(
+        "[Main]\n1 Forest|A|1\n1 Forest|B|2\n[Sideboard]\n1 Forest\n",
+        [("Forest", "Mind Stone"), ("Forest", "Swamp")])
+    assert problems == []
+    assert new == "[Main]\n1 Mind Stone\n1 Swamp\n[Sideboard]\n1 Forest\n"
 
 
 def test_apply_keeps_the_card_count_of_a_real_deck(tmp_path, capsys):
