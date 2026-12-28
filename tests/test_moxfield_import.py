@@ -1214,6 +1214,27 @@ def test_repull_over_a_deck_that_is_not_utf8(tmp_path, monkeypatch):
     assert "Arcane Signet" in out.read_text(encoding="utf-8")
 
 
+def test_repull_carries_local_lines_without_stray_carriage_returns(
+        tmp_path, monkeypatch):
+    """The carried Protect= line must not bring a carriage return along:
+    on Windows that wrote the line end as CR CR LF."""
+    from commander_builder import moxfield_import as mi
+
+    monkeypatch.setattr(mi, "fetch_deck", lambda pid: _deck_json())
+    p1 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+    p1.write_text(
+        p1.read_text(encoding="utf-8").replace(
+            "Moxfield=pid-1", "Moxfield=pid-1\nProtect=Sol Ring"),
+        encoding="utf-8",
+    )
+
+    p2 = mi.import_deck("pid-1", out_dir=tmp_path, is_user=True)
+
+    raw = p2.read_bytes()
+    assert b"Protect=Sol Ring" in raw
+    assert b"\r\r" not in raw
+
+
 def test_bracket_drift_rename_takes_the_primer_sidecar_along(
         tmp_path, monkeypatch):
     """The primer is found by the deck's stem, so a rename to the new

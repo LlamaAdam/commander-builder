@@ -892,6 +892,17 @@ def _rename_for_bracket_drift(
     return target
 
 
+def _read_dck_tolerant(path: Path) -> str:
+    """Read a deck file for the import paths: ``dck_utils.read_deck_text``
+    (a file that is not valid UTF-8 is decoded with replacement and a
+    warning, never a ``UnicodeDecodeError``) with line ends normalized to
+    ``\n`` the way ``Path.read_text`` gives them. ``read_deck_text``
+    decodes raw bytes, so on Windows its text keeps ``\r\n``; the
+    metadata patterns here match whole lines and would carry the ``\r``
+    into the rewritten file. ``OSError`` still propagates."""
+    return read_deck_text(path).replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _move_primer_sidecar(old_deck: Path, new_deck: Path) -> None:
     """Rename ``<old stem>.primer.md`` to ``<new stem>.primer.md`` after
     the deck file itself was renamed. Without this the primer stays
@@ -973,7 +984,7 @@ def _read_moxfield_id(path: Path) -> Optional[str]:
     try:
         # Tolerant read: one deck saved in another encoding must not stop
         # the scan of the whole folder with a UnicodeDecodeError.
-        text = read_deck_text(path)
+        text = _read_dck_tolerant(path)
     except OSError:
         return None
     return _moxfield_id_from_text(text)
@@ -1306,10 +1317,10 @@ def import_deck(
             out_path = _base_path_for_versioned(same_path, bracket)
             print(f"  {same_path.name} is a frozen version; writing a new "
                   f"base file {out_path.name}")
-            dck = _merge_local_metadata(read_deck_text(same_path), dck)
+            dck = _merge_local_metadata(_read_dck_tolerant(same_path), dck)
         else:
             out_path = _rename_for_bracket_drift(same_path, bracket)
-            dck = _merge_local_metadata(read_deck_text(out_path), dck)
+            dck = _merge_local_metadata(_read_dck_tolerant(out_path), dck)
     else:
         # No file IN THIS ROLE records this id (a cross-role copy may well
         # exist — that's fine, this import proceeds as new). "same" can't
