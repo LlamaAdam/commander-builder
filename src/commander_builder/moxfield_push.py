@@ -39,11 +39,14 @@ from typing import Optional
 # Forge .dck section markers we recognize.
 _SECTION_RE = re.compile(r"^\[([A-Za-z]+)\]$")
 
-# Forge card line: "<qty> <Name>|<SET>|<CN>" (set+cn optional).
+# Forge card line: "<qty> <Name>|<SET>|<CN>". The set is optional, and so
+# is the collector number after it ("1 Sol Ring|C21").
 # Group 1: qty, group 2: name, group 3: set (optional), group 4: collector
-# number (optional).
+# number (optional). A collector number is anything without a pipe: The
+# List and other reprint sets number cards like "C21-263", and some
+# promos use a star or a dagger.
 _DCK_LINE_RE = re.compile(
-    r"^(\d+)\s+(.+?)(?:\|([A-Za-z0-9]+)\|([A-Za-z0-9*]+))?\s*$",
+    r"^(\d+)\s+(.+?)(?:\|([A-Za-z0-9]+)(?:\|([^|]+?))?)?\s*$",
 )
 
 
@@ -61,13 +64,17 @@ def to_moxfield_line(line: str) -> str:
       ``"1 Forest"``                → ``"1 Forest"``
       ``"1 Sephiroth // One-Winged Angel|FIN|115"``
         → ``"1 Sephiroth // One-Winged Angel (FIN) 115"``
+      ``"1 Sol Ring|PLST|C21-263"`` → ``"1 Sol Ring (PLST) C21-263"``
+      ``"1 Sol Ring|C21"``          → ``"1 Sol Ring (C21)"``
     """
     m = _DCK_LINE_RE.match(line.strip())
     if not m:
         return line.rstrip()
     qty, name, set_code, cn = m.group(1), m.group(2).strip(), m.group(3), m.group(4)
     if set_code and cn:
-        return f"{qty} {name} ({set_code.upper()}) {cn}"
+        return f"{qty} {name} ({set_code.upper()}) {cn.strip()}"
+    if set_code:
+        return f"{qty} {name} ({set_code.upper()})"
     return f"{qty} {name}"
 
 

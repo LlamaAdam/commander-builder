@@ -58,6 +58,7 @@ The CLI never runs from here directly — ``commander-import --premade``
 
 from __future__ import annotations
 
+import dataclasses
 import http.client
 import re
 import time
@@ -106,7 +107,9 @@ def existing_commander_names(out_dir: Path = DECK_OUT_DIR) -> set[str]:
         return taken
     for path in out_dir.glob("*.dck"):
         try:
-            text = path.read_text(encoding="utf-8")
+            # Tolerant read: a deck saved in another encoding must not
+            # stop the scan with a UnicodeDecodeError.
+            text = _mox._read_dck_tolerant(path)
         except OSError:
             continue
         for name in section_card_names(text, "Commander"):
@@ -450,14 +453,25 @@ def import_edhrec_premades(
         name = c.name
         if not name or _norm_commander(name) in taken:
             continue
-        deck = _edhrec.fetch_average_deck(name)
-        if deck is None or not deck.cards:
-            print(f"  SKIP {name} (no average deck published/parseable)")
-            continue
         # Explicit commander names (partner-aware): the average-deck
         # payload does NOT include the commander, so the shape must
         # inject it — see AverageDeck.to_moxfield_shape.
         cmdr_names = _commander_card_names(name)
+        # A partner pair has its own EDHREC page under both names joined
+        # ("tana-the-bloodsower-tymna-the-weaver"). The plain slug rule
+        # keeps only the text before "//", which is the first partner's
+        # solo page: a different deck.
+        is_pair = len(cmdr_names) >= 2
+        deck = _edhrec.fetch_average_deck(
+            _edhrec.partner_slug(cmdr_names) if is_pair else name
+        )
+        if deck is None or not deck.cards:
+            print(f"  SKIP {name} (no average deck published/parseable)")
+            continue
+        if is_pair:
+            # The fetch was keyed by the slug; the deck keeps EDHREC's
+            # own "A // B" name, which the written file records.
+            deck = dataclasses.replace(deck, commander_name=name)
         dck = _mox.to_dck(deck.to_moxfield_shape(
             commander_names=cmdr_names,
         ))
@@ -702,7 +716,7 @@ def repair_premades(out_dir: Path = DECK_OUT_DIR) -> int:
         if _mox._deck_role(path) != "premade":
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = _mox._read_dck_tolerant(path)
         except OSError as exc:
             print(f"  ERROR reading {path.name}: {exc}")
             failures += 1

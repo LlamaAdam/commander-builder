@@ -438,6 +438,63 @@ def test_load_game_changers_memoizes_within_process(monkeypatch):
     assert gc.load_game_changers() == {"Smothering Tithe"}
 
 
+def test_load_game_changers_concurrent_cold_loads_fetch_once(monkeypatch):
+    """Eight threads arrive while the memo is cold. One fetches; the
+    others wait for it and take its result. Before the lock each of
+    them ran its own fetch."""
+    import threading
+    import time
+
+    from commander_builder import game_changers as gc
+    calls = {"n": 0}
+    count_lock = threading.Lock()
+    workers = 8
+    start = threading.Barrier(workers)
+
+    def slow_fetch(use_cache=True):
+        with count_lock:
+            calls["n"] += 1
+        time.sleep(0.1)  # long enough for every thread to pile up
+        return {"Rhystic Study"}
+
+    monkeypatch.setattr(gc, "fetch_game_changers", slow_fetch)
+    gc.clear_memo()
+    results: list[set] = []
+
+    def worker():
+        start.wait(timeout=5)
+        cards = gc.load_game_changers()
+        with count_lock:
+            results.append(cards)
+
+    threads = [threading.Thread(target=worker) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+
+    assert calls["n"] == 1
+    assert results == [{"Rhystic Study"}] * workers
+
+
+def test_load_game_changers_force_refresh_fetches_despite_a_warm_memo(
+        monkeypatch):
+    from commander_builder import game_changers as gc
+    calls = {"n": 0}
+
+    def counting_fetch(use_cache=True):
+        calls["n"] += 1
+        return {"Rhystic Study"}
+
+    monkeypatch.setattr(gc, "fetch_game_changers", counting_fetch)
+    gc.clear_memo()
+    gc.load_game_changers()
+
+    gc.load_game_changers(force_refresh=True)
+
+    assert calls["n"] == 2
+
+
 def test_load_game_changers_memo_returns_defensive_copies(monkeypatch):
     """Callers mutate the returned set (deck_builder folds it into derived
     sets) — a shared mutable memo would leak one caller's edits into the

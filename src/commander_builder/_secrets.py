@@ -137,10 +137,21 @@ def load_credentials(
 
     applied: dict[str, str] = {}
     try:
-        text = target.read_text(encoding="utf-8")
+        # utf-8-sig: Notepad and PowerShell write a byte order mark. Read
+        # as plain utf-8 it became part of the first key's name, so that
+        # key was set under a name nothing looks up.
+        text = target.read_text(encoding="utf-8-sig")
     except OSError as exc:
         print(
             f"[secrets] ERROR: could not read {target}: {exc}",
+            file=sys.stderr,
+        )
+        return {}
+    except UnicodeDecodeError:
+        # No exception text: its message quotes bytes of the file.
+        print(
+            f"[secrets] ERROR: {target} is not UTF-8 text. Save it as "
+            f"UTF-8 and try again.",
             file=sys.stderr,
         )
         return {}
@@ -150,9 +161,11 @@ def load_credentials(
         if not stripped or stripped.startswith("#"):
             continue
         if "=" not in stripped:
+            # Line number only. The line itself is never printed: a line
+            # with no '=' is often a pasted key on its own.
             print(
                 f"[secrets] WARNING: {target}:{line_no} skipped -- "
-                f"no '=' in line: {stripped!r}",
+                f"no '=' in line.",
                 file=sys.stderr,
             )
             continue
@@ -306,13 +319,13 @@ def config_main(argv: Optional[list[str]] = None) -> int:
     # would have set (whether or not the env already had them).
     file_keys: set[str] = set()
     try:
-        for raw in target.read_text(encoding="utf-8").splitlines():
+        for raw in target.read_text(encoding="utf-8-sig").splitlines():
             s = raw.strip()
             if s and not s.startswith("#") and "=" in s:
                 k = s.split("=", 1)[0].strip()
                 if k:
                     file_keys.add(k)
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         pass
     if not file_keys:
         print("  (file exists but has no key=value lines)")

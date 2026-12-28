@@ -145,6 +145,24 @@ def test_to_moxfield_line_handles_collector_with_letters():
     )
 
 
+def test_to_moxfield_line_handles_collector_with_a_hyphen():
+    # The List numbers its cards by the original set: "C21-263".
+    assert to_moxfield_line("1 Sol Ring|PLST|C21-263") == (
+        "1 Sol Ring (PLST) C21-263"
+    )
+
+
+def test_to_moxfield_line_handles_set_without_collector_number():
+    assert to_moxfield_line("1 Sol Ring|C21") == "1 Sol Ring (C21)"
+    assert to_moxfield_line("1 Sol Ring|c21") == "1 Sol Ring (C21)"
+
+
+def test_to_moxfield_line_never_leaves_a_pipe_in_a_card_line():
+    for line in ("1 Sol Ring|PLST|C21-263", "1 Sol Ring|C21",
+                 "1 Sol Ring|C21|263"):
+        assert "|" not in to_moxfield_line(line)
+
+
 def test_to_moxfield_line_returns_unchanged_on_garbage():
     assert to_moxfield_line("# comment line") == "# comment line"
 

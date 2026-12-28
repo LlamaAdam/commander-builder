@@ -40,6 +40,74 @@ def test_commander_slug_empty_returns_unknown():
     assert commander_slug("...") == "unknown"
 
 
+def _real_commander_urls() -> list[tuple[str, str]]:
+    """Every (commander name, slug) pair EDHREC itself printed in the
+    card pages captured 2026-12-20: each entry whose ``url`` is
+    ``/commanders/<slug>``. Real data, read from the bundle as it is."""
+    import lzma
+
+    bundle = (Path(__file__).parent / "fixtures"
+              / "edhrec_card_pages_fp021_2026-12-20.json.xz")
+    with lzma.open(bundle, "rt", encoding="utf-8") as fh:
+        data = json.load(fh)
+    found: set[tuple[str, str]] = set()
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            name, url = node.get("name"), node.get("url")
+            if (isinstance(name, str) and isinstance(url, str)
+                    and url.startswith("/commanders/")):
+                found.add((name, url[len("/commanders/"):]))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(data)
+    return sorted(found)
+
+
+def test_commander_slug_folds_accents_like_edhrec_does():
+    accented = [(n, slug) for n, slug in _real_commander_urls()
+                if "//" not in n and not n.isascii()]
+
+    # Premise: the capture holds accented commanders, Eowyn among them.
+    assert ("\u00c9owyn, Shieldmaiden", "eowyn-shieldmaiden") in accented
+    assert len(accented) >= 5
+    for name, slug in accented:
+        assert commander_slug(name) == slug
+
+
+def test_commander_slug_matches_every_single_commander_in_the_capture():
+    singles = [(n, slug) for n, slug in _real_commander_urls()
+               if "//" not in n]
+
+    assert len(singles) > 500
+    assert [n for n, slug in singles if commander_slug(n) != slug] == []
+
+
+def test_partner_slug_joins_both_names_like_edhrec_does():
+    from commander_builder.edhrec_client import partner_slug
+
+    pairs = [(n, slug) for n, slug in _real_commander_urls() if "//" in n]
+
+    assert ("Tana, the Bloodsower // Tymna the Weaver",
+            "tana-the-bloodsower-tymna-the-weaver") in pairs
+    assert len(pairs) >= 40
+    for name, slug in pairs:
+        halves = [h.strip() for h in name.split("//")]
+        assert partner_slug(halves) == slug
+        # The plain rule keeps the first partner only: another page.
+        assert commander_slug(name) != slug
+
+
+def test_partner_slug_of_one_name_is_the_commander_slug():
+    from commander_builder.edhrec_client import partner_slug
+
+    assert partner_slug(["Atraxa, Praetors' Voice"]) == "atraxa-praetors-voice"
+
+
 def test_commander_slug_dfc_uses_front_face():
     """Double-faced commanders use only the front face on EDHREC.
     Without the front-face split, the slug would include both halves

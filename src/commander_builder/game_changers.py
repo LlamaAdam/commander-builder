@@ -58,6 +58,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -666,6 +667,8 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
 # because degraded results get a much shorter one (below).
 _MEMO: Optional[tuple[float, frozenset[str], float]] = None
 _MEMO_TTL_SEC = 900.0
+#: Serializes the miss path of ``load_game_changers`` (fetch + memo fill).
+_LOAD_LOCK = threading.Lock()
 # Degraded results (fallback served because the fetch failed or the
 # scrape was rejected) get a much shorter pin: one transient network
 # blip must not freeze the bundled fallback in place for the full
@@ -703,11 +706,35 @@ def load_game_changers(force_refresh: bool = False) -> set[str]:
     when the fetch degraded to the bundled fallback — degradation is also
     logged loudly once per pin, house style); ``force_refresh=True``
     bypasses and repopulates the memo."""
+    cards = _memo_cards() if not force_refresh else None
+    if cards is not None:
+        return cards
+    # Miss path, one caller at a time. Without the lock every thread that
+    # arrived during a cold load (the web app's parallel audits) ran its
+    # own fetch; now the first one fetches and the rest find its result
+    # in the second memo check below.
+    with _LOAD_LOCK:
+        cards = _memo_cards() if not force_refresh else None
+        if cards is not None:
+            return cards
+        return _load_and_memoize(force_refresh)
+
+
+def _memo_cards() -> Optional[set[str]]:
+    """A copy of the memoized list while its TTL holds, else ``None``."""
+    memo = _MEMO
+    if memo is None:
+        return None
+    stamp, cards, ttl = memo
+    if time.monotonic() - stamp < ttl:
+        return set(cards)
+    return None
+
+
+def _load_and_memoize(force_refresh: bool) -> set[str]:
+    """Fetch (or fall back), log a degradation once, fill the memo.
+    Callers hold ``_LOAD_LOCK``."""
     global _MEMO, _SAVE_ON_REFRESH
-    if not force_refresh and _MEMO is not None:
-        stamp, cards, ttl = _MEMO
-        if time.monotonic() - stamp < ttl:
-            return set(cards)
     try:
         _SAVE_ON_REFRESH = force_refresh
         try:
