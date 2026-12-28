@@ -56,10 +56,13 @@ THE MODEL (every simplification, in one place)
       land for mana, add one" permanents: extra mana from the following
       turn.
   One-shot mana (Treasures, rituals) is not modelled.
-* Spending. If the commander is castable and has not been cast, it is
+* Spending. If a commander is castable and has not been cast, it is
   cast first (``commander_first=False`` / ``--ramp-before-commander``
   casts castable ramp ahead of it instead: a turn later for the
-  commander, more lands). Otherwise ramp first while fewer than
+  commander, more lands). With two commanders (partners, or a commander
+  and its Background) both wait in the command zone: the first listed
+  is cast as soon as it can be paid, and the second whenever it can be
+  paid and the first cannot, or has been cast. Otherwise ramp first while fewer than
   ``RAMP_FIRST_UNTIL_LANDS`` lands are in play (the most expensive
   castable ramp piece, so the mana is used), then the most expensive
   castable spell, repeated until nothing more is castable. Coloured
@@ -79,8 +82,13 @@ THE MODEL (every simplification, in one place)
   are not used. An ``{X}`` spell is cast with X = 1 and then takes all
   the mana left.
 * Hand size is cut to seven at end of turn.
-* Only the first cast of the commander is modelled (no commander tax),
-  and only the first commander listed (a partner is not cast).
+* Only the first cast of each commander is modelled. Commander tax is
+  counted per commander, and nothing here ever sends a commander back
+  to the command zone, so neither is cast twice and no tax is paid.
+  The headline commander numbers are the first commander listed; a
+  second commander is reported beside them (``partner``,
+  ``partner_timing``, ``partner_cast_pct``), and only when the deck has
+  one.
 
 DESIGN CONTRACT (the same as ``consistency``): offline through an
 injected ``lookup``; deterministic for a given seed; pure stdlib; and
@@ -435,8 +443,19 @@ def _classify_land(name: str, card: Optional[dict], identity: frozenset,
                   basic=basic, land_types=types, mdfc=mdfc)
 
 
+def _command_zone_card(name: Optional[str], lookup: Lookup) -> Optional[_GCard]:
+    """A commander as a castable card (its printed cost), or ``None``
+    when there is no name or no oracle data for it."""
+    card = lookup(name) if name else None
+    if not card:
+        return None
+    pips, generic, has_x = _parse_cost(_front_mana_cost(card))
+    return _GCard(name=name, pips=pips, generic=generic, has_x=has_x,
+                  mv=float(len(pips) + generic), is_commander=True)
+
+
 def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
-           identity: frozenset) -> Optional[dict]:
+           identity: frozenset, partner_name: Optional[str] = None) -> Optional[dict]:
     from .staples import classify_role_extended
     cards: list[_GCard] = []
     lines = failed = 0
@@ -471,16 +490,10 @@ def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
         cards.extend([entry] * qty)
     if not lines or failed * 2 > lines:
         return None
-    commander = None
-    if commander_name:
-        card = lookup(commander_name)
-        if card:
-            pips, generic, has_x = _parse_cost(_front_mana_cost(card))
-            commander = _GCard(name=commander_name, pips=pips, generic=generic,
-                               has_x=has_x, mv=float(len(pips) + generic),
-                               is_commander=True)
     return {"cards": cards, "lines": lines, "failed": failed,
-            "commander": commander, "not_modelled": not_modelled}
+            "commander": _command_zone_card(commander_name, lookup),
+            "partner": _command_zone_card(partner_name, lookup),
+            "not_modelled": not_modelled}
 
 
 # ---------------------------------------------------------------------------
@@ -542,9 +555,14 @@ def _aura_has_land(card: _GCard, lands: list) -> bool:
 
 
 def _play_game(library: list, hand: list, commander: Optional[_GCard],
-               turns: int, commander_first: bool = True) -> dict:
+               turns: int, commander_first: bool = True,
+               partner: Optional[_GCard] = None) -> dict:
     """Goldfish one kept hand for ``turns`` turns. ``library`` is the
-    rest of the deck in draw order (mutated: ramp takes lands out)."""
+    rest of the deck in draw order (mutated: ramp takes lands out).
+
+    ``partner`` is a second commander (a partner, or a Background): it
+    waits in the command zone beside ``commander`` and is cast by the
+    same rule, after it in priority."""
     hand = list(hand)
     lands: list[_GCard] = []          # on the battlefield
     extra: list[frozenset] = []       # rocks, creatures, auras: one colour set per mana
@@ -552,7 +570,11 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
     doublers = pending_doublers = 0
     tapped_idx: set[int] = set()      # lands (by index) that arrived tapped this turn
     drawn = 0
-    commander_cast: Optional[int] = None
+    # The command zone, in listed order, and the turn each was cast.
+    # Tax is per commander (two generic for each earlier cast of that
+    # one); a goldfish never loses a commander, so each is cast once.
+    zone = [c for c in (commander, partner) if c is not None]
+    zone_cast: list[Optional[int]] = [None] * len(zone)
     first_spell: Optional[int] = None
     first_ramp: Optional[int] = None
     rows = []
@@ -624,13 +646,17 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
         # -- spend --------------------------------------------------------
         while True:
             choice = None
-            if commander is not None and commander_cast is None and (
+            zone_idx = None
+            waiting = [i for i, turn_cast in enumerate(zone_cast) if turn_cast is None]
+            if waiting and (
                     commander_first or not any(
                         c.ramp and not c.is_land and _aura_has_land(c, lands)
                         and _pay(c, pool) is not None for c in hand)):
-                rest = _pay(commander, pool)
-                if rest is not None:
-                    choice, after = commander, rest
+                for i in waiting:
+                    rest = _pay(zone[i], pool)
+                    if rest is not None:
+                        choice, after, zone_idx = zone[i], rest, i
+                        break
             if choice is None:
                 options = []
                 for i, c in enumerate(hand):
@@ -656,8 +682,8 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
             spells += 1
             if first_spell is None:
                 first_spell = turn
-            if choice.is_commander:
-                commander_cast = turn
+            if zone_idx is not None:
+                zone_cast[zone_idx] = turn
                 continue
             if choice.ramp and first_ramp is None:
                 first_ramp = turn
@@ -695,7 +721,10 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
             "hand_held": sum(1 for c in hand if c.held and not c.is_land),
             "spells": spells,
         })
-    return {"rows": rows, "commander_cast": commander_cast,
+    cast_turns = iter(zone_cast)        # same order as ``zone``
+    return {"rows": rows,
+            "commander_cast": next(cast_turns) if commander is not None else None,
+            "partner_cast": next(cast_turns) if partner is not None else None,
             "first_spell": first_spell, "first_ramp": first_ramp}
 
 
@@ -922,6 +951,15 @@ def goldfish(
           "mana_stats": exact hypergeometric numbers, see ``exact_mana_stats``,
         }
 
+    A deck with a second commander (a partner, a Background) also gets
+    ``"partner"`` (its name), ``"partner_mana_value"``,
+    ``"partner_timing"`` (``curve_turn``, ``p_cast_by_curve``,
+    ``p_cast_by_curve_plus_1``, ``avg_first_cast_turn``,
+    ``p_cast_within_horizon``; ``None`` when it has no oracle data) and a
+    ``"partner_cast_pct"`` in every ``by_turn`` row. A deck with one
+    commander has none of these keys, and neither does a run with an
+    explicit ``commander`` argument (that card is the only one cast).
+
     ``commander_first=False`` casts a castable ramp piece before the
     commander (the other common line; see the module docstring).
 
@@ -936,16 +974,19 @@ def goldfish(
     commander_name = commander or (names[0] if names else None)
     commander_card = cached(commander_name) if commander_name else None
     identity = frozenset(_card_identity(commander_card))
-    for extra_name in names[1:] if not commander else []:
+    extra_names = names[1:] if not commander else []
+    for extra_name in extra_names:
         identity |= frozenset(_card_identity(cached(extra_name)))
-    deck = _build(deck_text, cached, commander_name, identity)
+    partner_name = extra_names[0] if extra_names else None
+    deck = _build(deck_text, cached, commander_name, identity, partner_name)
     if deck is None:
         return None
     cards = deck["cards"]
     cmd = deck["commander"]
+    partner = deck["partner"]
     rng = random.Random(seed)
     per_turn = [dict(lands=[], land=0, available=[], spent=[], unused=[], hand=[],
-                     hand_lands=[], hand_held=[], spells=[], cmd=0)
+                     hand_lands=[], hand_held=[], spells=[], cmd=0, partner=0)
                 for _ in range(turns)]
     mulligans = 0
     opening_sizes = []
@@ -953,13 +994,19 @@ def goldfish(
     cmd_turns: list[int] = []
     by_curve = by_curve_1 = followup = 0
     curve = int(cmd.mv) if cmd is not None else None
+    partner_curve = int(partner.mv) if partner is not None else None
+    partner_turns: list[int] = []
+    partner_by_curve = partner_by_curve_1 = 0
     horizon_plays = max(turns, (curve or 0) + 1) if cmd is not None else turns
+    if partner_curve is not None:       # long enough for its curve numbers too
+        horizon_plays = max(horizon_plays, partner_curve + 1)
     horizon_plays = min(horizon_plays, MAX_TURNS)
     for _ in range(trials):
         hand, library, taken = _deal(cards, rng)
         mulligans += 1 if taken else 0
         opening_sizes.append(len(hand))
-        game = _play_game(library, hand, cmd, horizon_plays, commander_first)
+        game = _play_game(library, hand, cmd, horizon_plays, commander_first, partner)
+        partner_cast = game["partner_cast"]
         for t in range(turns):
             row = game["rows"][t]
             agg = per_turn[t]
@@ -974,6 +1021,7 @@ def goldfish(
             agg["spells"].append(row["spells"])
             cast = game["commander_cast"]
             agg["cmd"] += 1 if cast is not None and cast <= t + 1 else 0
+            agg["partner"] += 1 if partner_cast is not None and partner_cast <= t + 1 else 0
         if game["first_spell"] is not None and game["first_spell"] <= 3:
             spell_by_3 += 1
         if game["first_ramp"] is not None:
@@ -990,6 +1038,11 @@ def goldfish(
                     followup += 1
             if cast <= curve + 1:
                 by_curve_1 += 1
+        if partner_cast is not None and partner_curve is not None:
+            if partner_cast <= turns:
+                partner_turns.append(partner_cast)
+            partner_by_curve += 1 if partner_cast <= partner_curve else 0
+            partner_by_curve_1 += 1 if partner_cast <= partner_curve + 1 else 0
     by_turn = []
     for t, agg in enumerate(per_turn, start=1):
         by_turn.append({
@@ -1005,6 +1058,9 @@ def goldfish(
             "spells": _avg(agg["spells"]),
             "commander_cast_pct": _pct(agg["cmd"], trials) if cmd is not None else None,
         })
+        if partner_name:
+            by_turn[-1]["partner_cast_pct"] = (
+                _pct(agg["partner"], trials) if partner is not None else None)
     unique: dict[str, _GCard] = {}
     for c in cards:
         unique.setdefault(c.name, c)
@@ -1040,6 +1096,17 @@ def goldfish(
         "held_cards": sorted(n for n, c in unique.items() if c.held and c.resolved),
         "not_modelled": dict(sorted(deck["not_modelled"].items())),
     }
+    if partner_name:
+        result["partner"] = partner_name
+        result["partner_mana_value"] = partner.mv if partner is not None else None
+        result["partner_timing"] = None if partner is None or partner_curve is None else {
+            "curve_turn": partner_curve,
+            "p_cast_by_curve": _pct(partner_by_curve, trials),
+            "p_cast_by_curve_plus_1": _pct(partner_by_curve_1, trials),
+            "avg_first_cast_turn": (round(sum(partner_turns) / len(partner_turns), 2)
+                                    if partner_turns else None),
+            "p_cast_within_horizon": _pct(len(partner_turns), trials),
+        }
     result["flags"] = flags(result)
     # Exact numbers, appended after the flags so nothing above reads them.
     result["mana_stats"] = exact_mana_stats(
@@ -1122,6 +1189,25 @@ def _format_mana_stats(m: Optional[dict]) -> list[str]:
     return out
 
 
+def _format_partner(r: dict) -> list[str]:
+    """The second commander's block of the text report (``[]`` for a
+    deck with one commander)."""
+    if not r.get("partner"):
+        return []
+    timing = r.get("partner_timing")
+    if not timing:
+        return ["", f"Second commander: {r['partner']}: no oracle text available; "
+                    "not cast, timing not measured."]
+    first = timing["avg_first_cast_turn"]
+    cast_by = "  ".join(f"t{row['turn']} {row['partner_cast_pct']:.1f}%" for row in r["by_turn"])
+    return ["", f"Second commander: {r['partner']} (mana value {timing['curve_turn']})",
+            f"  cast by turn {timing['curve_turn']}: {timing['p_cast_by_curve']}%   "
+            f"by turn {timing['curve_turn'] + 1}: {timing['p_cast_by_curve_plus_1']}%",
+            f"  first cast on turn {first if first is not None else '-'} on average "
+            f"({timing['p_cast_within_horizon']}% of games cast it within {r['turns']} turns)",
+            f"  cast by: {cast_by}"]
+
+
 def format_report(result: Optional[dict], *, title: str = "") -> str:
     if result is None:
         return ("commander-goldfish: nothing to measure (empty deck, or most of its "
@@ -1161,6 +1247,7 @@ def format_report(result: Optional[dict], *, title: str = "") -> str:
                 f"({timing['p_cast_within_horizon']}% of games cast it within {r['turns']} turns)"]
     elif r["commander"]:
         out += ["", f"Commander — {r['commander']}: no oracle text available; timing not measured."]
+    out += _format_partner(r)
     out += _format_mana_stats(r.get("mana_stats"))
     out += ["", "Flags"]
     out += [f"  - {f}" for f in r["flags"]] or ["  (none at these thresholds)"]
@@ -1239,7 +1326,7 @@ def advisor_payload(result: Optional[dict]) -> Optional[dict]:
     """Compact form for an LLM prompt (``None`` when nothing was measured)."""
     if result is None:
         return None
-    return {
+    payload = {
         "note": ("Offline goldfish of the list: no opponents, a pilot that spends its "
                  "mana. What the list can do undisturbed, not a game prediction. "
                  "Repeatable card draw, one-shot mana and alternative costs are not modelled."),
@@ -1254,6 +1341,10 @@ def advisor_payload(result: Optional[dict]) -> Optional[dict]:
         "commander_timing": result["commander_timing"],
         "flags": result["flags"],
     }
+    if result.get("partner"):
+        payload["partner"] = result["partner"]
+        payload["partner_timing"] = result.get("partner_timing")
+    return payload
 
 
 def prompt_block(result: Optional[dict]) -> str:
@@ -1269,6 +1360,12 @@ def prompt_block(result: Optional[dict]) -> str:
     if timing:
         lines.append(f"  commander cast by turn {timing['curve_turn']}: {timing['p_cast_by_curve']}%; "
                      f"by turn {timing['curve_turn'] + 1}: {timing['p_cast_by_curve_plus_1']}%")
+    partner_timing = result.get("partner_timing")
+    if partner_timing:
+        lines.append(
+            f"  second commander cast by turn {partner_timing['curve_turn']}: "
+            f"{partner_timing['p_cast_by_curve']}%; by turn {partner_timing['curve_turn'] + 1}: "
+            f"{partner_timing['p_cast_by_curve_plus_1']}%")
     lines.append(f"  ramp by turn 3: {result['p_ramp_by_turn_3']}%; "
                  f"a spell by turn 3: {result['p_spell_by_turn_3']}%")
     for flag in result["flags"]:

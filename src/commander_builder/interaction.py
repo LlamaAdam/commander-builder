@@ -311,6 +311,29 @@ def _default_loader():
 # both false positives that would paper over exactly the gap this module
 # exists to surface. ``\b`` cannot match inside "noncreature", so the
 # negation comes for free.
+#
+# Oblivion Ring class (2026-12-28): the exile patterns below want "exile
+# target" with nothing between, so "exile ANOTHER target nonland
+# permanent" (Oblivion Ring, Fiend Hunter) and "exile UP TO ONE target
+# nonland permanent" (Grasp of Fate, Skyclave Apparition) were read as no
+# interaction at all. The quantifiers are the ones ``staples``' removal
+# patterns accept. Same exclusions as "exile target" (a graveyard card,
+# your own permanent), plus the two blink shapes these wordings bring
+# with them: ", then return it" in the same sentence (Eldrazi Displacer)
+# and a following sentence that returns the card to the battlefield
+# ("Return that card ... at the beginning of the next end step",
+# Flickerwisp; "At the beginning of the next end step, return that
+# card", Phelia). Oblivion Ring's own return is a separate
+# leaves-the-battlefield trigger ("When this enchantment leaves the
+# battlefield, return ..."): a following sentence that starts "When" is
+# not a blink.
+_EXILE_QUANTIFIED_TARGET = (
+    r"exile (?:up to \w+ |another |any number of |x |two |three )(?:other )?target"
+    r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
+    r"(?![^.]*\bthen return\b)"
+    r"(?![^.]*\.\s+(?!when\b)[^.]*\breturn\b[^.]*\bto the battlefield\b)"
+)
+
 _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     r"destroy target[^.]{0,40}\bcreature",
     # ``(?![^.]*graveyard)`` keeps Scavenging Ooze ("exile target
@@ -326,6 +349,8 @@ _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     r"destroy target(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
     r"exile target(?![^.]*\bnoncreature\b)(?![^.]*graveyard)"
     r"(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,40}\bcreature",
+    _EXILE_QUANTIFIED_TARGET + r"(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",  # Chaos Warp class
     r"target creature gets -\d+/-\d+",
     r"deals \d+ damage to target creature",
@@ -344,6 +369,8 @@ _ARTIFACT_ENCHANTMENT_PATTERNS: tuple[str, ...] = (
     r"[^.]{0,40}\b(?:artifact|enchantment)",
     r"destroy target[^.]{0,30}\bpermanent",
     r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,40}\b(?:artifact|enchantment)",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",
     # "Exile all artifacts" / "Exile all enchantments" (Farewell,
     # Merciless Eviction) answer them as surely as "Destroy all".

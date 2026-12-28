@@ -719,17 +719,49 @@ def _front_oracle_text(card: Optional[dict]) -> str:
     return _oracle_text(card)
 
 
+#: Artifact subtypes that may be a commander when the card is legendary
+#: and has a power/toughness box (rule 903.3 since the Edge of Eternities
+#: update of 2025).
+_BOXED_COMMANDER_SUBTYPES = ("vehicle", "spacecraft")
+
+
+def _has_power_toughness_box(card: dict) -> Optional[bool]:
+    """Does the FRONT face have a power/toughness box? None when the
+    record cannot say.
+
+    Scryfall gives ``power`` and ``toughness`` to every card that has the
+    box (a Vehicle, a Spacecraft whose last station level makes it a
+    creature) and leaves both keys out otherwise. The short cache record
+    (name, costs, type line, text, colours) leaves them out for every
+    card, so on a record with neither ``layout`` nor ``legalities`` a
+    missing ``power`` is "unknown", never "no box".
+    """
+    faces = card.get("card_faces")
+    front = faces[0] if isinstance(faces, list) and faces and isinstance(faces[0], dict) else {}
+    for source in (front, card):
+        if source.get("power") is not None and source.get("toughness") is not None:
+            return True
+    if "layout" not in card and "legalities" not in card:
+        return None
+    return False
+
+
 def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
     """Can ``card`` be a commander? None when it can't be determined.
 
-    Rule 903.3: a legendary creature, or any card whose text says it
-    "can be your commander" (Planeswalker commanders like Rowan/Will,
-    and the Backgrounds/Doctor's-companion-adjacent designs). Both
+    Rule 903.3: a legendary creature, a legendary Vehicle or legendary
+    Spacecraft with a power/toughness box, or any card whose text says
+    it "can be your commander" (Planeswalker commanders like Rowan/Will,
+    and the Backgrounds/Doctor's-companion-adjacent designs). All
     signals are read from the FRONT face only: the card is what it is in
     the command zone, front face up. A Saga, Battle or Equipment whose
     back face is a legendary creature (The Legend of Kyoshi // Avatar
     Kyoshi) is not a commander; a legend that transforms into something
     else still is.
+
+    A legendary Vehicle or Spacecraft with no power/toughness box (The
+    Eternity Elevator) is not a commander. When the record has no power
+    data at all the answer is None (see ``_has_power_toughness_box``).
     """
     if card is None:
         return None
@@ -740,6 +772,9 @@ def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
         return True
     if "can be your commander" in _front_oracle_text(card):
         return True
+    if "legendary" in type_line and any(
+            subtype in type_line.split() for subtype in _BOXED_COMMANDER_SUBTYPES):
+        return _has_power_toughness_box(card)
     return False
 
 
@@ -939,8 +974,9 @@ def _check_commanders(
         violations.append(Violation(
             code=CODE_COMMANDER_INELIGIBLE,
             message=(
-                "A commander must be a legendary creature or a card that "
-                "says it can be your commander."
+                "A commander must be a legendary creature, a legendary "
+                "Vehicle or Spacecraft with a power/toughness box, or a card "
+                "that says it can be your commander."
             ),
             cards=tuple(ineligible),
         ))

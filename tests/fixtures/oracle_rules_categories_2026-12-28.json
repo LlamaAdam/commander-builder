@@ -1,0 +1,3337 @@
+{
+ "_provenance": {
+  "source": "local Scryfall snapshot cache, C:\\dev\\mtg_cards\\oracle_snapshots (one JSON file per card)",
+  "copied": "2026-12-28, each object copied whole and unedited (json.load then json.dump); this key is the only addition",
+  "shapes": "records with 60 or more fields are full Scryfall card objects; records with 7 fields are the short cache records (name, mana_cost, cmc, type_line, oracle_text, colors, color_identity) with no layout, legalities, power or toughness",
+  "why": "three fixes of 2026-12-28: legendary Vehicles and Spacecraft as commanders (with and without a power/toughness box, full and short records), two commanders in the goldfish (partners; a commander and its Background), and exile-until-this-leaves removal next to the blinks and graveyard exiles that must stay out of the removal rows",
+  "per_card": {
+   "Oblivion Ring": {
+    "file": "oblivion_ring.json",
+    "fields": 7
+   },
+   "Banishing Light": {
+    "file": "banishing_light.json",
+    "fields": 7
+   },
+   "Grasp of Fate": {
+    "file": "grasp_of_fate.json",
+    "fields": 65
+   },
+   "Leyline Binding": {
+    "file": "leyline_binding.json",
+    "fields": 7
+   },
+   "Borrowed Time": {
+    "file": "borrowed_time.json",
+    "fields": 7
+   },
+   "Skyclave Apparition": {
+    "file": "skyclave_apparition.json",
+    "fields": 66
+   },
+   "Fiend Hunter": {
+    "file": "fiend_hunter.json",
+    "fields": 68
+   },
+   "Flickerwisp": {
+    "file": "flickerwisp.json",
+    "fields": 66
+   },
+   "Ephemerate": {
+    "file": "ephemerate.json",
+    "fields": 63
+   },
+   "Eldrazi Displacer": {
+    "file": "eldrazi_displacer.json",
+    "fields": 67
+   },
+   "Felidar Guardian": {
+    "file": "felidar_guardian.json",
+    "fields": 66
+   },
+   "Displacer Kitten": {
+    "file": "displacer_kitten.json",
+    "fields": 68
+   },
+   "Ghostly Flicker": {
+    "file": "ghostly_flicker.json",
+    "fields": 64
+   },
+   "Restoration Angel": {
+    "file": "restoration_angel.json",
+    "fields": 65
+   },
+   "Scavenging Ooze": {
+    "file": "scavenging_ooze.json",
+    "fields": 69
+   },
+   "Lara Croft, Tomb Raider": {
+    "file": "lara_croft_tomb_raider.json",
+    "fields": 7
+   },
+   "Weatherlight": {
+    "file": "weatherlight.json",
+    "fields": 67
+   },
+   "Shorikai, Genesis Engine": {
+    "file": "shorikai_genesis_engine.json",
+    "fields": 66
+   },
+   "Hearthhull, the Worldseed": {
+    "file": "hearthhull_the_worldseed.json",
+    "fields": 67
+   },
+   "The Eternity Elevator": {
+    "file": "the_eternity_elevator.json",
+    "fields": 68
+   },
+   "Parhelion II": {
+    "file": "parhelion_ii.json",
+    "fields": 7
+   },
+   "The Seriema": {
+    "file": "the_seriema.json",
+    "fields": 7
+   },
+   "Smuggler's Copter": {
+    "file": "smuggler_s_copter.json",
+    "fields": 66
+   },
+   "Uthros Research Craft": {
+    "file": "uthros_research_craft.json",
+    "fields": 66
+   },
+   "The Dominion Bracelet": {
+    "file": "the_dominion_bracelet.json",
+    "fields": 66
+   },
+   "Tymna the Weaver": {
+    "file": "tymna_the_weaver.json",
+    "fields": 63
+   },
+   "Thrasios, Triton Hero": {
+    "file": "thrasios_triton_hero.json",
+    "fields": 64
+   },
+   "Rograkh, Son of Rohgahh": {
+    "file": "rograkh_son_of_rohgahh.json",
+    "fields": 67
+   },
+   "Wilson, Refined Grizzly": {
+    "file": "wilson_refined_grizzly.json",
+    "fields": 7
+   },
+   "Raised by Giants": {
+    "file": "raised_by_giants.json",
+    "fields": 7
+   },
+   "Phelia, Exuberant Shepherd": {
+    "file": "phelia_exuberant_shepherd.json",
+    "fields": 68
+   }
+  }
+ },
+ "cards": {
+  "Oblivion Ring": {
+   "name": "Oblivion Ring",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, exile another target nonland permanent.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{2}{W}"
+  },
+  "Banishing Light": {
+   "name": "Banishing Light",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{2}{W}"
+  },
+  "Grasp of Fate": {
+   "object": "card",
+   "id": "43787574-7700-47ab-b57c-98ef968cce71",
+   "oracle_id": "1b26a54f-6c27-4940-b77e-2a66175c5eff",
+   "multiverse_ids": [
+    625228
+   ],
+   "resource_id": "3722B4AD5E9B64C7001D78CE1ACDCBFDF3F6141651488A6DE484C34F3F447870",
+   "mtgo_id": 113987,
+   "tcgplayer_id": 505975,
+   "cardmarket_id": 723094,
+   "name": "Grasp of Fate",
+   "lang": "en",
+   "released_at": "2023-08-04",
+   "uri": "https://api.scryfall.com/cards/43787574-7700-47ab-b57c-98ef968cce71",
+   "scryfall_uri": "https://scryfall.com/card/cmm/823/grasp-of-fate?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T04:04:11Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451",
+    "normal": "https://cards.scryfall.io/normal/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451",
+    "large": "https://cards.scryfall.io/large/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451",
+    "png": "https://cards.scryfall.io/png/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.png?1783915451",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451",
+    "thumb": "https://cards.scryfall.io/thumb/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.webp?1783915451",
+    "grid": "https://cards.scryfall.io/grid/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.webp?1783915451",
+    "display": "https://cards.scryfall.io/display/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.webp?1783915451",
+    "art": "https://cards.scryfall.io/art/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.webp?1783915451",
+    "crop": "https://cards.scryfall.io/crop/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.webp?1783915451",
+    "jpeg": "https://cards.scryfall.io/normal/front/4/3/43787574-7700-47ab-b57c-98ef968cce71.jpg?1783915451"
+   },
+   "mana_cost": "{1}{W}{W}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield. (Those permanents return under their owners' control.)",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "cd05036f-2698-43e6-a48e-5c8d82f0a551",
+   "set": "cmm",
+   "set_name": "Commander Masters",
+   "set_type": "masters",
+   "set_uri": "https://api.scryfall.com/sets/cd05036f-2698-43e6-a48e-5c8d82f0a551",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Acmm&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/cmm?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/43787574-7700-47ab-b57c-98ef968cce71/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A1b26a54f-6c27-4940-b77e-2a66175c5eff&unique=prints",
+   "collector_number": "823",
+   "digital": false,
+   "rarity": "rare",
+   "flavor_text": "Few escape the Underworld. Fewer still escape fate.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Lie Setiawan",
+   "artist_ids": [
+    "6f771d3f-310e-4aa4-841f-5ba4ba9f025a"
+   ],
+   "illustration_id": "a24b3d3f-5bdc-4801-9a1b-e432002d3069",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 1157,
+   "penny_rank": 16076,
+   "prices": {
+    "usd": "0.41",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "0.33",
+    "eur_foil": null,
+    "tix": "0.19"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=625228&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DGrasp%2Bof%2BFate",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DGrasp%2Bof%2BFate",
+    "edhrec": "https://edhrec.com/route/?cc=Grasp+of+Fate"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F505975%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=723094&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/113987?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Leyline Binding": {
+   "name": "Leyline Binding",
+   "cmc": 6.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Flash\nDomain — This spell costs {1} less to cast for each basic land type among lands you control.\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{5}{W}"
+  },
+  "Borrowed Time": {
+   "name": "Borrowed Time",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{2}{W}"
+  },
+  "Skyclave Apparition": {
+   "object": "card",
+   "id": "e671de25-c47c-48a1-919b-6aa30dab142f",
+   "oracle_id": "d90af00a-d322-4265-9954-7b1e80702e18",
+   "multiverse_ids": [],
+   "resource_id": "F74E75BA7DF5DCAD67491A4E715D9E4078D6ACF7AEF6FAB6F64E1E602371F6B2",
+   "mtgo_id": 148815,
+   "tcgplayer_id": 687530,
+   "cardmarket_id": 881494,
+   "name": "Skyclave Apparition",
+   "lang": "en",
+   "released_at": "2026-04-24",
+   "uri": "https://api.scryfall.com/cards/e671de25-c47c-48a1-919b-6aa30dab142f",
+   "scryfall_uri": "https://scryfall.com/card/soc/173/skyclave-apparition?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T00:50:00Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800",
+    "normal": "https://cards.scryfall.io/normal/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800",
+    "large": "https://cards.scryfall.io/large/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800",
+    "png": "https://cards.scryfall.io/png/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.png?1783903800",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800",
+    "thumb": "https://cards.scryfall.io/thumb/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.webp?1783903800",
+    "grid": "https://cards.scryfall.io/grid/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.webp?1783903800",
+    "display": "https://cards.scryfall.io/display/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.webp?1783903800",
+    "art": "https://cards.scryfall.io/art/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.webp?1783903800",
+    "crop": "https://cards.scryfall.io/crop/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.webp?1783903800",
+    "jpeg": "https://cards.scryfall.io/normal/front/e/6/e671de25-c47c-48a1-919b-6aa30dab142f.jpg?1783903800"
+   },
+   "mana_cost": "{1}{W}{W}",
+   "cmc": 3.0,
+   "type_line": "Creature — Kor Spirit",
+   "oracle_text": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card.",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [],
+   "all_parts": [
+    {
+     "object": "related_card",
+     "id": "e671de25-c47c-48a1-919b-6aa30dab142f",
+     "component": "combo_piece",
+     "name": "Skyclave Apparition",
+     "type_line": "Creature — Kor Spirit",
+     "uri": "https://api.scryfall.com/cards/e671de25-c47c-48a1-919b-6aa30dab142f"
+    },
+    {
+     "object": "related_card",
+     "id": "f6469938-5af9-4f0a-9f2e-603c833e48ba",
+     "component": "token",
+     "name": "Illusion",
+     "type_line": "Token Creature — Illusion",
+     "uri": "https://api.scryfall.com/cards/f6469938-5af9-4f0a-9f2e-603c833e48ba"
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "97fab8d1-480a-419d-ab14-663968e29b9c",
+   "set": "soc",
+   "set_name": "Secrets of Strixhaven Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/97fab8d1-480a-419d-ab14-663968e29b9c",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asoc&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/soc?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/e671de25-c47c-48a1-919b-6aa30dab142f/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ad90af00a-d322-4265-9954-7b1e80702e18&unique=prints",
+   "collector_number": "173",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Donato Giancola",
+   "artist_ids": [
+    "90332db2-aecb-4d79-917b-95cbeb8d0cb6"
+   ],
+   "illustration_id": "736bbf95-4769-4c71-954a-870e32806fe0",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 1251,
+   "prices": {
+    "usd": "0.34",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "0.36",
+    "eur_foil": null,
+    "tix": "1.43"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DSkyclave%2BApparition",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DSkyclave%2BApparition",
+    "edhrec": "https://edhrec.com/route/?cc=Skyclave+Apparition"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F687530%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=881494&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/148815?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Fiend Hunter": {
+   "object": "card",
+   "id": "2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab",
+   "oracle_id": "cb9d557a-fc06-428c-8be6-7d28add33028",
+   "multiverse_ids": [],
+   "resource_id": "C3565DC32AF86B4D91357BB997FD8E544A5B38B87C26C2497CA477A6BE0FAFAE",
+   "mtgo_id": 154750,
+   "arena_id": 107983,
+   "tcgplayer_id": 709578,
+   "cardmarket_id": 900683,
+   "name": "Fiend Hunter",
+   "lang": "en",
+   "released_at": "2026-08-14",
+   "uri": "https://api.scryfall.com/cards/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab",
+   "scryfall_uri": "https://scryfall.com/card/hoc/167/fiend-hunter?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-31T11:29:44Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384",
+    "normal": "https://cards.scryfall.io/normal/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384",
+    "large": "https://cards.scryfall.io/large/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384",
+    "png": "https://cards.scryfall.io/png/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.png?1785497384",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384",
+    "thumb": "https://cards.scryfall.io/thumb/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.webp?1785497384",
+    "grid": "https://cards.scryfall.io/grid/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.webp?1785497384",
+    "display": "https://cards.scryfall.io/display/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.webp?1785497384",
+    "art": "https://cards.scryfall.io/art/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.webp?1785497384",
+    "crop": "https://cards.scryfall.io/crop/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.webp?1785497384",
+    "jpeg": "https://cards.scryfall.io/normal/front/2/b/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab.jpg?1785497384"
+   },
+   "mana_cost": "{1}{W}{W}",
+   "cmc": 3.0,
+   "type_line": "Creature — Human Cleric",
+   "oracle_text": "When this creature enters, you may exile another target creature.\nWhen this creature leaves the battlefield, return the exiled card to the battlefield under its owner's control.",
+   "power": "1",
+   "toughness": "3",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "arena",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "a185c905-5359-4f40-85c3-a3eae2ca4ff0",
+   "set": "hoc",
+   "set_name": "The Hobbit Eternal",
+   "set_type": "eternal",
+   "set_uri": "https://api.scryfall.com/sets/a185c905-5359-4f40-85c3-a3eae2ca4ff0",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ahoc&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/hoc?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/2b497736-e502-4e0c-b5dc-6ce5e9e8d4ab/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Acb9d557a-fc06-428c-8be6-7d28add33028&unique=prints",
+   "collector_number": "167",
+   "digital": false,
+   "rarity": "uncommon",
+   "flavor_text": "\"What roads would any dare to tread if the Dúnedain were all gone into the grave?\"\n—Aragorn",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Irina Nordsol",
+   "artist_ids": [
+    "1e4cb52d-476e-4c68-ac87-2e620aede6d4"
+   ],
+   "illustration_id": "f17ae222-ba98-4406-a98c-33d039cc914f",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "promo_types": [
+    "universesbeyond"
+   ],
+   "edhrec_rank": 3968,
+   "penny_rank": 1387,
+   "prices": {
+    "usd": "0.94",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "1.27",
+    "eur_foil": null,
+    "tix": "0.02"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DFiend%2BHunter",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DFiend%2BHunter",
+    "edhrec": "https://edhrec.com/route/?cc=Fiend+Hunter"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F709578%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=900683&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/154750?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Flickerwisp": {
+   "object": "card",
+   "id": "f6cccf30-2025-49bb-9b1e-240bbef03f27",
+   "oracle_id": "b23a3d30-6b8e-4aad-890f-db0c3af43ace",
+   "multiverse_ids": [
+    571344
+   ],
+   "mtgo_id": 101506,
+   "tcgplayer_id": 276909,
+   "cardmarket_id": 665137,
+   "name": "Flickerwisp",
+   "lang": "en",
+   "released_at": "2022-07-08",
+   "uri": "https://api.scryfall.com/cards/f6cccf30-2025-49bb-9b1e-240bbef03f27",
+   "scryfall_uri": "https://scryfall.com/card/2x2/11/flickerwisp?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T05:52:15Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935",
+    "normal": "https://cards.scryfall.io/normal/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935",
+    "large": "https://cards.scryfall.io/large/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935",
+    "png": "https://cards.scryfall.io/png/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.png?1783921935",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935",
+    "thumb": "https://cards.scryfall.io/thumb/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.webp?1783921935",
+    "grid": "https://cards.scryfall.io/grid/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.webp?1783921935",
+    "display": "https://cards.scryfall.io/display/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.webp?1783921935",
+    "art": "https://cards.scryfall.io/art/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.webp?1783921935",
+    "crop": "https://cards.scryfall.io/crop/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.webp?1783921935",
+    "jpeg": "https://cards.scryfall.io/normal/front/f/6/f6cccf30-2025-49bb-9b1e-240bbef03f27.jpg?1783921935"
+   },
+   "mana_cost": "{1}{W}{W}",
+   "cmc": 3.0,
+   "type_line": "Creature — Elemental",
+   "oracle_text": "Flying\nWhen this creature enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+   "power": "3",
+   "toughness": "1",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [
+    "Flying"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "5a645837-b050-449f-ac90-1e7ccbf45031",
+   "set": "2x2",
+   "set_name": "Double Masters 2022",
+   "set_type": "masters",
+   "set_uri": "https://api.scryfall.com/sets/5a645837-b050-449f-ac90-1e7ccbf45031",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3A2x2&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/2x2?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/f6cccf30-2025-49bb-9b1e-240bbef03f27/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ab23a3d30-6b8e-4aad-890f-db0c3af43ace&unique=prints",
+   "collector_number": "11",
+   "digital": false,
+   "rarity": "uncommon",
+   "flavor_text": "Its wings disturb more than air.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Jeremy Enecio",
+   "artist_ids": [
+    "f9e1fab6-f366-4dae-a5c7-736d475312b8"
+   ],
+   "illustration_id": "d05cfe62-b9ad-445f-8063-ef3dc34724ab",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 2211,
+   "penny_rank": 1507,
+   "preview": {
+    "source": "Moxfield",
+    "source_uri": "https://www.moxfield.com/spoilers/doublemasters-preview",
+    "previewed_at": "2022-06-22"
+   },
+   "prices": {
+    "usd": "0.21",
+    "usd_foil": "0.37",
+    "usd_etched": null,
+    "eur": "0.54",
+    "eur_foil": "0.53",
+    "tix": "0.04"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=571344&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DFlickerwisp",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DFlickerwisp",
+    "edhrec": "https://edhrec.com/route/?cc=Flickerwisp"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F276909%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=665137&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/101506?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Ephemerate": {
+   "object": "card",
+   "id": "2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa",
+   "oracle_id": "0fd57894-b917-41c8-a394-360d1d31b236",
+   "multiverse_ids": [
+    463956
+   ],
+   "mtgo_id": 72386,
+   "tcgplayer_id": 191568,
+   "cardmarket_id": 375405,
+   "name": "Ephemerate",
+   "lang": "en",
+   "released_at": "2019-06-14",
+   "uri": "https://api.scryfall.com/cards/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa",
+   "scryfall_uri": "https://scryfall.com/card/mh1/7/ephemerate?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T08:59:24Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164",
+    "normal": "https://cards.scryfall.io/normal/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164",
+    "large": "https://cards.scryfall.io/large/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164",
+    "png": "https://cards.scryfall.io/png/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.png?1783933164",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164",
+    "thumb": "https://cards.scryfall.io/thumb/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.webp?1783933164",
+    "grid": "https://cards.scryfall.io/grid/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.webp?1783933164",
+    "display": "https://cards.scryfall.io/display/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.webp?1783933164",
+    "art": "https://cards.scryfall.io/art/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.webp?1783933164",
+    "crop": "https://cards.scryfall.io/crop/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.webp?1783933164",
+    "jpeg": "https://cards.scryfall.io/normal/front/2/d/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa.jpg?1783933164"
+   },
+   "mana_cost": "{W}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Exile target creature you control, then return it to the battlefield under its owner's control.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [
+    "Rebound"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "d7efccd6-55bc-4fb8-9138-e72577510a99",
+   "set": "mh1",
+   "set_name": "Modern Horizons",
+   "set_type": "draft_innovation",
+   "set_uri": "https://api.scryfall.com/sets/d7efccd6-55bc-4fb8-9138-e72577510a99",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amh1&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/mh1?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/2da5f3f8-5eef-498f-ba2c-2f3fbc3745aa/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A0fd57894-b917-41c8-a394-360d1d31b236&unique=prints",
+   "collector_number": "7",
+   "digital": false,
+   "rarity": "common",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Bastien L. Deharme",
+   "artist_ids": [
+    "798f63ec-41ad-474e-9708-df08193345c6"
+   ],
+   "illustration_id": "5d67871c-44c1-43f8-95f0-1e06e3a3e92c",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 426,
+   "penny_rank": 262,
+   "preview": {
+    "source": "Tolarian Community College",
+    "source_uri": "https://www.youtube.com/watch?v=KUE_nI7dRRc",
+    "previewed_at": "2019-05-30"
+   },
+   "prices": {
+    "usd": "5.17",
+    "usd_foil": "11.08",
+    "usd_etched": null,
+    "eur": "5.66",
+    "eur_foil": "11.49",
+    "tix": "1.17"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=463956&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DEphemerate",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DEphemerate",
+    "edhrec": "https://edhrec.com/route/?cc=Ephemerate"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F191568%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=375405&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/72386?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Eldrazi Displacer": {
+   "object": "card",
+   "id": "f0bb1a5c-0f59-4951-827f-fe9df968232d",
+   "oracle_id": "9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba",
+   "multiverse_ids": [
+    407523
+   ],
+   "mtgo_id": 59473,
+   "mtgo_foil_id": 59474,
+   "tcgplayer_id": 110832,
+   "cardmarket_id": 287294,
+   "name": "Eldrazi Displacer",
+   "lang": "en",
+   "released_at": "2016-01-22",
+   "uri": "https://api.scryfall.com/cards/f0bb1a5c-0f59-4951-827f-fe9df968232d",
+   "scryfall_uri": "https://scryfall.com/card/ogw/13/eldrazi-displacer?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T10:18:48Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928",
+    "normal": "https://cards.scryfall.io/normal/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928",
+    "large": "https://cards.scryfall.io/large/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928",
+    "png": "https://cards.scryfall.io/png/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.png?1783937928",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928",
+    "thumb": "https://cards.scryfall.io/thumb/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.webp?1783937928",
+    "grid": "https://cards.scryfall.io/grid/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.webp?1783937928",
+    "display": "https://cards.scryfall.io/display/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.webp?1783937928",
+    "art": "https://cards.scryfall.io/art/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.webp?1783937928",
+    "crop": "https://cards.scryfall.io/crop/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.webp?1783937928",
+    "jpeg": "https://cards.scryfall.io/normal/front/f/0/f0bb1a5c-0f59-4951-827f-fe9df968232d.jpg?1783937928"
+   },
+   "mana_cost": "{2}{W}",
+   "cmc": 3.0,
+   "type_line": "Creature — Eldrazi",
+   "oracle_text": "Devoid (This card has no color.)\n{2}{C}: Exile another target creature, then return it to the battlefield tapped under its owner's control. ({C} represents colorless mana.)",
+   "power": "3",
+   "toughness": "3",
+   "colors": [],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [
+    "Devoid"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "cd51d245-8f95-45b0-ab5f-e2b3a3eb5dfe",
+   "set": "ogw",
+   "set_name": "Oath of the Gatewatch",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/cd51d245-8f95-45b0-ab5f-e2b3a3eb5dfe",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aogw&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/ogw?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/f0bb1a5c-0f59-4951-827f-fe9df968232d/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A9b1f552a-bddc-4fcb-ac67-b4a65b2f48ba&unique=prints",
+   "collector_number": "13",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Daarken",
+   "artist_ids": [
+    "e607a0d4-fc12-4c01-9e3f-501f5269b9cb"
+   ],
+   "illustration_id": "4b0389f2-14dc-46ec-91a4-9f4ffcb9130c",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "devoid"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 3138,
+   "penny_rank": 2313,
+   "prices": {
+    "usd": "1.60",
+    "usd_foil": "4.24",
+    "usd_etched": null,
+    "eur": "0.83",
+    "eur_foil": "3.33",
+    "tix": "0.02"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=407523&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DEldrazi%2BDisplacer",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DEldrazi%2BDisplacer",
+    "edhrec": "https://edhrec.com/route/?cc=Eldrazi+Displacer"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F110832%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=287294&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/59473?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Felidar Guardian": {
+   "object": "card",
+   "id": "44bdbed8-5d21-4bf5-8a32-9623b1139c85",
+   "oracle_id": "33869ba6-13e5-4e48-8963-92f7965648fb",
+   "multiverse_ids": [
+    423686
+   ],
+   "mtgo_id": 62593,
+   "mtgo_foil_id": 62594,
+   "tcgplayer_id": 126480,
+   "cardmarket_id": 294855,
+   "name": "Felidar Guardian",
+   "lang": "en",
+   "released_at": "2017-01-20",
+   "uri": "https://api.scryfall.com/cards/44bdbed8-5d21-4bf5-8a32-9623b1139c85",
+   "scryfall_uri": "https://scryfall.com/card/aer/19/felidar-guardian?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T09:59:40Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780",
+    "normal": "https://cards.scryfall.io/normal/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780",
+    "large": "https://cards.scryfall.io/large/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780",
+    "png": "https://cards.scryfall.io/png/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.png?1783936780",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780",
+    "thumb": "https://cards.scryfall.io/thumb/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.webp?1783936780",
+    "grid": "https://cards.scryfall.io/grid/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.webp?1783936780",
+    "display": "https://cards.scryfall.io/display/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.webp?1783936780",
+    "art": "https://cards.scryfall.io/art/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.webp?1783936780",
+    "crop": "https://cards.scryfall.io/crop/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.webp?1783936780",
+    "jpeg": "https://cards.scryfall.io/normal/front/4/4/44bdbed8-5d21-4bf5-8a32-9623b1139c85.jpg?1783936780"
+   },
+   "mana_cost": "{3}{W}",
+   "cmc": 4.0,
+   "type_line": "Creature — Cat Beast",
+   "oracle_text": "When this creature enters, you may exile another target permanent you control, then return that card to the battlefield under its owner's control.",
+   "power": "1",
+   "toughness": "4",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "banned",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "a4a0db50-8826-4e73-833c-3fd934375f96",
+   "set": "aer",
+   "set_name": "Aether Revolt",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/a4a0db50-8826-4e73-833c-3fd934375f96",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aaer&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/aer?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/44bdbed8-5d21-4bf5-8a32-9623b1139c85/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A33869ba6-13e5-4e48-8963-92f7965648fb&unique=prints",
+   "collector_number": "19",
+   "digital": false,
+   "rarity": "uncommon",
+   "flavor_text": "The loyalty of a felidar is hard won but worth the effort.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Jakub Kasper",
+   "artist_ids": [
+    "36901417-ce61-4636-8b77-6db14a9cb68a"
+   ],
+   "illustration_id": "ed7f0601-e3be-4f35-8298-c4ba7031669b",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 1658,
+   "penny_rank": 881,
+   "prices": {
+    "usd": "3.11",
+    "usd_foil": "14.37",
+    "usd_etched": null,
+    "eur": "1.84",
+    "eur_foil": "9.53",
+    "tix": "0.03"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=423686&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DFelidar%2BGuardian",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DFelidar%2BGuardian",
+    "edhrec": "https://edhrec.com/route/?cc=Felidar+Guardian"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F126480%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=294855&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/62593?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Displacer Kitten": {
+   "object": "card",
+   "id": "c7a401b8-29fb-46ef-a663-427f66724d5c",
+   "oracle_id": "09ef446c-a13d-49d9-a94c-cd5f5a2d440b",
+   "multiverse_ids": [
+    562946
+   ],
+   "resource_id": "25F6C4C7C885DC519B879409839856262196EAAE9C51F04D6F6BDBF024DB9F56",
+   "mtgo_id": 100124,
+   "tcgplayer_id": 272901,
+   "cardmarket_id": 659841,
+   "name": "Displacer Kitten",
+   "lang": "en",
+   "released_at": "2022-06-10",
+   "uri": "https://api.scryfall.com/cards/c7a401b8-29fb-46ef-a663-427f66724d5c",
+   "scryfall_uri": "https://scryfall.com/card/clb/63/displacer-kitten?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-12-14T12:02:45Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765",
+    "normal": "https://cards.scryfall.io/normal/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765",
+    "large": "https://cards.scryfall.io/large/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765",
+    "png": "https://cards.scryfall.io/png/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.png?1797249765",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765",
+    "thumb": "https://cards.scryfall.io/thumb/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.webp?1797249765",
+    "grid": "https://cards.scryfall.io/grid/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.webp?1797249765",
+    "display": "https://cards.scryfall.io/display/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.webp?1797249765",
+    "art": "https://cards.scryfall.io/art/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.webp?1797249765",
+    "crop": "https://cards.scryfall.io/crop/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.webp?1797249765",
+    "jpeg": "https://cards.scryfall.io/normal/front/c/7/c7a401b8-29fb-46ef-a663-427f66724d5c.jpg?1797249765"
+   },
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature — Cat Beast",
+   "oracle_text": "Avoidance — Whenever you cast a noncreature spell, exile up to one target nonland permanent you control, then return that card to the battlefield under its owner's control.",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "U"
+   ],
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Avoidance"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": true,
+   "game_changer_category": "combo",
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "5e4c3fe8-fd57-4b20-ad56-c03790a16cea",
+   "set": "clb",
+   "set_name": "Commander Legends: Battle for Baldur's Gate",
+   "set_type": "draft_innovation",
+   "set_uri": "https://api.scryfall.com/sets/5e4c3fe8-fd57-4b20-ad56-c03790a16cea",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aclb&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/clb?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/c7a401b8-29fb-46ef-a663-427f66724d5c/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A09ef446c-a13d-49d9-a94c-cd5f5a2d440b&unique=prints",
+   "collector_number": "63",
+   "digital": false,
+   "rarity": "rare",
+   "flavor_text": "\"Isn't she the cutest thing you've almost seen?\"\n—Doen, purveyor of exotic pets",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Campbell White",
+   "artist_ids": [
+    "d281eab4-463a-4ba8-9039-8943737960a0"
+   ],
+   "illustration_id": "40a9eafa-f8d5-4e26-9ea3-21e056a97d74",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 549,
+   "preview": {
+    "source": "NME",
+    "source_uri": "https://www.nme.com/news/gaming-news/exclusive-heres-two-battle-for-baldurs-gate-cards-coming-to-magic-the-gathering-3230407",
+    "previewed_at": "2022-05-23"
+   },
+   "prices": {
+    "usd": "46.51",
+    "usd_foil": "41.93",
+    "usd_etched": null,
+    "eur": "34.79",
+    "eur_foil": "34.22",
+    "tix": "2.31"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=562946&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DDisplacer%2BKitten",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DDisplacer%2BKitten",
+    "edhrec": "https://edhrec.com/route/?cc=Displacer+Kitten"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F272901%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=659841&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/100124?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Ghostly Flicker": {
+   "object": "card",
+   "id": "dc143ba3-2a58-4980-9fa0-a05a9e9ed082",
+   "oracle_id": "ad0070db-6454-41cb-861f-8f5b8fc2a3b8",
+   "multiverse_ids": [
+    622706
+   ],
+   "resource_id": "09979825AAB75BE88BEF837EB48701DCA89402A186EE8182F68C13ECDBC8E0E7",
+   "mtgo_id": 115295,
+   "tcgplayer_id": 507400,
+   "cardmarket_id": 723634,
+   "name": "Ghostly Flicker",
+   "lang": "en",
+   "released_at": "2023-08-04",
+   "uri": "https://api.scryfall.com/cards/dc143ba3-2a58-4980-9fa0-a05a9e9ed082",
+   "scryfall_uri": "https://scryfall.com/card/cmm/98/ghostly-flicker?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T04:08:17Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697",
+    "normal": "https://cards.scryfall.io/normal/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697",
+    "large": "https://cards.scryfall.io/large/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697",
+    "png": "https://cards.scryfall.io/png/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.png?1783915697",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697",
+    "thumb": "https://cards.scryfall.io/thumb/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.webp?1783915697",
+    "grid": "https://cards.scryfall.io/grid/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.webp?1783915697",
+    "display": "https://cards.scryfall.io/display/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.webp?1783915697",
+    "art": "https://cards.scryfall.io/art/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.webp?1783915697",
+    "crop": "https://cards.scryfall.io/crop/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.webp?1783915697",
+    "jpeg": "https://cards.scryfall.io/normal/front/d/c/dc143ba3-2a58-4980-9fa0-a05a9e9ed082.jpg?1783915697"
+   },
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Exile two target artifacts, creatures, and/or lands you control, then return those cards to the battlefield under your control.",
+   "colors": [
+    "U"
+   ],
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "cd05036f-2698-43e6-a48e-5c8d82f0a551",
+   "set": "cmm",
+   "set_name": "Commander Masters",
+   "set_type": "masters",
+   "set_uri": "https://api.scryfall.com/sets/cd05036f-2698-43e6-a48e-5c8d82f0a551",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Acmm&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/cmm?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/dc143ba3-2a58-4980-9fa0-a05a9e9ed082/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aad0070db-6454-41cb-861f-8f5b8fc2a3b8&unique=prints",
+   "collector_number": "98",
+   "digital": false,
+   "rarity": "common",
+   "flavor_text": "Sometimes it's useful to take a break from existence.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Raymond Swanland",
+   "artist_ids": [
+    "e956bacc-077d-4c12-b6bc-ba798b718af9"
+   ],
+   "illustration_id": "e4671eb9-f3b3-4fca-982f-3881bec0a612",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 596,
+   "penny_rank": 2307,
+   "prices": {
+    "usd": "1.42",
+    "usd_foil": "2.69",
+    "usd_etched": null,
+    "eur": "1.92",
+    "eur_foil": "2.56",
+    "tix": "0.33"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=622706&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DGhostly%2BFlicker",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DGhostly%2BFlicker",
+    "edhrec": "https://edhrec.com/route/?cc=Ghostly+Flicker"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F507400%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=723634&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/115295?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Restoration Angel": {
+   "object": "card",
+   "id": "f17f85d3-58e5-4128-90c5-98b524256af8",
+   "oracle_id": "dfbd3afc-9905-4cff-a4f4-df08a4d0a7fa",
+   "multiverse_ids": [
+    685855
+   ],
+   "mtgo_id": 135438,
+   "tcgplayer_id": 609931,
+   "cardmarket_id": 805704,
+   "name": "Restoration Angel",
+   "lang": "en",
+   "released_at": "2025-01-24",
+   "uri": "https://api.scryfall.com/cards/f17f85d3-58e5-4128-90c5-98b524256af8",
+   "scryfall_uri": "https://scryfall.com/card/inr/38/restoration-angel?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T02:02:55Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+    "normal": "https://cards.scryfall.io/normal/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+    "large": "https://cards.scryfall.io/large/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+    "png": "https://cards.scryfall.io/png/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.png?1783908175",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175",
+    "thumb": "https://cards.scryfall.io/thumb/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.webp?1783908175",
+    "grid": "https://cards.scryfall.io/grid/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.webp?1783908175",
+    "display": "https://cards.scryfall.io/display/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.webp?1783908175",
+    "art": "https://cards.scryfall.io/art/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.webp?1783908175",
+    "crop": "https://cards.scryfall.io/crop/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.webp?1783908175",
+    "jpeg": "https://cards.scryfall.io/normal/front/f/1/f17f85d3-58e5-4128-90c5-98b524256af8.jpg?1783908175"
+   },
+   "mana_cost": "{3}{W}",
+   "cmc": 4.0,
+   "type_line": "Creature — Angel",
+   "oracle_text": "Flash\nFlying\nWhen this creature enters, you may exile target non-Angel creature you control, then return that card to the battlefield under your control.",
+   "power": "3",
+   "toughness": "4",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [
+    "Flying",
+    "Flash"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "b9618c8c-9f31-4b42-9798-2991893c27bf",
+   "set": "inr",
+   "set_name": "Innistrad Remastered",
+   "set_type": "masters",
+   "set_uri": "https://api.scryfall.com/sets/b9618c8c-9f31-4b42-9798-2991893c27bf",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ainr&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/inr?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/f17f85d3-58e5-4128-90c5-98b524256af8/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Adfbd3afc-9905-4cff-a4f4-df08a4d0a7fa&unique=prints",
+   "collector_number": "38",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Johannes Voss",
+   "artist_ids": [
+    "3593dd7e-c547-4a32-81cd-7da725f60118"
+   ],
+   "illustration_id": "ae7e28f0-e555-46a5-ba94-dd47857a0422",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 1376,
+   "penny_rank": 592,
+   "prices": {
+    "usd": "0.40",
+    "usd_foil": "0.58",
+    "usd_etched": null,
+    "eur": "0.35",
+    "eur_foil": "0.60",
+    "tix": "0.08"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=685855&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DRestoration%2BAngel",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DRestoration%2BAngel",
+    "edhrec": "https://edhrec.com/route/?cc=Restoration+Angel"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F609931%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=805704&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/135438?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Scavenging Ooze": {
+   "object": "card",
+   "id": "8c504c23-1e9a-411b-9cfe-4180d0c744f6",
+   "oracle_id": "1ff25f67-36a7-4cfa-a2b1-2135b5b6fb67",
+   "multiverse_ids": [
+    679974
+   ],
+   "resource_id": "FBCEF0FB720BF85831E41C2415C08541DDB1B3A85460168614F830F9327F8057",
+   "mtgo_id": 133490,
+   "arena_id": 93945,
+   "tcgplayer_id": 589772,
+   "cardmarket_id": 795383,
+   "name": "Scavenging Ooze",
+   "lang": "en",
+   "released_at": "2024-11-15",
+   "uri": "https://api.scryfall.com/cards/8c504c23-1e9a-411b-9cfe-4180d0c744f6",
+   "scryfall_uri": "https://scryfall.com/card/fdn/232/scavenging-ooze?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T02:17:36Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056",
+    "normal": "https://cards.scryfall.io/normal/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056",
+    "large": "https://cards.scryfall.io/large/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056",
+    "png": "https://cards.scryfall.io/png/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.png?1783909056",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056",
+    "thumb": "https://cards.scryfall.io/thumb/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.webp?1783909056",
+    "grid": "https://cards.scryfall.io/grid/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.webp?1783909056",
+    "display": "https://cards.scryfall.io/display/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.webp?1783909056",
+    "art": "https://cards.scryfall.io/art/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.webp?1783909056",
+    "crop": "https://cards.scryfall.io/crop/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.webp?1783909056",
+    "jpeg": "https://cards.scryfall.io/normal/front/8/c/8c504c23-1e9a-411b-9cfe-4180d0c744f6.jpg?1783909056"
+   },
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Creature — Ooze",
+   "oracle_text": "{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on this creature and you gain 1 life.",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "G"
+   ],
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "arena",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "a7ecb771-d1b6-4dec-8cf5-8d45179f21e0",
+   "set": "fdn",
+   "set_name": "Foundations",
+   "set_type": "core",
+   "set_uri": "https://api.scryfall.com/sets/a7ecb771-d1b6-4dec-8cf5-8d45179f21e0",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Afdn&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/fdn?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/8c504c23-1e9a-411b-9cfe-4180d0c744f6/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A1ff25f67-36a7-4cfa-a2b1-2135b5b6fb67&unique=prints",
+   "collector_number": "232",
+   "digital": false,
+   "rarity": "rare",
+   "flavor_text": "In nature, not a single bone or scrap of flesh goes to waste.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Austin Hsu",
+   "artist_ids": [
+    "c5e439d8-b3db-4c13-ae93-4e129e3b9478"
+   ],
+   "illustration_id": "41b9c15f-47c8-49f6-9c93-7092da0ab89b",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 1610,
+   "penny_rank": 246,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "",
+    "previewed_at": "2024-10-28"
+   },
+   "prices": {
+    "usd": "0.28",
+    "usd_foil": "0.42",
+    "usd_etched": null,
+    "eur": "0.20",
+    "eur_foil": "0.23",
+    "tix": "0.02"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=679974&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DScavenging%2BOoze",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DScavenging%2BOoze",
+    "edhrec": "https://edhrec.com/route/?cc=Scavenging+Ooze"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F589772%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=795383&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/133490?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Lara Croft, Tomb Raider": {
+   "name": "Lara Croft, Tomb Raider",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature — Human Ranger",
+   "oracle_text": "First strike, reach\nWhenever Lara Croft attacks, exile up to one target legendary artifact card or legendary land card from a graveyard and put a discovery counter on it. You may play a card from exile with a discovery counter on it this turn.\nRaid — At end of combat on your turn, if you attacked this turn, create a Treasure token.",
+   "colors": [
+    "G",
+    "R",
+    "U"
+   ],
+   "color_identity": [
+    "G",
+    "R",
+    "U"
+   ],
+   "mana_cost": "{G}{U}{R}"
+  },
+  "Weatherlight": {
+   "object": "card",
+   "id": "c86cf087-c50a-487a-bc1a-eee5410f14d9",
+   "oracle_id": "73b3682f-396a-4ebe-aaac-6ce3ee36283a",
+   "multiverse_ids": [
+    554247
+   ],
+   "resource_id": "24B13607A08499DE39AFEA56883D552400AC5A209D5E3061E6973FA5B8B19BA7",
+   "mtgo_id": 97710,
+   "tcgplayer_id": 263087,
+   "cardmarket_id": 608979,
+   "name": "Weatherlight",
+   "lang": "en",
+   "released_at": "2022-02-18",
+   "uri": "https://api.scryfall.com/cards/c86cf087-c50a-487a-bc1a-eee5410f14d9",
+   "scryfall_uri": "https://scryfall.com/card/nec/165/weatherlight?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T06:25:37Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937",
+    "normal": "https://cards.scryfall.io/normal/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937",
+    "large": "https://cards.scryfall.io/large/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937",
+    "png": "https://cards.scryfall.io/png/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.png?1783923937",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937",
+    "thumb": "https://cards.scryfall.io/thumb/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.webp?1783923937",
+    "grid": "https://cards.scryfall.io/grid/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.webp?1783923937",
+    "display": "https://cards.scryfall.io/display/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.webp?1783923937",
+    "art": "https://cards.scryfall.io/art/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.webp?1783923937",
+    "crop": "https://cards.scryfall.io/crop/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.webp?1783923937",
+    "jpeg": "https://cards.scryfall.io/normal/front/c/8/c86cf087-c50a-487a-bc1a-eee5410f14d9.jpg?1783923937"
+   },
+   "mana_cost": "{4}",
+   "cmc": 4.0,
+   "type_line": "Legendary Artifact — Vehicle",
+   "oracle_text": "Flying\nWhenever Weatherlight deals combat damage to a player, look at the top five cards of your library. You may reveal a historic card from among them and put it into your hand. Put the rest on the bottom of your library in a random order. (Artifacts, legendaries, and Sagas are historic.)\nCrew 3",
+   "power": "4",
+   "toughness": "5",
+   "colors": [],
+   "color_identity": [],
+   "keywords": [
+    "Flying",
+    "Crew"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set": "nec",
+   "set_name": "Neon Dynasty Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Anec&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/nec?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/c86cf087-c50a-487a-bc1a-eee5410f14d9/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A73b3682f-396a-4ebe-aaac-6ce3ee36283a&unique=prints",
+   "collector_number": "165",
+   "digital": false,
+   "rarity": "mythic",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Jaime Jones",
+   "artist_ids": [
+    "92f6c2c1-fa57-4b52-99c4-0fd866c13dc9"
+   ],
+   "illustration_id": "575856ca-e54b-4c49-b056-48f9e9816872",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 2538,
+   "penny_rank": 9520,
+   "prices": {
+    "usd": "1.55",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "0.65",
+    "eur_foil": null,
+    "tix": "0.32"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=554247&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DWeatherlight",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DWeatherlight",
+    "edhrec": "https://edhrec.com/route/?cc=Weatherlight"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F263087%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=608979&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/97710?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Shorikai, Genesis Engine": {
+   "object": "card",
+   "id": "969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9",
+   "oracle_id": "e2962883-6daf-4a84-af73-917afc73092c",
+   "multiverse_ids": [
+    553691
+   ],
+   "resource_id": "6C597EDF26A5D5D9DA9F3FDB551284BE9F659045AC64ED8F7947DB37E47EAF8F",
+   "tcgplayer_id": 263096,
+   "cardmarket_id": 608626,
+   "name": "Shorikai, Genesis Engine",
+   "lang": "en",
+   "released_at": "2022-02-18",
+   "uri": "https://api.scryfall.com/cards/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9",
+   "scryfall_uri": "https://scryfall.com/card/nec/4/shorikai-genesis-engine?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T06:26:39Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999",
+    "normal": "https://cards.scryfall.io/normal/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999",
+    "large": "https://cards.scryfall.io/large/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999",
+    "png": "https://cards.scryfall.io/png/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.png?1783923999",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999",
+    "thumb": "https://cards.scryfall.io/thumb/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.webp?1783923999",
+    "grid": "https://cards.scryfall.io/grid/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.webp?1783923999",
+    "display": "https://cards.scryfall.io/display/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.webp?1783923999",
+    "art": "https://cards.scryfall.io/art/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.webp?1783923999",
+    "crop": "https://cards.scryfall.io/crop/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.webp?1783923999",
+    "jpeg": "https://cards.scryfall.io/normal/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999"
+   },
+   "mana_cost": "{2}{W}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Artifact — Vehicle",
+   "oracle_text": "{1}, {T}: Draw two cards, then discard a card. Create a 1/1 colorless Pilot creature token with \"This token crews Vehicles as though its power were 2 greater.\"\nCrew 8 (Tap any number of creatures you control with total power 8 or more: This Vehicle becomes an artifact creature until end of turn.)",
+   "power": "8",
+   "toughness": "8",
+   "colors": [
+    "U",
+    "W"
+   ],
+   "color_identity": [
+    "U",
+    "W"
+   ],
+   "keywords": [
+    "Crew"
+   ],
+   "all_parts": [
+    {
+     "object": "related_card",
+     "id": "be84f259-2809-48c9-9c70-861437f08c23",
+     "component": "token",
+     "name": "Pilot",
+     "type_line": "Token Creature — Pilot",
+     "uri": "https://api.scryfall.com/cards/be84f259-2809-48c9-9c70-861437f08c23"
+    },
+    {
+     "object": "related_card",
+     "id": "0347cf84-42f5-4674-99de-619b0ae51d62",
+     "component": "combo_piece",
+     "name": "Shorikai, Genesis Engine",
+     "type_line": "Legendary Artifact — Vehicle",
+     "uri": "https://api.scryfall.com/cards/0347cf84-42f5-4674-99de-619b0ae51d62"
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "restricted",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set": "nec",
+   "set_name": "Neon Dynasty Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Anec&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/nec?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ae2962883-6daf-4a84-af73-917afc73092c&unique=prints",
+   "collector_number": "4",
+   "digital": false,
+   "rarity": "mythic",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Wisnu Tan",
+   "artist_ids": [
+    "f2d36cdd-a4e9-43ba-b2ad-9d514f6706d4"
+   ],
+   "illustration_id": "2b4f5ffc-fd9f-4ba1-9a0c-afc64d6b0227",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 2306,
+   "prices": {
+    "usd": "3.76",
+    "usd_foil": "5.32",
+    "usd_etched": null,
+    "eur": "4.10",
+    "eur_foil": "4.04",
+    "tix": null
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=553691&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DShorikai%252C%2BGenesis%2BEngine",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DShorikai%252C%2BGenesis%2BEngine",
+    "edhrec": "https://edhrec.com/route/?cc=Shorikai%2C+Genesis+Engine"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F263096%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=608626&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Shorikai%2C+Genesis+Engine&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Hearthhull, the Worldseed": {
+   "object": "card",
+   "id": "6b913e79-a9f6-44d4-bb37-c4f6f66b8151",
+   "oracle_id": "8d6f82d9-5c5b-4c41-8857-c0936f2d894c",
+   "multiverse_ids": [],
+   "resource_id": "A64E4CE16CDDB6DB6383D1105F5925E97D6C4E639A9536307EB6E491EFE4222F",
+   "mtgo_id": 142179,
+   "arena_id": 97269,
+   "tcgplayer_id": 641861,
+   "cardmarket_id": 833907,
+   "name": "Hearthhull, the Worldseed",
+   "lang": "en",
+   "released_at": "2025-08-01",
+   "uri": "https://api.scryfall.com/cards/6b913e79-a9f6-44d4-bb37-c4f6f66b8151",
+   "scryfall_uri": "https://scryfall.com/card/eoc/1/hearthhull-the-worldseed?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T01:27:47Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067",
+    "normal": "https://cards.scryfall.io/normal/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067",
+    "large": "https://cards.scryfall.io/large/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067",
+    "png": "https://cards.scryfall.io/png/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.png?1783906067",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067",
+    "thumb": "https://cards.scryfall.io/thumb/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.webp?1783906067",
+    "grid": "https://cards.scryfall.io/grid/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.webp?1783906067",
+    "display": "https://cards.scryfall.io/display/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.webp?1783906067",
+    "art": "https://cards.scryfall.io/art/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.webp?1783906067",
+    "crop": "https://cards.scryfall.io/crop/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.webp?1783906067",
+    "jpeg": "https://cards.scryfall.io/normal/front/6/b/6b913e79-a9f6-44d4-bb37-c4f6f66b8151.jpg?1783906067"
+   },
+   "mana_cost": "{1}{B}{R}{G}",
+   "cmc": 4.0,
+   "type_line": "Legendary Artifact — Spacecraft",
+   "oracle_text": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n2+ | {1}, {T}, Sacrifice a land: Draw two cards. You may play an additional land this turn.\n8+ | Flying, vigilance, haste\nWhenever you sacrifice a land, each opponent loses 2 life.",
+   "power": "6",
+   "toughness": "7",
+   "colors": [
+    "B",
+    "G",
+    "R"
+   ],
+   "color_identity": [
+    "B",
+    "G",
+    "R"
+   ],
+   "keywords": [
+    "Station"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "mtgo",
+    "arena"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "b6ec8c6b-b4e6-4cb4-84d6-06234ace3b44",
+   "set": "eoc",
+   "set_name": "Edge of Eternities Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/b6ec8c6b-b4e6-4cb4-84d6-06234ace3b44",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aeoc&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/eoc?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/6b913e79-a9f6-44d4-bb37-c4f6f66b8151/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A8d6f82d9-5c5b-4c41-8857-c0936f2d894c&unique=prints",
+   "collector_number": "1",
+   "digital": false,
+   "rarity": "mythic",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Daniel Ljunggren",
+   "artist_ids": [
+    "0fbd4798-76eb-46d5-a5d4-1e3a25870e34"
+   ],
+   "illustration_id": "3a54592b-de4e-4216-b95d-9d6b6c354ab0",
+   "border_color": "borderless",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary",
+    "inverted"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 3193,
+   "prices": {
+    "usd": "0.85",
+    "usd_foil": "0.40",
+    "usd_etched": null,
+    "eur": "0.60",
+    "eur_foil": "0.62",
+    "tix": "11.81"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DHearthhull%252C%2Bthe%2BWorldseed",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DHearthhull%252C%2Bthe%2BWorldseed",
+    "edhrec": "https://edhrec.com/route/?cc=Hearthhull%2C+the+Worldseed"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F641861%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=833907&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/142179?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "The Eternity Elevator": {
+   "object": "card",
+   "id": "1bb90ab9-43b9-4991-806a-0afc4d8caf5f",
+   "oracle_id": "11323af4-b8b8-4ca9-932f-377c7fd77dea",
+   "multiverse_ids": [],
+   "resource_id": "2457637469CB5276A3ABE214CA22C87DE746B0DFA436B5B9E4DA20157819A68A",
+   "mtgo_id": 143095,
+   "arena_id": 96815,
+   "tcgplayer_id": 641745,
+   "cardmarket_id": 834028,
+   "name": "The Eternity Elevator",
+   "lang": "en",
+   "released_at": "2025-08-01",
+   "uri": "https://api.scryfall.com/cards/1bb90ab9-43b9-4991-806a-0afc4d8caf5f",
+   "scryfall_uri": "https://scryfall.com/card/eoe/241/the-eternity-elevator?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T01:25:19Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919",
+    "normal": "https://cards.scryfall.io/normal/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919",
+    "large": "https://cards.scryfall.io/large/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919",
+    "png": "https://cards.scryfall.io/png/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.png?1783905919",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919",
+    "thumb": "https://cards.scryfall.io/thumb/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.webp?1783905919",
+    "grid": "https://cards.scryfall.io/grid/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.webp?1783905919",
+    "display": "https://cards.scryfall.io/display/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.webp?1783905919",
+    "art": "https://cards.scryfall.io/art/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.webp?1783905919",
+    "crop": "https://cards.scryfall.io/crop/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.webp?1783905919",
+    "jpeg": "https://cards.scryfall.io/normal/front/1/b/1bb90ab9-43b9-4991-806a-0afc4d8caf5f.jpg?1783905919"
+   },
+   "mana_cost": "{5}",
+   "cmc": 5.0,
+   "type_line": "Legendary Artifact — Spacecraft",
+   "oracle_text": "{T}: Add {C}{C}{C}.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery.)\n20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator.",
+   "colors": [],
+   "color_identity": [],
+   "keywords": [
+    "Station"
+   ],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "paper",
+    "arena",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "452951cf-378b-4472-b7fe-572fe2af2ac0",
+   "set": "eoe",
+   "set_name": "Edge of Eternities",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/452951cf-378b-4472-b7fe-572fe2af2ac0",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aeoe&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/eoe?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/1bb90ab9-43b9-4991-806a-0afc4d8caf5f/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A11323af4-b8b8-4ca9-932f-377c7fd77dea&unique=prints",
+   "collector_number": "241",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Josu Solano",
+   "artist_ids": [
+    "fb7b61a8-13c5-4813-a749-9d3396801906"
+   ],
+   "illustration_id": "2970b1c9-db28-44b1-80c1-c921fa0a3c2c",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 1378,
+   "penny_rank": 14135,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "https://magic.wizards.com/en/products/edge-of-eternities/card-image-gallery",
+    "previewed_at": "2025-07-08"
+   },
+   "prices": {
+    "usd": "4.23",
+    "usd_foil": "5.30",
+    "usd_etched": null,
+    "eur": "2.59",
+    "eur_foil": "2.66",
+    "tix": "0.02"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DThe%2BEternity%2BElevator",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DThe%2BEternity%2BElevator",
+    "edhrec": "https://edhrec.com/route/?cc=The+Eternity+Elevator"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F641745%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=834028&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/143095?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Parhelion II": {
+   "name": "Parhelion II",
+   "cmc": 8.0,
+   "type_line": "Legendary Artifact — Vehicle",
+   "oracle_text": "Flying, first strike, vigilance\nWhenever Parhelion II attacks, create two 4/4 white Angel creature tokens with flying and vigilance that are attacking.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{6}{W}{W}"
+  },
+  "The Seriema": {
+   "name": "The Seriema",
+   "cmc": 3.0,
+   "type_line": "Legendary Artifact — Spacecraft",
+   "oracle_text": "When The Seriema enters, search your library for a legendary creature card, reveal it, put it into your hand, then shuffle.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 7+.)\n7+ | Flying\nOther tapped legendary creatures you control have indestructible.",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "mana_cost": "{1}{W}{W}"
+  },
+  "Smuggler's Copter": {
+   "object": "card",
+   "id": "2680ed41-da35-475a-9d80-ae2f4686feed",
+   "oracle_id": "49136bdc-bc50-49a2-999a-1ef9c16ea130",
+   "multiverse_ids": [
+    554242
+   ],
+   "resource_id": "C3044E133BEAF4C0FAD050866EBF69A516D57357C17FC8AC3005D9038E136758",
+   "mtgo_id": 97700,
+   "tcgplayer_id": 263086,
+   "cardmarket_id": 608974,
+   "name": "Smuggler's Copter",
+   "lang": "en",
+   "released_at": "2022-02-18",
+   "uri": "https://api.scryfall.com/cards/2680ed41-da35-475a-9d80-ae2f4686feed",
+   "scryfall_uri": "https://scryfall.com/card/nec/160/smugglers-copter?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T06:25:37Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937",
+    "normal": "https://cards.scryfall.io/normal/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937",
+    "large": "https://cards.scryfall.io/large/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937",
+    "png": "https://cards.scryfall.io/png/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.png?1783923937",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937",
+    "thumb": "https://cards.scryfall.io/thumb/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.webp?1783923937",
+    "grid": "https://cards.scryfall.io/grid/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.webp?1783923937",
+    "display": "https://cards.scryfall.io/display/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.webp?1783923937",
+    "art": "https://cards.scryfall.io/art/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.webp?1783923937",
+    "crop": "https://cards.scryfall.io/crop/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.webp?1783923937",
+    "jpeg": "https://cards.scryfall.io/normal/front/2/6/2680ed41-da35-475a-9d80-ae2f4686feed.jpg?1783923937"
+   },
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact — Vehicle",
+   "oracle_text": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+   "power": "3",
+   "toughness": "3",
+   "colors": [],
+   "color_identity": [],
+   "keywords": [
+    "Flying",
+    "Crew"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set": "nec",
+   "set_name": "Neon Dynasty Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/5b4d929d-bdf9-4bbf-858e-e248f53325ad",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Anec&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/nec?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/2680ed41-da35-475a-9d80-ae2f4686feed/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A49136bdc-bc50-49a2-999a-1ef9c16ea130&unique=prints",
+   "collector_number": "160",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Florian de Gesincourt",
+   "artist_ids": [
+    "f28c54ff-bbe3-485d-81a4-b2cb49430a52"
+   ],
+   "illustration_id": "d7a7b98f-125c-41bc-bded-eae1ed4e57b4",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 1955,
+   "penny_rank": 147,
+   "prices": {
+    "usd": "1.21",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "1.23",
+    "eur_foil": null,
+    "tix": "0.40"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=554242&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DSmuggler%2527s%2BCopter",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DSmuggler%2527s%2BCopter",
+    "edhrec": "https://edhrec.com/route/?cc=Smuggler%27s+Copter"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F263086%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=608974&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/97700?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Uthros Research Craft": {
+   "object": "card",
+   "id": "6ade097b-349f-4876-bdc8-7bcd051e9952",
+   "oracle_id": "e1c9783a-1d1b-40d7-872e-0ca11b229ce6",
+   "multiverse_ids": [],
+   "resource_id": "F0BEE605127E8824CE6FE738E81CFE9C400D710654B5A21DC3A2B22FA1A63548",
+   "mtgo_id": 142191,
+   "tcgplayer_id": 642790,
+   "cardmarket_id": 834244,
+   "name": "Uthros Research Craft",
+   "lang": "en",
+   "released_at": "2025-08-01",
+   "uri": "https://api.scryfall.com/cards/6ade097b-349f-4876-bdc8-7bcd051e9952",
+   "scryfall_uri": "https://scryfall.com/card/eoc/7/uthros-research-craft?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T01:27:46Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066",
+    "normal": "https://cards.scryfall.io/normal/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066",
+    "large": "https://cards.scryfall.io/large/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066",
+    "png": "https://cards.scryfall.io/png/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.png?1783906066",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066",
+    "thumb": "https://cards.scryfall.io/thumb/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.webp?1783906066",
+    "grid": "https://cards.scryfall.io/grid/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.webp?1783906066",
+    "display": "https://cards.scryfall.io/display/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.webp?1783906066",
+    "art": "https://cards.scryfall.io/art/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.webp?1783906066",
+    "crop": "https://cards.scryfall.io/crop/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.webp?1783906066",
+    "jpeg": "https://cards.scryfall.io/normal/front/6/a/6ade097b-349f-4876-bdc8-7bcd051e9952.jpg?1783906066"
+   },
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Artifact — Spacecraft",
+   "oracle_text": "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n3+ | Whenever you cast an artifact spell, draw a card. Put a charge counter on this Spacecraft.\n12+ | Flying\nThis Spacecraft gets +1/+0 for each artifact you control.",
+   "power": "0",
+   "toughness": "8",
+   "colors": [
+    "U"
+   ],
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Station"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "b6ec8c6b-b4e6-4cb4-84d6-06234ace3b44",
+   "set": "eoc",
+   "set_name": "Edge of Eternities Commander",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/b6ec8c6b-b4e6-4cb4-84d6-06234ace3b44",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aeoc&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/eoc?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/6ade097b-349f-4876-bdc8-7bcd051e9952/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ae1c9783a-1d1b-40d7-872e-0ca11b229ce6&unique=prints",
+   "collector_number": "7",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Piotr Dura",
+   "artist_ids": [
+    "aff176e8-1d15-432e-ad1d-207a474decba"
+   ],
+   "illustration_id": "cea8d232-5194-4396-9202-b7a617faee0f",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 1471,
+   "preview": {
+    "source": "EDHijinks",
+    "source_uri": "https://www.youtube.com/watch?v=Swjj0JGhFco",
+    "previewed_at": "2025-07-10"
+   },
+   "prices": {
+    "usd": "8.92",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "5.97",
+    "eur_foil": null,
+    "tix": "4.55"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DUthros%2BResearch%2BCraft",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DUthros%2BResearch%2BCraft",
+    "edhrec": "https://edhrec.com/route/?cc=Uthros+Research+Craft"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F642790%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=834244&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/142191?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "The Dominion Bracelet": {
+   "object": "card",
+   "id": "f5360880-2849-45d6-b1aa-08c7e01083af",
+   "oracle_id": "c017f8ae-9103-4965-a07a-f259f44a157d",
+   "multiverse_ids": [],
+   "resource_id": "954E652AC6688056A975A53C90701F03D9C373DBAC3A43187448DC25B59FA1D7",
+   "mtgo_id": 143091,
+   "arena_id": 96813,
+   "tcgplayer_id": 643002,
+   "cardmarket_id": 834894,
+   "name": "The Dominion Bracelet",
+   "lang": "en",
+   "released_at": "2025-08-01",
+   "uri": "https://api.scryfall.com/cards/f5360880-2849-45d6-b1aa-08c7e01083af",
+   "scryfall_uri": "https://scryfall.com/card/eoe/239/the-dominion-bracelet?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T01:25:18Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918",
+    "normal": "https://cards.scryfall.io/normal/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918",
+    "large": "https://cards.scryfall.io/large/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918",
+    "png": "https://cards.scryfall.io/png/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.png?1783905918",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918",
+    "thumb": "https://cards.scryfall.io/thumb/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.webp?1783905918",
+    "grid": "https://cards.scryfall.io/grid/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.webp?1783905918",
+    "display": "https://cards.scryfall.io/display/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.webp?1783905918",
+    "art": "https://cards.scryfall.io/art/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.webp?1783905918",
+    "crop": "https://cards.scryfall.io/crop/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.webp?1783905918",
+    "jpeg": "https://cards.scryfall.io/normal/front/f/5/f5360880-2849-45d6-b1aa-08c7e01083af.jpg?1783905918"
+   },
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Legendary Artifact — Equipment",
+   "oracle_text": "Equipped creature gets +1/+1 and has \"{15}, Exile The Dominion Bracelet: You control target opponent during their next turn. This ability costs {X} less to activate, where X is this creature's power. Activate only as a sorcery.\" (You see all cards that player could see and make all decisions for them.)\nEquip {1}",
+   "colors": [],
+   "color_identity": [],
+   "keywords": [
+    "Equip"
+   ],
+   "legalities": {
+    "standard": "legal",
+    "future": "legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "arena",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "452951cf-378b-4472-b7fe-572fe2af2ac0",
+   "set": "eoe",
+   "set_name": "Edge of Eternities",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/452951cf-378b-4472-b7fe-572fe2af2ac0",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aeoe&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/eoe?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/f5360880-2849-45d6-b1aa-08c7e01083af/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ac017f8ae-9103-4965-a07a-f259f44a157d&unique=prints",
+   "collector_number": "239",
+   "digital": false,
+   "rarity": "mythic",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Nathaniel Himawan",
+   "artist_ids": [
+    "ae1e4729-d4ec-4d0f-8c71-883fc7358005"
+   ],
+   "illustration_id": "c75572f5-275d-4c5d-be4e-718d9b22f47b",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 9860,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "https://magic.wizards.com/en/news/feature/edge-of-eternities-design-allusions-vs-tropes",
+    "previewed_at": "2025-07-10"
+   },
+   "prices": {
+    "usd": "0.43",
+    "usd_foil": "0.77",
+    "usd_etched": null,
+    "eur": "0.71",
+    "eur_foil": "1.00",
+    "tix": "0.06"
+   },
+   "related_uris": {
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DThe%2BDominion%2BBracelet",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DThe%2BDominion%2BBracelet",
+    "edhrec": "https://edhrec.com/route/?cc=The+Dominion+Bracelet"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F643002%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=834894&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/143091?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Tymna the Weaver": {
+   "object": "card",
+   "id": "bc7cbe9b-324e-42b8-94e2-36e91cb32163",
+   "oracle_id": "d15642e4-e61c-4d29-af48-de837991245e",
+   "multiverse_ids": [
+    420665
+   ],
+   "tcgplayer_id": 124011,
+   "cardmarket_id": 293501,
+   "name": "Tymna the Weaver",
+   "lang": "en",
+   "released_at": "2016-11-11",
+   "uri": "https://api.scryfall.com/cards/bc7cbe9b-324e-42b8-94e2-36e91cb32163",
+   "scryfall_uri": "https://scryfall.com/card/c16/48/tymna-the-weaver?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T10:04:41Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081",
+    "normal": "https://cards.scryfall.io/normal/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081",
+    "large": "https://cards.scryfall.io/large/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081",
+    "png": "https://cards.scryfall.io/png/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.png?1783937081",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081",
+    "thumb": "https://cards.scryfall.io/thumb/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.webp?1783937081",
+    "grid": "https://cards.scryfall.io/grid/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.webp?1783937081",
+    "display": "https://cards.scryfall.io/display/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.webp?1783937081",
+    "art": "https://cards.scryfall.io/art/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.webp?1783937081",
+    "crop": "https://cards.scryfall.io/crop/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.webp?1783937081",
+    "jpeg": "https://cards.scryfall.io/normal/front/b/c/bc7cbe9b-324e-42b8-94e2-36e91cb32163.jpg?1783937081"
+   },
+   "mana_cost": "{1}{W}{B}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature — Human Cleric",
+   "oracle_text": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "B",
+    "W"
+   ],
+   "color_identity": [
+    "B",
+    "W"
+   ],
+   "keywords": [
+    "Lifelink",
+    "Partner"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": false,
+   "finishes": [
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "3e0d713a-b5cb-4287-81b9-a57d4dcaf415",
+   "set": "c16",
+   "set_name": "Commander 2016",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/3e0d713a-b5cb-4287-81b9-a57d4dcaf415",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ac16&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/c16?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/bc7cbe9b-324e-42b8-94e2-36e91cb32163/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ad15642e4-e61c-4d29-af48-de837991245e&unique=prints",
+   "collector_number": "48",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Winona Nelson",
+   "artist_ids": [
+    "e45fe8d3-75d6-42c9-a2df-e945ad81ea27"
+   ],
+   "illustration_id": "7b035cde-be5a-460d-bf4e-b61ea6c1f770",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 4127,
+   "prices": {
+    "usd": null,
+    "usd_foil": "31.56",
+    "usd_etched": null,
+    "eur": null,
+    "eur_foil": "27.01",
+    "tix": null
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=420665&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DTymna%2Bthe%2BWeaver",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DTymna%2Bthe%2BWeaver",
+    "edhrec": "https://edhrec.com/route/?cc=Tymna+the+Weaver"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F124011%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=293501&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Tymna+the+Weaver&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Thrasios, Triton Hero": {
+   "object": "card",
+   "id": "21e27b91-c7f1-4709-aa0d-8b5d81b22a0a",
+   "oracle_id": "3d867016-2601-4a37-a73d-308898d3bd37",
+   "multiverse_ids": [
+    420663
+   ],
+   "tcgplayer_id": 124661,
+   "cardmarket_id": 293676,
+   "name": "Thrasios, Triton Hero",
+   "lang": "en",
+   "released_at": "2016-11-11",
+   "uri": "https://api.scryfall.com/cards/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a",
+   "scryfall_uri": "https://scryfall.com/card/c16/46/thrasios-triton-hero?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T10:04:41Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081",
+    "normal": "https://cards.scryfall.io/normal/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081",
+    "large": "https://cards.scryfall.io/large/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081",
+    "png": "https://cards.scryfall.io/png/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.png?1783937081",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081",
+    "thumb": "https://cards.scryfall.io/thumb/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.webp?1783937081",
+    "grid": "https://cards.scryfall.io/grid/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.webp?1783937081",
+    "display": "https://cards.scryfall.io/display/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.webp?1783937081",
+    "art": "https://cards.scryfall.io/art/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.webp?1783937081",
+    "crop": "https://cards.scryfall.io/crop/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.webp?1783937081",
+    "jpeg": "https://cards.scryfall.io/normal/front/2/1/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a.jpg?1783937081"
+   },
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Legendary Creature — Merfolk Wizard",
+   "oracle_text": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)",
+   "power": "1",
+   "toughness": "3",
+   "colors": [
+    "G",
+    "U"
+   ],
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Partner",
+    "Scry"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": false,
+   "finishes": [
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "3e0d713a-b5cb-4287-81b9-a57d4dcaf415",
+   "set": "c16",
+   "set_name": "Commander 2016",
+   "set_type": "commander",
+   "set_uri": "https://api.scryfall.com/sets/3e0d713a-b5cb-4287-81b9-a57d4dcaf415",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ac16&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/c16?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/21e27b91-c7f1-4709-aa0d-8b5d81b22a0a/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A3d867016-2601-4a37-a73d-308898d3bd37&unique=prints",
+   "collector_number": "46",
+   "digital": false,
+   "rarity": "rare",
+   "flavor_text": "Beneath crashing waves lies an ocean of secrets waiting to be explored.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Josu Hernaiz",
+   "artist_ids": [
+    "74246024-92b4-43d0-a5af-a3f9f2a35d5f"
+   ],
+   "illustration_id": "74b3bebf-ca30-4f74-82f3-284a1ffa1410",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 2597,
+   "prices": {
+    "usd": null,
+    "usd_foil": "25.58",
+    "usd_etched": null,
+    "eur": null,
+    "eur_foil": "19.16",
+    "tix": null
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=420663&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DThrasios%252C%2BTriton%2BHero",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DThrasios%252C%2BTriton%2BHero",
+    "edhrec": "https://edhrec.com/route/?cc=Thrasios%2C+Triton+Hero"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F124661%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=293676&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Thrasios%2C+Triton+Hero&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Rograkh, Son of Rohgahh": {
+   "object": "card",
+   "id": "a4fab67f-00c2-4125-9262-d21a29411797",
+   "oracle_id": "584cee10-f18c-4633-95cc-f2e7a11841ac",
+   "multiverse_ids": [
+    497717
+   ],
+   "mtgo_id": 85176,
+   "tcgplayer_id": 226641,
+   "cardmarket_id": 510710,
+   "name": "Rograkh, Son of Rohgahh",
+   "lang": "en",
+   "released_at": "2020-11-20",
+   "uri": "https://api.scryfall.com/cards/a4fab67f-00c2-4125-9262-d21a29411797",
+   "scryfall_uri": "https://scryfall.com/card/cmr/197/rograkh-son-of-rohgahh?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T07:46:47Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807",
+    "normal": "https://cards.scryfall.io/normal/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807",
+    "large": "https://cards.scryfall.io/large/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807",
+    "png": "https://cards.scryfall.io/png/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.png?1783928807",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807",
+    "thumb": "https://cards.scryfall.io/thumb/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.webp?1783928807",
+    "grid": "https://cards.scryfall.io/grid/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.webp?1783928807",
+    "display": "https://cards.scryfall.io/display/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.webp?1783928807",
+    "art": "https://cards.scryfall.io/art/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.webp?1783928807",
+    "crop": "https://cards.scryfall.io/crop/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.webp?1783928807",
+    "jpeg": "https://cards.scryfall.io/normal/front/a/4/a4fab67f-00c2-4125-9262-d21a29411797.jpg?1783928807"
+   },
+   "mana_cost": "{0}",
+   "cmc": 0.0,
+   "type_line": "Legendary Creature — Kobold Warrior",
+   "oracle_text": "First strike, menace, trample\nPartner (You can have two commanders if both have partner.)",
+   "power": "0",
+   "toughness": "1",
+   "colors": [
+    "R"
+   ],
+   "color_indicator": [
+    "R"
+   ],
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [
+    "First strike",
+    "Partner",
+    "Trample",
+    "Menace"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "not_legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "restricted",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "restricted"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "39de6fbf-1f11-48d0-8f04-f0407f6a0732",
+   "set": "cmr",
+   "set_name": "Commander Legends",
+   "set_type": "draft_innovation",
+   "set_uri": "https://api.scryfall.com/sets/39de6fbf-1f11-48d0-8f04-f0407f6a0732",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Acmr&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/cmr?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/a4fab67f-00c2-4125-9262-d21a29411797/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A584cee10-f18c-4633-95cc-f2e7a11841ac&unique=prints",
+   "collector_number": "197",
+   "digital": false,
+   "rarity": "uncommon",
+   "flavor_text": "Strength is relative.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Chris Seaman",
+   "artist_ids": [
+    "b9c49463-6f55-4039-9d32-c02a658af100"
+   ],
+   "illustration_id": "e84e00cf-941a-4368-92a7-8708cf99a34d",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 2387,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "https://magic.wizards.com/en/articles/archive/card-preview/rograkh-son-rohgahh-2020-10-29",
+    "previewed_at": "2020-10-29"
+   },
+   "prices": {
+    "usd": "1.43",
+    "usd_foil": "6.24",
+    "usd_etched": null,
+    "eur": "2.44",
+    "eur_foil": "6.64",
+    "tix": "1.90"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=497717&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DRograkh%252C%2BSon%2Bof%2BRohgahh",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DRograkh%252C%2BSon%2Bof%2BRohgahh",
+    "edhrec": "https://edhrec.com/route/?cc=Rograkh%2C+Son+of+Rohgahh"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F226641%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=510710&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/85176?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Wilson, Refined Grizzly": {
+   "name": "Wilson, Refined Grizzly",
+   "cmc": 2.0,
+   "type_line": "Legendary Creature — Bear Warrior",
+   "oracle_text": "This spell can't be countered.\nVigilance, reach, trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nChoose a Background (You can have a Background as a second commander.)",
+   "colors": [
+    "G"
+   ],
+   "color_identity": [
+    "G"
+   ],
+   "mana_cost": "{1}{G}"
+  },
+  "Raised by Giants": {
+   "name": "Raised by Giants",
+   "cmc": 6.0,
+   "type_line": "Legendary Enchantment — Background",
+   "oracle_text": "Commander creatures you own have base power and toughness 10/10 and are Giants in addition to their other types.",
+   "colors": [
+    "G"
+   ],
+   "color_identity": [
+    "G"
+   ],
+   "mana_cost": "{5}{G}"
+  },
+  "Phelia, Exuberant Shepherd": {
+   "object": "card",
+   "id": "55707746-da6e-46e5-a5ca-7ac843fdc38e",
+   "oracle_id": "5d86a59a-ba1f-45f7-b829-dca6f9f3e624",
+   "multiverse_ids": [
+    662192
+   ],
+   "mtgo_id": 126097,
+   "arena_id": 90889,
+   "tcgplayer_id": 548602,
+   "cardmarket_id": 768036,
+   "name": "Phelia, Exuberant Shepherd",
+   "lang": "en",
+   "released_at": "2024-06-14",
+   "uri": "https://api.scryfall.com/cards/55707746-da6e-46e5-a5ca-7ac843fdc38e",
+   "scryfall_uri": "https://scryfall.com/card/mh3/40/phelia-exuberant-shepherd?utm_source=api",
+   "layout": "normal",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T02:54:58Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298",
+    "normal": "https://cards.scryfall.io/normal/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298",
+    "large": "https://cards.scryfall.io/large/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298",
+    "png": "https://cards.scryfall.io/png/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.png?1783911298",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298",
+    "thumb": "https://cards.scryfall.io/thumb/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.webp?1783911298",
+    "grid": "https://cards.scryfall.io/grid/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.webp?1783911298",
+    "display": "https://cards.scryfall.io/display/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.webp?1783911298",
+    "art": "https://cards.scryfall.io/art/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.webp?1783911298",
+    "crop": "https://cards.scryfall.io/crop/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.webp?1783911298",
+    "jpeg": "https://cards.scryfall.io/normal/front/5/5/55707746-da6e-46e5-a5ca-7ac843fdc38e.jpg?1783911298"
+   },
+   "mana_cost": "{1}{W}",
+   "cmc": 2.0,
+   "type_line": "Legendary Creature — Dog",
+   "oracle_text": "Flash\nWhenever Phelia attacks, exile up to one other target nonland permanent. At the beginning of the next end step, return that card to the battlefield under its owner's control. If it entered under your control, put a +1/+1 counter on Phelia.",
+   "power": "2",
+   "toughness": "2",
+   "colors": [
+    "W"
+   ],
+   "color_identity": [
+    "W"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo",
+    "arena"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "3ed80bb6-77e8-4aa7-8262-95377a38aba1",
+   "set": "mh3",
+   "set_name": "Modern Horizons 3",
+   "set_type": "draft_innovation",
+   "set_uri": "https://api.scryfall.com/sets/3ed80bb6-77e8-4aa7-8262-95377a38aba1",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Amh3&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/mh3?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/55707746-da6e-46e5-a5ca-7ac843fdc38e/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A5d86a59a-ba1f-45f7-b829-dca6f9f3e624&unique=prints",
+   "collector_number": "40",
+   "digital": false,
+   "rarity": "rare",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Rudy Siswanto",
+   "artist_ids": [
+    "23f86db1-9103-49bb-83d5-0fda18143921"
+   ],
+   "illustration_id": "fec56c1b-e339-4232-8e2d-cf0bd692a5d5",
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 1583,
+   "penny_rank": 82,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "https://magic.wizards.com/en/news/announcements/the-modern-horizons-3-leaks-nulldrifters-and-you",
+    "previewed_at": "2024-04-30"
+   },
+   "prices": {
+    "usd": "5.15",
+    "usd_foil": "7.39",
+    "usd_etched": null,
+    "eur": "6.01",
+    "eur_foil": "7.89",
+    "tix": "0.23"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=662192&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DPhelia%252C%2BExuberant%2BShepherd",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DPhelia%252C%2BExuberant%2BShepherd",
+    "edhrec": "https://edhrec.com/route/?cc=Phelia%2C+Exuberant+Shepherd"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F548602%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=768036&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/126097?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  }
+ }
+}
