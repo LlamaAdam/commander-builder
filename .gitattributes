@@ -1,0 +1,4 @@
+# Byte-exact fixture: the swap ledger round-trip test compares the exported
+# CSV with this file byte for byte, and the ledger writes LF line ends. Without
+# this rule a Windows checkout with core.autocrlf=true rewrites it to CRLF.
+tests/fixtures/swap_ledger_miku_2026-12-19.csv text eol=lf
