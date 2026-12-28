@@ -256,8 +256,14 @@ def test_miku_current_four_lines(miku_snapshots):
 
 def test_the_trostani_reference_list_is_at_34_or_fewer(miku_snapshots):
     shape = bs.build_shape((MIKU_DIR / TROSTANI_REF).read_text("utf-8"))
+    # The list writes its two spell-front MDFC lands with both faces
+    # ("Emeria's Call // Emeria, Shattered Skyclave", "Witch Enchanter //
+    # Witch-Blessed Meadow"). Until 2026-12-28 neither was matched, so
+    # the line ended at "36 fine)" and they counted as no land at all.
     assert shape["lands"]["line"] == (
-        "lands: 33, which is 34 or fewer (comparison 37-38, 36 fine)")
+        "lands: 33, which is 34 or fewer (comparison 37-38, 36 fine); plus 2 "
+        "spell-front MDFC lands not counted as lands (front face counts; the "
+        "health grade counts each as half: 34)")
     assert shape["lands"]["note"] == "low"
 
 

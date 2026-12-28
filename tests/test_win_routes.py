@@ -380,7 +380,11 @@ def test_gate_g3_finisher_deficit_falls_below_ten(corpus, detected, lookup, monk
         after += new["roles"]["finisher"]["deficit"] > 0
         if new["roles"]["finisher"]["deficit"] > 0:
             still_short.append(verdict)
-    assert before == 47          # the pattern count fails 47 of 58
+    # The pattern count fails 46 of 58. It was 47 until 2026-12-28:
+    # Deathrite Shaman ("Exile target instant or sorcery card from a
+    # graveyard. Each opponent loses 2 life.") read as removal because of
+    # the graveyard exile; it now reads as the finisher it is.
+    assert before == 46
     assert after == 7            # G3: must fall below 10
     assert sorted(set(still_short)) == ["none", "thin"]
 

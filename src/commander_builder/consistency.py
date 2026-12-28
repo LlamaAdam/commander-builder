@@ -428,7 +428,7 @@ def _build_deck(
     failed_lines = 0
     lands = 0
     mdfc_lands = 0
-    from .deck_health import _MDFC_LANDS  # curated spell-front MDFC list
+    from .deck_health import is_mdfc_land as _is_mdfc  # the shared definition
 
     for qty, name in dck_utils.iter_main_cards(deck_text):
         lines += 1
@@ -443,7 +443,7 @@ def _build_deck(
             continue
         front = "land" if basic else _front_type_line(card or {})
         is_true_land = "land" in front
-        is_mdfc_land = (not is_true_land) and name.lower() in _MDFC_LANDS
+        is_mdfc_land = (not is_true_land) and _is_mdfc(name, card)
         if is_true_land or is_mdfc_land:
             sources = frozenset(land_color_sources(name, identity, lookup))
             entry = _Card(name, True, is_true_land, sources, (), 0.0, True)
@@ -616,12 +616,17 @@ def _choose_land(hand: list, produced: set) -> Optional[int]:
 def _play_out(
     hand: list, library: list, *, on_play: bool, max_turn: int,
     commander_turn: Optional[int], commander_pips: tuple,
+    other_commanders: tuple = (),
 ) -> dict:
     """Play one kept hand out to ``max_turn``, one land drop per turn.
 
     ``on_play`` skips the turn-1 draw (the actual rules difference
     between the two conventions -- everything else is identical, which
     is why both are evaluated off the same shuffle).
+
+    ``other_commanders`` is ``((turn, pips), ...)`` for a partner or a
+    background: each is checked on its own curve turn and reported, in
+    order, under ``others_on_curve``.
 
     Returns the per-trial booleans/counters the aggregator averages.
     """
@@ -632,6 +637,7 @@ def _play_out(
     result = {
         "lands_by_turn": {},
         "commander_on_curve": None,
+        "others_on_curve": [None] * len(other_commanders),
         "color_screw": False,
     }
     for turn in range(1, max_turn + 1):
@@ -654,6 +660,12 @@ def _play_out(
                 len(lands_in_play) >= commander_turn
                 and _pips_payable(commander_pips, lands_in_play)
             )
+        for i, (other_turn, other_pips) in enumerate(other_commanders):
+            if other_turn is not None and turn == other_turn:
+                result["others_on_curve"][i] = (
+                    len(lands_in_play) >= other_turn
+                    and _pips_payable(other_pips, lands_in_play)
+                )
     return result
 
 
@@ -732,6 +744,42 @@ def _resolve_commander(
     return name, card, identity, mv, tuple(sorted(pips.items()))
 
 
+def _resolve_commanders(
+    deck_text: str, commander: Optional[str],
+    lookup: Callable[[str], Optional[dict]],
+) -> tuple:
+    """``(commanders, identity)`` for EVERY commander of the deck.
+
+    ``commanders`` is a list of ``{"name", "mana_value", "turn",
+    "pips"}``, the named (or first listed) commander first, then every
+    other ``[Commander]`` card (a partner, a background, a companion
+    pair). ``identity`` is the union of their colour identities: a deck
+    led by Haldan (blue) and Pako (red-green) is a three-colour deck,
+    and reading the first card alone made its red and green lands count
+    as sources of nothing. An unresolved commander keeps ``None`` for
+    its numbers and adds no colour.
+    """
+    first = _resolve_commander(deck_text, commander, lookup)
+    names = [first[0]] if first[0] else []
+    seen = {n.strip().lower() for n in names}
+    for other in dck_utils.section_card_names(deck_text, "Commander"):
+        if other.strip().lower() not in seen:
+            seen.add(other.strip().lower())
+            names.append(other)
+    commanders = []
+    identity: set = set()
+    for name in names:
+        _n, _card, colours, mv, pips = (
+            first if name == first[0] else _resolve_commander(deck_text, name, lookup))
+        identity |= colours
+        commanders.append({
+            "name": name, "mana_value": mv, "pips": pips,
+            # Mana value 0-1 commanders are "on curve" on turn 1.
+            "turn": None if mv is None else max(1, int(math.ceil(mv))),
+        })
+    return commanders, identity
+
+
 def opening_hand_stats(
     deck_text: str,
     *,
@@ -761,6 +809,8 @@ def opening_hand_stats(
           "trials": int, "seed": int, "commander": str | None,
           "free_mulligans": int,       # CR 103.5c free mulligans modelled
           "commander_mana_value": float | None,
+          "commanders": [{"name", "mana_value", "turn",   # every commander,
+                          "on_play", "on_draw"}, ...],    # P(on curve) each
           "deck_size": int,            # cards simulated (true printed size)
           "land_count": int,           # strict front-face lands
           "mdfc_land_count": int,      # spell-front MDFCs (played as lands)
@@ -805,9 +855,12 @@ def opening_hand_stats(
       * **p_color_screw** -- see ``_is_color_screwed``.
     """
     lookup_fn = _make_lookup_cache(lookup)
-    cmd_name, _cmd_card, identity, cmd_mv, cmd_pips = _resolve_commander(
-        deck_text, commander, lookup_fn,
-    )
+    commanders, identity = _resolve_commanders(deck_text, commander, lookup_fn)
+    lead = commanders[0] if commanders else {
+        "name": None, "mana_value": None, "pips": (), "turn": None}
+    cmd_name, cmd_mv, cmd_pips = lead["name"], lead["mana_value"], lead["pips"]
+    others = commanders[1:]
+    other_curves = tuple((c["turn"], c["pips"]) for c in others)
     built = _build_deck(deck_text, identity, lookup_fn)
     if built is None:
         return None  # empty deck or majority-lookup-failure outage
@@ -816,13 +869,10 @@ def opening_hand_stats(
     if deck_size <= 0 or trials <= 0:
         return None
 
-    commander_turn = None
-    if cmd_mv is not None:
-        # Mana value 0-1 commanders are "on curve" on turn 1.
-        commander_turn = max(1, int(math.ceil(cmd_mv)))
+    commander_turn = lead["turn"]
     max_turn = max(
         [t for _n, t in LAND_CHECKPOINTS] + [COLOR_SCREW_TURN]
-        + ([commander_turn] if commander_turn else [])
+        + [c["turn"] for c in commanders if c["turn"]]
     )
     needed = OPENING_HAND_SIZE + max_turn + 1
 
@@ -836,6 +886,8 @@ def opening_hand_stats(
             "hits": {n: 0 for n, _t in LAND_CHECKPOINTS},
             "commander": 0,
             "commander_trials": 0,
+            "others": [0] * len(others),
+            "others_trials": [0] * len(others),
             "screw": 0,
         }
         for conv in ("on_play", "on_draw")
@@ -869,6 +921,7 @@ def opening_hand_stats(
                 kept_hand, library,
                 on_play=(conv == "on_play"), max_turn=max_turn,
                 commander_turn=commander_turn, commander_pips=cmd_pips,
+                other_commanders=other_curves,
             )
             tally = tallies[conv]
             for n, t in LAND_CHECKPOINTS:
@@ -880,6 +933,10 @@ def opening_hand_stats(
                 tally["commander_trials"] += 1
                 if out["commander_on_curve"]:
                     tally["commander"] += 1
+            for i, hit in enumerate(out["others_on_curve"]):
+                if hit is not None:
+                    tally["others_trials"][i] += 1
+                    tally["others"][i] += 1 if hit else 0
             if out["color_screw"]:
                 tally["screw"] += 1
 
@@ -898,6 +955,7 @@ def opening_hand_stats(
 
     on_play = _conv_dict("on_play")
     on_draw = _conv_dict("on_draw")
+    on_curve = {"on_play": on_play, "on_draw": on_draw}
     p_keepable = keepable_7 / trials
     stats = {
         "trials": trials,
@@ -906,6 +964,21 @@ def opening_hand_stats(
         "commander": cmd_name,
         "commander_mana_value": cmd_mv,
         "commander_turn": commander_turn,
+        # Every commander, the lead first. One entry for a single
+        # commander; a partner pair has two, each on its own curve turn.
+        "commanders": [
+            {
+                "name": c["name"], "mana_value": c["mana_value"], "turn": c["turn"],
+                **{
+                    conv: (
+                        on_curve[conv]["p_commander_on_curve"] if i == 0 else (
+                            tallies[conv]["others"][i - 1] / tallies[conv]["others_trials"][i - 1]
+                            if tallies[conv]["others_trials"][i - 1] else None))
+                    for conv in ("on_play", "on_draw")
+                },
+            }
+            for i, c in enumerate(commanders)
+        ],
         "deck_size": deck_size,
         "land_count": built["lands"],
         "mdfc_land_count": built["mdfc_lands"],
@@ -960,6 +1033,11 @@ def format_consistency_report(stats: Optional[dict]) -> str:
     mv = stats.get("commander_mana_value")
     mv_note = f"  (mana value {mv:g})" if mv is not None else ""
     lines.append(f"Commander: {cmd}{mv_note}")
+    partners = (stats.get("commanders") or [])[1:]
+    for other in partners:
+        other_mv = other.get("mana_value")
+        note = f"  (mana value {other_mv:g})" if other_mv is not None else ""
+        lines.append(f"Commander: {other.get('name') or 'unknown'}{note}")
     lines.append(
         f"Deck: {stats['deck_size']} cards, {stats['land_count']} lands"
         + (
@@ -1002,6 +1080,14 @@ def format_consistency_report(stats: Optional[dict]) -> str:
             f"  {label:<28s}{_pct(stats['on_play'].get(key)):>14s}"
             f"{_pct(stats['on_draw'].get(key)):>14s}"
         )
+        if key == "p_commander_on_curve":
+            # A partner pair: one row per further commander, by name.
+            for other in partners:
+                label2 = ("  " + str(other.get("name") or "unknown"))[:28]
+                lines.append(
+                    f"  {label2:<28s}{_pct(other.get('on_play')):>14s}"
+                    f"{_pct(other.get('on_draw')):>14s}"
+                )
     lines.append("")
     quoted = "on the play" if CONVENTION == "on_play" else "on the draw"
     lines.append(
