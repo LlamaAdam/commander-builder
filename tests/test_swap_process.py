@@ -123,6 +123,33 @@ def test_override_env_var_points_at_a_personal_copy(tmp_path, monkeypatch):
         load_swap_process()
 
 
+def test_a_changed_load_does_not_change_the_next_load():
+    """The parse is remembered per file text; each caller gets its own
+    copy, so writing into one result must not reach the next."""
+    first = load_swap_process()
+    first.floors["ramp"] = 99
+    first.brackets["made_up"] = True
+    first.steps[0].body["made_up"] = True
+    again = load_swap_process()
+    assert again == parse_swap_process(PACKAGED)
+    assert again.floors["ramp"] == 8 and "made_up" not in again.brackets
+    assert "made_up" not in again.steps[0].body
+    assert again == swap_process._parse_swap_process_uncached(PACKAGED)
+
+
+def test_an_edit_to_the_file_is_read_at_once_even_at_the_same_size(tmp_path, monkeypatch):
+    """Keyed on the text, not on a timestamp: a rewrite of the same
+    length in the same instant still gets its own parse."""
+    mine = tmp_path / "mine.yaml"
+    monkeypatch.setenv(swap_process.OVERRIDE_ENV_VAR, str(mine))
+    mine.write_text(PACKAGED, encoding="utf-8")
+    assert load_swap_process().floors["ramp"] == 8
+    mine.write_text(_broken("floors:  {ramp: 8,", "floors:  {ramp: 9,"), encoding="utf-8")
+    assert load_swap_process().floors["ramp"] == 9
+    mine.write_text(PACKAGED, encoding="utf-8")
+    assert load_swap_process().floors["ramp"] == 8
+
+
 def test_advisor_and_judge_blocks_carry_the_whole_process_in_plain_ascii():
     spec = load_swap_process()
     for block in (swap_process.advisor_block(spec), swap_process.judge_block(spec)):
