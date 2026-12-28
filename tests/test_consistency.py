@@ -695,3 +695,41 @@ def test_format_consistency_report_notes_lookup_failures():
     stats = opening_hand_stats(deck, trials=200, seed=0, lookup=fake_lookup)
     text = format_consistency_report(stats)
     assert "unresolved" in text
+
+
+# --- the draw takes the same numbers from a seed, by either call -------------
+
+def test_the_draw_is_the_same_with_and_without_the_fast_random_step():
+    """``_draw_prefix`` calls the rng's inner step when it has one. A rng
+    that only offers the public ``randrange`` must deal the same cards
+    from the same seed, or a seeded report would change with the
+    interpreter."""
+    import random
+
+    from commander_builder import consistency
+
+    class PublicOnly:
+        """Same generator, public call only."""
+        def __init__(self, seed):
+            self._rng = random.Random(seed)
+
+        def randrange(self, start, stop):
+            return self._rng.randrange(start, stop)
+
+    deck = list(range(99))
+    for seed in (0, 1, 20261228):
+        fast, public = random.Random(seed), PublicOnly(seed)
+        for count in (7, 12, 18, 99, 120):
+            assert consistency._draw_prefix(deck, fast, count) \
+                == consistency._draw_prefix(deck, public, count)
+    assert deck == list(range(99))  # the deck itself is never reordered
+
+
+def test_one_pip_is_payable_exactly_when_some_land_taps_for_it():
+    from commander_builder.consistency import _pips_payable
+    lands = [frozenset("WU"), frozenset(), frozenset("G")]
+    assert _pips_payable((("G", 1),), lands) is True
+    assert _pips_payable((("B", 1),), lands) is False
+    assert _pips_payable((("W", 1), ("U", 1)), lands) is False  # one dual, two pips
+    assert _pips_payable((("W", 1), ("G", 1)), lands) is True
+

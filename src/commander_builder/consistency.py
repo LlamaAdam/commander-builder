@@ -499,6 +499,14 @@ def _pips_payable(pips: Iterable, land_sources: list) -> bool:
         return True
     if len(demands) > len(land_sources):
         return False
+    if len(demands) == 1:
+        # One pip: any land that taps for it. Same answer the matching
+        # below gives, without building it.
+        color = demands[0]
+        for sources in land_sources:
+            if color in sources:
+                return True
+        return False
     assigned = [-1] * len(land_sources)  # land index -> demand index
 
     def _augment(demand_idx: int, seen: set) -> bool:
@@ -634,14 +642,15 @@ def _play_out(
     lands_in_play: list = []          # source sets of lands on the battlefield
     produced: set = set()
     drawn = 0
-    result = {
-        "lands_by_turn": {},
-        "commander_on_curve": None,
-        "others_on_curve": [None] * len(other_commanders),
-        "color_screw": False,
-    }
+    # The four results are plain locals inside the loop and are put in
+    # the returned dict once at the end; this runs twice per trial.
+    library_size = len(library)
+    lands_by_turn: dict = {}
+    commander_on_curve = None
+    others_on_curve: list = [None] * len(other_commanders)
+    color_screw = False
     for turn in range(1, max_turn + 1):
-        if (turn > 1 or not on_play) and drawn < len(library):
+        if (turn > 1 or not on_play) and drawn < library_size:
             hand.append(library[drawn])
             drawn += 1
         idx = _choose_land(hand, produced)
@@ -649,24 +658,30 @@ def _play_out(
             card = hand.pop(idx)
             lands_in_play.append(card.sources)
             produced |= card.sources
-        result["lands_by_turn"][turn] = len(lands_in_play)
+        lands_by_turn[turn] = len(lands_in_play)
         if turn == COLOR_SCREW_TURN:
-            result["color_screw"] = _is_color_screwed(hand, lands_in_play)
+            color_screw = _is_color_screwed(hand, lands_in_play)
         if commander_turn is not None and turn == commander_turn:
             # The commander is ALWAYS available from the command zone --
             # this is a mana question, never a draw question. That
             # distinction is the whole point of the metric.
-            result["commander_on_curve"] = (
+            commander_on_curve = (
                 len(lands_in_play) >= commander_turn
                 and _pips_payable(commander_pips, lands_in_play)
             )
-        for i, (other_turn, other_pips) in enumerate(other_commanders):
-            if other_turn is not None and turn == other_turn:
-                result["others_on_curve"][i] = (
-                    len(lands_in_play) >= other_turn
-                    and _pips_payable(other_pips, lands_in_play)
-                )
-    return result
+        if other_commanders:
+            for i, (other_turn, other_pips) in enumerate(other_commanders):
+                if other_turn is not None and turn == other_turn:
+                    others_on_curve[i] = (
+                        len(lands_in_play) >= other_turn
+                        and _pips_payable(other_pips, lands_in_play)
+                    )
+    return {
+        "lands_by_turn": lands_by_turn,
+        "commander_on_curve": commander_on_curve,
+        "others_on_curve": others_on_curve,
+        "color_screw": color_screw,
+    }
 
 
 def _is_color_screwed(hand: list, lands_in_play: list) -> bool:
@@ -709,8 +724,20 @@ def _draw_prefix(deck: list, rng: random.Random, count: int) -> list:
     cards = list(deck)
     n = len(cards)
     count = min(count, n)
+    # ``rng.randrange(i, n)`` is ``i + rng._randbelow(n - i)`` after its
+    # argument checks (CPython's random.py), so calling the inner step
+    # directly draws the SAME numbers from the same seed and skips the
+    # checks, which were a quarter of a trial's cost. Any rng without
+    # that method (a test double, another interpreter) takes the public
+    # call.
+    below = getattr(rng, "_randbelow", None)
+    if below is None:
+        for i in range(count):
+            j = rng.randrange(i, n)
+            cards[i], cards[j] = cards[j], cards[i]
+        return cards[:count]
     for i in range(count):
-        j = rng.randrange(i, n)
+        j = i + below(n - i)
         cards[i], cards[j] = cards[j], cards[i]
     return cards[:count]
 
