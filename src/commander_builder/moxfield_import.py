@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import Optional
 
 from .dck_meta import rewrite_name_to_stem, stamp_name_preserving_display
+from .dck_utils import read_deck_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DECK_OUT_DIR = REPO_ROOT / "vendor" / "forge" / "userdata" / "decks" / "commander"
@@ -867,6 +868,8 @@ def _rename_for_bracket_drift(
       paths that won't rewrite the file's content afterwards.
     - ``id_map`` entries pointing at the old path are repointed so bulk
       loops sharing the map keep resolving this id to a real file.
+    - The primer sidecar (`<stem>.primer.md`) is found by the deck's stem,
+      so it is renamed with the deck (see ``_move_primer_sidecar``).
     """
     if not 1 <= bracket <= 5:
         return path
@@ -881,11 +884,59 @@ def _rename_for_bracket_drift(
     path.rename(target)
     rewrite_name_to_stem(target)
     print(f"  bracket changed: renamed {path.name} -> {target.name}")
+    _move_primer_sidecar(path, target)
     if id_map is not None:
         for pid, p in id_map.items():
             if p == path:
                 id_map[pid] = target
     return target
+
+
+def _move_primer_sidecar(old_deck: Path, new_deck: Path) -> None:
+    """Rename ``<old stem>.primer.md`` to ``<new stem>.primer.md`` after
+    the deck file itself was renamed. Without this the primer stays
+    behind under the old stem and every reader, which looks beside the
+    deck's current name, finds none.
+
+    A sidecar already sitting at the new name is never overwritten, and
+    a failed rename is reported, not raised: the deck rename already
+    happened and stands either way."""
+    from .primer import primer_sidecar_path
+
+    old_side = primer_sidecar_path(old_deck)
+    new_side = primer_sidecar_path(new_deck)
+    if not old_side.exists():
+        return
+    if new_side.exists():
+        print(
+            f"  WARN: primer {old_side.name} not renamed: {new_side.name} "
+            f"already exists.",
+            file=sys.stderr, flush=True,
+        )
+        return
+    try:
+        old_side.rename(new_side)
+    except OSError as exc:
+        print(
+            f"  WARN: primer {old_side.name} could not be renamed "
+            f"({type(exc).__name__}: {exc}).",
+            file=sys.stderr, flush=True,
+        )
+        return
+    print(f"  primer renamed {old_side.name} -> {new_side.name}")
+
+
+def _base_path_for_versioned(versioned: Path, bracket: int) -> Path:
+    """Where the live base file goes when only a frozen ` v<N>` copy of a
+    deck is left on disk: the copy's own name without the version token,
+    tagged with the incoming bracket (the copy's tag when the incoming
+    bracket is unknown). Keeping the copy's root keeps the two files one
+    lineage. A different file already at that name is never overwritten
+    (``_uniquify``)."""
+    root, _ver = _lineage_root(versioned.stem)
+    m = _BRACKET_TAG_STEM.match(versioned.stem)
+    tag = f" [B{bracket}]" if 1 <= bracket <= 5 else (m.group("tag") if m else "")
+    return _uniquify(versioned.with_name(f"{root}{tag}{versioned.suffix}"))
 
 
 def _moxfield_id_from_text(text: str) -> Optional[str]:
@@ -920,7 +971,9 @@ def _read_moxfield_id(path: Path) -> Optional[str]:
     None when the file is unreadable or predates the publicId-in-metadata
     patch — callers must treat that as "identity unknown", not "different"."""
     try:
-        text = path.read_text(encoding="utf-8")
+        # Tolerant read: one deck saved in another encoding must not stop
+        # the scan of the whole folder with a UnicodeDecodeError.
+        text = read_deck_text(path)
     except OSError:
         return None
     return _moxfield_id_from_text(text)
@@ -1244,8 +1297,19 @@ def import_deck(
         # The bracket lives in the filename for every bracket consumer, so
         # when Moxfield's bracket drifted since the last pull the tag must
         # follow (rename BEFORE reading, so the merge sees the final file).
-        out_path = _rename_for_bracket_drift(same_path, bracket)
-        dck = _merge_local_metadata(out_path.read_text(encoding="utf-8"), dck)
+        #
+        # When the base file is gone and only a ` v<N>` copy records the
+        # id, the map hands back that copy. It is frozen: it is read for
+        # its local metadata and left as it is, and the fresh pull is
+        # written as a new base file beside it.
+        if _lineage_root(same_path.stem)[1] is not None:
+            out_path = _base_path_for_versioned(same_path, bracket)
+            print(f"  {same_path.name} is a frozen version; writing a new "
+                  f"base file {out_path.name}")
+            dck = _merge_local_metadata(read_deck_text(same_path), dck)
+        else:
+            out_path = _rename_for_bracket_drift(same_path, bracket)
+            dck = _merge_local_metadata(read_deck_text(out_path), dck)
     else:
         # No file IN THIS ROLE records this id (a cross-role copy may well
         # exist — that's fine, this import proceeds as new). "same" can't
@@ -1554,7 +1618,10 @@ def _write_deck(
         # shared id_map) — otherwise _bracket_from_filename serves the old
         # bracket to the curator forever, since every future harvest would
         # take this same skip path.
-        same_path = _rename_for_bracket_drift(same_path, bracket, id_map=id_map)
+        # A frozen ` v<N>` copy keeps its name, stale tag included.
+        if _lineage_root(same_path.stem)[1] is None:
+            same_path = _rename_for_bracket_drift(
+                same_path, bracket, id_map=id_map)
         print(f"  SKIP {same_path.name} (same Moxfield deck already on disk)")
         return None
     verdict = _classify_destination(out_path, public_id)
