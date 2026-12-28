@@ -6,6 +6,115 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - double-faced cards were missing from every sim
+
+Sims run before this date played WITHOUT the double-faced cards of the
+decks in them. Deck files named such a card `Front // Back`
+(`1 Valakut Awakening // Valakut Stoneforge|ZNR|174`). Forge 2.0.12 and
+2.0.16 know it by the front face only, log `An unsupported card was
+requested: "Valakut Awakening // Valakut Stoneforge" from "ZNR".` and
+load the deck without the card. Nothing read that line. 368 of the
+owner's 506 deck files hold at least one such line (1,019 lines in all;
+18 more files hold ` // ` only in real split cards or metadata, which
+is fine).
+
+What this means for stored results
+
+- Every compare, match, A/B, improve, meta-test and soak result for a
+  deck that held such a card is suspect: the deck that played was not the
+  deck on disk. Modal lands (Valakut Awakening, Witch Enchanter, the
+  Pathways), transform cards, adventure cards (Virtue of Courage) and
+  flip cards were all left out; the deck drew from a shorter library.
+- Green Gobby (`[USER] Green Gobby [B4].dck` and its v2) played with NO
+  commander: its commander line was
+  `1 Norman Osborn // Green Goblin|SPM|39`. It also lost Birgi, God of
+  Storytelling. Its sim results say nothing about the deck.
+- A swap that brought in a double-faced card was scored without that
+  card ever being in the deck. "Not tested" rows for such a card are
+  explained by this, not by the card.
+- Filler seats were affected the same way, so pod results for decks with
+  no double-faced card of their own were also played against thinner
+  opponents.
+- Results are not re-labelled automatically. Re-run what matters after
+  the repair below.
+
+Fixed
+
+- New module `forge_names`: `forge_card_name(name, lookup)` gives the
+  name Forge accepts. A `Front // Back` name whose Scryfall layout is
+  not `split` becomes the front face (transform, modal double-faced,
+  adventure, flip, prepare); a `split` card (Fire // Ice, aftermath,
+  Rooms) keeps both halves, as Forge's own scripts do. With no card data
+  the name is left as written and reported as unresolved, never guessed.
+  Checked against the owner's library: all 237 distinct two-part names
+  resolve, and "layout split" equals "Forge AlternateMode:Split" for
+  every one of them.
+- Every deck writer emits Forge names for all card sections: the
+  Moxfield importers (`moxfield_import.card_line` / `to_dck`, which
+  also carry the premade, EDHREC average-deck, pool, bulk, reference and
+  popular-deck writers), `premade_import.repair_premade_text`,
+  `archidekt_client._entry_name` (adventure, flip and other two-part
+  names now go by card data), `import_formats.arena_to_dck`, the web
+  paste box (`_normalize_pasted_deck`), `deck_builder._render_dck`,
+  `_apply_swaps_to_dck` (so the proposer, improve, search probes,
+  mint-v2 and the web swap flow), `iteration_loop`, `revert_to`, the web
+  sim staging and `scripts/apply_bracket_swaps.py` (prints each
+  `Forge name:` line it changes). A swapped deck also gets the lines it
+  already held fixed.
+- The web editor save (`PUT /api/deck_text`) writes Forge names and adds
+  `forge_names: {changed: [{old, new}], unresolved: [...]}` to its
+  response. A save that only renames such lines is not a mainboard
+  change for the bracket-tag marker.
+- Readers treat both forms as one card: deck differences
+  (`compare_versions.diff_decks` / `diff_deck_text`,
+  `knowledge_log.audit_card_diff`, the judge prompt's `changed_cards`),
+  `sim_card_use.added_cards`, and `added_card_use`, which now also finds
+  a card Forge logged under its other face (a modal land played as a
+  land). `game_changers.is_game_changer` matches a `Front // Back` name
+  by its front face. Legality, colour identity, bracket estimate, build
+  shape, deck health and combos were run on 94 of the owner's decks
+  (every `[USER]` deck that needs the repair and one in seven of the
+  rest) in both forms and already gave the same answer.
+- `commander-repair-forge-names` (also
+  `python scripts/repair_dck_forge_names.py`): dry run by default, lists
+  file, old line and new line; `--apply` rewrites only those lines, byte
+  for byte otherwise (line endings, `|SET|num`, foil marker, quantities,
+  comments, metadata), and keeps the original as `<file>.bak`
+  (`<file>.bak.<UTC time>` when a `.bak` exists; the convention of
+  `apply_bracket_swaps.py`, now `dck_utils.backup_path`). Takes a deck
+  folder (default: the Forge deck folder); `--recursive` includes
+  subfolders such as `_padded_v2`. Skips `TMP-PROBE` decks, backups and
+  files that are not UTF-8; lists unresolved names; exits 1 when any
+  remain. The `_pools` JSON files hold deck file names, not card names,
+  and need no repair.
+- Guard before a sim: `compare()`, `run_matchup()`, `run_ab_simulation()`
+  and `run_gauntlet_simulation()` refuse to start when a compared deck
+  holds a line Forge would drop, and name the repair command
+  (`ForgeNameError` from the first two, a `failed` result with the
+  message from the other two). A filler deck with such a line is warned
+  about and the run goes on. Without card data for a name the run goes
+  on with a warning.
+  `commander-compare`, `commander-match` and `commander-iterate` print
+  the message and exit 2; `commander-iterate --auto-propose` checks the
+  baseline deck before the proposal is asked for and before the new
+  deck file is written.
+- After a sim: `An unsupported card was requested` is no longer ignored.
+  `ComparisonReport.unsupported_cards` and `ABResult.unsupported_cards`
+  (additive) list each refused card with the decks that hold it and
+  whether one of them is a compared deck; `MatchupReport` gains
+  `unsupported_detail` beside its raw `unsupported_cards`. A refused
+  card of a compared deck prints a warning that the result is suspect;
+  filler decks get a note. `ComparisonReport.forge_name_check` and
+  `MatchupReport.forge_name_check` (additive) hold the pre-run findings.
+
+Not done
+
+- Forge's card scripts are not used as a second source for the layout;
+  a two-part name with no local card data stays unresolved.
+- Stored results are not marked. The knowledge log keeps its rows.
+- The Moxfield push list now carries front-face names
+  (`1 Norman Osborn (SPM) 39`); not tried against the site.
+
 ### 2026-12-28 - third fix round: card cache and Moxfield lookup
 
 - `find_top_liked_deck_for_commander` (behind commander-meta-test) never
