@@ -6,6 +6,16 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - third fix round: compare pods, flicker, meta-test output
+
+- `compare()` never runs two Forge processes in one profile. With one
+  Forge profile on the host, or a caller-configured runner, a
+  `parallel=True` run used to start all its pods at once inside that
+  profile; they now run one after another under the profile lock and
+  stop early like the sequential path. Each pod keeps its own
+  `forge.log` tail (the "tail unavailable" marker is gone). Hosts with
+  a profile per worker run their pods at the same time, as before.
+
 ### 2026-12-28 - second fix round (everything outside the sim runner)
 
 Owner decisions (2026-12-28)
@@ -108,7 +118,7 @@ salvaged. JSON changes are additive.
   profiles as free.
 - `compare()`'s shared-profile parallel fallback (one profile on the
   host, or a caller-configured runner) still runs its pods at once in
-  that one profile, as before.
+  that one profile, as before. (Fixed in the third round, above.)
 - `sim_outcomes.pod_outcome_line` (not a sim-lane file) still prints an
   em dash.
 

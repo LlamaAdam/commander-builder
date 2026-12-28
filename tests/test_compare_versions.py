@@ -507,42 +507,147 @@ def test_compare_parallel_aggregates_pod_results_in_input_order(
 
 
 def test_compare_parallel_runs_pods_concurrently(tmp_path, monkeypatch):
-    """Two pods that each sleep S seconds should complete in roughly
-    S seconds total when run in parallel, not 2S. Use a generous
-    margin (1.6×) to keep this stable on slow CI."""
+    """Two pods that each sleep S seconds, on a host with two Forge
+    profiles, should complete in roughly S seconds total, not 2S (one
+    profile per pod). Use a generous margin (1.6x) to keep this stable
+    on slow CI."""
     import time
-    from commander_builder.forge_runner import SimResult
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
 
     SLEEP = 0.4
-    stdout = _make_pod_stdout(1, 1)
-
-    class FakeRunner:
-        def run(self, *args, **kwargs):
-            time.sleep(SLEEP)
-            return SimResult(
-                cmd=["x"], returncode=0, duration_sec=SLEEP,
-                stdout=stdout, stderr="", timed_out=False, error=None,
-            )
+    monkeypatch.setattr(
+        cv, "_discover_profiles",
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
+    )
+    runner_for, tracker = _make_profile_tracking_runner_factory("t", sleep=SLEEP)
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
 
     t0 = time.monotonic()
     cv.compare(
         old_deck="[USER] Old [B3].dck",
         new_deck="[USER] New [B3].dck",
         bracket=3, games_per_pod=2, filler_pairs=2,
-        runner=FakeRunner(),
+        runner=_ExplodingRunner(),
         out_dir=tmp_path / "_compare",
         parallel=True,
     )
     elapsed_parallel = time.monotonic() - t0
 
-    # Sequential would be ~2× SLEEP. Parallel should be much closer to SLEEP.
+    # Sequential would be ~2x SLEEP. Parallel should be much closer to SLEEP.
     # Allow generous slack for thread-pool overhead.
+    assert len(tracker["profiles_used"]) == 2
     assert elapsed_parallel < SLEEP * 1.6, (
         f"parallel wall-time {elapsed_parallel:.2f}s, expected < "
-        f"{SLEEP * 1.6:.2f}s — pods may not be running concurrently"
+        f"{SLEEP * 1.6:.2f}s - pods may not be running concurrently"
     )
+
+
+def _overlap_counting_runner(stdout, tail="", sleep=0.1, forge_dir=None):
+    """One runner shared by every pod. It records how many of its run()
+    calls were in progress at the same time (two at once means two Forge
+    processes in one profile) and every SimResult it hands out."""
+    import threading
+    import time
+    from commander_builder.forge_runner import SimResult
+
+    class Runner:
+        def __init__(self):
+            self._lock = threading.Lock()
+            self._active = 0
+            self.max_at_once = 0
+            self.sims = []
+            self.locked_during = []
+            if forge_dir is not None:
+                self.forge_dir = forge_dir
+                self.forge_jar = Path("pinned-by-caller.jar")
+                self.java_path = Path("caller-java")
+
+        def run(self, pod, *args, **kwargs):
+            with self._lock:
+                self._active += 1
+                self.max_at_once = max(self.max_at_once, self._active)
+            if forge_dir is not None:
+                self.locked_during.append(_lockfile(forge_dir).exists())
+            time.sleep(sleep)
+            with self._lock:
+                self._active -= 1
+            sim = SimResult(
+                cmd=["x"], returncode=0, duration_sec=sleep,
+                stdout=stdout, stderr="", timed_out=False, error=None,
+                forge_log_tail=tail,
+            )
+            self.sims.append(sim)
+            return sim
+
+    return Runner()
+
+
+def test_compare_parallel_with_one_runner_runs_pods_one_after_another(
+    tmp_path, monkeypatch,
+):
+    """parallel=True with a caller-configured runner: there is one runner,
+    so one Forge profile, and two Forge processes must never share a
+    profile. The pods run one at a time and the report keeps its shape."""
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=3)
+    runner = _overlap_counting_runner(_make_pod_stdout(1, 1))
+
+    report = cv.compare(
+        old_deck=OLD, new_deck=NEW,
+        bracket=3, games_per_pod=2, filler_pairs=3,
+        runner=runner,
+        out_dir=tmp_path / "_compare",
+        parallel=True, early_stop=False, suppress_seat_note=True,
+    )
+
+    assert runner.max_at_once == 1
+    assert len(runner.sims) == 3
+    assert [p["pod_index"] for p in report.pods] == [1, 2, 3]
+    assert report.total_games == 6
+    assert report.pods_planned == 3 and report.stopped_early is False
+
+
+def test_compare_parallel_on_a_single_profile_host_runs_pods_one_after_another(
+    tmp_path, monkeypatch,
+):
+    """One Forge profile on the host: its pods run one at a time."""
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=3)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [Path("vendor/forge")])
+    runner = _overlap_counting_runner(_make_pod_stdout(1, 1))
+
+    report = cv.compare(
+        old_deck=OLD, new_deck=NEW,
+        bracket=3, games_per_pod=2, filler_pairs=3,
+        runner=runner,
+        out_dir=tmp_path / "_compare",
+        parallel=True, early_stop=False, suppress_seat_note=True,
+    )
+
+    assert runner.max_at_once == 1
+    assert len(report.pods) == 3 and report.total_games == 6
+
+
+def test_compare_parallel_with_one_runner_stops_early_without_an_extra_pod(
+    tmp_path, monkeypatch,
+):
+    """The one-runner path stops like the sequential one: once the verdict
+    is locked in, no further pod is started."""
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=5)
+    runner = _overlap_counting_runner(_make_pod_stdout(5, 0), sleep=0.01)
+
+    report = cv.compare(
+        old_deck=OLD, new_deck=NEW,
+        bracket=3, games_per_pod=5, filler_pairs=5,
+        runner=runner,
+        out_dir=tmp_path / "_compare",
+        parallel=True, early_stop=True, suppress_seat_note=True,
+    )
+
+    # 5-0, 5-0, 5-0: a lead of 15 with 10 games left after the third pod.
+    assert len(runner.sims) == 3
+    assert report.stopped_early is True
+    assert [p["pod_index"] for p in report.pods] == [1, 2, 3]
+    assert report.pods_planned == 5
 
 
 def test_compare_sequential_fallback_used_when_parallel_false(
@@ -1696,7 +1801,7 @@ def _make_scripted_executor():
             return self
 
         def submit(self, fn, *args, **kwargs):
-            pod_index = args[4]  # _run_one_pod(runner, pod, mode, gpp, i, n)
+            pod_index = args[0]  # _run_pod_isolated(i, pod)
             fut = SignalingFuture() if pod_index == 3 else Future()
             if pod_index != 4:
                 # Pods 0-3 are "in flight": RUNNING futures reject cancel().
@@ -1776,6 +1881,10 @@ def test_compare_parallel_early_stop_absorbs_in_flight_pod(tmp_path, monkeypatch
     ran: list[int] = []
 
     class FakeRunner:
+        # Bound to the first discovered profile, so the profile pool takes
+        # over (pods only run at the same time with a profile each).
+        forge_dir = Path("vendor/forge")
+
         def run(self, pod, *args, **kwargs):
             idx = next(
                 i for i in range(5) if f"Filler{2 * i} [B3].dck" in pod
@@ -1787,6 +1896,13 @@ def test_compare_parallel_early_stop_absorbs_in_flight_pod(tmp_path, monkeypatch
             )
 
     fake_runner = FakeRunner()
+    monkeypatch.setattr(
+        cv, "_discover_profiles",
+        lambda **_kw: [Path("vendor/forge")] + [
+            Path(f"vendor/forge{n}") for n in range(2, 6)
+        ],
+    )
+    monkeypatch.setattr(cv, "_runner_for", lambda _profile: fake_runner)
     monkeypatch.setattr(cv, "ThreadPoolExecutor", _make_scripted_executor())
 
     report = cv.compare(
@@ -1817,7 +1933,7 @@ def test_compare_parallel_early_stop_absorbs_in_flight_pod(tmp_path, monkeypatch
 
 
 # ---------------------------------------------------------------------------
-# forge_log_tail honesty under shared-profile parallel dispatch
+# forge_log_tail: every pod has its profile to itself, so the tail is its own
 # ---------------------------------------------------------------------------
 
 def _tail_capturing_runner(stdout, tail):
@@ -1841,18 +1957,16 @@ def _tail_capturing_runner(stdout, tail):
     return FakeRunner()
 
 
-def test_compare_parallel_replaces_forge_log_tail_with_marker(
+def test_compare_parallel_with_one_runner_keeps_real_forge_log_tail(
     tmp_path, monkeypatch,
 ):
-    """Parallel pods share ONE profile, so each pod's forge.log tail is an
-    interleaving of every concurrent pod — attribution would be wrong.
-    compare() must replace it with the explicit marker on EVERY pod."""
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
-
+    """parallel=True with one runner runs its pods one after another in
+    that runner's profile, so each pod's forge.log tail is its own and is
+    kept for post-mortems (it used to be replaced by a marker, when the
+    pods ran at the same time in one profile)."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     fr = _tail_capturing_runner(
-        _make_pod_stdout(1, 1),
-        "java.lang.NullPointerException — could be ANY concurrent pod's",
+        _make_pod_stdout(1, 1), "java.lang.NullPointerException in this pod",
     )
 
     cv.compare(
@@ -1865,7 +1979,7 @@ def test_compare_parallel_replaces_forge_log_tail_with_marker(
 
     assert len(fr.sims) == 2
     for sim in fr.sims:
-        assert sim.forge_log_tail == _PARALLEL_LOG_TAIL_MARKER
+        assert sim.forge_log_tail == "java.lang.NullPointerException in this pod"
 
 
 def test_compare_sequential_keeps_real_forge_log_tail(tmp_path, monkeypatch):
@@ -1932,8 +2046,7 @@ def test_format_summary_surfaces_pod_failures():
 # Recommendation #3 — per-worker Forge profiles for compare()'s parallel
 # dispatch. When >= 2 cwd-isolated profiles exist each worker gets its own,
 # so forge.log no longer collides and the REAL per-pod tail survives; with a
-# single profile we fall back to the bac47c1 shared-profile-with-blanking
-# behavior. These tests exercise the profile-ASSIGNMENT logic with fakes
+# single profile the pods run one after another in it. These tests exercise the profile-ASSIGNMENT logic with fakes
 # (this worktree has no vendor/forge install, so end-to-end parallel sims
 # can't run here — that needs the sim box).
 # ---------------------------------------------------------------------------
@@ -2006,7 +2119,7 @@ class _ExplodingRunner:
     pool may only supersede an injected runner that it can reproduce (see
     compare()'s ``runner_is_pool_covered``), so without this attribute the
     dispatch would — correctly — honor the injection and take the
-    shared-runner fallback instead of building the pool under test."""
+    one-runner fallback instead of building the pool under test."""
 
     forge_dir = Path("vendor/forge")
 
@@ -2021,10 +2134,8 @@ def test_compare_parallel_isolated_assigns_distinct_profile_per_worker(
 ):
     """Two profiles, two pods: each concurrent worker must get its OWN
     profile (never share), and — because the profile is isolated — the REAL
-    forge_log_tail must survive (no marker)."""
+    forge_log_tail must survive."""
     from pathlib import Path
-
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
@@ -2051,11 +2162,10 @@ def test_compare_parallel_isolated_assigns_distinct_profile_per_worker(
     }
     assert len(report.pods) == 2
     assert report.total_games == 4
-    # Real tail preserved on every pod — the marker never fires when isolated.
+    # Real tail preserved on every pod.
     assert len(tracker["sims"]) == 2
     for sim in tracker["sims"]:
         assert sim.forge_log_tail == "real pod tail"
-        assert sim.forge_log_tail != _PARALLEL_LOG_TAIL_MARKER
 
 
 def test_compare_parallel_isolated_pods_exceed_profiles_reuse_serially(
@@ -2096,15 +2206,13 @@ def test_compare_parallel_isolated_pods_exceed_profiles_reuse_serially(
     assert report.total_games == 6
 
 
-def test_compare_single_profile_fallback_blanks_tail_and_uses_shared_runner(
+def test_compare_single_profile_fallback_keeps_tail_and_uses_shared_runner(
     tmp_path, monkeypatch,
 ):
-    """One profile on the host: fall back to bac47c1's shared-profile path —
-    every pod uses the passed-in ``runner`` and forge_log_tail is blanked with
-    the marker. _runner_for must NOT be consulted (no isolated pool built)."""
+    """One profile on the host: every pod uses the passed-in ``runner``, one
+    after another, and keeps its own forge_log_tail. _runner_for must NOT be
+    consulted (no isolated pool built)."""
     from pathlib import Path
-
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [Path("vendor/forge")])
@@ -2113,10 +2221,7 @@ def test_compare_single_profile_fallback_blanks_tail_and_uses_shared_runner(
         raise AssertionError("fallback path must not provision isolated profiles")
 
     monkeypatch.setattr(cv, "_runner_for", _boom)
-    fr = _tail_capturing_runner(
-        _make_pod_stdout(1, 1),
-        "java.lang.NullPointerException — could be ANY concurrent pod's",
-    )
+    fr = _overlap_counting_runner(_make_pod_stdout(1, 1), tail="this pod's tail")
 
     cv.compare(
         old_deck=OLD, new_deck=NEW,
@@ -2126,10 +2231,11 @@ def test_compare_single_profile_fallback_blanks_tail_and_uses_shared_runner(
         parallel=True, early_stop=False,
     )
 
-    # Shared runner served both pods; each tail replaced by the marker.
+    # The shared runner served both pods, never two at once; real tails kept.
     assert len(fr.sims) == 2
+    assert fr.max_at_once == 1
     for sim in fr.sims:
-        assert sim.forge_log_tail == _PARALLEL_LOG_TAIL_MARKER
+        assert sim.forge_log_tail == "this pod's tail"
 
 
 def test_compare_multi_profile_host_honors_foreign_injected_runner(
@@ -2137,12 +2243,10 @@ def test_compare_multi_profile_host_honors_foreign_injected_runner(
 ):
     """Multiple profiles on the host, but the injected runner is NOT bound to
     any discovered profile (no matching ``forge_dir`` — e.g. a test double):
-    the pool cannot reproduce it, so compare() must take the shared-runner
-    fallback and route EVERY pod through the injection instead of silently
-    provisioning real profile runners. _runner_for must never be consulted,
-    and the shared-profile tail marker applies."""
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
-
+    the pool cannot reproduce it, so compare() must take the one-runner
+    fallback and route EVERY pod through the injection, one after another,
+    instead of silently provisioning real profile runners. _runner_for must
+    never be consulted."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
@@ -2155,7 +2259,7 @@ def test_compare_multi_profile_host_honors_foreign_injected_runner(
         )
 
     monkeypatch.setattr(cv, "_runner_for", _boom)
-    fr = _tail_capturing_runner(_make_pod_stdout(1, 1), "interleaved tail")
+    fr = _overlap_counting_runner(_make_pod_stdout(1, 1), tail="own tail")
 
     report = cv.compare(
         old_deck=OLD, new_deck=NEW,
@@ -2168,9 +2272,10 @@ def test_compare_multi_profile_host_honors_foreign_injected_runner(
     # The injected runner served both pods (nothing was discarded)...
     assert len(fr.sims) == 2
     assert report.total_games == 4
-    # ...on the shared-profile path, so each tail carries the marker.
+    # ...one at a time, so each pod keeps its own tail.
+    assert fr.max_at_once == 1
     for sim in fr.sims:
-        assert sim.forge_log_tail == _PARALLEL_LOG_TAIL_MARKER
+        assert sim.forge_log_tail == "own tail"
 
 
 def test_compare_customized_runner_on_pool_profile_is_not_superseded(
@@ -2179,12 +2284,10 @@ def test_compare_customized_runner_on_pool_profile_is_not_superseded(
     """The injected runner's forge_dir IS a discovered profile, but it
     carries a caller-pinned jar — NOT what locate()/for_profile would build
     for that profile. Coverage must fail on the jar mismatch: compare()
-    takes the shared-runner fallback and routes every pod through the
+    takes the one-runner fallback and routes every pod through the
     injection, so the caller's explicit jar/java choice is never silently
     replaced by default pool runners."""
     from pathlib import Path
-
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
@@ -2196,7 +2299,7 @@ def test_compare_customized_runner_on_pool_profile_is_not_superseded(
     runner_for, tracker = _make_profile_tracking_runner_factory("pool tail")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
 
-    fr = _tail_capturing_runner(_make_pod_stdout(1, 1), "interleaved tail")
+    fr = _overlap_counting_runner(_make_pod_stdout(1, 1), tail="own tail")
     fr.forge_dir = Path("vendor/forge")
     fr.forge_jar = Path("vendor/forge/forge-gui-desktop-1.6.50-pinned.jar")
     fr.java_path = Path("C:/custom/jdk/bin/java.exe")
@@ -2216,9 +2319,10 @@ def test_compare_customized_runner_on_pool_profile_is_not_superseded(
     # one to compare against, but it must never be dispatched).
     assert tracker["profiles_used"] == []
     assert tracker["distinct_profiles"] == set()
-    # Shared-profile path: each tail carries the marker.
+    # One pod at a time in the caller's profile: each tail is the pod's own.
+    assert fr.max_at_once == 1
     for sim in fr.sims:
-        assert sim.forge_log_tail == _PARALLEL_LOG_TAIL_MARKER
+        assert sim.forge_log_tail == "own tail"
 
 
 def test_compare_default_runner_for_secondary_profile_rotates_pool(
@@ -2231,8 +2335,6 @@ def test_compare_default_runner_for_secondary_profile_rotates_pool(
     so the pool starts at forge3, leaving vendor/forge untouched when
     enough other profiles exist for the concurrent workers."""
     from pathlib import Path
-
-    from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
@@ -2269,7 +2371,6 @@ def test_compare_default_runner_for_secondary_profile_rotates_pool(
     # Isolated path: the real tail survives on every pod.
     for sim in tracker["sims"]:
         assert sim.forge_log_tail == "real pod tail"
-        assert sim.forge_log_tail != _PARALLEL_LOG_TAIL_MARKER
 
 
 # ---------------------------------------------------------------------------
@@ -2313,7 +2414,7 @@ def _injected_for(profile):
     compare() only lets the per-worker pool supersede an injected runner it can
     REPRODUCE (``runner_is_pool_covered``), so the injection has to name a
     discovered profile — otherwise these tests would silently take the
-    shared-profile fallback and never build the pool under test.
+    one-runner fallback and never build the pool under test.
     """
     r = _ExplodingRunner()
     r.forge_dir = profile
@@ -2422,7 +2523,7 @@ def test_compare_parallel_releases_locks_when_a_pod_explodes(
     runner_for, _tracker = _make_profile_tracking_runner_factory("t")
 
     # The FIRST _runner_for call is compare()'s coverage probe (it must
-    # succeed, or the dispatch takes the shared-profile fallback and never
+    # succeed, or the dispatch takes the one-runner fallback and never
     # builds the pool). The pool build that follows — after the locks are
     # already held — is what blows up here.
     calls = {"n": 0}
@@ -2806,8 +2907,8 @@ def test_compare_all_profiles_busy_is_reachable_through_real_discovery(
 
 def test_compare_single_busy_profile_fails_instead_of_sharing_it(
         tmp_path, monkeypatch):
-    """One profile on the host, held by another sim: the shared-profile
-    fallback takes no lock, so it must not start there."""
+    """One profile on the host, held by another sim: the run must not
+    start there."""
     from commander_builder.forge_batch import ProfileLockError
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
@@ -2915,7 +3016,7 @@ def test_compare_timed_out_pod_counts_the_winless_decks_games(
     assert (report.old_stats.wins, report.old_stats.games) == (0, 2)
 
 
-# --- the sequential and shared-profile paths take the profile lock ----------
+# --- the sequential and one-runner paths take the profile lock --------------
 
 def _lock_watching_runner(profile, stdout, *, explode=False):
     """A caller-configured runner bound to ``profile`` (a real dir). Each
@@ -2984,8 +3085,8 @@ def test_compare_sequential_releases_the_lock_when_a_pod_raises(
 
 def test_compare_shared_profile_path_holds_the_profile_lock(
         tmp_path, monkeypatch):
-    """A caller-configured runner makes parallel compare() share that one
-    runner between its pods. The profile is still fenced against OTHER
+    """A caller-configured runner makes parallel compare() run its pods one
+    after another on that runner. The profile is fenced against OTHER
     runs for the whole dispatch."""
     cv = _fixture_world(tmp_path, monkeypatch)
     p1, p2 = _real_profiles(tmp_path, 2)

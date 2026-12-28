@@ -863,21 +863,6 @@ def _run_pod_games(runner, pod: list[str], games: int, run_kwargs: dict,
     return merged, info
 
 
-# Marker substituted for SimResult.forge_log_tail ONLY in the fallback
-# shared-profile case — i.e. when the host has a single Forge profile and
-# compare() must run every parallel pod inside it (see compare()'s parallel
-# dispatch). In that case the real tail is an interleaved mix of every
-# concurrent pod's log lines, so any stack trace in it may belong to a
-# DIFFERENT pod — an honest "unavailable" beats confidently-wrong
-# post-mortem data. When >= 2 profiles exist compare() now isolates each
-# worker on its OWN profile (recommendation #3) and the real per-pod tail
-# survives, so this marker never fires. See _run_one_pod's
-# ``shared_profile_parallel``. Tests assert on this exact string.
-_PARALLEL_LOG_TAIL_MARKER = (
-    "(forge.log tail unavailable under parallel dispatch - shared profile)"
-)
-
-
 def _run_one_pod(
     runner: ForgeRunner,
     pod: list[str],
@@ -887,37 +872,22 @@ def _run_one_pod(
     total_pods: int,
     *,
     intra_pod_abort: bool = True,
-    shared_profile_parallel: bool = False,
     pod_lead: "Optional[_CrossPodLead]" = None,
 ) -> dict:
     """Worker: run one Forge sim, parse, return a structured pod result.
 
     Pulled out of ``compare()``'s loop so the same code path can serve
-    both sequential (``parallel=False``) and threaded execution. MOSTLY
-    self-contained — decks and cache are only READ during a sim, so
-    concurrent calls don't race on those — but not wholly: Forge appends
-    to the shared profile's ``userdata/forge.log`` during every sim, so
-    concurrent invocations DO interleave in that one file (see
-    ``shared_profile_parallel`` below and the shared-profile comment at
-    ``compare()``'s parallel dispatch).
+    both sequential and threaded execution. Decks and cache are only READ
+    during a sim. Forge appends to its profile's ``userdata/forge.log``
+    during every sim, which is one reason ``compare()`` never lets two
+    pods run in one profile at the same time: every pod has its profile
+    to itself, so ``SimResult.forge_log_tail`` is always this pod's own.
 
     ``intra_pod_abort`` (Sprint 1C, default True) enables per-game
     abort: as soon as the in-pod margin exceeds the games left in this
     pod, the JVM is killed. We then synthesize the ``Match Result``
     line from observed per-game winners so log_parser can score the
     truncated run.
-
-    ``shared_profile_parallel`` (default False) tells the worker it is
-    running concurrently with sibling pods in the SAME Forge profile —
-    the FALLBACK case where the host has only one profile to share. In
-    that case ``SimResult.forge_log_tail`` — read from the shared
-    ``userdata/forge.log`` after the run — is an unattributable
-    interleaving of whichever pods happened to be running, so we replace
-    it with ``_PARALLEL_LOG_TAIL_MARKER`` rather than hand post-mortems
-    another pod's stack trace. Sequential mode AND the isolated
-    per-worker-profile path (recommendation #3, >= 2 profiles) both keep
-    the real tail, because in neither case does another pod write this
-    profile's forge.log while the sim runs.
     """
     print(
         f"--- Pod {pod_index + 1}/{total_pods} starting: {pod} ---",
@@ -947,14 +917,6 @@ def _run_one_pod(
         runner, pod, games_per_pod, run_kwargs, abort_state,
         label=f"Pod {pod_index + 1}/{total_pods}",
     )
-    if shared_profile_parallel:
-        # Every parallel pod shares ONE profile, so forge.log is a single
-        # file all the concurrent JVMs append to; the tail read after
-        # THIS pod finished is an interleaving of whichever pods were
-        # running and can't be attributed to this one. Replace it with an
-        # explicit marker so a post-mortem sees "unavailable" instead of
-        # (very plausibly) another pod's crash.
-        result.forge_log_tail = _PARALLEL_LOG_TAIL_MARKER
     stdout = result.stdout
     pod_aborted = bool(abort_state and abort_state.get("aborted"))
     timeout_salvaged = False
@@ -1047,8 +1009,9 @@ def _run_one_pod(
 
 def _lock_runner_profile(runner) -> list:
     """Take the profile lock behind ``runner`` for a run that uses that one
-    runner for every pod (the sequential path and the shared-profile
-    parallel path). Returns the held locks, for ``release_profile_pool``.
+    runner for every pod (the one-runner path of a ``parallel=True``
+    call; its pods run one after another). Returns the held locks, for
+    ``release_profile_pool``.
 
     WHY: only the isolated parallel path used to lock, so a one-pod or
     ``parallel=False`` compare() and a second sim job could both write the
@@ -1132,10 +1095,13 @@ def compare(
     vendor/forge while a soak occupies it) is respected rather than
     silently mapped back to vendor/forge. Any other runner (a test
     double, a custom java/pinned-jar runner, a custom-profile runner)
-    forces the shared-runner dispatch path so caller-configured behavior
-    is never silently discarded.
+    forces the one-runner path, where the pods run one after another on
+    that runner, so caller-configured behavior is never silently
+    discarded and two Forge processes never share its profile.
 
-    ``parallel`` (default True) dispatches multi-pod runs concurrently.
+    ``parallel`` (default True) dispatches multi-pod runs concurrently
+    when the host has a Forge profile for each concurrent pod; with one
+    profile (or a caller-configured runner) the pods run one after another.
     Pods are I/O-bound (each spawns a Forge JVM as a subprocess) so a
     threaded executor is sufficient; the GIL is released while the
     subprocess executes. With 2 filler pairs on a 4-core machine,
@@ -1295,10 +1261,10 @@ def compare(
             flush=True,
         )
 
-    # Dispatch pods. With parallel=True we run all pods concurrently in
-    # a threadpool — each one spawns its own Forge subprocess so the
-    # GIL doesn't bottleneck. With parallel=False (or len(pods)==1) we
-    # run sequentially for deterministic logging / test stability.
+    # Dispatch pods. With parallel=True and a Forge profile per worker we
+    # run pods concurrently in a threadpool — each one spawns its own
+    # Forge subprocess so the GIL doesn't bottleneck. With one profile,
+    # parallel=False or len(pods)==1 the pods run one after another.
     #
     # Aggregation happens as each pod completes (instead of in a
     # second pass after all pods finish) so the early-stop check can
@@ -1430,11 +1396,32 @@ def compare(
         except Exception:  # noqa: BLE001 - telemetry must never break a sim
             pass
 
+    def _run_pods_in_turn(seq_runner) -> None:
+        """Run every pod on ``seq_runner``, one after another, stopping
+        once the verdict is locked in. The caller holds the profile lock."""
+        for i, pod in enumerate(pods):
+            _absorb(
+                _run_one_pod(seq_runner, pod, mode, games_per_pod, i, len(pods),
+                             pod_lead=pod_lead),
+            )
+            _fire_progress()
+            remaining = len(pods) - len(completed_pods)
+            # Only flag early-stop when there are still pods we can
+            # actually skip; otherwise the decisive check just
+            # confirms we ran the planned number.
+            if remaining > 0 and _check_early_stop():
+                report.stopped_early = True
+                print(
+                    f"--- Early stop: verdict locked in, "
+                    f"skipped {remaining} remaining pod(s) ---",
+                    flush=True,
+                )
+                break
+
     if use_parallel:
         workers = max_workers or min(len(pods), os.cpu_count() or 4)
-        # PER-WORKER FORGE PROFILES (recommendation #3) — retire the
-        # shared-profile forge.log collision that bac47c1 could only work
-        # AROUND by blanking forge_log_tail.
+        # PER-WORKER FORGE PROFILES (recommendation #3): pods run at the
+        # same time only when each has a Forge profile of its own.
         #
         # run_ab_batch / run_ab_parallel already refuse to let two Forge
         # instances share a profile ("they'd collide on the deck dir, cache,
@@ -1476,8 +1463,8 @@ def compare(
         # carrying a custom java or a caller-pinned jar — like any test
         # double, or a runner bound to a profile outside the vendor/ layout —
         # embodies caller behavior the pool cannot reproduce and must never
-        # be silently ignored: take the shared-runner fallback so every pod
-        # runs through it.
+        # be silently ignored: take the one-runner fallback so every pod
+        # runs through it, one after another.
         #
         # When the injection IS a default runner for a NON-primary profile
         # (for_profile(vendor/forgeN) — e.g. deliberately steering clear of
@@ -1512,8 +1499,7 @@ def compare(
             runner_is_pool_covered and len(profiles) == 1
             and is_profile_locked(profiles[0])
         ):
-            # One profile on this host and another sim is in it: the
-            # shared-profile fallback below takes no lock, so say so
+            # One profile on this host and another sim is in it: say so
             # instead of writing into a live JVM's profile.
             raise ProfileLockError(_all_locked_message(profiles))
         free_runners: "Optional[queue.Queue]" = None
@@ -1568,25 +1554,22 @@ def compare(
                 flush=True,
             )
         else:
-            # FALLBACK — a single Forge profile on this host (the common
+            # FALLBACK: a single Forge profile on this host (the common
             # single-install box, and every offline test), OR an injected
             # runner the pool can't reproduce (see runner_is_pool_covered
-            # above). Keep bac47c1's
-            # behavior exactly: run every pod concurrently in the one shared
-            # profile passed as ``runner`` and blank forge_log_tail, because a
-            # per-pod tail read from one shared forge.log is still an
-            # unattributable interleaving. With one profile run_ab_parallel
-            # likewise degenerates to a single serial chunk — we mirror that
-            # "don't synthesize profiles you don't have" decision here.
+            # above). There is one runner, so one profile, and two Forge
+            # processes must never share a profile: the pods run one after
+            # another on ``runner`` (2026-12-28; they used to run at the
+            # same time inside that profile). With one profile
+            # run_ab_parallel likewise runs a single serial chunk.
             #
-            # The one shared profile is still fenced against OTHER runs for
-            # the whole dispatch (released by the ``finally`` below).
+            # The profile is fenced against OTHER runs for the whole
+            # dispatch (released by the ``finally`` below).
             if not runner_profile_locked:
                 profile_locks = _lock_runner_profile(runner)
             print(
-                f"\n--- Dispatching {len(pods)} pods in parallel "
-                f"(workers={workers}, shared Forge profile - real forge.log "
-                f"tail unavailable) ---",
+                f"\n--- Running {len(pods)} pods one after another "
+                f"(one Forge profile for this run) ---",
                 flush=True,
             )
 
@@ -1595,84 +1578,73 @@ def compare(
             WHOLE sim, then return it. Bracketing get()/put() around the entire
             _run_one_pod call keeps the profile exclusively held across its full
             lifetime — deck read -> forge.log write -> tail read — so no sibling
-            pod ever touches this forge.log concurrently. That exclusivity is
-            exactly why shared_profile_parallel=False here: the tail this pod
-            reads is genuinely its own."""
+            pod ever touches this forge.log concurrently, and the tail this
+            pod reads is its own."""
             assert free_runners is not None  # only called on the isolated path
             pooled = free_runners.get()
             try:
                 return _run_one_pod(
                     pooled, pod, mode, games_per_pod, i, len(pods),
-                    shared_profile_parallel=False, pod_lead=pod_lead,
+                    pod_lead=pod_lead,
                 )
             finally:
                 free_runners.put(pooled)
 
         try:
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                if isolated:
-                    # Each pod acquires its own profile from the free-runner queue
-                    # inside _run_pod_isolated (per-worker, distinct, real tail).
+            if not isolated:
+                _run_pods_in_turn(runner)
+            else:
+                with ThreadPoolExecutor(max_workers=workers) as ex:
+                    # Each pod takes its own profile from the free-runner queue
+                    # inside _run_pod_isolated (one profile per worker, real tail).
                     futures = {
                         ex.submit(_run_pod_isolated, i, pod): i
                         for i, pod in enumerate(pods)
                     }
-                else:
-                    # Shared-profile fallback: every pod uses the one ``runner`` and
-                    # blanks its tail. Submit shape (positional pod_index at args[4])
-                    # is load-bearing for the scripted-executor drain test.
-                    futures = {
-                        ex.submit(
-                            _run_one_pod, runner, pod, mode, games_per_pod, i, len(pods),
-                            shared_profile_parallel=True, pod_lead=pod_lead,
-                        ): i
-                        for i, pod in enumerate(pods)
-                    }
-                # `stop_decided` latches the first decisive verdict so late
-                # absorptions can't re-trigger (or un-trigger) the early-stop
-                # decision: after the cancel sweep every future is done,
-                # running, or cancelled — there is nothing left to cancel, and
-                # nothing restarts a cancelled future.
-                stop_decided = False
-                for fut in as_completed(futures):
-                    if fut.cancelled():
-                        # Cancelled == never started (Future.cancel() only
-                        # succeeds on not-yet-running futures), so there is no
-                        # result to absorb — and .result() would raise
-                        # CancelledError. Skipping here can't misalign the
-                        # report: _absorb keys completed_pods on each result's
-                        # OWN pod_index, so absent indices simply don't appear.
-                        continue
-                    _absorb(fut.result())
-                    _fire_progress()
-                    if stop_decided or not _check_early_stop():
-                        continue
-                    # Verdict locked in. Cancel any still-QUEUED pods —
-                    # already-running pods can't be interrupted (the Forge
-                    # subprocess won't honor a thread cancel), so their full
-                    # wall-clock cost is paid regardless of what we do next.
-                    # That is exactly why we do NOT `break` here: the old
-                    # break-out still blocked on the executor's shutdown join
-                    # for as long as the in-flight JVMs took, but silently
-                    # threw their fully-played games away. Keep draining
-                    # as_completed instead and absorb in-flight pods through
-                    # the same _absorb path (same failure classification, same
-                    # seat/pod-index bookkeeping) when they land.
-                    stop_decided = True
-                    canceled = sum(1 for f in futures if f.cancel())
-                    if canceled:
-                        report.stopped_early = True
-                        print(
-                            f"--- Early stop: verdict locked in, canceled "
-                            f"{canceled} pending pod(s); draining pods already "
-                            f"in flight ---",
-                            flush=True,
-                        )
+                    # `stop_decided` latches the first decisive verdict so late
+                    # absorptions can't re-trigger (or un-trigger) the early-stop
+                    # decision: after the cancel sweep every future is done,
+                    # running, or cancelled — there is nothing left to cancel, and
+                    # nothing restarts a cancelled future.
+                    stop_decided = False
+                    for fut in as_completed(futures):
+                        if fut.cancelled():
+                            # Cancelled == never started (Future.cancel() only
+                            # succeeds on not-yet-running futures), so there is no
+                            # result to absorb — and .result() would raise
+                            # CancelledError. Skipping here can't misalign the
+                            # report: _absorb keys completed_pods on each result's
+                            # OWN pod_index, so absent indices simply don't appear.
+                            continue
+                        _absorb(fut.result())
+                        _fire_progress()
+                        if stop_decided or not _check_early_stop():
+                            continue
+                        # Verdict locked in. Cancel any still-QUEUED pods —
+                        # already-running pods can't be interrupted (the Forge
+                        # subprocess won't honor a thread cancel), so their full
+                        # wall-clock cost is paid regardless of what we do next.
+                        # That is exactly why we do NOT `break` here: the old
+                        # break-out still blocked on the executor's shutdown join
+                        # for as long as the in-flight JVMs took, but silently
+                        # threw their fully-played games away. Keep draining
+                        # as_completed instead and absorb in-flight pods through
+                        # the same _absorb path (same failure classification, same
+                        # seat/pod-index bookkeeping) when they land.
+                        stop_decided = True
+                        canceled = sum(1 for f in futures if f.cancel())
+                        if canceled:
+                            report.stopped_early = True
+                            print(
+                                f"--- Early stop: verdict locked in, canceled "
+                                f"{canceled} pending pod(s); draining pods already "
+                                f"in flight ---",
+                                flush=True,
+                            )
         finally:
             # Release on EVERY exit path — clean finish, early-stop
             # cancel sweep, or an exception out of a pod — so a crashed
-            # run can never brick a profile for the next sim. No-op when
-            # the shared-profile fallback took no locks at all.
+            # run can never brick a profile for the next sim.
             release_profile_pool(profile_locks)
     else:
         # Same fence as the parallel paths: hold the profile lock while the
@@ -1682,24 +1654,7 @@ def compare(
             runner, seq_locks = _checkout_sequential_runner(
                 runner, injected_runner is None)
         try:
-            for i, pod in enumerate(pods):
-                _absorb(
-                    _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
-                                 pod_lead=pod_lead),
-                )
-                _fire_progress()
-                remaining = len(pods) - len(completed_pods)
-                # Only flag early-stop when there are still pods we can
-                # actually skip; otherwise the decisive check just
-                # confirms we ran the planned number.
-                if remaining > 0 and _check_early_stop():
-                    report.stopped_early = True
-                    print(
-                        f"--- Early stop: verdict locked in, "
-                        f"skipped {remaining} remaining pod(s) ---",
-                        flush=True,
-                    )
-                    break
+            _run_pods_in_turn(runner)
         finally:
             release_profile_pool(seq_locks)
 
