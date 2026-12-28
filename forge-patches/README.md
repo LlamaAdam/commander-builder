@@ -30,6 +30,7 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
 | `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey`, `TokenAi.checkPhaseRestrictions` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, such cards are no longer skipped as unplayable, and their token ability is used in the AI's own second main phase. |
 | `0007-ai-plan-the-turn.patch` | `CbAi`, `AiController.chooseSpellAbilitiesToPlayFromList`, `ComputerUtil.castPermanentInMain1`, `ComputerUtilAbility` | Fix `plan` (EXPERIMENTAL, off unless named; `1` does not include it): in its own main phases the AI picks a set of plays for the mana it has instead of the first play it approves of. Measured in `sim-ai.yml` run 8 and not adopted; see "`plan` (0007)" below. |
+| `0008-ai-combo-pieces.patch` | `CbAi`, `AiController.getSpellAbilityToPlay` and `canPlaySa`, `ComputerUtil`, `ComputerUtilAbility` | Fix `combo` (EXPERIMENTAL, off unless named; `1` does not include it): the AI may cast own-library tutors, draw-then-discard spells and sacrifice-outlet creatures that Forge marks `AI:RemoveDeck:All`, and uses a "sacrifice a creature:" outlet in its own main phase when a drain payoff or a draw makes the sacrifice pay. Not adopted; see "`combo` (0008)" below. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
@@ -209,6 +210,38 @@ Batch 1 over 79 games. Read neither as a verdict: three earlier compares
 of this pair on earlier versions of the fixes gave 27 - 26, 27 - 23 and
 31 - 18 for Current. A margin of that size, in either direction, is what
 this pair produces from one run to the next.
+
+### `combo` (0008): experimental, not adopted
+
+Written 2026-12-28 for two combo decks (Green Gobby, Chatterfang). The
+decision log showed their key cards were never cast: some are marked
+`AI:RemoveDeck:All` in Forge's card scripts and are filtered out before
+the AI is asked, others (sacrifice outlets) are refused by the AI's "a
+sacrifice is a loss" rule.
+
+With `-Dcb.ai=combo` (`COMMANDER_BUILDER_FORGE_AI=combo`, or added to a
+list such as `engines,commander,paylife,combo`):
+
+- Three kinds of `AI:RemoveDeck:All` card stay among the candidate plays:
+  an own-library tutor with no target, a draw-then-discard spell, a
+  creature with a "sacrifice a creature:" ability.
+- A "sacrifice a creature:" outlet is used in the AI's own main phase
+  when the tokens alone are lethal through a drain payoff, as a trial
+  once a turn with three or more tokens, every time a dead creature
+  returns as a token, or when the sacrifice draws or tutors.
+- A token is sacrificed first; never the commander, a payoff or an
+  outlet. At most 300 sacrifices a turn; a life-costing outlet stops at
+  10 life.
+
+Measured locally, 8 games per arm, same seeds: the AI cast and used the
+cards (Faithless Looting 3 of 4 seen against 0 of 2; in a test list
+stacked with the pieces Viscera Seer 3 of 3 cast and 11 activations
+against none), no exception in any log, and neither deck won more. Eight
+games cannot show a win-rate change in either direction, the drain
+payoffs themselves are still held in hand, and the altars (mana
+abilities) are not used for loops. Not part of `1` until a larger run
+shows a gain.
+
 
 ### `plan` (0007): experimental, not adopted
 

@@ -1,0 +1,414 @@
+diff --git a/forge-ai/src/main/java/forge/ai/AiController.java b/forge-ai/src/main/java/forge/ai/AiController.java
+index 3cc79c04..1f00a1a5 100644
+--- a/forge-ai/src/main/java/forge/ai/AiController.java
++++ b/forge-ai/src/main/java/forge/ai/AiController.java
+@@ -1037,6 +1037,14 @@ public class AiController {
+         if (!sa.canCastTiming(player)) {
+             return AiPlayDecision.TimingRestrictions;
+         }
++        // commander-builder (-Dcb.ai=combo, 2026-12-28): a sacrifice outlet with a payoff or a card for the token
++        // is answered before the effect's own rule ("a sacrifice is a loss") is asked
++        if (CbAi.combo(player)) {
++            final AiPlayDecision combo = CbAi.comboVerdict(player, sa);
++            if (combo != null) {
++                return combo;
++            }
++        }
+ 
+         final Card card = sa.getHostCard();
+ 
+@@ -2029,8 +2037,10 @@ public class AiController {
+             final Card h = spellAbility.getHostCard();
+             // commander-builder (-Dcb.ai, 2026-12-20): a pay-life-on-entry card is playable once the AI picks an
+             // amount; with too little life to pay anything it stays in hand, as in stock
+-            final boolean lifted = CbAi.fix("paylife", player) && CbAi.paysLifeOnEntry(h)
+-                    && (h.isInPlay() || CbAi.lifeToPayOnEntry(player) > 0);
++            // commander-builder (-Dcb.ai=combo, 2026-12-28): tutors, looting and sacrifice outlets have a rule
++            final boolean lifted = (CbAi.fix("paylife", player) && CbAi.paysLifeOnEntry(h)
++                    && (h.isInPlay() || CbAi.lifeToPayOnEntry(player) > 0))
++                    || (CbAi.combo(player) && CbAi.comboLifts(h));
+             return h != null && ((ComputerUtilCard.isCardRemAIDeck(h) && !flatMc && !lifted) || ComboAssembly.deadOnArrival(player, spellAbility)
+                     || (flatMc && LoopRunner.held(player, spellAbility))
+                     || (flatMc && SurpriseEntry.isEntryAbility(spellAbility) && !SurpriseEntry.offered(player, spellAbility))
+diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
+index df478b58..bd02e859 100644
+--- a/forge-ai/src/main/java/forge/ai/CbAi.java
++++ b/forge-ai/src/main/java/forge/ai/CbAi.java
+@@ -4,6 +4,7 @@ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.HashSet;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Set;
+ 
+ import forge.card.CardType;
+@@ -11,12 +12,20 @@ import forge.card.mana.ManaCost;
+ import forge.game.Game;
+ import forge.game.ability.ApiType;
+ import forge.game.card.Card;
++import forge.game.card.CardCollection;
++import forge.game.card.CardLists;
++import forge.game.cost.Cost;
++import forge.game.cost.CostPart;
++import forge.game.cost.CostPayLife;
++import forge.game.cost.CostSacrifice;
+ import forge.game.phase.PhaseHandler;
+ import forge.game.phase.PhaseType;
+ import forge.game.replacement.ReplacementEffect;
+ import forge.game.replacement.ReplacementType;
+ import forge.game.player.Player;
+ import forge.game.spellability.SpellAbility;
++import forge.game.trigger.Trigger;
++import forge.game.trigger.TriggerType;
+ import forge.game.zone.ZoneType;
+ 
+ /**
+@@ -28,7 +37,8 @@ import forge.game.zone.ZoneType;
+  * ability: one {@code AiDecision: {json}} line per turn, phase, play and verdict, printed by the sim after
+  * each game. It only reads; no decision changes.</li>
+  * <li>{@code -Dcb.ai=1} turns every AI fix of the series on; {@code -Dcb.ai=name,name} turns on only the
+- * named ones, so each fix can be measured alone against the same jar. The names are the arguments of
++ * named ones (the experimental "plan" and "combo" only when named), so each fix can be measured alone against the
++ * same jar. The names are the arguments of
+  * {@link #fix(String, Player)} at each changed place. {@code -Dcb.ai.only=<text>} limits them to players
+  * whose name contains the text.</li>
+  * </ul>
+@@ -406,6 +416,308 @@ public final class CbAi {
+         }
+     }
+ 
++    // ------------------------------------------------------------------------------------------------------
++    // Fix "combo" (2026-12-28): the pieces of a sacrifice deck and three kinds of card the AI never casts.
++    // WHY: the decision log of an aristocrats deck (Chatterfang) shows its sacrifice outlets refused every time
++    // they are asked (Yawgmoth 74 times, Warren Soultrader 40, Deadly Dispute 74 in 8 games): each ability's own
++    // rule is "a sacrifice is a loss". With a drain payoff out (Blood Artist, Zulaport Cutthroat) or a card for the
++    // token it is not. Upstream also marks some cards AI:RemoveDeck:All, which removes them from the AI's candidate
++    // plays altogether; three patterns among them have a rule here and are let back in.
++    // Named only: "1" leaves it off until it has been measured in the sim-ai matrix.
++    // It reads the battlefield only, never hidden cards, and adds no mana.
++    // ------------------------------------------------------------------------------------------------------
++
++    /** Sacrifices one turn may approve for a drain loop: three opponents at 40 life need 120. */
++    private static final int COMBO_MAX_SACRIFICES = 300;
++    /** With this many tokens and a drain payoff the AI tries one sacrifice a turn, to see if it pays for itself. */
++    private static final int COMBO_PROBE_TOKENS = 3;
++    /** A sacrifice outlet that also costs life is left alone at this life total or below. */
++    private static final int COMBO_MIN_LIFE = 10;
++    /** Per player id: game id, turn, tokens before the last approved drain sacrifice, sacrifices approved this turn. */
++    private static final Map<Integer, int[]> COMBO_STATE = new java.util.concurrent.ConcurrentHashMap<>();
++
++    /** "combo" is experimental like "plan": on only when named. */
++    public static boolean combo(final Player ai) {
++        return FIXES.contains("combo") && fix("combo", ai);
++    }
++
++    /**
++     * Whether a card marked AI:RemoveDeck:All stays among the AI's candidate plays while the fix is on:
++     * a tutor for any card of its own library (Vampiric Tutor, Diabolic Intent), a looting spell (Faithless
++     * Looting) and a creature that is a sacrifice outlet (Viscera Seer).
++     */
++    public static boolean comboLifts(final Card card) {
++        if (card == null) {
++            return false;
++        }
++        try {
++            for (final SpellAbility sa : card.getSpellAbilities()) {
++                if (sa.isSpell() && (isOwnLibraryTutor(sa) || isLooting(sa))) {
++                    return true;
++                }
++                if (card.isCreature() && sa.isActivatedAbility() && !sa.isManaAbility() && creatureSacrifice(sa) != null) {
++                    return true;
++                }
++            }
++        } catch (final RuntimeException e) {
++            // an unreadable script keeps the stock answer
++        }
++        return false;
++    }
++
++    /** "Search your library for a card" into the hand or onto the library, with no target and no other player. */
++    static boolean isOwnLibraryTutor(final SpellAbility sa) {
++        if (sa.getApi() != ApiType.ChangeZone || sa.usesTargeting() || sa.hasParam("IsCurse")
++                || sa.hasParam("DefinedPlayer") || !"Library".equals(sa.getParam("Origin"))
++                || !"Card".equals(sa.getParam("ChangeType"))) {
++            return false;
++        }
++        final String to = sa.getParamOrDefault("Destination", "");
++        return "Hand".equals(to) || "Library".equals(to);
++    }
++
++    /** "Draw cards, then discard cards": the caster alone, no target. */
++    static boolean isLooting(final SpellAbility sa) {
++        final SpellAbility sub = sa.getSubAbility();
++        return sa.getApi() == ApiType.Draw && !sa.usesTargeting() && sub != null && sub.getApi() == ApiType.Discard
++                && "You".equals(sub.getParamOrDefault("Defined", "You"));
++    }
++
++    /** The "sacrifice a creature" part of a cost (one creature, not the source itself), or null. */
++    static CostSacrifice creatureSacrifice(final SpellAbility sa) {
++        final Cost cost = sa == null ? null : sa.getPayCosts();
++        if (cost == null) {
++            return null;
++        }
++        for (final CostPart part : cost.getCostParts()) {
++            if (part instanceof CostSacrifice && !part.payCostFromSource() && "1".equals(part.getAmount())
++                    && part.getType() != null && part.getType().contains("Creature")) {
++                return (CostSacrifice) part;
++            }
++        }
++        return null;
++    }
++
++    /** With the fix on, a "sacrifice a creature" cost is paid with {@link #comboFodder}. */
++    public static boolean sacrificesFodder(final Player ai, final SpellAbility sa) {
++        return combo(ai) && creatureSacrifice(sa) != null;
++    }
++
++    /** The tokens the AI could give up for this cost. */
++    private static CardCollection tokensFor(final Player ai, final SpellAbility sa, final CostSacrifice part) {
++        final CardCollection tokens = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield),
++                part.getType().split(";"), ai, sa.getHostCard(), sa);
++        tokens.removeIf(c -> !c.isToken() || !c.canBeSacrificedBy(sa, false));
++        return tokens;
++    }
++
++    /**
++     * What a trigger does for the AI when one of its own creatures dies or is sacrificed: 1 when each opponent
++     * loses life (Zulaport Cutthroat, Bastion of Remembrance, Mirkwood Bats), 2 when one chosen player does (Blood
++     * Artist), 0 for every other trigger. Read from the script, not from a list of names.
++     */
++    static int drainKind(final Card host, final Trigger t) {
++        final String valid = t.getParamOrDefault("ValidCard", "");
++        final boolean dies = t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin"))
++                && "Graveyard".equals(t.getParam("Destination"));
++        if (!dies && t.getMode() != TriggerType.Sacrificed) {
++            return 0;
++        }
++        boolean mine = false; // one alternative of ValidCard is a creature or token that may be the AI's own
++        for (final String one : valid.split(",")) {
++            mine |= (one.contains("Creature") || one.contains("token")) && !one.contains("OppCtrl");
++        }
++        final String effect = t.hasParam("Execute") ? host.getSVar(t.getParam("Execute")) : "";
++        if (!mine || !(effect.contains("LoseLife") || effect.contains("DealDamage"))) {
++            return 0;
++        }
++        return effect.contains("Opponent") ? 1 : effect.contains("ValidTgts") ? 2 : 0;
++    }
++
++    /** How many triggers of each {@link #drainKind} the AI's permanents have: [0] each opponent, [1] one player. */
++    static int[] drainPerDeath(final Player ai) {
++        final int[] drain = new int[2];
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            for (final Trigger t : c.getTriggers()) {
++                final int kind = drainKind(c, t);
++                if (kind > 0) {
++                    drain[kind - 1]++;
++                }
++            }
++        }
++        return drain;
++    }
++
++    /** A permanent that takes life from the opponents when a creature dies: one half of a sacrifice deck. */
++    public static boolean isDrainPayoff(final Card card) {
++        if (card == null || !card.isPermanent()) {
++            return false;
++        }
++        for (final Trigger t : card.getTriggers()) {
++            if (drainKind(card, t) > 0) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Whether a creature of the AI that dies is replaced by a creature token: a "dies: create a token" trigger whose
++     * token is a creature, or is any token while a "tokens you create come with a creature token" replacement is out
++     * (Pitiless Plunderer's Treasure next to Chatterfang). With a sacrifice outlet that is a loop.
++     */
++    static boolean deathRefills(final Player ai) {
++        boolean anyToken = false;
++        boolean creatureToken = false;
++        boolean addsCreature = false;
++        for (final Card c : ai.getCardsIn(ZoneType.Battlefield)) {
++            for (final Trigger t : c.getTriggers()) {
++                final String effect = t.hasParam("Execute") ? c.getSVar(t.getParam("Execute")) : "";
++                if (t.getMode() == TriggerType.ChangesZone && "Graveyard".equals(t.getParam("Destination"))
++                        && t.getParamOrDefault("ValidCard", "").contains("Creature")
++                        && t.getParamOrDefault("ValidCard", "").contains("YouCtrl")
++                        && effect.contains("DB$ Token")) {
++                    anyToken = true;
++                    creatureToken |= effect.matches(".*TokenScript\\$ [a-z]+_\\d+_\\d+_.*");
++                }
++            }
++            for (final ReplacementEffect re : c.getReplacementEffects()) {
++                addsCreature |= re.getMode() == ReplacementType.CreateToken && re.hasParam("ReplaceWith")
++                        && c.getSVar(re.getParam("ReplaceWith")).contains("AddToken");
++            }
++        }
++        return creatureToken || (anyToken && addsCreature);
++    }
++
++    /** A creature the sacrifice deck is built on: never given up for a cost while the fix chooses. */
++    private static boolean isSacrificeEngine(final Card c) {
++        if (c.isCommander() || isDrainPayoff(c)) {
++            return true;
++        }
++        for (final Trigger t : c.getTriggers()) {
++            final String effect = t.hasParam("Execute") ? c.getSVar(t.getParam("Execute")) : "";
++            if (t.getMode() == TriggerType.ChangesZone && "Graveyard".equals(t.getParam("Destination"))
++                    && effect.contains("DB$ Token")) {
++                return true;
++            }
++        }
++        for (final SpellAbility sa : c.getSpellAbilities()) {
++            if (sa.isActivatedAbility() && creatureSacrifice(sa) != null) {
++                return true; // an outlet
++            }
++        }
++        return false;
++    }
++
++    /**
++     * What to give up for a "sacrifice a creature" cost: the token the AI misses least; without a token the
++     * cheapest creature that is not part of the engine; {@code null} when there is neither (the stock choice).
++     */
++    public static Card comboFodder(final Player ai, final SpellAbility sa, final Iterable<Card> candidates) {
++        Card best = null;
++        int bestValue = Integer.MAX_VALUE;
++        for (final Card c : candidates) {
++            if (c == sa.getHostCard() || (!c.isToken() && (!c.isCreature() || isSacrificeEngine(c)))) {
++                continue;
++            }
++            final int value = ManaSacrifice.sacrificeValue(ai, c) + (c.isToken() ? 0 : 100000);
++            if (value < bestValue) {
++                bestValue = value;
++                best = c;
++            }
++        }
++        return best;
++    }
++
++    private static boolean drawsOrTutors(final SpellAbility sa) {
++        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
++            if (part.getApi() == ApiType.Draw && "You".equals(part.getParamOrDefault("Defined", "You"))) {
++                return true;
++            }
++            if (isOwnLibraryTutor(part)) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * The answer of the fix for one play, before the stock rule of its effect is asked; {@code null}: no opinion.
++     * <ul>
++     * <li>"Sacrifice a creature:" with a token to give and nothing that must be targeted, in the AI's own main
++     * phase with an empty stack:
++     *   <ul>
++     *   <li>with a drain payoff out, an activated ability is used when the tokens alone take the last life of
++     *   every opponent, or once a turn in the second main phase as a trial with three or more tokens, and again
++     *   for as long as the tokens do not get fewer (the sacrifice paid for itself: a loop); when a creature that
++     *   dies comes back as a token ({@link #deathRefills}) it is used every time, also with a spare creature;</li>
++     *   <li>a spell or ability that draws or tutors for it is used, an ability once a turn.</li>
++     *   </ul></li>
++     * </ul>
++     * Mana abilities (the altars) are left to the payment code. A cost of X creatures and an ability that needs a
++     * target (Chatterfang's own) are left to the stock rules.
++     */
++    public static AiPlayDecision comboVerdict(final Player ai, final SpellAbility sa) {
++        try {
++            final Card host = sa.getHostCard();
++            if (host == null || sa.isTrigger() || sa.isManaAbility() || !(sa.isSpell() || sa.isActivatedAbility())) {
++                return null;
++            }
++            final Game game = ai.getGame();
++            final PhaseHandler ph = game.getPhaseHandler();
++            final boolean ownMain = ph.isPlayerTurn(ai) && (ph.is(PhaseType.MAIN1) || ph.is(PhaseType.MAIN2))
++                    && game.getStack().isEmpty();
++            final CostSacrifice sac = creatureSacrifice(sa);
++            if (sac == null || !ownMain || (sa.usesTargeting() && sa.getMinTargets() > 0)) {
++                return null;
++            }
++            final int tokens = tokensFor(ai, sa, sac).size();
++            final int[] drain = sa.isActivatedAbility() ? drainPerDeath(ai) : new int[2];
++            // a loop needs no token to start: the first creature given up comes back as one
++            final boolean refills = drain[0] + drain[1] > 0 && deathRefills(ai);
++            if (tokens == 0 && !(refills && comboFodder(ai, sa, ai.getCreaturesInPlay()) != null)) {
++                return null;
++            }
++            for (final CostPart part : sa.getPayCosts().getCostParts()) {
++                if (part instanceof CostPayLife && ai.getLife() <= COMBO_MIN_LIFE) {
++                    return null;
++                }
++            }
++            boolean play = false;
++            if (drain[0] + drain[1] > 0) {
++                int[] st = COMBO_STATE.get(ai.getId());
++                if (st == null || st[0] != game.getId() || st[1] != ph.getTurn()) {
++                    st = new int[] { game.getId(), ph.getTurn(), 0, 0 };
++                    COMBO_STATE.put(ai.getId(), st);
++                }
++                int mostLife = 0;
++                for (final Player opp : ai.getOpponents()) {
++                    mostLife = Math.max(mostLife, opp.getLife());
++                }
++                final boolean lethal = drain[0] > 0 && drain[0] * tokens >= mostLife;
++                final boolean loop = refills || (st[3] > 0 && tokens >= st[2]);
++                final boolean trial = st[3] == 0 && tokens >= COMBO_PROBE_TOKENS && ph.is(PhaseType.MAIN2);
++                if ((lethal || loop || trial) && st[3] < COMBO_MAX_SACRIFICES) {
++                    st[2] = tokens;
++                    st[3]++;
++                    play = true;
++                }
++            }
++            if (!play && tokens > 0 && drawsOrTutors(sa) && (sa.isSpell() || sa.getActivationsThisTurn() == 0)) {
++                play = true;
++            }
++            if (!play) {
++                return null;
++            }
++            if (sa.usesTargeting()) {
++                sa.resetTargets(); // "up to one target": none
++            }
++            return AiPlayDecision.WillPlay;
++        } catch (final RuntimeException e) {
++            return null; // the stock rule decides
++        }
++    }
++
+     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
+     public static List<String> drain() {
+         synchronized (lines) {
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+index 7d6a2eaa..55f0ae30 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
+@@ -623,6 +623,11 @@ public class ComputerUtil {
+ 
+         while (count < amount) {
+             Card prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
++            // commander-builder (-Dcb.ai=combo, 2026-12-28): a "sacrifice a creature:" cost takes a token first and
++            // never a piece of the sacrifice engine
++            if (prefCard == null && CbAi.sacrificesFodder(ai, ability)) {
++                prefCard = CbAi.comboFodder(ai, ability, typeList);
++            }
+             if (prefCard == null && ability.isManaAbility()) {
+                 // paying for mana: give up what the AI would miss least (a token, a creature that comes back)
+                 prefCard = ManaSacrifice.chooseFodder(ai, typeList);
+diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+index 40e84e42..3be0be63 100644
+--- a/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
++++ b/forge-ai/src/main/java/forge/ai/ComputerUtilAbility.java
+@@ -342,7 +342,8 @@ public class ComputerUtilAbility {
+                     p += 1;
+                 }
+                 if (ComputerUtilCard.isCardRemAIDeck(sa.getOriginalHost() != null ? sa.getOriginalHost() : source)
+-                        && !(CbAi.fix("paylife", ai) && CbAi.paysLifeOnEntry(source))) {
++                        && !(CbAi.fix("paylife", ai) && CbAi.paysLifeOnEntry(source))
++                        && !(CbAi.combo(ai) && CbAi.comboLifts(source))) {
+                     p -= 10;
+                 }
+                 if (source.hasSVar("AIPriorityModifier")) {
