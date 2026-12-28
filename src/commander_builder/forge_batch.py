@@ -183,7 +183,107 @@ class ABResult:
         return d
 
 
+#: Set to 1 to keep ``run_ab_simulation`` on one profile even when several
+#: are free (see ``_parallel_ab_profiles``).
+AB_SERIAL_ENV = "COMMANDER_BUILDER_AB_SERIAL"
+
+
+def _parallel_ab_profiles(
+    games: int,
+    fillers: Optional[list[str]],
+    game_format: str,
+    parallel: Optional[bool],
+) -> "Optional[list[Path]]":
+    """The free Forge profiles a runner-less ``run_ab_simulation`` should
+    spread its games over, or None to play them one after another.
+
+    WHY: every production A/B caller (commander-improve, the proposer, the
+    bandit, the calibration script) calls ``run_ab_simulation`` with no
+    runner and so played every game on one core in ``vendor/forge``, with
+    no profile lock, while ``run_ab_parallel`` sat unused. The games are
+    independent, so with more than one free profile they are split over
+    the profiles (each locked for the run).
+
+    None, i.e. serial exactly as before, when:
+      * ``parallel`` is False or ``COMMANDER_BUILDER_AB_SERIAL`` is set;
+      * there is one game, or the run is about to be skipped (a commander
+        run with fewer than two fillers);
+      * Forge cannot be located, or the located runner is not a plain
+        ``ForgeRunner`` for one of the ``vendor/forge*`` profiles (a test
+        or e2e stand-in, or a jar override outside ``vendor``);
+      * fewer than two profiles are free.
+    """
+    if parallel is False or games < 2:
+        return None
+    if parallel is None and os.environ.get(AB_SERIAL_ENV, "").strip().lower() in (
+            "1", "true", "yes", "on"):
+        return None
+    if game_format == "commander" and (fillers is None or len(fillers) < 2):
+        return None
+    # Lazy and late-bound through forge_runner (see module docstring).
+    from . import forge_runner as _fr
+
+    try:
+        located = _fr.ForgeRunner.locate()
+    except Exception:  # noqa: BLE001 - the serial path reports the skip
+        return None
+    if not isinstance(located, _fr.ForgeRunner):
+        return None
+    try:
+        if Path(located.forge_dir) not in _discover_profiles(skip_locked=False):
+            return None
+        free = _discover_profiles()
+    except OSError:
+        return None
+    return free if len(free) >= 2 else None
+
+
 def run_ab_simulation(
+    deck_a_path: Path,
+    deck_b_path: Path,
+    games: int = 5,
+    *,
+    runner: Optional["ForgeRunner"] = None,
+    fillers: Optional[list[str]] = None,
+    game_format: str = "commander",
+    timeout_per_game: Optional[int] = None,
+    parallel: Optional[bool] = None,
+) -> ABResult:
+    """Run a head-to-head between two decks; see ``_run_ab_serial`` for how
+    each game is played and scored.
+
+    With an explicit ``runner`` the games run one after another through it,
+    as they always did. With no runner (the production entry points) and
+    more than one free Forge profile, the games are split over the free
+    profiles by ``run_ab_parallel``: same scoring, same ``ABResult`` fields,
+    one locked profile per worker. ``parallel=False`` (or
+    ``COMMANDER_BUILDER_AB_SERIAL=1``) keeps the serial path; see
+    ``_parallel_ab_profiles`` for every case that does.
+
+    Never raises: every failure lands in the returned ABResult.
+    """
+    if runner is None:
+        profiles = _parallel_ab_profiles(games, fillers, game_format, parallel)
+        if profiles is not None:
+            try:
+                return run_ab_parallel(
+                    deck_a_path, deck_b_path, games,
+                    fillers=fillers, game_format=game_format,
+                    timeout_per_game=timeout_per_game, profiles=profiles,
+                    _sim_fn=_run_ab_serial,
+                )
+            except Exception as exc:  # noqa: BLE001 - never raise from background
+                failed = ABResult(deck_a=deck_a_path.name, deck_b=deck_b_path.name,
+                                  status=_AB_STATUS_FAILED, games_requested=games)
+                failed.error = f"{type(exc).__name__}: {exc}"
+                return failed
+    return _run_ab_serial(
+        deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
+        game_format=game_format, timeout_per_game=timeout_per_game,
+    )
+
+
+def _run_ab_serial(
     deck_a_path: Path,
     deck_b_path: Path,
     games: int = 5,

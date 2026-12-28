@@ -13,6 +13,7 @@ here mocks the sim through the ``_sim_fn`` seam — no JVM, no network — and u
 REAL temp dirs as profiles, because the lock is a real file on disk.
 """
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -679,3 +680,134 @@ def test_all_locked_message_has_no_dashes_or_curly_quotes(tmp_path):
     with pytest.raises(ProfileLockError) as exc:
         acquire_profile_pool([p1, p2])
     assert not set(str(exc.value)) & set("\u2014\u2013\u2018\u2019\u201c\u201d")
+
+
+# --- run_ab_simulation takes the parallel path by itself (round 2) ----------
+# The game played is the captured log tests/fixtures/replays/complete_game.log
+# (seat 1 wins), so with the seats alternating A wins the even games.
+
+_COMPLETE_GAME = (Path(__file__).parent / "fixtures" / "replays"
+                  / "complete_game.log").read_text(encoding="utf-8")
+
+
+def _routing_world(tmp_path, monkeypatch, n_profiles, *, locate_real=True):
+    """n real profile dirs under a patched VENDOR_FORGE, a located default
+    runner for the first one, and a ``_runner_for`` that hands out
+    recording runners. Returns ``(profiles, calls)``; ``calls`` is the list
+    of ``(profile or 'located', deck order)`` per Forge call."""
+    from commander_builder import forge_runner as fr
+
+    profiles = _profiles(tmp_path, n_profiles)
+    monkeypatch.setattr(fr, "VENDOR_FORGE", profiles[0])
+    monkeypatch.delenv("COMMANDER_BUILDER_AB_SERIAL", raising=False)
+    calls = []
+    lock = threading.Lock()
+
+    def _result(tag, order):
+        with lock:
+            calls.append((tag, list(order)))
+        return fr.SimResult(cmd=["x"], returncode=0, duration_sec=0.01,
+                            stdout=_COMPLETE_GAME, stderr="", timed_out=False,
+                            error=None)
+
+    class Located(fr.ForgeRunner):
+        def run(self, deck_filenames, num_games, **kw):
+            return _result("located", deck_filenames)
+
+    class Pooled:
+        def __init__(self, profile):
+            self.forge_dir = Path(profile)
+
+        def run(self, deck_filenames, num_games, **kw):
+            assert _lock_file(self.forge_dir).exists()   # fenced while it runs
+            return _result(self.forge_dir, deck_filenames)
+
+    located = (Located(java_path=Path("java"), forge_jar=Path("forge.jar"),
+                       forge_dir=profiles[0])
+               if locate_real else type("Stub", (), {"run": Located.run})())
+    monkeypatch.setattr(fr.ForgeRunner, "locate", classmethod(lambda cls: located))
+    monkeypatch.setattr(fr, "_runner_for", Pooled)
+    return profiles, calls
+
+
+def test_run_ab_simulation_without_a_runner_spreads_games_over_free_profiles(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 2)
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+
+    assert result.status == "done" and result.error is None
+    assert (result.games, result.games_requested) == (4, 4)
+    assert (result.wins_a, result.wins_b) == (2, 2)
+    assert len(result.seat_orders) == 4
+    # Two games in each profile, never the unlocked located runner.
+    assert sorted(str(tag) for tag, _ in calls) == sorted(
+        [str(profiles[0])] * 2 + [str(profiles[1])] * 2)
+    assert not any(_lock_file(p).exists() for p in profiles)
+    # Same keys as a serial result.
+    serial = run_ab_simulation(deck_a, deck_b, games=2, fillers=["f1.dck", "f2.dck"],
+                               parallel=False)
+    assert set(result.to_dict()) == set(serial.to_dict())
+
+
+def test_run_ab_simulation_with_a_runner_stays_serial(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 3)
+    mine = []
+
+    class Mine:
+        def run(self, deck_filenames, num_games, **kw):
+            mine.append(list(deck_filenames))
+            from commander_builder.forge_runner import SimResult
+            return SimResult(cmd=["x"], returncode=0, duration_sec=0.01,
+                             stdout=_COMPLETE_GAME, stderr="", timed_out=False,
+                             error=None)
+
+    result = run_ab_simulation(deck_a, deck_b, games=4, runner=Mine(),
+                               fillers=["f1.dck", "f2.dck"])
+    assert result.games == 4 and len(mine) == 4 and calls == []
+
+
+def test_run_ab_simulation_with_one_free_profile_stays_serial(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 3)
+    _foreign_lock(profiles[1])
+    _foreign_lock(profiles[2])
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+    assert result.games == 4
+    assert [tag for tag, _ in calls] == ["located"] * 4
+
+
+@pytest.mark.parametrize("how", ["env", "kwarg", "one_game", "stub_locate",
+                                 "no_fillers"])
+def test_run_ab_simulation_serial_cases(tmp_path, monkeypatch, how):
+    """The switch (environment or keyword), a one-game run, a located
+    runner that is not a real ForgeRunner (a test or e2e stand-in) and a
+    run that is going to be skipped all keep the serial path."""
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    _profiles_, calls = _routing_world(
+        tmp_path, monkeypatch, 3, locate_real=(how != "stub_locate"))
+    kwargs = {"games": 4, "fillers": ["f1.dck", "f2.dck"]}
+    if how == "env":
+        monkeypatch.setenv("COMMANDER_BUILDER_AB_SERIAL", "1")
+    elif how == "kwarg":
+        kwargs["parallel"] = False
+    elif how == "one_game":
+        kwargs["games"] = 1
+    elif how == "no_fillers":
+        kwargs["fillers"] = []
+    result = run_ab_simulation(deck_a, deck_b, **kwargs)
+    if how == "no_fillers":
+        assert result.status == "skipped" and calls == []
+        assert result.error.startswith("commander A/B sim needs")
+    else:
+        assert result.status == "done"
+        assert [tag for tag, _ in calls] == ["located"] * kwargs["games"]
