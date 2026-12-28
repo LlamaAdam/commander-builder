@@ -1258,11 +1258,17 @@ def test_compare_timeout_salvages_partial_games_via_synthesis(
     )
 
     class FakeRunner:
+        calls = 0
+
         def run(self, *args, **kwargs):
+            # The first Forge call finishes two games and hangs in the
+            # third; the follow-up calls for the remaining games (the pod
+            # goes on after a timeout) hang with nothing finished.
+            FakeRunner.calls += 1
             return SimResult(
                 cmd=["x"], returncode=None, duration_sec=600.0,
-                stdout=partial, stderr="", timed_out=True,
-                error="Timed out after 600s",
+                stdout=partial if FakeRunner.calls == 1 else "", stderr="",
+                timed_out=True, error="Timed out after 600s",
             )
 
     report = cv.compare(
@@ -3093,3 +3099,138 @@ def test_sim_modules_have_no_banned_glyph_in_a_string_literal(module):
         and id(node) not in docstrings and breaks_style(node.value)
     ]
     assert offenders == []
+
+
+# --- a pod goes on after a game that timed out (round 2) --------------------
+# All games of a pod used to be one Forge call: the first hang ended the pod
+# and the games not yet started were never played. Forge output below is the
+# captured logs: multi_game.log (two finished games, no Match Result: what a
+# killed pod leaves), truncated_game.log (killed inside its first game) and
+# complete_game.log (one finished game with its Match Result).
+
+class _ScriptedPodRunner:
+    """Returns the scripted SimResults in order (the last one repeats) and
+    records the ``num_games`` of every Forge call."""
+
+    def __init__(self, *sims):
+        self.sims = list(sims)
+        self.num_games = []
+
+    def run(self, pod, *args, num_games=None, **kwargs):
+        self.num_games.append(num_games)
+        return self.sims[min(len(self.num_games), len(self.sims)) - 1]
+
+
+def _killed(rel):
+    return _sim(_fixture_text(rel), timed_out=True, returncode=None,
+                error="Timed out after 600s")
+
+
+def _one_pod_compare(cv, tmp_path, runner, games):
+    return cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=games,
+        filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=False, suppress_seat_note=True)
+
+
+def test_compare_pod_plays_its_remaining_games_after_a_timeout(
+        tmp_path, monkeypatch, capsys):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"),
+                                _sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=4)
+
+    # 4 asked: 2 finished, the third hung (dropped), 1 left to play.
+    assert runner.num_games == [4, 1]
+    assert report.total_games == 3
+    assert (report.new_stats.wins, report.new_stats.games) == (2, 3)
+    assert (report.old_stats.wins, report.old_stats.games) == (0, 3)
+    # The clock-stopped game stays a draw with no credit.
+    assert report.clock_draws == 1 and report.draws == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    (pod,) = report.pods
+    assert pod["timed_out"] is True and pod["timeout_salvaged"] is True
+    assert (pod["games_requested"], pod["timeouts"], pod["forge_calls"]) == (4, 1, 2)
+    assert pod["stopped_on_timeouts"] is False
+    assert pod["match"]["total_games"] == 3
+    assert "salvaged 3 finished game(s) of 4 requested" in capsys.readouterr().out
+
+
+def test_compare_pod_whose_first_game_hangs_still_plays_the_rest(
+        tmp_path, monkeypatch):
+    """Before: the pod failed and was excluded with nothing played."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/truncated_game.log"),
+                                _sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=2)
+    assert runner.num_games == [2, 1]
+    assert report.total_games == 1 and report.new_stats.wins == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    assert report.pods[0]["timeouts"] == 1
+
+
+def test_compare_pod_stops_after_three_timeouts_in_a_row(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import _AB_MAX_CONSECUTIVE_TIMEOUTS
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/truncated_game.log"))
+    report = _one_pod_compare(cv, tmp_path, runner, games=6)
+    assert _AB_MAX_CONSECUTIVE_TIMEOUTS == 3
+    assert runner.num_games == [6, 5, 4]
+    assert report.total_games == 0 and report.failed_pods == 1
+    (pod,) = report.pods
+    assert pod["stopped_on_timeouts"] is True and pod["timeouts"] == 3
+    assert "Timed out" in report.pod_failures[0]["reason"]
+
+
+def test_compare_pod_timeout_streak_restarts_after_a_finished_game(
+        tmp_path, monkeypatch):
+    """Each call below finishes games before it hangs, so no two timeouts
+    are in a row: the pod goes on until its games are used up."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"))
+    report = _one_pod_compare(cv, tmp_path, runner, games=10)
+    # 10 -> (2 finished + 1 hung) -> 7 -> 4 -> 1 -> done.
+    assert runner.num_games == [10, 7, 4, 1]
+    assert report.total_games == 8 and report.new_stats.wins == 4
+    assert report.clock_draws == 4
+    assert report.pods[0]["timeouts"] == 4
+    assert report.pods[0]["stopped_on_timeouts"] is False
+
+
+def test_compare_pod_keeps_the_salvaged_games_when_the_follow_up_call_crashes(
+        tmp_path, monkeypatch, capsys):
+    """A crash is never salvaged: the crashed call adds nothing, and the
+    games finished before the timeout count exactly as they did before."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    crashed = _sim(_fixture_text("replays/multi_game.log"), returncode=1)
+    runner = _ScriptedPodRunner(_killed("replays/multi_game.log"), crashed)
+    report = _one_pod_compare(cv, tmp_path, runner, games=6)
+    assert runner.num_games == [6, 3]
+    assert report.total_games == 2 and report.new_stats.wins == 1
+    assert (report.failed_pods, report.timed_out_pods) == (0, 1)
+    assert report.pods[0]["continuation_error"] == "Forge exited with code 1"
+    assert "Forge exited with code 1" in capsys.readouterr().out
+
+
+def test_compare_pod_with_no_timeout_is_one_forge_call(tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    runner = _ScriptedPodRunner(_sim(_fixture_text("replays/complete_game.log")))
+    report = _one_pod_compare(cv, tmp_path, runner, games=1)
+    assert runner.num_games == [1]
+    (pod,) = report.pods
+    assert (pod["games_requested"], pod["timeouts"], pod["forge_calls"]) == (1, 0, 1)
+    assert pod["stopped_on_timeouts"] is False and pod["continuation_error"] is None
+
+
+def test_pod_abort_check_counts_a_dropped_game_as_no_longer_to_play():
+    """A game that timed out will not be played: the abort rule must not
+    wait for it."""
+    from commander_builder.compare_versions import _make_pod_abort_check
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=5)
+    assert [check(win), check(win)] == [False, False]      # 2-0, 3 left
+    check2, state2 = _make_pod_abort_check([old, new], old, new, games_per_pod=5)
+    state2["games_dropped"] = 2
+    assert [check2(win), check2(win)] == [False, True]     # 2-0, 1 left
