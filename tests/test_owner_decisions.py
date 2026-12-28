@@ -236,6 +236,26 @@ def test_the_report_and_the_floor_count_the_same_draw():
     assert line["line"] == "draw: 8 (no looting cards left out)"
 
 
+def test_a_checker_reads_each_cards_tags_once_and_keeps_the_same_answer():
+    """``SpecChecker.tags`` keeps its answer per name for the batch. The
+    kept answer must be the answer a fresh read gives, and a second
+    checker (another deck, another lookup) must not see the first one's."""
+    text = (FIXTURES / "miku_current_2026-12-19.dck").read_text("utf-8")
+    names = list(dict.fromkeys(user_guards._deck_names(text)))
+    checker = guards.SpecChecker(SPEC, ["Trostani, Selesnya's Voice"], lookup=lookup)
+    fresh = {n: checker._tags_uncached(n) for n in names}
+    first = {n: checker.tags(n) for n in names}
+    second = {n: checker.tags(n) for n in names}
+    assert first == second == fresh
+    assert all(first[n] is second[n] for n in names)
+    assert checker.count("draw", names) == checker.count("draw", names) == (8, 0)
+
+    blind = guards.SpecChecker(SPEC, ["Trostani, Selesnya's Voice"],
+                               lookup=lambda name: None)
+    assert blind.tags("Prismari Command") is None
+    assert checker.tags("Prismari Command") == {"removal"}
+
+
 # --------------------------------------------------------------------------- #
 # 2. Ramp: extra land drops, mana doublers, untappers
 # --------------------------------------------------------------------------- #
