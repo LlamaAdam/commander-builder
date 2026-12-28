@@ -444,7 +444,7 @@ def _make_eval(monkeypatch, tmp_path, *, ab=None, apply_exc=None,
     candidate = tmp_path / "candidate.dck"
     candidate.write_text("[metadata]\nName=Cand\n", encoding="utf-8")
 
-    def fake_apply(deck_path, proposal, dry_run=False):
+    def fake_apply(deck_path, proposal, dry_run=False, **_kw):
         if apply_exc is not None:
             raise apply_exc
         # Mirror production: apply_proposal_to_deck populates the APPLIED
@@ -2254,3 +2254,126 @@ def test_run_confirm_sim_prints_the_filler_override_note(tmp_path, monkeypatch, 
 
     improve._run_confirm_sim(base, cand, _replicate_args(sim_fillers="F1.dck,F2.dck"))
     assert "NOTE: --sim-fillers" not in capsys.readouterr().err
+
+
+# --- 2026-12-28: bandit pulls never overwrite a deck; protect list honoured --
+
+_BANDIT_DECK = ("[metadata]\nName=Test\n[Commander]\n1 Test Commander\n[Main]\n"
+                "1 OldCard A\n1 OldCard B\n97 Forest\n")
+_HAND_EDITED_V2 = "[metadata]\nName=mine\n[Commander]\n1 Test Commander\n[Main]\n1 Mine\n"
+
+
+def _real_apply_eval(monkeypatch, tmp_path, ab, *, sim_raises=None, **arg_over):
+    """The REAL evaluator AND the real ``apply_proposal_to_deck``; only
+    the filler pick and Forge are replaced. A hand-edited v2 sits beside
+    the base deck."""
+    base = tmp_path / "[USER] Foo [B4].dck"
+    base.write_text(_BANDIT_DECK, encoding="utf-8")
+    v2 = tmp_path / "[USER] Foo v2 [B4].dck"
+    v2.write_text(_HAND_EDITED_V2, encoding="utf-8")
+    seen = []
+
+    def sim(deck_a_path, deck_b_path, games, fillers):
+        seen.append((Path(deck_b_path).name, Path(deck_b_path).read_text(encoding="utf-8")))
+        if sim_raises is not None:
+            raise sim_raises
+        return ab
+
+    monkeypatch.setattr(
+        "commander_builder._proposer_sim._pick_filler_decks",
+        lambda deck_dir, exclude_paths, count, target_bracket: ["f1.dck", "f2.dck"])
+    monkeypatch.setattr("commander_builder.forge_runner.run_ab_simulation", sim)
+    state = {"deck": base}
+    evaluate = improve._make_swap_evaluator(
+        state, _eval_args(db_path=str(tmp_path / "kl.sqlite"), **arg_over))
+    return state, base, v2, seen, evaluate
+
+
+def _dck_names(tmp_path):
+    return sorted(p.name for p in tmp_path.glob("*.dck"))
+
+
+def test_bandit_pull_that_is_not_accepted_leaves_no_file(
+        monkeypatch, tmp_path, offline_scryfall):
+    from commander_builder.bandit import Arm
+    state, base, v2, seen, evaluate = _real_apply_eval(
+        monkeypatch, tmp_path, _AB(22, 23, games=45))
+    out = evaluate(Arm(key="+NewCard / -OldCard A", add="NewCard", cut="OldCard A"))
+    assert out.accepted is False and state["deck"] == base
+    assert "TMP-PROBE" in seen[0][0] and "1 NewCard" in seen[0][1]
+    assert _dck_names(tmp_path) == ["[USER] Foo [B4].dck", "[USER] Foo v2 [B4].dck"]
+    assert v2.read_text(encoding="utf-8") == _HAND_EDITED_V2
+
+
+def test_bandit_accepted_pull_takes_the_first_unused_version(
+        monkeypatch, tmp_path, offline_scryfall):
+    from commander_builder.bandit import Arm
+    state, base, v2, seen, evaluate = _real_apply_eval(
+        monkeypatch, tmp_path, _AB(15, 30, games=45))
+    out = evaluate(Arm(key="+NewCard / -OldCard A", add="NewCard", cut="OldCard A"))
+    assert out.accepted is True
+    assert state["deck"].name == "[USER] Foo v3 [B4].dck"
+    text = state["deck"].read_text(encoding="utf-8")
+    assert "1 NewCard" in text and "Name=[USER] Foo v3 [B4]" in text
+    assert v2.read_text(encoding="utf-8") == _HAND_EDITED_V2
+    assert _dck_names(tmp_path) == ["[USER] Foo [B4].dck", "[USER] Foo v2 [B4].dck",
+                                    "[USER] Foo v3 [B4].dck"]
+
+
+def test_bandit_probe_is_removed_when_the_sim_raises(monkeypatch, tmp_path, offline_scryfall):
+    from commander_builder.bandit import Arm
+    state, base, v2, seen, evaluate = _real_apply_eval(
+        monkeypatch, tmp_path, None, sim_raises=KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        evaluate(Arm(key="+NewCard / -OldCard A", add="NewCard", cut="OldCard A"))
+    assert len(seen) == 1 and "TMP-PROBE" in seen[0][0]
+    assert _dck_names(tmp_path) == ["[USER] Foo [B4].dck", "[USER] Foo v2 [B4].dck"]
+
+
+def test_bandit_evaluator_applies_the_protected_list(monkeypatch, tmp_path):
+    """The evaluator hands the run's protected names to the deck writer,
+    so a protected cut is dropped there too and the pull is a no-op."""
+    from commander_builder.bandit import Arm
+    state, base, v2, seen, evaluate = _real_apply_eval(
+        monkeypatch, tmp_path, _AB(15, 30, games=45))
+    state["protected"] = ["oldcard a"]
+    out = evaluate(Arm(key="+NewCard / -OldCard A", add="NewCard", cut="OldCard A"))
+    assert out.skipped is True and seen == [] and state["deck"] == base
+
+
+def test_bandit_strategy_honours_protect_flags_and_intent(monkeypatch, tmp_path):
+    """--strategy bandit ignored --protect, --protect-from and the
+    intent's win conditions. Arms cutting a protected card never reach
+    the bandit, and the list rides on the evaluator's state."""
+    from commander_builder.bandit import Arm, BanditResult
+    captured: dict = {}
+    monkeypatch.setattr(
+        improve, "_build_arms_from_advice",
+        lambda deck_path, bracket, source: [
+            Arm(key="+A / -Flagged", add="A", cut="Flagged"),
+            Arm(key="+B / -From File", add="B", cut="from file"),
+            Arm(key="+C / -In Metadata", add="C", cut="In Metadata"),
+            Arm(key="+D / -Free", add="D", cut="Free"),
+        ])
+
+    def capture_state(state, args):
+        captured["state"] = state
+        return lambda arm: 0.0
+
+    def fake_run_bandit(arms, rounds, evaluate, policy, **kwargs):
+        captured["arms"] = [a.key for a in arms]
+        return BanditResult(rounds_run=0, accepted=0, best_arm_key=None,
+                            best_arm_mean=0.0, total_reward=0.0)
+
+    monkeypatch.setattr(improve, "_make_swap_evaluator", capture_state)
+    monkeypatch.setattr("commander_builder.bandit.run_bandit", fake_run_bandit)
+    deck = tmp_path / "[USER] Goblins [B4].dck"
+    deck.write_text("[metadata]\nName=Goblins\nProtect=In Metadata\n", encoding="utf-8")
+    listing = tmp_path / "protect.txt"
+    listing.write_text("From File\n", encoding="utf-8")
+    rc = improve_main([str(deck), "--rounds", "2", "--strategy", "bandit", "--json",
+                       "--protect", "Flagged", "--protect-from", str(listing)])
+    assert rc == 0
+    assert captured["arms"] == ["+D / -Free"]
+    assert {p.lower() for p in captured["state"]["protected"]} >= {
+        "flagged", "from file", "in metadata"}

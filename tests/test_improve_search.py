@@ -873,3 +873,25 @@ def test_search_probe_is_removed_when_the_sim_raises(tmp_path):
     assert sorted(p.name for p in tmp_path.glob("*.dck")) == [
         "[USER] Foo [B3].dck", "[USER] Foo v2 [B3].dck"]
     assert existing.read_text(encoding="utf-8") == _HAND_EDITED
+
+
+def test_build_swap_arms_drops_swaps_the_owner_guards_refuse(
+        tmp_path, capsys, offline_scryfall, offline_game_changers):
+    """The owner's real list (fixtures/miku_current, three Game Changers)
+    tagged [B2]. Smothering Tithe is a Game Changer, so its arm is dropped
+    at B2; an arm that cuts Sol Ring is dropped in any bracket; the third
+    arm stays. Before 2026-12-28 no guard saw an arm."""
+    deck = tmp_path / "[USER] Miku [B2].dck"
+    deck.write_text((Path(__file__).parent / "fixtures" / "miku_current_2026-12-19.dck")
+                    .read_text(encoding="utf-8"), encoding="utf-8")
+    report = _FakeReport(["Smothering Tithe", "Mind Stone", "Harmonize"],
+                         ["Boon Reflection", "Sol Ring", "Soul Warden"])
+    arms = build_swap_arms(deck, 2, "heuristic", advise_fn=lambda **kw: report)
+    assert [a.key for a in arms] == ["+Harmonize / -Soul Warden"]
+    err = capsys.readouterr().err
+    assert "+Smothering Tithe / -Boon Reflection dropped before any sim: bracket_legal" in err
+    assert "+Mind Stone / -Sol Ring dropped before any sim: sol_ring" in err
+    # match_key on the protected list: spelling and case do not matter.
+    arms = build_swap_arms(deck, 2, "heuristic", advise_fn=lambda **kw: report,
+                           protected=("SOUL  WARDEN",))
+    assert [a.cut for a in arms] == ["Boon Reflection"] and arms[0].add == "Harmonize"

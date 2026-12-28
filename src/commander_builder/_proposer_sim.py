@@ -359,6 +359,9 @@ def _pick_filler_decks(
         p.name for p in deck_dir.glob("*.dck")
         if not p.name.startswith(_FILLER_EXCLUDED_PREFIXES)
         and p.name not in exclude_set
+        # A search / bandit probe of another run on this folder is a
+        # throwaway file, never an opponent (``proposer.PROBE_TAG``).
+        and " TMP-PROBE-" not in p.name
     ]
     if not candidates:
         return []

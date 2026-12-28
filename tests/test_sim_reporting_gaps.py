@@ -619,7 +619,7 @@ def _bandit_eval(monkeypatch, tmp_path, ab):
     monkeypatch.setattr(use, "_default_lookup", miku_lookup)
     base, cand = _swap_decks(tmp_path)
 
-    def fake_apply(deck_path, proposal, dry_run=False):
+    def fake_apply(deck_path, proposal, dry_run=False, **_kw):
         proposal.applied_adds = list(proposal.adds)
         proposal.applied_cuts = list(proposal.cuts)
         return cand
@@ -704,7 +704,7 @@ def test_bandit_pull_whose_added_card_was_cast_is_scored(tmp_path, monkeypatch):
                     encoding="utf-8")
     cand.write_text(current, encoding="utf-8")
 
-    def fake_apply(deck_path, proposal, dry_run=False):
+    def fake_apply(deck_path, proposal, dry_run=False, **_kw):
         proposal.applied_adds, proposal.applied_cuts = list(proposal.adds), []
         return cand
 

@@ -926,6 +926,23 @@ def _build_arms_from_advice(deck_path: Path, bracket: int, source: str,
     return arms
 
 
+def _drop_protected_arms(arms: list, protected) -> list:
+    """Arms whose cut is not on the protected list (``match_key`` on
+    both sides, so spelling and double-faced naming do not matter)."""
+    from .collection import match_key
+    keys = {match_key(p) for p in protected if p}
+    if not keys:
+        return list(arms)
+    kept = []
+    for arm in arms:
+        if arm.cut and match_key(arm.cut) in keys:
+            print(f"[bandit] arm {arm.key} dropped: {arm.cut} is protected.",
+                  file=sys.stderr, flush=True)
+        else:
+            kept.append(arm)
+    return kept
+
+
 def _signed_margin_reward(wins_a: int, wins_b: int) -> Optional[float]:
     """Normalize an A/B sim outcome onto the bandit's O(1) reward scale.
 
@@ -1212,7 +1229,10 @@ def _make_swap_evaluator(state: dict, args):
     later re-analysis can pool both runs even though the live arm mean
     does not.
     """
-    from .proposer import Proposal, apply_proposal_to_deck
+    from .proposer import (
+        Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
+        promote_probe,
+    )
     from .forge_runner import run_ab_simulation
     from ._proposer_sim import _pick_filler_decks, _verdict_from_ab
     from .bandit import PullOutcome
@@ -1223,13 +1243,33 @@ def _make_swap_evaluator(state: dict, args):
         return PullOutcome.skip(reason)
 
     def evaluate(arm) -> PullOutcome:
+        # Each pull writes its candidate to a temporary probe file
+        # (2026-12-28). It used to take the next version name, so a pull
+        # on ``Foo [B3].dck`` overwrote an existing ``Foo v2 [B3].dck``,
+        # and every rejected candidate stayed behind looking like a
+        # curated version. The probe is deleted when the pull is over;
+        # an ACCEPTED pull is first promoted to the first unused version.
         base = state["deck"]
+        probe_path = probe_path_for(base)
+        try:
+            return _pull(arm, base, probe_path)
+        finally:
+            discard_probe(probe_path)
+
+    def _pull(arm, base, probe_path) -> PullOutcome:
         proposal = Proposal(
             adds=[arm.add] if arm.add else [],
             cuts=[arm.cut] if arm.cut else [],
         )
         try:
-            candidate = apply_proposal_to_deck(base, proposal, dry_run=False)
+            # ``protected``: --protect / --protect-from / the intent's
+            # win conditions (resolved once in _run_bandit_strategy). The
+            # deck writer runs every owner guard at ``args.bracket``.
+            candidate = apply_proposal_to_deck(
+                base, proposal, dry_run=False, out_path=probe_path,
+                protected=tuple(state.get("protected") or ()),
+                bracket=getattr(args, "bracket", None),
+            )
         except Exception as exc:  # noqa: BLE001
             return _skip(arm, f"apply_failed: {type(exc).__name__}: {exc}")
         if not proposal.applied_adds and not proposal.applied_cuts:
@@ -1338,6 +1378,11 @@ def _make_swap_evaluator(state: dict, args):
                   f"independent A/Bs both 'kept'; base advanced.",
                   file=sys.stderr, flush=True)
         if accepted:
+            try:
+                candidate = promote_probe(candidate, base)
+            except Exception as exc:  # noqa: BLE001
+                return _skip(arm, f"apply_failed: could not write the "
+                                  f"accepted deck: {type(exc).__name__}: {exc}")
             state["deck"] = candidate  # advance the base deck
             # R2-D1: the deck just moved on disk, so this pull IS an
             # iteration -- record it. Non-fatal: a knowledge_log failure
@@ -1413,6 +1458,17 @@ def _run_bandit_strategy(deck_path: Path, deck_id: str, args) -> int:
         deck_path, args.bracket, args.source,
         **({"intent": intent} if intent is not None else {}),
     )
+    # Protected cards and the owner's guards (2026-12-28). This strategy
+    # ignored --protect, --protect-from and the intent's win conditions
+    # (only the deck's own Protect= line was read, at write time), and
+    # its arms were never shown to the guards. The list is resolved the
+    # way the search round resolves it; arms that cut a protected card or
+    # that a guard refuses are dropped before any pull.
+    from .improve_search import _resolve_protected, drop_refused_arms
+    protected = _resolve_protected(deck_path, args)
+    arms = _drop_protected_arms(arms, protected)
+    arms = drop_refused_arms(deck_path, arms, args.bracket, protected,
+                             tag="bandit")
     if not arms:
         msg = "no candidate swaps from the advisor; nothing to search."
         print(json.dumps({"error": msg}) if args.json else f"[improve] {msg}",
@@ -1420,7 +1476,7 @@ def _run_bandit_strategy(deck_path: Path, deck_id: str, args) -> int:
         return 0
 
     policy = make_policy(args.bandit_policy, epsilon=args.epsilon, c=args.ucb_c)
-    state = {"deck": deck_path}
+    state = {"deck": deck_path, "protected": list(protected)}
     evaluate = _make_swap_evaluator(state, args)
     # accept_threshold is deliberately NOT passed (2026-08-20). The real
     # evaluator returns PullOutcome objects, so acceptance is decided by

@@ -733,7 +733,14 @@ def auto_propose(
 
     deck_text = deck_path.read_text(encoding="utf-8")
     candidates_added = list(advice_report.get("added", []) or [])
-    candidates_removed = list(advice_report.get("removed", []) or [])
+    # Sol Ring is never offered as a cut (the owner's standing rule), so
+    # it is taken out of the advisor's cut candidates before the curator
+    # sees them; a reply that cuts it anyway is stripped below.
+    from .user_guards import cuts_sol_ring as _cuts_sol_ring
+    candidates_removed = [
+        c for c in (advice_report.get("removed", []) or [])
+        if not _cuts_sol_ring(c)
+    ]
     advisor_rationale = str(advice_report.get("rationale", ""))
     protected_list = list(protected_cards)
     # R4-FU B-18 (2026-10-02): keyed with ``match_key``, not ``lower()`` —
@@ -923,7 +930,7 @@ def auto_propose(
     kept_cuts: list[str] = []
     dropped_for_protection: list[str] = []
     for c in raw_cuts:
-        if _match_key(c) in protected_lower:
+        if _match_key(c) in protected_lower or _cuts_sol_ring(c):
             dropped_for_protection.append(c)
         else:
             kept_cuts.append(c)
@@ -1144,6 +1151,8 @@ def apply_proposal_to_deck(
     dry_run: bool = False,
     allow_basic_padding: bool = False,
     out_path: Optional[Path] = None,
+    protected: Iterable[str] = (),
+    bracket: Optional[int] = None,
 ) -> Path:
     """Write a new .dck file with ``proposal.adds`` appended and
     ``proposal.cuts`` removed from the [Main] section.
@@ -1162,6 +1171,11 @@ def apply_proposal_to_deck(
     unused (``next_free_version_path``). ``out_path`` is for probe decks
     only (``probe_path_for``): it must carry the probe marker, and a
     probe may replace the previous probe of the same run.
+
+    ``protected`` adds names to the deck's own ``Protect=`` list (the
+    bandit and the search pass ``--protect`` / ``--protect-from`` and the
+    intent's win conditions here). ``bracket`` is the bracket the guards
+    judge against; default: the ``[B<n>]`` tag in the file name.
 
     Deck-legality invariants -- shared with the audit-endpoint path
     via ``web/_helpers._apply_swaps_to_dck`` and ``_pad_main_to_target``.
@@ -1249,7 +1263,7 @@ def apply_proposal_to_deck(
     # ``match_key`` on both sides (R4-FU B-18, 2026-10-02; see auto_propose).
     protected_lower = {
         _match_key(p) for p in read_protected_cards(src_text_for_protect)
-    }
+    } | {_match_key(p) for p in protected if p}
     cuts_to_apply: list[str] = []
     for c in proposal.cuts:
         if _match_key(c) in protected_lower:
@@ -1261,26 +1275,38 @@ def apply_proposal_to_deck(
     # Defense-in-depth for the owner's guards too (2026-12-19): a
     # hand-built proposal, or one whose lists were edited after
     # auto_propose, is checked again against the deck being written.
-    # Three of the four guards run here — the ones that read only local
-    # data. ``bracket_legal`` is left to propose time: it needs the Game
-    # Changers list, whose loader may go to the network, and this write
-    # path never did. The bracket (for the combo guard) comes from the
-    # filename's ``[B<n>]`` tag, since this function has no bracket
-    # argument; an untagged file reads as bracket 5, where no combo is
-    # barred.
+    #
+    # ALL the guards run here since 2026-12-28. Only three used to
+    # (protected cards, land for land, the combo check), and the bandit,
+    # the swap search and the iteration loop build their proposals by
+    # hand and reach the deck through this function alone: on those
+    # paths a Game Changer could be written into a [B2] deck and a
+    # category floor, a fixing rock or an engine piece was never looked
+    # at. ``bracket_legal`` was left out because the Game Changers
+    # loader may go to the network; it is pinned to the offline list for
+    # the check instead (``bracket_audit.offline_game_changers``), and
+    # the swap-process guards read the local oracle snapshots only. The
+    # bracket comes from the ``bracket`` argument, else the filename's
+    # ``[B<n>]`` tag; an untagged file reads as bracket 5, where nothing
+    # is barred.
     from . import user_guards
+    from .bracket_audit import offline_game_changers
     _bm = _VERSION_BRACKET_RE.match(src_path.name)
-    guarded = user_guards.filter_swaps(
-        src_text_for_protect, list(proposal.adds), cuts_to_apply,
-        bracket=int(_bm.group("bracket")) if _bm else 5,
-        protected=protected_lower,
-        guards=("protected_cards", "no_land_for_spell", "combo_check"),
-        # Lenient about adds this machine has no snapshot of: the
-        # manabase rebuild sends real lands through here and a cache miss
-        # must not refuse its land-for-land plan (``default_is_land``).
-        unknown_add_may_be_land=True,
-    )
+    guard_bracket = (int(bracket) if bracket is not None
+                     else int(_bm.group("bracket")) if _bm else 5)
+    with offline_game_changers():
+        guarded = user_guards.filter_swaps(
+            src_text_for_protect, list(proposal.adds), cuts_to_apply,
+            bracket=guard_bracket,
+            protected=protected_lower,
+            # Lenient about adds this machine has no snapshot of: the
+            # manabase rebuild sends real lands through here and a cache
+            # miss must not refuse its land-for-land plan
+            # (``default_is_land``).
+            unknown_add_may_be_land=True,
+        )
     user_guards.record_refusals(proposal, guarded.refusals)
+    user_guards.record_not_checked(proposal, guarded.not_checked)
     cuts_to_apply = guarded.cuts
 
     recs: list[SwapRecommendation] = [
