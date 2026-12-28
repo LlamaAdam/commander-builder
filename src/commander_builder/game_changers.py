@@ -807,9 +807,8 @@ def is_game_changer(card_name: str) -> bool:
 
 if __name__ == "__main__":
     import sys
-    _refresh = "--refresh" in sys.argv
-    cards = load_game_changers(force_refresh=_refresh)
-    if _refresh:
+    cards = load_game_changers(force_refresh="--refresh" in sys.argv)
+    if "--refresh" in sys.argv:
         if _LAST_FETCH_DEGRADED:
             print(f"refresh FAILED: {WOTC_URL} could not be read or its list "
                   f"was rejected; nothing saved, the bundled list "
