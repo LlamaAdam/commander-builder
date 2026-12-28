@@ -124,12 +124,85 @@ def default_lookup(name: str) -> Optional[dict]:
 # Reading one card
 # ---------------------------------------------------------------------------
 
+# 2026-12-28: a double-faced, split or adventure card can come from
+# Scryfall with NO top-level ``oracle_text`` (and sometimes no top-level
+# ``type_line``): the text lives in ``card_faces``. Read from the top
+# level alone, such a card had no roles at all, so cutting it broke no
+# floor and it was never a fixing rock or an engine piece. Every reader
+# below goes through ``face_readings``.
+
+def _faces(card: dict) -> list[dict]:
+    faces = card.get("card_faces")
+    return [f for f in faces if isinstance(f, dict)] if isinstance(faces, list) else []
+
+
+def face_readings(card: dict) -> Optional[list[tuple[str, str]]]:
+    """``[(oracle_text, type_line), ...]`` for the card, or None when its
+    text cannot be read at all.
+
+    A top-level ``oracle_text`` is one reading (an empty string is a
+    real answer: a vanilla creature). Without it, each face that carries
+    an ``oracle_text`` is a reading with its own type line. Neither:
+    None, which callers must report as "not checked".
+    """
+    top = card.get("oracle_text")
+    if top is not None:
+        return [(str(top), str(card.get("type_line") or ""))]
+    out = [(str(f["oracle_text"]), str(f.get("type_line") or ""))
+           for f in _faces(card) if f.get("oracle_text") is not None]
+    return out or None
+
+
+def text_readable(card: Optional[dict]) -> bool:
+    return bool(card) and face_readings(card) is not None
+
+
+def merged_card(card: Optional[dict]) -> Optional[dict]:
+    """``card`` with ``oracle_text`` / ``type_line`` filled from its faces
+    when the top level has none (faces joined the way the capture lane
+    writes them), for readers that only know the top-level fields."""
+    if not card or card.get("oracle_text") is not None:
+        return card
+    readings = face_readings(card)
+    if readings is None:
+        return card
+    out = dict(card)
+    out["oracle_text"] = "\n//\n".join(text for text, _ in readings)
+    if not out.get("type_line"):
+        out["type_line"] = " // ".join(t for _, t in readings if t)
+    return out
+
+
+def _type_line(card: dict) -> str:
+    top = card.get("type_line")
+    if top:
+        return str(top)
+    return " // ".join(str(f.get("type_line") or "") for f in _faces(card)
+                       if f.get("type_line"))
+
+
 def _front_type(card: dict) -> str:
-    return str(card.get("type_line") or "").split("//")[0].strip().lower()
+    return _type_line(card).split("//")[0].strip().lower()
 
 
 def _text(card: dict) -> str:
-    return str(card.get("oracle_text") or "").lower()
+    """All readable text of the card, lowercased ('' when none)."""
+    return "\n//\n".join(text for text, _ in face_readings(card) or []).lower()
+
+
+def _front_text(card: dict) -> str:
+    readings = face_readings(card)
+    return readings[0][0].lower() if readings else ""
+
+
+def _spell_readings(card: dict) -> list[tuple[str, str]]:
+    """The readings whose face is not a land (a land back face is under
+    the land rules, not a role of the spell on the front)."""
+    readings = face_readings(card) or []
+    if len(readings) == 1:
+        return readings
+    return [(text, types) for text, types in readings
+            if "land" not in types.split("//")[0].lower()]
 
 
 def is_land_card(card: dict) -> bool:
@@ -144,7 +217,7 @@ def is_mana_rock(card: dict) -> bool:
     Ring, Arcane Signet, Mind Stone, Talismans, Mox Amber."""
     types = _front_type(card)
     return ("artifact" in types and "creature" not in types and "land" not in types
-            and bool(_MANA_ABILITY.search(_text(card))))
+            and bool(_MANA_ABILITY.search(_front_text(card))))
 
 
 _ANY_COLOUR = re.compile(r"\badd [^.\n]*mana of any (?:one )?colou?r")
@@ -158,11 +231,16 @@ def is_fixing(card: dict) -> bool:
     if is_land_card(card):
         return False
     produced = card.get("produced_mana")
-    if isinstance(produced, list) and len({p for p in produced if p in "WUBRG"}) >= 2:
+    # ``produced_mana`` covers every face: with a land on the back it
+    # says what the LAND makes, so there the faces' text decides.
+    has_land_face = any("land" in str(f.get("type_line") or "").lower()
+                        for f in _faces(card))
+    if (not has_land_face and isinstance(produced, list)
+            and len({p for p in produced if p in "WUBRG"}) >= 2):
         return True
-    text = _text(card)
-    return bool(_ANY_COLOUR.search(text) or _TWO_SYMBOLS.search(text)
-                or _BASIC_SEARCH.search(text))
+    return any(_ANY_COLOUR.search(text) or _TWO_SYMBOLS.search(text)
+               or _BASIC_SEARCH.search(text)
+               for text in (t.lower() for t, _ in _spell_readings(card)))
 
 
 def mana_value(card: dict) -> Optional[float]:
@@ -193,35 +271,41 @@ def role_tags(card: Optional[dict], *, engine: bool = False) -> Optional[frozens
 
     A land is tagged ``land`` only: the land rules (agreed count, land
     for land) govern lands, so a dual is never a "multi-role" cut.
+
+    A card whose text lives in ``card_faces`` is read face by face (each
+    nonland face with its own type line) and carries the roles of every
+    face. A card with no readable text at all is None ("not checked"),
+    never an empty role set.
     """
     if not card:
         return None
     if is_land_card(card):
         return frozenset({"land"})
+    if face_readings(card) is None:
+        return None
     from . import staples
     from .interaction import oracle_categories
-    text, types = _text(card), _front_type(card)
     tags: set[str] = set()
-    primary = staples.role_bucket(card.get("oracle_text") or "", card.get("type_line") or "")
-    if primary in _PLAN_ROLES:
-        tags.add("plan")
-    elif primary in ("ramp", "draw", "removal", "wipe", "protection"):
-        tags.add(primary)
-    for role, patterns in staples._ROLE_PATTERNS_COMPILED:
-        if role not in ("ramp", "draw", "removal", "wipe", "protection"):
-            continue
-        for pattern, type_req, score in patterns:
-            if score >= _SECONDARY_MIN_SCORE and (not type_req or type_req in types) \
-                    and pattern.search(text) and not staples.looting_skips(
-                        role, pattern, card.get("oracle_text") or "",
-                        card.get("type_line") or ""):
-                tags.add(role)
-                break
+    for oracle, type_line in _spell_readings(card):
+        text, types = oracle.lower(), type_line.split("//")[0].strip().lower()
+        primary = staples.role_bucket(oracle, type_line)
+        if primary in _PLAN_ROLES:
+            tags.add("plan")
+        elif primary in ("ramp", "draw", "removal", "wipe", "protection"):
+            tags.add(primary)
+        for role, patterns in staples._ROLE_PATTERNS_COMPILED:
+            if role not in ("ramp", "draw", "removal", "wipe", "protection"):
+                continue
+            for pattern, type_req, score in patterns:
+                if score >= _SECONDARY_MIN_SCORE and (not type_req or type_req in types) \
+                        and pattern.search(text) and not staples.looting_skips(
+                            role, pattern, oracle, type_line):
+                    tags.add(role)
+                    break
+        if "graveyard_hate" in oracle_categories(oracle, type_line):
+            tags.add("graveyard_hate")
     if is_fixing(card):
         tags.add("fixing")
-    if "graveyard_hate" in oracle_categories(card.get("oracle_text") or "",
-                                              card.get("type_line") or ""):
-        tags.add("graveyard_hate")
     if engine:
         tags.add("engine")
     return frozenset(tags)
@@ -259,7 +343,7 @@ def copy_keeps_legendary(card: dict) -> Optional[str]:
 
 
 def turns_legend_rule_off(card: Optional[dict]) -> bool:
-    return bool(card) and bool(_LEGEND_OFF.search(_text(card)))
+    return text_readable(card) and bool(_LEGEND_OFF.search(_text(card)))
 
 
 # ---------------------------------------------------------------------------
@@ -299,7 +383,7 @@ class SpecChecker:
         self.commanders = [c for c in commanders if c]
         self._readings = []
         for name in self.commanders:
-            self._readings.append(cr.read_commander(self.card(name), name))
+            self._readings.append(cr.read_commander(merged_card(self.card(name)), name))
         self.commander_understood = bool(self._readings) and all(
             r.understood for r in self._readings)
         colours: Optional[set[str]] = set()
@@ -338,8 +422,8 @@ class SpecChecker:
         """Why ``name`` is an engine card for the commander, or None.
         Only meaningful when ``commander_understood``."""
         from . import commander_reading as cr
-        card = self.card(name)
-        if not card or not self.commander_understood:
+        card = merged_card(self.card(name))
+        if not text_readable(card) or not self.commander_understood:
             return None
         for cmd in self._readings:
             reading = cr.read_card(card, cmd, name)
@@ -494,7 +578,7 @@ class SpecChecker:
         if "fixing_rock" in guards and self.fixing_rule and not forced:
             mv_max, min_cols, ramp_need = self.fixing_rule
             card = self.card(cut)
-            if card is None:
+            if not text_readable(card):
                 note("fixing_rock", f"{cut} could not be read; fixing rock rule not checked")
             elif is_mana_rock(card):
                 mv = mana_value(card)
@@ -543,7 +627,7 @@ class SpecChecker:
             if not self.commander_understood:
                 note("engine_cut", "the commander's text could not be read; engine "
                      "rule not checked")
-            elif self.card(cut) is None:
+            elif not text_readable(self.card(cut)):
                 note("engine_cut", f"{cut} could not be read; engine rule not checked")
             else:
                 why = self.engine_note(cut)
@@ -553,7 +637,7 @@ class SpecChecker:
 
         if "legend_rule_copy" in guards and self.legend_trap and self.legendary_commander:
             card = self.card(add)
-            if card is None:
+            if not text_readable(card):
                 note("legend_rule_copy", f"{add} could not be read; legend rule trap "
                      f"not checked")
             elif not any(turns_legend_rule_off(self.card(n)) for n in after):
