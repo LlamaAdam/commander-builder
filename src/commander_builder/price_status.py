@@ -77,10 +77,10 @@ def report_unpriced(unpriced: list[dict], *, where: str) -> None:
         return
     names = ", ".join(str(u.get("name")) for u in trimmed[:_REPORT_NAME_CAP])
     if len(trimmed) > _REPORT_NAME_CAP:
-        names += f", … (+{len(trimmed) - _REPORT_NAME_CAP} more)"
+        names += f", ... (+{len(trimmed) - _REPORT_NAME_CAP} more)"
     print(
         f"[pricing] {where}: {len(trimmed)} card(s) have an oracle snapshot "
-        f"WITHOUT a prices block ({names}) — the total is PARTIAL. The "
+        f"WITHOUT a prices block ({names}) - the total is PARTIAL. The "
         f"shared snapshot dir carries a mixed schema (a trimmed writer "
         f"shares it); `commander-oracle-refresh` rewrites those cards "
         f"with full snapshots.",

@@ -50,6 +50,7 @@ for _stream in (sys.stdout, sys.stderr):
 from commander_builder.forge_runner import (
     ForgeRunner, VENDOR_FORGE, run_ab_simulation, run_gauntlet_simulation)
 from commander_builder._proposer_sim import _pick_filler_decks
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.knowledge_stamps import soak_row_stamps
 from commander_builder.web._helpers import _bracket_from_filename
 
@@ -113,7 +114,7 @@ def _deck_pairs(deck_dir: Path = DECK_DIR) -> list[tuple[Path, Path]]:
     pair count. Same discovery rule for each: a ` v2 ` file whose
     base-named sibling exists. Row schema is unchanged; pair_base /
     test_deck simply carry premade filenames too."""
-    names = {p.name for p in deck_dir.glob("*.dck")}
+    names = {p.name for p in list_deck_files(deck_dir)}
     pairs = []
     for n in sorted(names):
         if (n.startswith("[USER]") or n.startswith("[PREMADE]")) and " v2 " in n:
@@ -656,7 +657,33 @@ class Soak:
         self.args.summary.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     # --- run --------------------------------------------------------------
+    def _lock_profiles(self) -> list:
+        """Take the lock of every profile this soak will use and keep only
+        the ones that were free. Without this a compare, curation or A/B
+        started during a soak saw the soak's profiles as free and ran a
+        second Forge in them."""
+        from commander_builder import forge_batch
+        locks = forge_batch.acquire_profile_pool(self.profiles)
+        held = [lk.profile for lk in locks]
+        if len(held) < self.args.min:
+            forge_batch.release_profile_pool(locks)
+            raise SystemExit(
+                f"only {len(held)} free profiles; need >= --min {self.args.min}")
+        with self.lock:
+            self.profiles = held
+            self.free_profiles = [p for p in self.free_profiles if p in held]
+            self.max = min(self.max, len(held))
+        return locks
+
     def run(self):
+        from commander_builder import forge_batch
+        locks = self._lock_profiles()
+        try:
+            self._run_locked()
+        finally:
+            forge_batch.release_profile_pool(locks)
+
+    def _run_locked(self):
         # Deferred so importing this module (e.g. the test suite exercising
         # _record_gauntlet) doesn't require psutil — it's only needed by the
         # CPU-autoscaling control loop below, and only on a soak host.
@@ -732,7 +759,7 @@ def main(argv=None) -> int:
                    help="ab (default): legacy v1-vs-v2 in ONE pod with random "
                         "fillers (the two decks race each other; noisy field). "
                         "gauntlet: each test deck vs a FIXED 3-deck gauntlet, "
-                        "rotating all 4 seats — isolates the deck change so a "
+                        "rotating all 4 seats - isolates the deck change so a "
                         "v1-vs-v2 win-rate delta is attributable to the edit "
                         "(4-player, baseline 25%%).")
     p.add_argument("--hours", type=float, default=24.0)
@@ -740,7 +767,7 @@ def main(argv=None) -> int:
     p.add_argument("--max", type=int, default=6)
     p.add_argument("--start", type=int, default=6)
     p.add_argument("--games", type=int, default=40,
-                   help="Games per sim (default 40 — operator directive: "
+                   help="Games per sim (default 40 - operator directive: "
                         "40-game sims for high-confidence verdicts; never 5).")
     p.add_argument("--phase2-games", type=int, default=40,
                    help="Phase-2 games/sim (high-confidence verdict pass).")
@@ -755,7 +782,7 @@ def main(argv=None) -> int:
                         "isn't killed under lane contention.")
     p.add_argument("--append", action="store_true",
                    help="Append to the output JSONL instead of truncating on "
-                        "start — preserves prior rows across a restart (e.g. "
+                        "start - preserves prior rows across a restart (e.g. "
                         "when switching game count to chase a row-count gate).")
     p.add_argument("--label", default=socket.gethostname(),
                    help="Provenance tag written as 'host' on every row "

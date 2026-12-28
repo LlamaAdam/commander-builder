@@ -692,7 +692,7 @@ def test_report_smoke(tmp_path):
     profiles = _clustered_profiles(tmp_path)
     report = ct.format_report(ct.compute_norms(profiles,
                                                deck_dir=str(tmp_path)))
-    assert "Corpus theme mining — 6 decks" in report
+    assert "Corpus theme mining - 6 decks" in report
     assert "tribal-goblin" in report
     assert "goodstuff-midrange" in report
     assert "signature cards" in report

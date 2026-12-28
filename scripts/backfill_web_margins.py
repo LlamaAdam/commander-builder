@@ -4,23 +4,23 @@ knowledge-log rows written before the signed-margin fix (2026-08-13).
 WHY: ``/api/save_iteration`` used to store the ``margin`` key straight out
 of its ``sim_report`` payload. The web UI forwards the /api/propose_swap
 response body there, whose ``margin`` is ``ComparisonReport.margin`` =
-``abs(new_wins - old_wins)`` (the "decided by N games" display value) —
+``abs(new_wins - old_wins)`` (the "decided by N games" display value) -
 so every web-saved REGRESSION landed with a positive margin, reading as
 "new deck ahead" in cross-run analyses, while the CLI writers stored the
 signed ``new_wins - old_wins`` the knowledge_log schema documents. This
 script recomputes ``margin = new_wins - old_wins`` from each affected
 row's persisted ``sim_report`` JSON (the win counts themselves were never
-corrupted — only the derived column was). Rows whose head-to-head
+corrupted - only the derived column was). Rows whose head-to-head
 decisive count (``old_wins + new_wins``) is 0 get ``margin = NULL``, the
 same no-fabricated-zero rule the win-rate columns and the fixed writer
 follow.
 
-HARD FENCE — rows with id < 314 are NEVER touched. Iteration 314 is the
+HARD FENCE - rows with id < 314 are NEVER touched. Iteration 314 is the
 seat-attribution fix boundary: rows before it were recorded while the sim
 harness could mis-credit wins to the wrong seat, so their persisted
 ``sim_report`` win counts are themselves suspect. Recomputing margin from
 those counts would launder pre-fix artifacts into a column that then
-reads as clean, comparable data — worse than leaving the known-bad rows
+reads as clean, comparable data - worse than leaving the known-bad rows
 visibly out of convention. The fence is a module constant, not a flag, on
 purpose: there is no legitimate reason to lower it.
 
@@ -29,17 +29,17 @@ object carrying ``old_wins``/``new_wins`` (the compare-shaped payload the
 web writer and iteration_loop persist) are candidates. AB-shaped rows
 (``wins_a``/``wins_b``, written by the auto-curate path, which always
 stored signed margins) are skipped untouched. The recompute is idempotent
-— already-correct rows show up as no-ops.
+- already-correct rows show up as no-ops.
 
 Dry-run by default; pass ``--apply`` to write. Prints a per-row
 before/after table either way.
 
-``--era-boundary-report`` — the 2026-08-14 era question (R2-D5)
+``--era-boundary-report`` - the 2026-08-14 era question (R2-D5)
 ---------------------------------------------------------------
 A SECOND, entirely separate mode that shares this script only because
 this is where "look before you touch the owner's only copy of the
 history" already lives. It performs ZERO writes: no UPDATE, no INSERT,
-no DELETE, no schema migration — it SELECTs and prints.
+no DELETE, no schema migration - it SELECTs and prints.
 
 Why it exists (decision R2-D5, 2026-08-20; finding R2-P13):
 ``knowledge_log._SIGNIFICANCE_START`` puts the era-3/4 boundary at a bare
@@ -47,7 +47,7 @@ date, ``2026-08-14``, while the same function refuses to guess for the
 other two ambiguous windows (the 2026-05-21/22 seat-fix session and the
 2026-07-19 mixed-denominator window both resolve to NULL). But the
 significance-verdict change was a COMMIT, not a midnight cutover, so any
-row written on the morning of 2026-08-14 — before that commit landed —
+row written on the morning of 2026-08-14 - before that commit landed -
 carries an old margin-threshold verdict and is nonetheless stamped era 4,
 which admits it straight into the FP-013 training floor.
 
@@ -62,10 +62,10 @@ is compared in UTC. Read the commit time with ``git log --date=iso-strict``
 and pass it WITH its offset (``12:58:35+00:00``, ``08:58-04:00``); a bare
 ``HH:MM`` is taken as UTC and the report says so. The old lexical
 HH:MM compare "sidestepped the timezone question" while the help text
-asked for the LOCAL wall-clock time — every row shifted by the owner's
+asked for the LOCAL wall-clock time - every row shifted by the owner's
 UTC offset.
 
-``--apply-era-shift`` (2026-09-03, R3 C-05) — the ONE write this mode has
+``--apply-era-shift`` (2026-09-03, R3 C-05) - the ONE write this mode has
 --------------------------------------------------------------------------
 The advice this report used to print ("move ``_SIGNIFICANCE_START`` to
 the next day, or NULL the day") could not be followed: the v3 backfill
@@ -76,7 +76,7 @@ unless the constant ALSO moved. Only both together work. So:
 
   step 1  ``--era-boundary-report --apply-era-shift`` writes
           ``measurement_era = <era if shifted>`` for every row on the
-          boundary day (the whole UTC day — the granularity the library
+          boundary day (the whole UTC day - the granularity the library
           constant can express). Stored stamps are never rewritten by
           ``init_db``, so this holds across restarts.
   step 2  edit ``knowledge_log._SIGNIFICANCE_START`` to the shifted date,
@@ -270,7 +270,7 @@ def _fmt(value: Optional[int]) -> str:
 def print_report(summary: dict) -> None:
     """Human-readable per-row before/after table + totals."""
     mode = "APPLIED" if summary["applied"] else "DRY-RUN (pass --apply to write)"
-    print(f"backfill_web_margins — {mode}")
+    print(f"backfill_web_margins - {mode}")
     print(f"  fence: only rows with id >= {MIN_ROW_ID} "
           f"(seat-attribution fix boundary) are considered")
     print(f"  scanned: {summary['scanned']}   "
@@ -454,7 +454,7 @@ def print_era_shift(result: dict, shifted_start: str) -> None:
           f"era.")
     for row_id, before, after in result["changed"]:
         print(f"    id {row_id}: era {before} -> {after}")
-    print(f"\n  STEP 2 (not done by this script — a source edit): set "
+    print(f"\n  STEP 2 (not done by this script - a source edit): set "
           f"knowledge_log._SIGNIFICANCE_START = \"{shifted_start}\" so "
           f"anything that re-derives an era from a timestamp (export/"
           f"import, merge_soak) agrees with the stamps just written.")
@@ -464,7 +464,7 @@ def print_era_boundary_report(report: dict) -> None:
     """Human-readable listing. Labeled REPORT ONLY so nobody reads it as
     a dry-run of a write this mode does not have (its one write is the
     explicit ``--apply-era-shift``, printed separately)."""
-    print("backfill_web_margins — ERA BOUNDARY REPORT ONLY (no writes "
+    print("backfill_web_margins - ERA BOUNDARY REPORT ONLY (no writes "
           "unless --apply-era-shift is given; --apply is refused here)")
     print(f"  question (decision R2-D5): were any knowledge_log rows "
           f"written on {report['boundary_date']} (UTC day) BEFORE the "

@@ -9,6 +9,7 @@ what the patch prints shows up as a failing test.
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -200,7 +201,13 @@ def test_profile_dir_gets_the_patched_res(tmp_path, monkeypatch):
     profile = tmp_path / "forge2"
     runner = forge_runner.ForgeRunner.for_profile(profile)
     assert runner.forge_dir == profile
-    assert (profile / "res").resolve() == (patched / "res").resolve()
+    res = profile / "res"
+    if os.name != "nt" or res.is_symlink():
+        assert res.resolve() == (patched / "res").resolve()
+    else:
+        # Windows without the symlink privilege: the documented fallback is
+        # a copy of the jar's res, so the profile still starts.
+        assert (res / "cardsfolder").is_dir()
     forge_runner.ForgeRunner.for_profile(profile)  # second call: already linked, no error
 
 
@@ -322,9 +329,9 @@ def test_flow_reports_for_both_versions(tmp_path):
         "[USER] Miku Current [B3].dck", "Filler Ezuri 1 [B3].dck", logs,
         deck_dir=tmp_path / "no-decks", max_cards=5)
     assert "== FLOW REPORT BEGIN (old: [USER] Miku Current [B3]) ==" in text
-    assert "Flow report — Ai(0)-[USER] Miku Current [B3]" in text
+    assert "Flow report - Ai(0)-[USER] Miku Current [B3]" in text
     assert "== FLOW REPORT BEGIN (new: Filler Ezuri 1 [B3]) ==" in text
-    assert "Flow report — Ai(0)-Filler Ezuri 1 [B3]" in text
+    assert "Flow report - Ai(0)-Filler Ezuri 1 [B3]" in text
     assert text.rstrip().endswith("== FLOW REPORT END (new) ==")
 
 

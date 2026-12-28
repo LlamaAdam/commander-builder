@@ -27,7 +27,6 @@ import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Optional
 
@@ -111,6 +110,10 @@ def _prints_cache_path(name: str) -> Path:
 
 
 def _http_get_json(url: str) -> dict:
+    # Imported here, not at the top of the module: urllib.request pulls
+    # in http.client, email and ssl (35 to 45 ms), and most commands
+    # that load this module never make a request.
+    import urllib.request
     req = urllib.request.Request(
         url,
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
@@ -187,7 +190,7 @@ def format_card_for_display(name: str) -> str:
         pt = f"   {power}/{toughness}"
 
     oracle = (card.get("oracle_text") or "").rstrip()
-    color_id = "".join(card.get("color_identity") or []) or "—"
+    color_id = "".join(card.get("color_identity") or []) or "-"
     cmc = card.get("cmc")
     cmc_s = f"{cmc:g}" if isinstance(cmc, (int, float)) else "?"
 

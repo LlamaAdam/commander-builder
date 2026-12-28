@@ -6,6 +6,112 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 - second fix round (everything outside the sim runner)
+
+Owner decisions (2026-12-28)
+
+- Measurement era 5 (finished games only) is the comparable era:
+  `MIN_COMPARABLE_VERDICT_ERA = 5`. Older verdicts stay stored and leave
+  the comparable figure until the deck is re-run.
+- A mana artifact that draws without being sacrificed is draw (The Great
+  Henge, Coveted Jewel, Dragon's Hoard). A rock cashed in once for a card
+  (Mind Stone, Commander's Sphere, Hedron Archive) stays ramp.
+- The twelve snapshots in the shared card cache that held a token were
+  re-fetched. `commander-oracle-refresh` now replaces a stored token even
+  when its text matches the card (Ornithopter, Kobolds of Kher Keep).
+
+Rules and categories
+
+- A legendary Vehicle or Spacecraft with power and toughness can be a
+  commander; a short snapshot reads as unverified.
+- The goldfish casts both commanders of a pair; decks with one commander
+  give the same output as before.
+- "Exile another / up to N target ..." removal (Oblivion Ring, Grasp of
+  Fate, Skyclave Apparition) is counted in the interaction rows; flicker
+  effects are kept out.
+
+Deck writing and lists
+
+- Temporary probe decks are hidden from every deck list through one
+  helper, and leftovers older than six hours are swept.
+- A basic land is never written in place of a card that is not a land
+  (swap writer, audit preview, `apply_bracket_swaps.py`). The detune
+  experiment stamps `BasicsPadded=` and never writes over a v2: it is the
+  likely source of the padded v2 lists.
+- The soak locks the Forge profiles it uses.
+
+Speed (same results, measured): category memo, `SpecChecker` tags, YAML
+parse memo, combo index by card name, knowledge-log setup on the caller's
+connection, lighter imports, opening-hand simulation, cut candidates.
+
+Windows: the seven tests that failed only on Windows pass. Two were real
+bugs (the instance lock hid its own pid; the bracket audit listed decks in
+a different order than on Linux). `.gitattributes` pins the swap ledger
+fixture to LF.
+
+Output: printed, written and returned text is plain ASCII, enforced by
+`tests/test_ascii_output.py` with an allow-list for card data and parsing.
+`JUDGE_PROMPT_VERSION` moved to `2026-12-28.r4-ascii` because the prompt
+bytes changed.
+
+### 2026-12-28 - sims: second review round (correctness and speed)
+
+Scoring is unchanged throughout: finished games only, a game Forge's
+clock stopped is a draw with no credit, a crashed Forge call is never
+salvaged. JSON changes are additive.
+
+**Correctness**
+
+- A salvaged pod (timeout, intra-pod abort) counts its games for every
+  deck seated in it. The rebuilt Match Result line names only the seats
+  that won, so `compare()` gave a compared deck with no win a game count
+  of 0 and `run_match` left winless opponents out of the per-opponent
+  record.
+- `compare()` holds the Forge profile lock on its sequential and
+  shared-profile paths too (only the isolated parallel path did). A busy
+  profile raises `ProfileLockError`; with no runner injected the run
+  moves to a free profile.
+- Printed strings of `compare_versions`, `run_match`, `meta_test` and
+  `pool_curator` are plain ASCII (18 held an em dash); a test pins it
+  for the six sim modules.
+
+**Speed**
+
+- `run_ab_simulation` with no runner (commander-improve, the proposer,
+  the bandit, the calibration script) splits its games over the free
+  Forge profiles through `run_ab_parallel`, one locked profile per
+  worker. With one free profile, one game, `parallel=False` or
+  `COMMANDER_BUILDER_AB_SERIAL=1` the games run one after another in one
+  locked free profile; with every profile busy the result is `failed`
+  ("all locked") instead of a run in a busy profile. An explicit runner
+  (the soak) is untouched.
+- Stall watchdog: a streamed sim of several games that prints nothing
+  for one game's budget (Forge clock + 60 s) is killed and treated as a
+  timeout, instead of holding its profile for games * 360 s.
+  `COMMANDER_BUILDER_FORGE_STALL` sets the seconds, 0 switches it off.
+- A compare pod goes on after a game that timed out: the hung game is
+  dropped, the remaining games run in a new Forge call, three timeouts
+  in a row stop the pod. Pod dicts gain `games_requested`, `timeouts`,
+  `stopped_on_timeouts`, `forge_calls`, `continuation_error`.
+- `run_match` (pods), `pool_curator` (smoke and qualifier pods) and
+  `commander-meta-test` (one comparison per reference; `--workers 1`
+  for the old order) use the free profiles, one locked profile per
+  worker. Reports are built in the planned order.
+
+**Not done**
+
+- Fixed-size game chunks inside a healthy pod, and running one pod's
+  games on several profiles at once (audit P5): the intra-pod abort and
+  the cross-pod lead assume one pod plays its games in order.
+- `scripts/soak_pool.py` still takes no profile locks, so a runner-less
+  A/B, a compare or a meta-test started during a soak sees the soak's
+  profiles as free.
+- `compare()`'s shared-profile parallel fallback (one profile on the
+  host, or a caller-configured runner) still runs its pods at once in
+  that one profile, as before.
+- `sim_outcomes.pod_outcome_line` (not a sim-lane file) still prints an
+  em dash.
+
 ### 2026-12-28 — correctness review of the changes since July: fixes
 
 A review of everything changed since `5dbb1f9` (six areas, read in

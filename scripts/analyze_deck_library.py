@@ -3,7 +3,7 @@
 
 Walks every ``.dck`` file under the Commander deck directory,
 resolves each distinct card through Forge's card-script corpus
-(``vendor/forge/res/cardsfolder/`` — auto-detects unzipped tree
+(``vendor/forge/res/cardsfolder/`` - auto-detects unzipped tree
 vs. ``cardsfolder.zip``), parses with ``forge_script_parser``,
 and prints aggregate counts: effect-kind histogram, keyword
 histogram, ability-category histogram, SVar reference counts,

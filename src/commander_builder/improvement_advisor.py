@@ -173,7 +173,7 @@ def _aggregate_match_history(deck_filename: str, match_dir: Path = MATCH_DIR) ->
     signals: list[str] = []
     if diag.draw_rate >= 0.5:
         signals.append(
-            f"high draw rate ({diag.draw_rate:.0%}) — deck likely lacks "
+            f"high draw rate ({diag.draw_rate:.0%}) - deck likely lacks "
             f"a closer / finisher"
         )
     if diag.win_rate is not None and diag.win_rate < 0.15 and decisive >= 5:
@@ -183,10 +183,10 @@ def _aggregate_match_history(deck_filename: str, match_dir: Path = MATCH_DIR) ->
     if diag.avg_ending_life is not None and diag.avg_ending_life >= 25:
         signals.append("deck survives well; problem is offense, not defense")
     if diag.avg_ending_life is not None and diag.avg_ending_life <= 5:
-        signals.append("deck consistently ends low — defense / sustain is weak")
+        signals.append("deck consistently ends low - defense / sustain is weak")
     if diag.fastest_loss_turn is not None and diag.fastest_loss_turn <= 8:
         signals.append(
-            f"fastest loss at turn {diag.fastest_loss_turn} — vulnerable to "
+            f"fastest loss at turn {diag.fastest_loss_turn} - vulnerable to "
             f"early aggression / no T1-T3 interaction"
         )
     # Tag each signal with the role that addresses it. The advisor uses
@@ -795,7 +795,7 @@ def _advise_steps(
         else:
             fallback_reason = (
                 f"no bracket-peer references found for "
-                f"{primary_commander!r} at B{bracket} — "
+                f"{primary_commander!r} at B{bracket} - "
                 f"falling back to EDHREC heuristic"
             )
             print(f"  WARN: {fallback_reason}.", flush=True)
@@ -1103,7 +1103,7 @@ def _format_report_text(
 ) -> str:
     lines = []
     lines.append("=" * 60)
-    lines.append(f" Improvement advice — {report.deck_filename}")
+    lines.append(f" Improvement advice - {report.deck_filename}")
     lines.append("=" * 60)
     lines.append(f"Bracket: B{report.bracket}")
     # Explainable bracket estimate (ManaFoundry parity) — rendered
@@ -1133,7 +1133,7 @@ def _format_report_text(
                 verdict = "matches declared"
             lines.append(
                 f"Estimated bracket: B{est} "
-                f"({bracket_estimate.get('confidence', '?')} confidence) — "
+                f"({bracket_estimate.get('confidence', '?')} confidence) - "
                 f"{verdict}"
             )
         for reason in bracket_estimate.get("reasons", []):
@@ -1185,7 +1185,7 @@ def _format_report_text(
     for role in role_order:
         if not by_role.get(role):
             continue
-        marker = "★" if role in report.diagnosis.priority_roles else " "
+        marker = "*" if role in report.diagnosis.priority_roles else " "
         lines.append(f"  {marker} [{role}]")
         for r in by_role[role]:
             # Ownership marker (flag mode): only unowned adds get the
@@ -1207,7 +1207,7 @@ def _format_report_text(
     if skipped_own:
         dropped = ", ".join(e.get("card", "?") for e in skipped_own)
         lines.append(
-            f"  (skipped {len(skipped_own)} unowned adds — "
+            f"  (skipped {len(skipped_own)} unowned adds - "
             f"owned-only mode: {dropped})"
         )
     lines.append("")
@@ -1250,7 +1250,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "from the deck's 0-100 health score at run time (>=75 "
             "keep, 55-74 polish, 35-54 overhaul, <35 rebuild; score "
             "unavailable falls back to polish with a note). Default: "
-            "no capping — output identical to previous releases. The "
+            "no capping - output identical to previous releases. The "
             "score only sizes the budget; whether a change stays is "
             "still the Forge A/B verdict's call."
         ),
@@ -1288,7 +1288,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         help=(
             "Drop recommendations for cards not in your collection "
             "(basic lands always count as owned). Requires a "
-            "registered collection file — inert with a warning "
+            "registered collection file - inert with a warning "
             "otherwise. Without this flag, unowned adds are kept but "
             "tagged '[not owned]'."
         ),
@@ -1300,7 +1300,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "card pairs and the top 'pairs well with your deck' "
             "candidate adds, both ranked by co-occurrence lift over "
             "the locally harvested (non-[USER]/[CONTROL]) deck corpus. "
-            "Purely informational — does not change the manifest."
+            "Purely informational - does not change the manifest."
         ),
     )
     p.add_argument("--output", help="Write JSON manifest here (audit_manifest schema).")
@@ -1332,7 +1332,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         if load_collection(_coll_path) is None:
             print(
                 "WARN: --owned-only requested but no collection file "
-                "found — showing unfiltered recommendations. Register "
+                "found - showing unfiltered recommendations. Register "
                 "one via the web Settings panel or pass --collection.",
                 file=sys.stderr,
             )

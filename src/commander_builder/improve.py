@@ -867,14 +867,14 @@ def _print_summary(result: ImproveResult) -> None:
     _safe_print(
         f"  rounds:      {result.rounds_run}/{result.rounds_requested} run, "
         f"{result.rounds_kept} kept"
-        + ("  (converged — a round proposed no changes)" if result.converged else "")
+        + ("  (converged - a round proposed no changes)" if result.converged else "")
     )
     _safe_print()
     for rr in result.history:
         marker = "+" if rr.advanced else " "
         wr = ""
         if rr.win_rate_old is not None and rr.win_rate_new is not None:
-            wr = f"  old={rr.win_rate_old:.0%} new={rr.win_rate_new:.0%} (Δ{rr.margin:+d})"
+            wr = f"  old={rr.win_rate_old:.0%} new={rr.win_rate_new:.0%} (margin {rr.margin:+d})"
         line = (
             f"  [{marker}] round {rr.round}: {rr.verdict}"
             f"  +{rr.applied_adds}/-{rr.applied_cuts}{wr}"
@@ -1130,7 +1130,7 @@ def _log_bandit_pull(
             f"{'+' + adds[0] if adds else ''}"
             f"{' / ' if adds and cuts else ''}"
             f"{'-' + cuts[0] if cuts else ''}"
-            f" — accepted on a '{verdict}' A/B verdict over "
+            f" - accepted on a '{verdict}' A/B verdict over "
             f"{getattr(ab, 'games', 0)} pod games"
             + ("; confirmed by a second independent A/B"
                if replication is not None and replication.get("confirmed")
@@ -1255,7 +1255,7 @@ def _make_swap_evaluator(state: dict, args):
     """
     from .proposer import (
         Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
-        promote_probe,
+        promote_probe, sweep_stale_probes,
     )
     from .forge_runner import run_ab_simulation
     from ._proposer_sim import _pick_filler_decks, _verdict_from_ab
@@ -1274,6 +1274,7 @@ def _make_swap_evaluator(state: dict, args):
         # curated version. The probe is deleted when the pull is over;
         # an ACCEPTED pull is first promoted to the first unused version.
         base = state["deck"]
+        sweep_stale_probes(Path(base).parent)
         probe_path = probe_path_for(base)
         try:
             return _pull(arm, base, probe_path)
@@ -1614,7 +1615,7 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
                    default="polish",
                    help="Curation intensity (default polish). 'auto' "
                         "resolves the tier from the deck's health score "
-                        "each round (opt-in — escalated budgets multiply "
+                        "each round (opt-in - escalated budgets multiply "
                         "curator + Forge cost); 'rebuild' is 30+30 with "
                         "an optional Karsten manabase rebuild. Both are "
                         "forwarded to commander-auto-curate per round.")
@@ -1657,7 +1658,7 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
                    help="Minimum |wins_new - wins_old| PRE-FILTER for a "
                         "kept/reverted call (default 1). The verdict "
                         "additionally requires statistical significance "
-                        "(exact two-sided binomial test — see "
+                        "(exact two-sided binomial test - see "
                         "_proposer_sim._verdict_from_ab); at the default "
                         "of 1 the significance test is strictly stricter, "
                         "so raise this only to demand a LARGER minimum "
@@ -1788,7 +1789,7 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
     # R3 F-01 (2026-09-03): the pilot's own words had no CLI path.
     p.add_argument("--preferences", default=None, metavar="TEXT",
                    help="The pilot's own words about what they like doing "
-                        "(free text, read as AFFIRMATIVE keywords — a negated "
+                        "(free text, read as AFFIRMATIVE keywords - a negated "
                         "mention such as 'no tokens' contributes nothing). "
                         "Implies --learn-intent on the deck being improved "
                         "when --learn-intent is not given.")

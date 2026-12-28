@@ -359,7 +359,7 @@ def test_sim_fill_from_a_knowledge_log_iteration_marks_the_batch():
         assert (row["sim_winrate_old"], row["sim_winrate_new"], row["sim_margin"],
                 row["sim_verdict"]) == ("0.375", "0.625", "6", "neutral")
         assert row["sim_source"] == (
-            f"knowledge_log iteration {it.id}; batch of 5 — not per-swap")
+            f"knowledge_log iteration {it.id}; batch of 5 - not per-swap")
 
 
 def test_sim_fill_single_swap_and_blank_margin_at_zero_decisive_games():
@@ -415,7 +415,7 @@ def test_sim_fill_from_a_compare_report(tmp_path):
         assert (row["sim_winrate_old"], row["sim_winrate_new"], row["sim_margin"]) == (
             "0.300", "0.700", "8")
         assert row["sim_verdict"] == "neutral"       # 14-6 over 20: p = 0.115
-        assert row["sim_source"] == f"{path.name}; batch of 5 — not per-swap"
+        assert row["sim_source"] == f"{path.name}; batch of 5 - not per-swap"
     assert rows[5]["sim_source"] == ""               # not in the report's diff
 
 
@@ -480,7 +480,7 @@ def test_cli_adds_rows_for_logged_swaps_without_duplicating_hand_rows(tmp_path):
             new["probation_status"], new["games_played_since"]) == (
         "Miku", "1", "Selvala, Heart of the Wilds", "Avacyn's Pilgrim", "ADD",
         "in probation", "0")
-    assert new["sim_source"].endswith("batch of 3 — not per-swap")
+    assert new["sim_source"].endswith("batch of 3 - not per-swap")
     assert new["bracket_gc_ok"] == "Yes (2 GCs)"     # from the logged snapshot
 
 

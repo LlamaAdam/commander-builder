@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from .dck_utils import is_probe_name
 from .forge_runner import ForgeRunner, VENDOR_FORGE
 from .game_analyzer import MatchAnalysis, analyze
 from .log_parser import ParsedSim, parse
@@ -343,8 +344,19 @@ def _preflight_failure_reason(pre: PreflightResult) -> Optional[str]:
     return None
 
 
+def _run_pods(runners: list, jobs: list, fn) -> list:
+    """``fn(runner, job)`` for every job, results in job order, over the
+    runners ``curate_bracket`` checked out: one runner means one job after
+    another, several mean one job per runner at a time
+    (``forge_batch.map_over_runners``)."""
+    # Lazy: forge_batch is re-exported by forge_runner (import order).
+    from .forge_batch import map_over_runners
+
+    return map_over_runners(jobs, fn, runners)
+
+
 def _preflight_pool(
-    runner: ForgeRunner,
+    runners: list,
     candidates: list[str],
     scores: dict[str, CandidateScore],
 ) -> int:
@@ -380,7 +392,14 @@ def _preflight_pool(
     # (candidate, first-pod fillers, first failure reason) — deferred verdicts.
     suspects: list[tuple[str, list[str], str]] = []
 
-    # Pass 1: rotated-filler smoke for every candidate.
+    def _smoke(pod_runner, job):
+        return preflight_candidate(pod_runner, job[0], job[1])
+
+    # Pass 1: rotated-filler smoke for every candidate. The smoke pods are
+    # independent of each other, so they are planned first and then run
+    # (over the free profiles when no runner was injected); the verdicts
+    # are read in candidate order afterwards.
+    first_pass: list[tuple[str, list[str]]] = []
     for i, f in enumerate(ordered):
         # Cyclic rotation: the 3 candidates after f, wrapping around. Contrast
         # with the old `[c for c in candidates if c != f][:3]`, which put the
@@ -391,7 +410,9 @@ def _preflight_pool(
             scores[f].rejected_reason = "insufficient_fillers"
             continue
         scores[f].preflight_pods.append(list(fillers))
-        pre = preflight_candidate(runner, f, fillers)
+        first_pass.append((f, fillers))
+    for (f, fillers), pre in zip(first_pass,
+                                 _run_pods(runners, first_pass, _smoke)):
         games += 1
         scores[f].unsupported_cards = pre.unsupported
         reason = _preflight_failure_reason(pre)
@@ -427,7 +448,7 @@ def _preflight_pool(
             # so the operator doesn't over-trust the verdict.
             scores[f].rejected_reason = (
                 f"{first_reason} (pod={first_fillers}; "
-                f"no alternate fillers available — blame unresolved)"
+                f"no alternate fillers available - blame unresolved)"
             )
             continue
         scores[f].preflight_pods.append(list(alt))
@@ -436,7 +457,7 @@ def _preflight_pool(
             f"new fillers: {alt})",
             flush=True,
         )
-        pre2 = preflight_candidate(runner, f, alt)
+        (pre2,) = _run_pods(runners, [(f, alt)], _smoke)
         games += 1
         scores[f].unsupported_cards = pre2.unsupported
         second_reason = _preflight_failure_reason(pre2)
@@ -444,7 +465,7 @@ def _preflight_pool(
             # Exonerated: with different pod-mates the candidate is clean, so
             # the first failure was a pod-mate's fault. No rejection.
             print(
-                f"  Preflight exonerated: {f} — first failure was pod-global "
+                f"  Preflight exonerated: {f} - first failure was pod-global "
                 f"(fillers were {first_fillers})",
                 flush=True,
             )
@@ -655,16 +676,41 @@ def curate_bracket(
          split into Pool A/B with diversity rules.
       7. Persist to `_pools/B<n>.json` (the suspected_inflated tag rides
          along in the JSON for the operator).
-    """
-    runner = runner or ForgeRunner.locate()
 
+    With an injected ``runner`` every pod runs through it, one after
+    another. With none, the first-pass smoke pods and the qualifier pods
+    are spread over the free Forge profiles (one locked profile per
+    worker); scores are folded in pod order either way. The profiles are
+    checked out once and held for the whole curation, so another run
+    cannot take them between the smoke pass and the qualifier.
+    """
+    # Lazy: forge_batch is re-exported by forge_runner (import order).
+    from .forge_batch import profile_runner_pool
+
+    with profile_runner_pool(len(candidate_filenames), runner=runner) as runners:
+        return _curate_with_runners(
+            bracket, candidate_filenames, runners, games_per_pod,
+            pods_per_deck, classifier, seed, pool_dir)
+
+
+def _curate_with_runners(
+    bracket: int,
+    candidate_filenames: list[str],
+    runners: list,
+    games_per_pod: int,
+    pods_per_deck: int,
+    classifier: ArchetypeClassifier,
+    seed: int,
+    pool_dir: Path,
+) -> CuratedPool:
+    """``curate_bracket``'s pipeline over the checked-out ``runners``."""
     scores: dict[str, CandidateScore] = {
         f: CandidateScore(filename=f) for f in candidate_filenames
     }
 
     # 1. Pre-flight smoke — blame-isolated (rotated fillers + one retry per
     #    failed pod; see _preflight_pool for the full protocol and cost bound).
-    _preflight_pool(runner, candidate_filenames, scores)
+    _preflight_pool(runners, candidate_filenames, scores)
 
     survivors = [f for f, s in scores.items() if s.rejected_reason is None]
 
@@ -691,7 +737,7 @@ def curate_bracket(
         )
         lines = [
             f"Preflight left {len(survivors)} survivor(s) of "
-            f"{len(candidate_filenames)} candidate(s) — need >=4 to schedule "
+            f"{len(candidate_filenames)} candidate(s) - need >=4 to schedule "
             f"qualifier pods.",
         ]
         for s in rejected:
@@ -718,9 +764,19 @@ def curate_bracket(
     # 3. Round-robin qualifier
     pods = schedule_pods(survivors, pods_per_deck=pods_per_deck, seed=seed)
     pod_analyses: list[dict] = []  # one entry per pod, persisted to analysis JSON
-    for pod_idx, pod in enumerate(pods):
+
+    def _play_qualifier(pod_runner, job):
+        pod_idx, pod = job
         print(f"  Pod {pod_idx + 1}/{len(pods)}: {pod}", flush=True)
-        result = runner.run(pod, num_games=games_per_pod)
+        # Streamed capture: output printed before a timeout kill is kept
+        # on every platform, and a silent multi-game run is cut short
+        # (forge_runner's stall watchdog).
+        return pod_runner.run(pod, num_games=games_per_pod,
+                              keep_partial_output=True)
+
+    qualifier_results = _run_pods(runners, list(enumerate(pods)), _play_qualifier)
+    for pod_idx, pod in enumerate(pods):
+        result = qualifier_results[pod_idx]
         stdout, salvaged = _qualifier_stdout(result)
         parsed = parse(stdout)
         ma = analyze(stdout)
@@ -758,7 +814,7 @@ def curate_bracket(
             print(
                 f"  NOTE: {s.filename} tagged suspected_inflated "
                 f"(win_rate={s.win_rate:.2f} > {INFLATED_WIN_RATE_THRESHOLD}) "
-                f"— demoted below untagged decks at equal Wilson bound "
+                f"- demoted below untagged decks at equal Wilson bound "
                 f"({s.wilson_score:.3f}); still seated. Check its [B{bracket}] "
                 f"tag before trusting matchups against it.",
                 flush=True,
@@ -906,6 +962,7 @@ def _list_bracket_candidates(bracket: int, deck_dir: Path = DECK_DIR) -> list[st
     return sorted(
         f.name for f in deck_dir.glob("*.dck")
         if f.name.endswith(suffix)
+        and not is_probe_name(f.name)
         and not f.name.startswith("[USER]")
         and not f.name.startswith("[CONTROL]")
         and not f.name.startswith("[PREMADE]")
@@ -939,7 +996,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                    help="Seed for both candidate sampling AND pod scheduling.")
     p.add_argument("--max-candidates", type=int, default=12,
                    help="Max candidates to curate (default 12). Use 0 for no cap "
-                        "— but expect hours of wall time at 50+.")
+                        "- but expect hours of wall time at 50+.")
     args = p.parse_args(argv)
 
     all_candidates = _list_bracket_candidates(args.bracket)
@@ -947,7 +1004,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if len(candidates) < 4:
         print(f"Only {len(candidates)} B{args.bracket} candidates available "
-              f"(of {len(all_candidates)} on disk) — need >=4. "
+              f"(of {len(all_candidates)} on disk) - need >=4. "
               f"Run `commander-import --harvest {args.bracket}` first.")
         return 2
 

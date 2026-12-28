@@ -85,7 +85,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   // lookups missed so a slightly-off ratio is explainable.
   const sdMisses = sd.lookup_failures || 0;
   const sdLabel = sd.ratio == null
-    ? "—"
+    ? "-"
     : `${Math.round(sd.ratio * 100)}%`;
   row.appendChild(renderHealthTile({
     label: "Spells (non-perm)",
@@ -99,7 +99,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
         + `Spellslinger archetypes (Storm, Magecraft, Prowess) need 20-30%+ `
         + `non-permanents to keep their payoffs live.`
         + (sdMisses
-          ? `\n\n${sdMisses} card lookup${sdMisses === 1 ? "" : "s"} failed — `
+          ? `\n\n${sdMisses} card lookup${sdMisses === 1 ? "" : "s"} failed - `
             + `ratio computed from the cards Scryfall could classify.`
           : "")
       : "Spell-density signal unavailable (Scryfall lookup failed).",
@@ -118,7 +118,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   if (ms == null) {
     row.appendChild(renderHealthTile({
       label: "Mana sinks",
-      value: "—",
+      value: "-",
       tooltip: "Mana-sink signal unavailable (Scryfall lookup failed).",
       flavor: "muted",
     }));
@@ -129,12 +129,12 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       value: ms.count,
       tooltip: (ms.cards.length
         ? `X-cost spells (mana sinks):\n${ms.cards.join("\n")}\n\n`
-          + `Mana sinks scale to whatever excess mana you have — they prevent `
+          + `Mana sinks scale to whatever excess mana you have - they prevent `
           + `flooding out in long games. B4 decks typically run 3-5 of these.`
         : "No X-cost spells detected. A deck with no mana sinks can flood out "
           + "in long games when you draw lands you don't need.")
         + (msMisses
-          ? `\n\n${msMisses} card lookup${msMisses === 1 ? "" : "s"} failed — `
+          ? `\n\n${msMisses} card lookup${msMisses === 1 ? "" : "s"} failed - `
             + `count computed from the cards Scryfall could classify.`
           : ""),
       flavor: ms.count >= 3 ? "good" : (ms.count >= 1 ? "neutral" : "warn"),
@@ -149,7 +149,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
     tooltip: wp.cards.length
       ? `Wincon-specific protection:\n${wp.cards.join("\n")}\n\n`
         + `Cards like Silence, Veil of Summer, Grand Abolisher, Defense Grid, `
-        + `Pact of Negation, Allosaurus Shepherd — protect a combo turn from `
+        + `Pact of Negation, Allosaurus Shepherd - protect a combo turn from `
         + `interaction. Distinct from generic hexproof / ward.`
       : "No wincon-specific protection detected. Combo decks at B3+ usually "
         + "need 2-4 Silence-class cards to land their wincon through opposing "
@@ -167,7 +167,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   if (wr === null) {
     row.appendChild(renderHealthTile({
       label: "Win route",
-      value: "—",
+      value: "-",
       tooltip: "Win-route check unavailable (card text could not be read "
         + "for most of the deck).",
       flavor: "muted",
@@ -215,7 +215,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
     tooltip: sm.cards.length
       ? `Self-mill enablers:\n${sm.cards.join("\n")}\n\n`
         + `Cards that put your library into your graveyard. The fuel side of `
-        + `graveyard strategies — distinct from reanimation/payoff cards.`
+        + `graveyard strategies - distinct from reanimation/payoff cards.`
       : "No self-mill enablers detected. If the deck has graveyard payoffs "
         + "(reanimation, dredge), it needs Stitcher's Supplier / Satyr "
         + "Wayfinder / Mesmeric Orb-class cards to feed them.",
@@ -241,7 +241,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
     sub: under.length ? under.join(", ") : "",
     tooltip: roleLines.length
       ? `Core roles vs deck-template minimums:\n${roleLines.join("\n")}\n\n`
-        + `Roles below target are under-built — the advisor's saturation `
+        + `Roles below target are under-built - the advisor's saturation `
         + `guard flags the opposite (excess). Base targets: ramp 10, draw 10, `
         + `removal 8, wipe 3, protection 4, finisher 3. A role your commander `
         + `itself fills has its target reduced (commander credit), so the `
@@ -267,7 +267,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   if (cs === null) {
     row.appendChild(renderHealthTile({
       label: "Consistency",
-      value: "—",
+      value: "-",
       tooltip: "Consistency signal unavailable (empty deck or card data "
         + "could not be resolved for a majority of its lines).",
       flavor: "muted",
@@ -280,7 +280,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       value: csPct(cs.p_keepable_7),
       sub: `mulligan ${csPct(cs.mulligan_rate)}`,
       tooltip: `Opening-hand consistency (seeded simulation, `
-        + `${cs.trials} trials, quoted on the play — the harsher read):\n`
+        + `${cs.trials} trials, quoted on the play - the harsher read):\n`
         + `Keepable 7 (2-5 lands): ${csPct(cs.p_keepable_7)}\n`
         + `Mulligan rate: ${csPct(cs.mulligan_rate)}\n`
         + `Avg lands in opening 7: ${(cs.avg_lands_in_7 || 0).toFixed(2)}\n`
@@ -291,7 +291,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
         + `Ramp is not modelled, so the commander and land figures are `
         + `floors, not estimates.`
         + (csMisses
-          ? `\n\n${csMisses} card lookup${csMisses === 1 ? "" : "s"} failed — `
+          ? `\n\n${csMisses} card lookup${csMisses === 1 ? "" : "s"} failed - `
             + `unresolved cards simulate as non-lands, so these numbers `
             + `read low.`
           : ""),
@@ -341,7 +341,7 @@ function renderHealthGradeHeader(grade, suggestion) {
       const pct = Math.round((c.weight || 0) * 100);
       return c.available
         ? `${name}: ${c.score}/100 (weight ${pct}%)`
-        : `${name}: unavailable — excluded (weight ${pct}%)`;
+        : `${name}: unavailable - excluded (weight ${pct}%)`;
     },
   );
   const wrap = el("div", {
@@ -369,7 +369,7 @@ function renderHealthGradeHeader(grade, suggestion) {
     "div",
     { style: "font-weight: 600;" },
     "Deck health"
-    + (grade.score != null ? ` — ${grade.score}/100` : ""),
+    + (grade.score != null ? ` - ${grade.score}/100` : ""),
   ));
   const reasons = grade.reasons || [];
   if (reasons.length) {
@@ -392,7 +392,7 @@ function renderHealthGradeHeader(grade, suggestion) {
   // decides what stays (the honest FP-002/FP-015 division of labor).
   if (suggestion && suggestion.mode) {
     const sugText = suggestion.fallback || suggestion.health_score == null
-      ? `suggested mode: ${suggestion.mode} (health unavailable — `
+      ? `suggested mode: ${suggestion.mode} (health unavailable - `
         + `defaulting to polish)`
       : `suggested mode: ${suggestion.mode} `
         + `(health ${suggestion.health_score}/100)`;
@@ -482,7 +482,7 @@ function renderSaltWarningBanner(warning) {
     { style: "font-weight: 600; margin-bottom: 4px;" },
     `Salt warning: ${warning.count} `
     + (warning.count === 1 ? "card scores" : "cards score")
-    + ` ≥ ${warning.threshold} on EDHREC's salt list — `
+    + ` ≥ ${warning.threshold} on EDHREC's salt list - `
     + `consider cutting at B${warning.bracket}.`,
   );
   wrap.appendChild(headline);
@@ -557,7 +557,7 @@ function renderComboAssessment(assessment) {
       { style: "font-weight: 600; margin-bottom: 4px;" },
       `Bracket pressure: ${violations.length} `
       + (violations.length === 1 ? "combo" : "combos")
-      + ` exceed this bracket — this deck plays as Bracket ${rec}.`));
+      + ` exceed this bracket - this deck plays as Bracket ${rec}.`));
     const ul = el("ul", {
       style: "list-style: none; padding: 0; margin: 4px 0 0 0; "
            + "font-size: 13px;",

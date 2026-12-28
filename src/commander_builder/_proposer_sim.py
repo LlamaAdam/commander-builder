@@ -31,6 +31,7 @@ the orchestrator under the 800-line guideline. Re-exported from
 ``proposer`` for back-compat with existing imports.
 """
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import math
 import sys
@@ -276,7 +277,7 @@ def _filler_exclusion_census(
     by_prefix: dict[str, int] = {}
     exclude_set = {p.name for p in exclude_paths}
     total = eligible = pair = 0
-    for p in deck_dir.glob("*.dck"):
+    for p in list_deck_files(deck_dir):
         total += 1
         if p.name in exclude_set:
             pair += 1
@@ -356,12 +357,12 @@ def _pick_filler_decks(
         rng = _random.Random()
     exclude_set = {p.name for p in exclude_paths}
     candidates = [
-        p.name for p in deck_dir.glob("*.dck")
+        # ``list_deck_files`` leaves out search / bandit probes: a probe
+        # of another run on this folder is a throwaway file, never an
+        # opponent (``dck_utils.PROBE_TAG``).
+        p.name for p in list_deck_files(deck_dir)
         if not p.name.startswith(_FILLER_EXCLUDED_PREFIXES)
         and p.name not in exclude_set
-        # A search / bandit probe of another run on this folder is a
-        # throwaway file, never an opponent (``proposer.PROBE_TAG``).
-        and " TMP-PROBE-" not in p.name
     ]
     if not candidates:
         return []

@@ -308,7 +308,7 @@ OLLAMA_PROPOSE_RETIRED_NOTE = (
     "rather than left as dead code. Proposal + verdict work stays on "
     "Claude; local models now handle narrow, oracle-supplied "
     "classification (card role tagging, deck archetype tagging) via "
-    "commander_builder.local_model — opt in with "
+    "commander_builder.local_model - opt in with "
     "COMMANDER_BUILDER_LOCAL_MODEL=1. Falling back to the manual manifest."
 )
 
@@ -484,6 +484,10 @@ class Proposal:
     dropped_unmatched_cut: list[dict] = field(default_factory=list)
     dropped_duplicate_add: list[dict] = field(default_factory=list)
     dropped_commander_add: list[dict] = field(default_factory=list)
+    # 2026-12-28: pairs whose add is a basic land and whose cut is known
+    # not to be a land. Applying them fills the list with basics without
+    # any of it counting as padding, so the pair is dropped.
+    dropped_basic_for_spell: list[dict] = field(default_factory=list)
     padded_count: int = 0
     padded_breakdown: dict = field(default_factory=dict)
 
@@ -1078,8 +1082,10 @@ _MAX_VERSION_PROBES = 10_000
 #: Marker in the file name of a search / bandit probe deck. A probe is a
 #: throwaway copy of the base deck with one swap applied, written beside
 #: the base (Forge loads decks by name from that folder) and deleted when
-#: the pull is over. It is never a version of the deck.
-PROBE_TAG = "TMP-PROBE"
+#: the pull is over. It is never a version of the deck. The marker and
+#: the stale-probe sweep live in ``dck_utils`` so every deck lister can
+#: leave probes out without importing this module.
+from .dck_utils import PROBE_TAG, sweep_stale_probes  # noqa: E402,F401
 
 
 def probe_path_for(src_path: Path) -> Path:
@@ -1323,8 +1329,11 @@ def apply_proposal_to_deck(
     # adds, commander adds, balance surplus) so each dropped swap can
     # be surfaced under exactly one reason below.
     drop_report: dict = {}
+    # ``is_land``: a basic land is not written in a spell's place
+    # (2026-12-28, see ``_apply_swaps_to_dck``). Local snapshots only.
     proposed_text, applied_adds, applied_cuts, kept_count = _apply_swaps_to_dck(
         text, recs, drop_report=drop_report,
+        is_land=user_guards.default_is_land,
     )
 
     # Pad the proposed deck to its mainboard target (100 minus the
@@ -1369,6 +1378,17 @@ def apply_proposal_to_deck(
     proposal.dropped_commander_add = list(
         drop_report.get("dropped_commander_add", []),
     )
+    proposal.dropped_basic_for_spell = list(
+        drop_report.get("dropped_basic_for_spell", []),
+    )
+    for pair in drop_report.get("basic_for_unknown_cut", []):
+        note = {
+            "guard": "basic_for_spell", "add": pair["add"], "cut": pair["cut"],
+            "reason": f"{pair['cut']} is not in the local card data, so it "
+                      f"was not checked that {pair['add']} replaces a land",
+        }
+        if note not in proposal.guard_not_checked:
+            proposal.guard_not_checked.append(note)
     proposal.padded_count = padded_count
     proposal.padded_breakdown = dict(padded_breakdown)
 
@@ -1416,10 +1436,10 @@ def apply_proposal_to_deck(
             f"refusing to write {out_path.name}: proposed mainboard has "
             f"{final_main} cards, not {expected_main}. A legal Commander "
             f"deck is main + commanders == 100, and this deck has "
-            f"{n_commanders} commander(s) — partner decks run 98 main + "
+            f"{n_commanders} commander(s) - partner decks run 98 main + "
             "2 commanders, single-commander decks 99 + 1. The "
             "swap/padding pipeline should have produced a legal "
-            "mainboard — this deck would be rejected (or silently "
+            "mainboard - this deck would be rejected (or silently "
             "mis-simmed) by Forge. "
             f"Source deck: {src_path.name}; adds applied: "
             f"{len(applied_adds)}; cuts applied: {len(applied_cuts)}; "

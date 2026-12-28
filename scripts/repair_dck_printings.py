@@ -28,7 +28,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from commander_builder.dck_utils import read_deck_text
+from commander_builder.dck_utils import list_deck_files, read_deck_text
 from commander_builder.import_formats import strip_printing_tail
 
 CARD_SECTIONS = ("[commander]", "[main]", "[sideboard]")
@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     mode = "APPLY" if args.apply else "dry run (nothing written; --apply to write)"
     print(f"repair_dck_printings -- {mode}\n  deck dir: {deck_dir}")
     files = lines = 0
-    for path in sorted(deck_dir.glob("*.dck")):
+    for path in list_deck_files(deck_dir):
         text = read_deck_text(path)
         new_text, changes = repair_text(text)
         if not changes:

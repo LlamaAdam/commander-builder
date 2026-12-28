@@ -57,6 +57,7 @@ The CLI never runs from here directly — ``commander-import --premade``
 """
 
 from __future__ import annotations
+from . import dck_utils as _dck_utils
 
 import dataclasses
 import http.client
@@ -105,7 +106,7 @@ def existing_commander_names(out_dir: Path = DECK_OUT_DIR) -> set[str]:
     taken: set[str] = set()
     if not out_dir.is_dir():
         return taken
-    for path in out_dir.glob("*.dck"):
+    for path in _dck_utils.list_deck_files(out_dir):
         try:
             # Tolerant read: a deck saved in another encoding must not
             # stop the scan with a UnicodeDecodeError.
@@ -155,7 +156,7 @@ def _existing_premade_ids(out_dir: Path) -> dict[str, Path]:
     out: dict[str, Path] = {}
     if not out_dir.is_dir():
         return out
-    for path in sorted(out_dir.glob("*.dck")):
+    for path in _dck_utils.list_deck_files(out_dir):
         if _mox._deck_role(path) != "premade":
             continue
         pid = _mox._read_moxfield_id(path)
@@ -515,7 +516,7 @@ def _find_premade_by_stem_core(out_dir: Path, dest: Path) -> Optional[Path]:
     drift must land on the SAME file, not mint a sibling."""
     m = _mox._BRACKET_TAG_STEM.match(dest.stem)
     core = m.group("base") if m else dest.stem
-    for p in sorted(out_dir.glob("*.dck")):
+    for p in _dck_utils.list_deck_files(out_dir):
         if _mox._deck_role(p) != "premade":
             continue
         pm = _mox._BRACKET_TAG_STEM.match(p.stem)
@@ -576,11 +577,12 @@ def run_premade_pull(
 # improvement_advisor's commander parse ("no commanders found") and the
 # tier-3 harness. `commander-import --premade-repair` fixes them in place.
 
-# DisplayName= written by the importer: "EDHREC Average — <commander>"
-# (the premade pull never passes bracket/budget, so no suffixes). The
-# commander name is everything after the em-dash.
+# DisplayName= written by the importer: "EDHREC Average - <commander>"
+# (the premade pull never passes bracket/budget, so no suffixes). Files
+# written before 2026-12-28 carry an em dash there instead, so both are
+# matched. The commander name is everything after the dash.
 _EDHREC_DISPLAY_RE = re.compile(
-    r"^DisplayName=EDHREC Average — (?P<name>.+)$", re.MULTILINE,
+    r"^DisplayName=EDHREC Average (?:—|-) (?P<name>.+)$", re.MULTILINE,
 )
 
 # Filename fallback: "[PREMADE] EDHREC <commander> [B<n>]" (stem). Less
@@ -712,7 +714,7 @@ def repair_premades(out_dir: Path = DECK_OUT_DIR) -> int:
     if not out_dir.is_dir():
         print(f"  ERROR: deck dir not found: {out_dir}")
         return 1
-    for path in sorted(out_dir.glob("*.dck")):
+    for path in _dck_utils.list_deck_files(out_dir):
         if _mox._deck_role(path) != "premade":
             continue
         try:
@@ -744,7 +746,7 @@ def repair_premades(out_dir: Path = DECK_OUT_DIR) -> int:
             print(
                 f"  WARN: {path.name} still size-illegal after repair "
                 f"({n_main} main + {n_cmdr} commander(s) != "
-                f"{COMMANDER_DECK_SIZE}); no basics to rebalance — fix "
+                f"{COMMANDER_DECK_SIZE}); no basics to rebalance - fix "
                 f"manually."
             )
             failures += 1

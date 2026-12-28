@@ -13,6 +13,7 @@ here mocks the sim through the ``_sim_fn`` seam — no JVM, no network — and u
 REAL temp dirs as profiles, because the lock is a real file on disk.
 """
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -679,3 +680,332 @@ def test_all_locked_message_has_no_dashes_or_curly_quotes(tmp_path):
     with pytest.raises(ProfileLockError) as exc:
         acquire_profile_pool([p1, p2])
     assert not set(str(exc.value)) & set("\u2014\u2013\u2018\u2019\u201c\u201d")
+
+
+# --- run_ab_simulation takes the parallel path by itself (round 2) ----------
+# The game played is the captured log tests/fixtures/replays/complete_game.log
+# (seat 1 wins), so with the seats alternating A wins the even games.
+
+_COMPLETE_GAME = (Path(__file__).parent / "fixtures" / "replays"
+                  / "complete_game.log").read_text(encoding="utf-8")
+
+
+def _routing_world(tmp_path, monkeypatch, n_profiles, *, locate_real=True):
+    """n real profile dirs under a patched VENDOR_FORGE, a located default
+    runner for the first one, and a ``_runner_for`` that hands out
+    recording runners. Returns ``(profiles, calls)``; ``calls`` is the list
+    of ``(profile or 'located', deck order)`` per Forge call."""
+    from commander_builder import forge_runner as fr
+
+    profiles = _profiles(tmp_path, n_profiles)
+    monkeypatch.setattr(fr, "VENDOR_FORGE", profiles[0])
+    monkeypatch.delenv("COMMANDER_BUILDER_AB_SERIAL", raising=False)
+    calls = []
+    lock = threading.Lock()
+
+    def _result(tag, order):
+        with lock:
+            calls.append((tag, list(order)))
+        return fr.SimResult(cmd=["x"], returncode=0, duration_sec=0.01,
+                            stdout=_COMPLETE_GAME, stderr="", timed_out=False,
+                            error=None)
+
+    class Located(fr.ForgeRunner):
+        def run(self, deck_filenames, num_games, **kw):
+            return _result("located", deck_filenames)
+
+    class Pooled:
+        def __init__(self, profile):
+            self.forge_dir = Path(profile)
+
+        def run(self, deck_filenames, num_games, **kw):
+            assert _lock_file(self.forge_dir).exists()   # fenced while it runs
+            return _result(self.forge_dir, deck_filenames)
+
+    located = (Located(java_path=Path("java"), forge_jar=Path("forge.jar"),
+                       forge_dir=profiles[0])
+               if locate_real else type("Stub", (), {"run": Located.run})())
+    monkeypatch.setattr(fr.ForgeRunner, "locate", classmethod(lambda cls: located))
+    monkeypatch.setattr(fr, "_runner_for", Pooled)
+    return profiles, calls
+
+
+def test_run_ab_simulation_without_a_runner_spreads_games_over_free_profiles(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 2)
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+
+    assert result.status == "done" and result.error is None
+    assert (result.games, result.games_requested) == (4, 4)
+    assert (result.wins_a, result.wins_b) == (2, 2)
+    assert len(result.seat_orders) == 4
+    # Two games in each profile, never the unlocked located runner.
+    assert sorted(str(tag) for tag, _ in calls) == sorted(
+        [str(profiles[0])] * 2 + [str(profiles[1])] * 2)
+    assert not any(_lock_file(p).exists() for p in profiles)
+    # Same keys as a serial result.
+    serial = run_ab_simulation(deck_a, deck_b, games=2, fillers=["f1.dck", "f2.dck"],
+                               parallel=False)
+    assert set(result.to_dict()) == set(serial.to_dict())
+
+
+def test_run_ab_simulation_with_a_runner_stays_serial(tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 3)
+    mine = []
+
+    class Mine:
+        def run(self, deck_filenames, num_games, **kw):
+            mine.append(list(deck_filenames))
+            from commander_builder.forge_runner import SimResult
+            return SimResult(cmd=["x"], returncode=0, duration_sec=0.01,
+                             stdout=_COMPLETE_GAME, stderr="", timed_out=False,
+                             error=None)
+
+    result = run_ab_simulation(deck_a, deck_b, games=4, runner=Mine(),
+                               fillers=["f1.dck", "f2.dck"])
+    assert result.games == 4 and len(mine) == 4 and calls == []
+
+
+def test_run_ab_simulation_with_one_free_profile_plays_serially_in_it(
+        tmp_path, monkeypatch):
+    """One free profile: the games run one after another in THAT profile,
+    under its lock, not in vendor/forge whoever holds it."""
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 3)
+    _foreign_lock(profiles[0])
+    _foreign_lock(profiles[1])
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+    assert result.status == "done" and result.games == 4
+    assert [tag for tag, _ in calls] == [profiles[2]] * 4
+    assert not _lock_file(profiles[2]).exists()
+    assert _lock_file(profiles[0]).exists() and _lock_file(profiles[1]).exists()
+
+
+def test_run_ab_simulation_with_every_profile_busy_fails_instead_of_sharing(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    profiles, calls = _routing_world(tmp_path, monkeypatch, 2)
+    for p in profiles:
+        _foreign_lock(p)
+    result = run_ab_simulation(deck_a, deck_b, games=4, fillers=["f1.dck", "f2.dck"])
+    assert result.status == "failed" and "all locked" in result.error
+    assert calls == [] and result.games == 0
+
+
+@pytest.mark.parametrize("how", ["env", "kwarg", "one_game", "stub_locate",
+                                 "no_fillers"])
+def test_run_ab_simulation_serial_cases(tmp_path, monkeypatch, how):
+    """The switch (environment or keyword) and a one-game run play one
+    game after another in ONE locked profile. A located runner that is not
+    a real ForgeRunner (a test or e2e stand-in) and a run that is going to
+    be skipped keep the old path through the located runner."""
+    from commander_builder.forge_batch import run_ab_simulation
+
+    deck_a, deck_b = _decks(tmp_path)
+    _profiles_, calls = _routing_world(
+        tmp_path, monkeypatch, 3, locate_real=(how != "stub_locate"))
+    kwargs = {"games": 4, "fillers": ["f1.dck", "f2.dck"]}
+    if how == "env":
+        monkeypatch.setenv("COMMANDER_BUILDER_AB_SERIAL", "1")
+    elif how == "kwarg":
+        kwargs["parallel"] = False
+    elif how == "one_game":
+        kwargs["games"] = 1
+    elif how == "no_fillers":
+        kwargs["fillers"] = []
+    result = run_ab_simulation(deck_a, deck_b, **kwargs)
+    if how == "no_fillers":
+        assert result.status == "skipped" and calls == []
+        assert result.error.startswith("commander A/B sim needs")
+    else:
+        assert result.status == "done"
+        where = "located" if how == "stub_locate" else _profiles_[0]
+        assert [tag for tag, _ in calls] == [where] * kwargs["games"]
+        assert not any(_lock_file(p).exists() for p in _profiles_)
+
+
+# --- independent runs over the free profiles (round 2) ----------------------
+
+class _BusyTracker:
+    """fn for map_over_runners: records which runner served which item and
+    the most items ever running at once (overall and per runner)."""
+
+    def __init__(self, sleep=0.05):
+        self.sleep = sleep
+        self.mu = threading.Lock()
+        self.active = {}
+        self.max_overall = 0
+        self.max_per_runner = 0
+        self.served = []
+
+    def __call__(self, runner, item):
+        key = str(getattr(runner, "forge_dir", runner))
+        with self.mu:
+            self.active[key] = self.active.get(key, 0) + 1
+            self.max_per_runner = max(self.max_per_runner, self.active[key])
+            self.max_overall = max(self.max_overall, sum(self.active.values()))
+        time.sleep(self.sleep)
+        with self.mu:
+            self.active[key] -= 1
+            self.served.append((key, item))
+        return item * 10
+
+
+def test_map_over_runners_keeps_order_and_never_shares_a_runner():
+    fn = _BusyTracker()
+    out = fb.map_over_runners(list(range(7)), fn, ["r1", "r2", "r3"])
+    assert out == [i * 10 for i in range(7)]
+    assert fn.max_per_runner == 1          # one item per profile at a time
+    assert 2 <= fn.max_overall <= 3        # never more workers than runners
+    assert {key for key, _ in fn.served} == {"r1", "r2", "r3"}
+
+
+def test_map_over_runners_with_one_runner_runs_in_the_calling_thread():
+    threads = []
+
+    def fn(runner, item):
+        threads.append(threading.current_thread())
+        return item
+
+    assert fb.map_over_runners([1, 2, 3], fn, ["only"]) == [1, 2, 3]
+    assert set(threads) == {threading.current_thread()}
+
+
+def test_map_over_runners_raises_what_fn_raised():
+    def fn(runner, item):
+        if item == 2:
+            raise OSError("pod blew up")
+        return item
+
+    with pytest.raises(OSError, match="pod blew up"):
+        fb.map_over_runners([1, 2, 3], fn, ["r1", "r2"])
+
+
+def test_checked_out_profile_runners_locks_free_profiles_and_releases(
+        tmp_path, monkeypatch):
+    p1, p2, p3 = _profiles(tmp_path, 3)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    _foreign_lock(p2)
+    with fb.checked_out_profile_runners(5, max_workers=8) as runners:
+        assert [r.forge_dir for r in runners] == [p1, p3]     # busy one skipped
+        assert _lock_file(p1).exists() and _lock_file(p3).exists()
+    assert not _lock_file(p1).exists() and not _lock_file(p3).exists()
+    assert _lock_file(p2).exists()                            # not ours
+    # Never more than asked for, never more than max_workers.
+    with fb.checked_out_profile_runners(1, max_workers=8) as runners:
+        assert [r.forge_dir for r in runners] == [p1]
+    with fb.checked_out_profile_runners(5, max_workers=1) as runners:
+        assert [r.forge_dir for r in runners] == [p1]
+
+
+def test_checked_out_profile_runners_all_busy_raises_and_bad_runner_releases(
+        tmp_path, monkeypatch):
+    p1, p2 = _profiles(tmp_path, 2)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+
+    def _boom(profile):
+        raise FileNotFoundError("Forge jar not found")
+
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _boom)
+    with pytest.raises(FileNotFoundError):
+        with fb.checked_out_profile_runners(2, max_workers=8):
+            raise AssertionError("must not get here")
+    assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    _foreign_lock(p1)
+    _foreign_lock(p2)
+    with pytest.raises(ProfileLockError, match="all locked"):
+        with fb.checked_out_profile_runners(2, max_workers=8):
+            raise AssertionError("must not get here")
+
+
+def test_run_over_profiles_with_a_runner_is_sequential_and_locked(tmp_path):
+    (p1,) = _profiles(tmp_path, 1)
+    runner = _ProfileRunner(p1)
+    seen = []
+
+    def fn(r, item):
+        seen.append((r is runner, _lock_file(p1).exists(),
+                     threading.current_thread() is threading.main_thread()))
+        return item + 1
+
+    assert fb.run_over_profiles([1, 2], fn, runner=runner) == [2, 3]
+    assert seen == [(True, True, True)] * 2
+    assert not _lock_file(p1).exists()
+    _foreign_lock(p1)
+    with pytest.raises(ProfileLockError):
+        fb.run_over_profiles([1], fn, runner=runner)
+
+
+def test_run_over_profiles_without_a_runner_spreads_over_free_profiles(
+        tmp_path, monkeypatch):
+    p1, p2, p3 = _profiles(tmp_path, 3)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    fn = _BusyTracker()
+    out = fb.run_over_profiles(list(range(6)), fn, max_workers=8)
+    assert out == [i * 10 for i in range(6)]
+    assert fn.max_per_runner == 1 and fn.max_overall <= 3
+    assert {key for key, _ in fn.served} == {str(p1), str(p2), str(p3)}
+    assert not any(_lock_file(p).exists() for p in (p1, p2, p3))
+
+
+def test_checked_out_profile_runners_keeps_to_a_jar_override_outside_vendor(
+        tmp_path, monkeypatch):
+    """The located runner works in a folder that is none of the profiles
+    (a jar override): that one runner is used, locked on its own folder,
+    and vendor/forge* is left alone."""
+    from commander_builder import forge_runner as fr
+
+    p1, p2 = _profiles(tmp_path, 2)
+    patched = tmp_path / "forge-patched"
+    patched.mkdir()
+    monkeypatch.setattr(fr, "VENDOR_FORGE", p1)
+    monkeypatch.setenv(fr.FORGE_JAR_ENV, str(patched / "f.jar"))
+    located = fr.ForgeRunner(java_path=Path("java"), forge_jar=patched / "f.jar",
+                             forge_dir=patched)
+    monkeypatch.setattr(fr.ForgeRunner, "locate", classmethod(lambda cls: located))
+
+    def _never(profile):
+        raise AssertionError("vendor profiles must not be pooled")
+
+    monkeypatch.setattr(fr, "_runner_for", _never)
+    with fb.checked_out_profile_runners(4, max_workers=8) as runners:
+        assert runners == [located]
+        assert _lock_file(patched).exists()
+        assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    assert not _lock_file(patched).exists()
+
+
+def test_profile_runner_pool_holds_one_checkout_for_the_whole_block(
+        tmp_path, monkeypatch):
+    p1, p2 = _profiles(tmp_path, 2)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    with fb.profile_runner_pool(2, max_workers=8) as runners:
+        first = fb.map_over_runners([1, 2], lambda r, i: r.forge_dir, runners)
+        assert _lock_file(p1).exists() and _lock_file(p2).exists()   # between stages
+        second = fb.map_over_runners([1, 2], lambda r, i: r.forge_dir, runners)
+    assert set(first) | set(second) == {p1, p2}
+    assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    mine = _ProfileRunner(p1)
+    with fb.profile_runner_pool(5, runner=mine) as runners:
+        assert runners == [mine] and _lock_file(p1).exists()
+    assert not _lock_file(p1).exists()
+
+
+@pytest.fixture(autouse=True)
+def _no_jar_override(monkeypatch):
+    """The pooled paths treat a jar override specially; a developer's own
+    COMMANDER_BUILDER_FORGE_JAR must not steer these tests."""
+    monkeypatch.delenv("COMMANDER_BUILDER_FORGE_JAR", raising=False)

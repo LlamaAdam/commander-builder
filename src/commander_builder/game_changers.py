@@ -61,7 +61,6 @@ import sys
 import threading
 import time
 import urllib.error
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -205,6 +204,10 @@ def _cache_is_fresh(path: Path, ttl_days: int = CACHE_TTL_DAYS) -> bool:
 
 
 def _http_get_text(url: str, timeout: int = 20) -> str:
+    # Imported here, not at the top of the module: urllib.request pulls
+    # in http.client, email and ssl (35 to 45 ms), and most commands
+    # that load this module never make a request.
+    import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
@@ -394,7 +397,7 @@ def _parse_card_names_from_html(html: str) -> set[str]:
                 f"[game_changers] rejecting the WotC payload: {kind} "
                 f"entr{'y' if len(missing) == 1 else 'ies'} "
                 f"{', '.join(missing)} missing or empty (need all "
-                f"{len(required)}: {', '.join(required)}) — the page "
+                f"{len(required)}: {', '.join(required)}) - the page "
                 f"layout moved or the fetch was cut short; using the "
                 f"bundled fallback, not caching.",
                 file=sys.stderr, flush=True,
@@ -541,7 +544,7 @@ def _log_divergence(names: set[str]) -> None:
         return
     print(
         f"[game_changers] scraped list diverges from bundled _FALLBACK "
-        f"({len(names)} scraped vs {len(_FALLBACK)} bundled) — "
+        f"({len(names)} scraped vs {len(_FALLBACK)} bundled) - "
         f"update _FALLBACK + prompts/moxfield_audit_v3.md. "
         f"ADDED: {', '.join(added) or 'none'}. "
         f"REMOVED: {', '.join(removed) or 'none'}.",
@@ -620,7 +623,7 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
                 f"{len(scraped)} plausible name(s), "
                 f"{overlap:.0%} of the bundled list present "
                 f"(need >= {_MIN_SCRAPED_NAMES} names and "
-                f">= {_MIN_FALLBACK_OVERLAP:.0%} overlap) — "
+                f">= {_MIN_FALLBACK_OVERLAP:.0%} overlap) - "
                 f"using bundled fallback, not caching.",
                 file=sys.stderr, flush=True,
             )

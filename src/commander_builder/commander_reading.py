@@ -310,7 +310,7 @@ def _lines(text: str) -> list[str]:
 
 def _clip(clause: str, limit: int = 160) -> str:
     clause = " ".join(clause.split())
-    return clause if len(clause) <= limit else clause[: limit - 1].rstrip() + "…"
+    return clause if len(clause) <= limit else clause[: limit - 3].rstrip() + "..."
 
 
 def _sentence_with(text: str, match: "re.Match[str]") -> str:
@@ -1123,7 +1123,7 @@ def ledger_text(card: Optional[CardReading]) -> str:
     parts = []
     for rel in card.relations:
         parts.append(f"{rel.kind}: {rel.note}")
-    return f"{card.tier} — " + "; ".join(dict.fromkeys(parts))
+    return f"{card.tier} - " + "; ".join(dict.fromkeys(parts))
 
 
 def _card_line(card: CardReading, width: int) -> list[str]:
@@ -1150,7 +1150,7 @@ def format_report(reading: Optional[DeckReading], *, verbose: bool = True) -> st
         return "commander-reading: the deck has no [Commander] section to read against."
     out: list[str] = []
     for cmd in reading.commanders:
-        out.append(f"Commander reading — {cmd.name}")
+        out.append(f"Commander reading - {cmd.name}")
         if not cmd.resolved:
             out.append("  oracle text not available for the commander; nothing was read.")
             continue
@@ -1166,10 +1166,10 @@ def format_report(reading: Optional[DeckReading], *, verbose: bool = True) -> st
     width = max((len(c.name) for c in reading.cards), default=10)
     width = min(width, 34)
     sections = (
-        ("trap", "Traps — work against the commander's own mechanic"),
-        ("engine", "Engine pieces — multiply the commander, copy it, or untap it"),
-        ("feeder", "Feeders — permanents that keep enabling or fuelling the commander"),
-        ("synergy", "Synergy — other interaction with the commander's text"),
+        ("trap", "Traps - work against the commander's own mechanic"),
+        ("engine", "Engine pieces - multiply the commander, copy it, or untap it"),
+        ("feeder", "Feeders - permanents that keep enabling or fuelling the commander"),
+        ("synergy", "Synergy - other interaction with the commander's text"),
     )
     for tier, title in sections:
         cards = reading.by_tier(tier)
@@ -1179,16 +1179,16 @@ def format_report(reading: Optional[DeckReading], *, verbose: bool = True) -> st
         for card in cards:
             out += _card_line(card, width) if verbose else [f"  {card.name}"]
     body = reading.by_tier("body")
-    out += ["", f"Body only — counts for the commander by its type line, not its text ({len(body)})"]
+    out += ["", f"Body only - counts for the commander by its type line, not its text ({len(body)})"]
     if body:
         out.append("  " + ", ".join(c.name for c in body))
     none = reading.by_tier("none")
-    out += ["", f"No interaction read ({len(none)}) — generic cards; not a weakness by itself"]
+    out += ["", f"No interaction read ({len(none)}) - generic cards; not a weakness by itself"]
     if none:
         out.append("  " + ", ".join(c.name for c in none))
     unknown = reading.by_tier("unknown")
     if unknown:
-        out += ["", f"Not read — no oracle text available ({len(unknown)})",
+        out += ["", f"Not read - no oracle text available ({len(unknown)})",
                 "  " + ", ".join(c.name for c in unknown)]
     return "\n".join(out)
 
@@ -1201,7 +1201,7 @@ def advisor_payload(reading: Optional[DeckReading]) -> Optional[dict]:
         return None
 
     def rows(tier: str) -> list[dict]:
-        return [{"card": c.name, "why": ledger_text(c).split(" — ", 1)[-1]}
+        return [{"card": c.name, "why": ledger_text(c).split(" - ", 1)[-1]}
                 for c in reading.by_tier(tier)]
 
     return {

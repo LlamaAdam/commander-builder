@@ -208,6 +208,26 @@ def test_negated_type_words_do_not_create_false_coverage():
     ) == {"artifact_enchantment"}
 
 
+def test_oracle_categories_memo_hands_out_a_fresh_set_each_call():
+    """The verdict is remembered per (oracle text, type line). A caller
+    that changes the set it was given must not change the next answer."""
+    first = oracle_categories("Destroy target creature.", "Instant")
+    first.add("made_up_row")
+    first.discard("creature_removal")
+    assert oracle_categories("Destroy target creature.", "Instant") \
+        == {"creature_removal"}
+
+
+def test_oracle_categories_memo_is_keyed_on_the_text_not_a_name():
+    """Same oracle text under a different type line is a different
+    question (a land's text only ever counts as graveyard hate)."""
+    text = "Destroy target creature."
+    assert oracle_categories(text, "Instant") == {"creature_removal"}
+    assert oracle_categories(text, "Land") == set()
+    assert oracle_categories(text, "Instant") == {"creature_removal"}
+    assert oracle_categories(None, None) == set()
+
+
 def test_instant_speed_detection():
     assert is_instant_speed("", "Instant") is True
     assert is_instant_speed("Flash\nDestroy target creature.", "Creature") is True

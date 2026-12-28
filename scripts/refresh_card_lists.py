@@ -7,7 +7,7 @@ The lists in ``deck_health._MDFC_LANDS``, ``_WINCON_PROTECTION``,
 ``_SELF_MILL_ENABLERS`` are curated by hand (``bracket_estimator``'s
 ``_EXTRA_TURN_CARDS`` and ``_MLD_CARDS`` are derived from oracle text
 since 2026-12-26; this script shows what the local snapshots add). They're short,
-stable across sets, and deliberately conservative — false negatives
+stable across sets, and deliberately conservative - false negatives
 (missing a card that should be on the list) are preferred over false
 positives because the UI surfaces named cards from each list and a
 wrong inclusion is visible.
@@ -15,12 +15,12 @@ wrong inclusion is visible.
 This script doesn't auto-edit the lists. It prints two reports per
 category::
 
-    stale       — names in the hardcoded list that fresh data doesn't
+    stale       - names in the hardcoded list that fresh data doesn't
                   match under the relevant filter (typos, renames,
-                  removed sets, mis-curation — or, for the snapshot-
+                  removed sets, mis-curation - or, for the snapshot-
                   backed categories, a snapshot store that simply
                   hasn't cached the card yet).
-    candidates  — names in fresh data that match the filter but aren't
+    candidates  - names in fresh data that match the filter but aren't
                   in our list yet. Maintainer reviews these and adds
                   the ones that survive the curation rule.
 
@@ -35,7 +35,7 @@ Usage:
 
 Cost: 2-3 Scryfall API calls (paginated search) for the API-backed
 categories; ZERO network for the snapshot-backed ones (they scan the
-local oracle-snapshot store — populate/refresh it first via
+local oracle-snapshot store - populate/refresh it first via
 ``commander-oracle-refresh --from-bulk --everything``).
 
 Coverage:
@@ -145,7 +145,7 @@ def _snapshot_store_empty() -> bool:
 
 
 _EMPTY_STORE_NOTE = (
-    "The local oracle-snapshot store is empty — every hardcoded name "
+    "The local oracle-snapshot store is empty - every hardcoded name "
     "reads as stale. Populate it first: "
     "commander-oracle-refresh --from-bulk --everything"
 )

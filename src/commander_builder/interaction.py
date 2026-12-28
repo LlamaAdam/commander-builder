@@ -71,6 +71,7 @@ as "this deck has no interaction" on a deck we simply couldn't see.
 
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -311,6 +312,29 @@ def _default_loader():
 # both false positives that would paper over exactly the gap this module
 # exists to surface. ``\b`` cannot match inside "noncreature", so the
 # negation comes for free.
+#
+# Oblivion Ring class (2026-12-28): the exile patterns below want "exile
+# target" with nothing between, so "exile ANOTHER target nonland
+# permanent" (Oblivion Ring, Fiend Hunter) and "exile UP TO ONE target
+# nonland permanent" (Grasp of Fate, Skyclave Apparition) were read as no
+# interaction at all. The quantifiers are the ones ``staples``' removal
+# patterns accept. Same exclusions as "exile target" (a graveyard card,
+# your own permanent), plus the two blink shapes these wordings bring
+# with them: ", then return it" in the same sentence (Eldrazi Displacer)
+# and a following sentence that returns the card to the battlefield
+# ("Return that card ... at the beginning of the next end step",
+# Flickerwisp; "At the beginning of the next end step, return that
+# card", Phelia). Oblivion Ring's own return is a separate
+# leaves-the-battlefield trigger ("When this enchantment leaves the
+# battlefield, return ..."): a following sentence that starts "When" is
+# not a blink.
+_EXILE_QUANTIFIED_TARGET = (
+    r"exile (?:up to \w+ |another |any number of |x |two |three )(?:other )?target"
+    r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
+    r"(?![^.]*\bthen return\b)"
+    r"(?![^.]*\.\s+(?!when\b)[^.]*\breturn\b[^.]*\bto the battlefield\b)"
+)
+
 _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     r"destroy target[^.]{0,40}\bcreature",
     # ``(?![^.]*graveyard)`` keeps Scavenging Ooze ("exile target
@@ -326,6 +350,8 @@ _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     r"destroy target(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
     r"exile target(?![^.]*\bnoncreature\b)(?![^.]*graveyard)"
     r"(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,40}\bcreature",
+    _EXILE_QUANTIFIED_TARGET + r"(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",  # Chaos Warp class
     r"target creature gets -\d+/-\d+",
     r"deals \d+ damage to target creature",
@@ -344,6 +370,8 @@ _ARTIFACT_ENCHANTMENT_PATTERNS: tuple[str, ...] = (
     r"[^.]{0,40}\b(?:artifact|enchantment)",
     r"destroy target[^.]{0,30}\bpermanent",
     r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)[^.]{0,30}\bpermanent",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,40}\b(?:artifact|enchantment)",
+    _EXILE_QUANTIFIED_TARGET + r"[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",
     # "Exile all artifacts" / "Exile all enchantments" (Farewell,
     # Merciless Eviction) answer them as surely as "Destroy all".
@@ -411,6 +439,11 @@ _PATTERNS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
     "board_wipe": _WIPE_PATTERNS,
 }
 
+#: Distinct (oracle text, type line) pairs remembered by
+#: ``oracle_categories``. A deck is ~100 cards and a long web session
+#: sees a few thousand; past the bound the oldest verdicts are dropped.
+_ORACLE_CATEGORIES_MEMO_SIZE = 16384
+
 _COMPILED: dict[str, tuple] = {
     category: tuple(re.compile(p, re.IGNORECASE) for p in patterns)
     for category, patterns in _PATTERNS_BY_CATEGORY.items()
@@ -423,7 +456,24 @@ def oracle_categories(oracle_text: str, type_line: str = "") -> set[str]:
     A card may land in several rows at once, and should: "destroy target
     permanent" answers a creature AND an artifact, and the matrix would
     lie if it had to pick one.
+
+    The verdict is a pure function of the two strings, so it is kept per
+    (oracle text, type line) for the life of the process: a swap batch
+    asks about the same ~100 cards once per candidate pair. The memo is
+    keyed on the text itself, never on a card name, so a test (or a
+    refreshed snapshot) that gives a name different text gets a fresh
+    verdict. Every call returns a NEW set; callers may change it.
     """
+    return set(_oracle_categories_cached(oracle_text or "", type_line or ""))
+
+
+@functools.lru_cache(maxsize=_ORACLE_CATEGORIES_MEMO_SIZE)
+def _oracle_categories_cached(oracle_text: str, type_line: str) -> frozenset[str]:
+    return frozenset(_oracle_categories_uncached(oracle_text, type_line))
+
+
+def _oracle_categories_uncached(oracle_text: str, type_line: str = "") -> set[str]:
+    """The regex pass behind :func:`oracle_categories`, with no memo."""
     text = (oracle_text or "").lower()
     if not text:
         return set()
@@ -632,7 +682,7 @@ def interaction_report(
         if gap > 0:
             gaps.append(
                 f"{_CATEGORY_LABELS[category]}: {count} "
-                f"(bracket {effective_bracket} wants {minimum}) — "
+                f"(bracket {effective_bracket} wants {minimum}) - "
                 f"{_CATEGORY_CONSEQUENCE[category]}"
             )
 
@@ -642,7 +692,7 @@ def interaction_report(
         gaps.append(
             f"Instant-speed interaction: {share:.0%} of "
             f"{interaction_total} answers (bracket "
-            f"{effective_bracket} wants {share_min:.0%}) — "
+            f"{effective_bracket} wants {share_min:.0%}) - "
             f"sorcery-speed answers are dead against anything that "
             f"happens on someone else's turn"
         )

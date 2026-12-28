@@ -525,7 +525,7 @@ def test_e2e_muxus_goblins_fixture(lookup, combos):
 def test_improve_flag_names_candidates_and_adds_nothing(detected):
     line = improve_flag(detected[BUMBLEFLOWER])
     assert line.startswith("[win-routes] no closer detected; candidates: ")
-    assert line.endswith("Nothing was added — choosing a win condition is yours.")
+    assert line.endswith("Nothing was added - choosing a win condition is yours.")
     thin = improve_flag(detected[SHORIKAI])
     assert thin.startswith("[win-routes] win route is thin (combo)")
     assert improve_flag(detected[KRENKO]) is None

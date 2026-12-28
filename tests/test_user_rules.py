@@ -74,6 +74,26 @@ def test_broken_rules_fail_loudly_naming_the_rule(doc, needle):
     assert needle in str(err.value)
 
 
+def test_a_changed_load_does_not_change_the_next_load():
+    """The parse is remembered per file text; each caller gets its own
+    copy of the one dict the result holds."""
+    first = user_rules.load_user_rules()
+    first.sources["made_up"] = "x"
+    again = user_rules.load_user_rules()
+    assert "made_up" not in again.sources
+    text = user_rules.DEFAULT_RULES_PATH.read_text(encoding="utf-8")
+    assert again == user_rules._parse_user_rules_uncached(text)
+
+
+def test_an_edit_to_the_rules_file_is_read_at_once(tmp_path, monkeypatch):
+    mine = tmp_path / "mine.yaml"
+    monkeypatch.setenv(user_rules.OVERRIDE_ENV_VAR, str(mine))
+    mine.write_text(_OK, encoding="utf-8")
+    assert user_rules.load_user_rules().get("a").text == "Fine."
+    mine.write_text(_OK.replace("Fine.", "Good."), encoding="utf-8")
+    assert user_rules.load_user_rules().get("a").text == "Good."
+
+
 def test_missing_file_is_a_rules_error(tmp_path):
     with pytest.raises(UserRulesError, match="cannot read"):
         user_rules.load_user_rules(tmp_path / "absent.yaml")

@@ -59,7 +59,7 @@ def decks(tmp_path) -> Path:
 
 
 def _files(folder: Path) -> dict:
-    return {str(p.relative_to(folder)): p.read_bytes()
+    return {p.relative_to(folder).as_posix(): p.read_bytes()
             for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
@@ -81,7 +81,7 @@ def test_plan_proposes_moves_with_reasons(decks):
     assert summary["kept"] == 3
     assert summary["unchecked"] == [{
         "deck": "Gone Missing [B3].dck", "pool": 3,
-        "why": "deck file not found in the deck directory — left in its pool"}]
+        "why": "deck file not found in the deck directory - left in its pool"}]
     assert summary["sizes_after"] == {3: 3, 4: 2}
 
 

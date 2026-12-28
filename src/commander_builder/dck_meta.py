@@ -224,7 +224,7 @@ def check_compare_name_alignment(old_path: Path, new_path: Path) -> list[str]:
             raise ValueError(
                 f"{path.name}: Name={name!r} does not match its filename "
                 f"(normalized {_normalize(name)!r} != "
-                f"{_normalize(path.stem)!r}) — a hand-copied file inherits "
+                f"{_normalize(path.stem)!r}) - a hand-copied file inherits "
                 f"its source's Name= exactly like this. Forge reports decks "
                 f"by Name=, so every game this deck won would be attributed "
                 f"to nobody (and with both seats under one name, to nobody "
@@ -237,7 +237,7 @@ def check_compare_name_alignment(old_path: Path, new_path: Path) -> list[str]:
     if a is not None and a == b:
         raise ValueError(
             f"{old_path.name} and {new_path.name} share Name= (both "
-            f"normalize to {a!r}) — a hand-copied pair? Forge would report "
+            f"normalize to {a!r}) - a hand-copied pair? Forge would report "
             f"both seats under one name, neither side would be attributed "
             f"a single win, and the run would print OLD 0 - 0 NEW as if "
             f"observed. Fix: dck_meta.rewrite_name_to_stem on each file "

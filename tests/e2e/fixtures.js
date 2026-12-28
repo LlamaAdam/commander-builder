@@ -37,7 +37,7 @@ const DECKS = {
 function proposedSimNotesList() {
   const p = path.join(STATE_DIR, "sim-notes-proposed.dck.txt");
   if (!fs.existsSync(p)) {
-    throw new Error(`missing ${p} — the e2e fixture server writes it at boot`);
+    throw new Error(`missing ${p} - the e2e fixture server writes it at boot`);
   }
   return fs.readFileSync(p, "utf-8");
 }
@@ -50,7 +50,7 @@ function simFixtures() {
   const p = path.join(STATE_DIR, "sim-fixtures.json");
   if (!fs.existsSync(p)) {
     throw new Error(
-      `missing ${p} — the e2e fixture server writes it at boot; is ` +
+      `missing ${p} - the e2e fixture server writes it at boot; is ` +
         "CB_E2E_STATE_DIR consistent between the webServer and the workers?",
     );
   }

@@ -215,7 +215,7 @@ def explain_deck(
     if unresolved:
         notes.append(
             f"{unresolved} of {len(main_cards)} cards are not in the local "
-            f"oracle snapshot — role/theme counts under-report them "
+            f"oracle snapshot - role/theme counts under-report them "
             f"(run commander oracle-refresh to close the gap)."
         )
     if linked_absent:
@@ -223,7 +223,7 @@ def explain_deck(
         # mismatch and points at the improve loop; it does not overhaul.
         notes.append(
             f"the primer links {len(linked_absent)} card(s) the list does "
-            f"NOT run ({', '.join(linked_absent)}) — the deck may have "
+            f"NOT run ({', '.join(linked_absent)}) - the deck may have "
             f"drifted from its primer. Reconciling that is the improve "
             f"loop's job (commander improve), not adopt's."
         )
@@ -231,7 +231,7 @@ def explain_deck(
         notes.append(
             f"{len(linked_unrecognized)} primer card-link(s) are neither in "
             f"the list nor in the local oracle snapshot "
-            f"({', '.join(linked_unrecognized)}) — not reported as drift; "
+            f"({', '.join(linked_unrecognized)}) - not reported as drift; "
             f"run commander oracle-refresh if they are real cards."
         )
 
@@ -522,7 +522,7 @@ def adopt_deck(
         elif primer_text is None:
             reason = "this deck has no primer sidecar"
         elif not card_links:
-            reason = ("the primer is prose-only — no card-link embeds, "
+            reason = ("the primer is prose-only - no card-link embeds, "
                       "and prose is never mined for names")
         else:
             reason = "none of the primer's linked cards are in the list"
@@ -532,7 +532,7 @@ def adopt_deck(
         lands_clause = (
             " or lands" if not explanation["unresolved"] else
             f" (lands are recognized from the oracle snapshot, and "
-            f"{explanation['unresolved']} card(s) are missing from it — "
+            f"{explanation['unresolved']} card(s) are missing from it - "
             f"those are never proposed as cuts either)"
         )
         protection_note = NO_AUTO_PROTECT_NOTE.format(
@@ -646,7 +646,7 @@ def render_adoption(payload: dict) -> str:
 
     add("-- What the primer says --")
     if not pr["present"]:
-        add("  no primer sidecar found — this is common (~75% of decks); "
+        add("  no primer sidecar found - this is common (~75% of decks); "
             "the explanation above is grounded in the list alone.")
     else:
         add(f"  primer: {pr['words']} words")
@@ -700,7 +700,7 @@ def render_adoption(payload: dict) -> str:
             add(f"      serves: {s['serves']}")
             add(f"      preserves: {s['preserves']}")
     add("")
-    add("(adopt never overhauls — for bigger changes, run: "
+    add("(adopt never overhauls - for bigger changes, run: "
         "commander improve <deck>)")
     return "\n".join(lines)
 
@@ -733,7 +733,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--max-swaps", type=int, default=POLISH_MAX_SWAPS,
         help=(f"Suggestion budget, clamped to the polish tier's "
-              f"{POLISH_MAX_SWAPS} — asking for more still yields "
+              f"{POLISH_MAX_SWAPS} - asking for more still yields "
               f"{POLISH_MAX_SWAPS}."))
     parser.add_argument(
         "--deck-dir", default=None,

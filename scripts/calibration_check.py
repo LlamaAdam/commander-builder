@@ -25,6 +25,7 @@ from pathlib import Path
 
 from commander_builder.forge_runner import VENDOR_FORGE, run_ab_simulation
 from commander_builder._proposer_sim import _pick_filler_decks
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.web._helpers import _bracket_from_filename
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
@@ -39,7 +40,7 @@ def _build_controls(good_path: Path, n: int) -> list[Path]:
     from make_control_decks import make_do_nothing
     b = _bracket_from_filename(good_path.name) or 3
     # Borrow commanders from distinct [USER] decks for variety/legality.
-    srcs = [p for p in sorted(DECK_DIR.glob("[[]USER[]]*.dck"))
+    srcs = [p for p in list_deck_files(DECK_DIR, "[[]USER[]]*.dck")
             if " v2 " not in p.name and "-detune" not in p.name
             and "SPDET" not in p.name and p != good_path]
     out: list[Path] = []
@@ -63,7 +64,7 @@ def main(argv=None) -> int:
     if args.good:
         good = Path(args.good)
     else:
-        cand = [p for p in sorted(DECK_DIR.glob("[[]USER[]]*.dck"))
+        cand = [p for p in list_deck_files(DECK_DIR, "[[]USER[]]*.dck")
                 if " v2 " not in p.name and "-detune" not in p.name
                 and "SPDET" not in p.name]
         if not cand:
@@ -94,13 +95,13 @@ def main(argv=None) -> int:
     # is broken.
     passed = (res.wins_b == 0) and (res.wins_a >= 1)
     if passed:
-        print(f"RESULT: PASS — broken decks won 0; the good deck won "
+        print(f"RESULT: PASS - broken decks won 0; the good deck won "
               f"{res.wins_a}/{res.games}. The harness clearly resolves an "
               f"obviously-broken deck.")
         return 0
-    print(f"RESULT: FAIL — expected broken deck=0 wins, good deck>=1. Got "
+    print(f"RESULT: FAIL - expected broken deck=0 wins, good deck>=1. Got "
           f"good={res.wins_a}, control={res.wins_b}. Measurement suspect "
-          f"(scoring bug) — or the good deck can't close out a do-nothing "
+          f"(scoring bug) - or the good deck can't close out a do-nothing "
           f"pod within the turn limit (try --games higher / a faster deck).")
     return 1
 

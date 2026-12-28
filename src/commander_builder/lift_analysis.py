@@ -214,7 +214,7 @@ def build_corpus(deck_dir: Path) -> list[CorpusDeck]:
     if not deck_dir or not Path(deck_dir).is_dir():
         return []
     out: list[CorpusDeck] = []
-    for f in sorted(Path(deck_dir).glob("*.dck")):
+    for f in dck_utils.list_deck_files(Path(deck_dir)):
         if not _is_corpus_file(f.name):
             continue
         try:
@@ -330,7 +330,7 @@ def corpus_fingerprint(deck_dir: Path) -> str:
     """
     h = hashlib.sha256()
     if Path(deck_dir).is_dir():
-        for f in sorted(Path(deck_dir).glob("*.dck")):
+        for f in dck_utils.list_deck_files(Path(deck_dir)):
             if not _is_corpus_file(f.name):
                 continue
             try:
@@ -743,7 +743,7 @@ def format_lift_report(
         lines.append("  (no in-deck pair clears the support floor)")
     for p in pairs:
         lines.append(
-            f"  {p['card_a']} + {p['card_b']} — together in {p['co']} "
+            f"  {p['card_a']} + {p['card_b']} - together in {p['co']} "
             f"harvested decks (lift {p['lift']:.1f})"
         )
     cands = lift_candidates(matrix, deck_keys, bracket=bracket)
@@ -754,6 +754,6 @@ def format_lift_report(
     for c in cands:
         lines.append(
             f"  + {c['card']} (score {c['score']:.2f}, "
-            f"{c['n_pairs']} supporting pairs) — {c['rationale']}"
+            f"{c['n_pairs']} supporting pairs) - {c['rationale']}"
         )
     return "\n".join(lines)

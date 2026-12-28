@@ -122,7 +122,7 @@ async function loadHealth() {
     const badge = $("health-badge");
     badge.textContent = txt;
     badge.title = forgeIsStale
-      ? "Forge install is stale — consider updating from "
+      ? "Forge install is stale - consider updating from "
         + "github.com/Card-Forge/forge/releases"
       : "";
   } catch (e) {
@@ -751,7 +751,7 @@ function setProposeStatus(text, kind) {
 // raises the flag AND when the editor is reopened on a deck whose
 // marker is still set, and those two must not drift apart.
 const BRACKET_UNVERIFIED_MSG =
-  "Saved — but the mainboard changed and this deck's [B] filename tag "
+  "Saved - but the mainboard changed and this deck's [B] filename tag "
   + "was NOT re-verified. Re-estimate the bracket before using it as a "
   + "bracket-tagged reference deck.";
 const BRACKET_UNVERIFIED_PENDING_MSG =
@@ -885,7 +885,7 @@ async function runProposeSwap() {
   const totalGames = simTotalGames(games, mode);
   setProposeStatus(
     `Running ${totalGames} ${mode === "pod" ? "pod" : "1v1"} `
-    + `games on B${bracket} via Forge — ${etaStr}…`,
+    + `games on B${bracket} via Forge - ${etaStr}…`,
   );
   btn.disabled = true;
   const run = { deckId: _activeDeckId };
@@ -921,7 +921,7 @@ async function runProposeSwap() {
       // synchronously here (before any job is created), so surface them
       // exactly as before.
       setProposeStatus(`Error: ${startBody.error || startResp.status}${
-        startBody.detail ? " — " + startBody.detail : ""
+        startBody.detail ? " - " + startBody.detail : ""
       }`);
       return;
     }
@@ -962,7 +962,7 @@ async function runProposeSwap() {
             if (prog && prog.pods_total) {
               setProposeStatus(
                 `Running ${totalGames} ${mode === "pod" ? "pod" : "1v1"} games `
-                + `on B${bracket} via Forge — pod ${prog.pods_done}/${prog.pods_total}…`,
+                + `on B${bracket} via Forge - pod ${prog.pods_done}/${prog.pods_total}…`,
               );
             }
           }
@@ -1048,7 +1048,7 @@ function renderProposeResult(container, body) {
     grid.appendChild(rowEl(
       "Pods",
       `${body.pods_completed} / ${body.pods_planned}`
-      + (body.stopped_early ? " (stopped early — verdict locked)" : ""),
+      + (body.stopped_early ? " (stopped early - verdict locked)" : ""),
     ));
   }
   wrap.appendChild(grid);
@@ -1202,7 +1202,7 @@ function renderSaveIterationBlock(body) {
       : ` (exact two-sided p=${Number(suggestion.p_value).toFixed(3)}, `
         + `α=${suggestion.alpha})`;
     hint.textContent =
-      `Suggested: ${suggestion.verdict}${pTxt} — `
+      `Suggested: ${suggestion.verdict}${pTxt} - `
       + `${suggestion.basis || ""} You can override it.`;
     block.appendChild(hint);
   }
@@ -1287,7 +1287,7 @@ function renderSaveIterationBlock(body) {
       const out = await resp.json();
       if (!resp.ok) {
         saveStatus.textContent = `Error: ${out.error || resp.status}${
-          out.detail ? " — " + out.detail : ""
+          out.detail ? " - " + out.detail : ""
         }`;
         saveBtn.disabled = false;
         return;
@@ -1627,7 +1627,7 @@ function _perCardSourceBadge(source) {
     return {
       cls: "verdict pending",
       text: "Manabase",
-      title: "Curated color-fixing essential — no inclusion% data applies",
+      title: "Curated color-fixing essential - no inclusion% data applies",
     };
   }
   if (source === "tribal_essentials") {
@@ -1641,7 +1641,7 @@ function _perCardSourceBadge(source) {
     return {
       cls: "verdict pending",
       text: "Claude",
-      title: "Recommended by Claude analyst — no statistical signal score",
+      title: "Recommended by Claude analyst - no statistical signal score",
     };
   }
   // EDHREC heuristic / bracket_peers DO carry a numeric match_pct,
@@ -1756,16 +1756,16 @@ async function loadAdvise(sourceOverride) {
   // Restore the panel header (renderSuggestions strips children
   // beyond the <h3>; we want the header back when re-rendering).
   sug.innerHTML = "";
-  sug.appendChild(el("h3", {}, "Audit — full proposed deck"));
+  sug.appendChild(el("h3", {}, "Audit - full proposed deck"));
   let statusMsg;
   if (sourceFinal === "claude") {
-    statusMsg = "Generating ideal deck via Claude analyst (10–30s, "
+    statusMsg = "Generating ideal deck via Claude analyst (10-30s, "
               + "hits EDHREC + Anthropic)…";
   } else if (sourceFinal === "bracket_peers") {
     statusMsg = "Generating ideal deck from top-5 Moxfield decks at "
-              + "this bracket (10–20s, hits Moxfield + Scryfall)…";
+              + "this bracket (10-20s, hits Moxfield + Scryfall)…";
   } else {
-    statusMsg = "Generating ideal deck (5–15s, hits EDHREC live)…";
+    statusMsg = "Generating ideal deck (5-15s, hits EDHREC live)…";
   }
   sug.appendChild(el("p", { class: "muted" }, statusMsg));
   // Scroll the audit panel into view immediately so the user sees the
@@ -1963,7 +1963,7 @@ function renderAuditBackendRow(body) {
       title: "How many changes the audit may propose. Auto sizes the "
            + "budget from the deck's 0-100 health score (>=75 keep, "
            + "55-74 polish, 35-54 overhaul, <35 rebuild). The score "
-           + "only sizes the budget — the A/B sim still decides what "
+           + "only sizes the budget - the A/B sim still decides what "
            + "stays. Default: no cap (previous behavior)." });
   modeLabel.appendChild(document.createTextNode("Mode:"));
   const modeSelect = el("select",
@@ -1975,7 +1975,7 @@ function renderAuditBackendRow(body) {
     // Fold the live suggestion into the Auto option's label so the
     // user can see what Auto would do before picking it.
     if (opt.value === "auto" && suggested && !suggested.fallback) {
-      label = `Auto — suggested: ${suggested.mode} `
+      label = `Auto - suggested: ${suggested.mode} `
             + `(health ${suggested.health_score}/100)`;
     }
     const o = el("option", { value: opt.value }, label);
@@ -2122,7 +2122,7 @@ function renderAuditResult(container, body) {
   // Rebuild the panel — header + LLM toggle + source pill +
   // diagnosis + diff lists + "Use this list" + collapsible preview.
   container.innerHTML = "";
-  container.appendChild(el("h3", {}, "Audit — full proposed deck"));
+  container.appendChild(el("h3", {}, "Audit - full proposed deck"));
 
   // Backend toggle row: shows current source + lets the user switch
   // between EDHREC heuristic and Claude analyst (Moxfield audit prompt).
@@ -2210,7 +2210,7 @@ function renderAuditResult(container, body) {
     const orig = body.original_price_usd;
     const prop = body.proposed_price_usd;
     const delta = body.price_delta_usd;
-    const fmt = (v) => v == null ? "—" : `$${Number(v).toFixed(2)}`;
+    const fmt = (v) => v == null ? "-" : `$${Number(v).toFixed(2)}`;
     const deltaText = delta == null
       ? ""
       : (delta >= 0 ? `(+${fmt(delta).slice(1)})` : `(-${fmt(-delta).slice(1)})`);
@@ -2254,7 +2254,7 @@ function renderAuditResult(container, body) {
     const uniqueUnpriced = [...new Set(unpricedNames)];
     if (body.price_partial || origN < mainN || propN < mainN) {
       const label = body.price_partial
-        ? `(partial — ${uniqueUnpriced.length} unpriced: `
+        ? `(partial - ${uniqueUnpriced.length} unpriced: `
           + `${uniqueUnpriced.slice(0, 4).join(", ")}`
           + `${uniqueUnpriced.length > 4 ? ", …" : ""})`
         : `(${Math.min(origN, propN)} cards priced)`;
@@ -2281,7 +2281,7 @@ function renderAuditResult(container, body) {
       "p", { class: "pill bad", style: "display: inline-block;" },
       `⚠ ${body.unknown_card_count} card name`
       + (body.unknown_card_count === 1 ? "" : "s")
-      + ` not in Scryfall — likely Claude hallucination`,
+      + ` not in Scryfall - likely Claude hallucination`,
     ));
   }
 
@@ -2483,7 +2483,7 @@ function renderAuditResult(container, body) {
           if (badge.title) badgeEl.title = badge.title;
           row.appendChild(badgeEl);
         } else {
-          row.appendChild(el("span", { class: "verdict pending" }, "—"));
+          row.appendChild(el("span", { class: "verdict pending" }, "-"));
         }
       }
       const wrap = el("div");
@@ -2494,7 +2494,7 @@ function renderAuditResult(container, body) {
           {
             class: "pill bad",
             style: "margin-left: 6px; font-size: 11px;",
-            title: "Not found in Scryfall — likely a hallucinated card name",
+            title: "Not found in Scryfall - likely a hallucinated card name",
           },
           "⚠ not in Scryfall",
         ));
@@ -2533,7 +2533,7 @@ function renderAuditResult(container, body) {
             style: "margin-left: 6px; font-size: 11px;",
             title: `EDHREC salt score ${a.salt.toFixed(2)}/5.0. `
                  + `Top-100 saltiest cards are often unpopular with `
-                 + `opponents at lower brackets — consider whether `
+                 + `opponents at lower brackets - consider whether `
                  + `your playgroup is okay with this pick.`,
           },
           `salt ${a.salt.toFixed(1)}`,
@@ -2559,8 +2559,8 @@ function renderAuditResult(container, body) {
             src: cardImageUrl(a.card, "small"),
             loading: "lazy",
             decoding: "async",
-            alt: `${a.card} — view full size`,
-            title: `${a.card} — click to view full size`,
+            alt: `${a.card} - view full size`,
+            title: `${a.card} - click to view full size`,
             // Keyboard access (WCAG 2.1.1): the thumbnail is an
             // interactive control, not just decoration.
             tabindex: "0",
@@ -2611,7 +2611,7 @@ function renderAuditResult(container, body) {
                + "list, or cherry-pick what you want and choose cuts "
                + "manually.",
         },
-        `Also suggested (${suggested.length} — needs manual cut)`,
+        `Also suggested (${suggested.length} - needs manual cut)`,
       ));
       const note = el(
         "p",
@@ -2660,7 +2660,7 @@ function renderAuditResult(container, body) {
                  + "color: #60a5fa; border: 1px solid #60a5fa; "
                  + "padding: 1px 6px; border-radius: 4px; "
                  + "font-weight: 600;",
-            title: "Protected by [metadata] Protect= — "
+            title: "Protected by [metadata] Protect= - "
                  + "commander-auto-curate will skip this cut. "
                  + "Remove the Protect= entry from the .dck to unlock.",
           },
@@ -2673,7 +2673,7 @@ function renderAuditResult(container, body) {
           {
             class: "pill bad",
             style: "margin-left: 6px; font-size: 11px;",
-            title: "Not found in Scryfall — likely a hallucinated card name",
+            title: "Not found in Scryfall - likely a hallucinated card name",
           },
           "⚠ not in Scryfall",
         ));
@@ -2740,13 +2740,13 @@ function renderVersionCompare(iterations) {
   wrap.appendChild(el("p", {
     class: "muted",
     style: "margin: 0 0 6px; font-size: 12px;",
-  }, "Compare two versions — card delta"));
+  }, "Compare two versions - card delta"));
 
   const label = (it) => {
     const ver = it.audit_version || `#${it.id}`;
     const verdict = it.verdict ? ` · ${it.verdict}` : "";
     const flag = it.milestone ? " ★" : "";
-    return `${ver}${flag} — ${it.deck_name || ("#" + it.id)}${verdict}`;
+    return `${ver}${flag} - ${it.deck_name || ("#" + it.id)}${verdict}`;
   };
   const mkSelect = (selectedIdx) => {
     const sel = el("select", {
@@ -2788,7 +2788,7 @@ function renderVersionCompare(iterations) {
       style: "margin: 0 0 4px; font-size: 12px;",
     }, `${title} (${cards.length})`));
     if (!cards.length) {
-      box.appendChild(el("p", { class: "muted", style: "font-size: 12px; margin: 0;" }, "—"));
+      box.appendChild(el("p", { class: "muted", style: "font-size: 12px; margin: 0;" }, "-"));
       return box;
     }
     const ul = el("ul", { class: "diff-card-list", style: "margin: 0; padding-left: 16px; font-size: 12px;" });
@@ -2903,8 +2903,8 @@ function renderDashboard(data, iterations) {
   // Stat tiles
   const t = data.stat_tiles || {};
   const tiles = el("section", { class: "tile-grid" });
-  tiles.appendChild(tile("Avg CMC", t.avg_cmc?.toFixed(2) ?? "—"));
-  tiles.appendChild(tile("Lands", t.lands ?? "—"));
+  tiles.appendChild(tile("Avg CMC", t.avg_cmc?.toFixed(2) ?? "-"));
+  tiles.appendChild(tile("Lands", t.lands ?? "-"));
   // Bracket tile: heuristic recommendation + dropdown to override.
   // `bracket_name` carries the human label. The override re-fetches
   // /api/dashboard with the chosen bracket, so the user sees how
@@ -3372,9 +3372,9 @@ async function loadVerdictBreakdown(deckId, dashContainer) {
         });
         const note = el("li", { class: "muted", style: "font-size: 12px;" });
         note.textContent =
-          `↳ ${parts.join(" · ")} — only era ${comparable} verdicts are `
-          + "significance-tested; earlier eras used a different rule and "
-          + "do not pool with them.";
+          `↳ ${parts.join(" · ")} - only era ${comparable} verdicts are `
+          + "comparable (significance-tested, finished games only); earlier "
+          + "eras used a different rule and do not pool with them.";
         ul.appendChild(note);
       }
     }
@@ -3445,9 +3445,9 @@ function legalityBanner(legality, data) {
     const diff = typeof total === "number" ? target - total : NaN;
     let sizeMsg;
     if (diff > 0) {
-      sizeMsg = `Deck is ${total}/${target} — needs ${diff} more`;
+      sizeMsg = `Deck is ${total}/${target} - needs ${diff} more`;
     } else if (diff < 0) {
-      sizeMsg = `Deck is ${total}/${target} — over by ${-diff}`;
+      sizeMsg = `Deck is ${total}/${target} - over by ${-diff}`;
     } else {
       sizeMsg = `Deck is ${total}/${target}`;
     }
@@ -3556,14 +3556,14 @@ async function verifyAgainstSource() {
         && !cmdrChanged) {
       body.appendChild(el(
         "p", {}, el("span", { class: "pill good" },
-          `In sync — ${resp.matched} cards match`),
+          `In sync - ${resp.matched} cards match`),
       ));
       return;
     }
     body.appendChild(el(
       "p", {},
       el("span", { class: "pill warn" },
-        `Drift detected — ${resp.matched} matched, ` +
+        `Drift detected - ${resp.matched} matched, ` +
         `${resp.in_local_only.length} only-local, ` +
         `${resp.in_remote_only.length} only-remote` +
         (cmdrChanged ? ", commander changed" : "")),
@@ -3601,7 +3601,7 @@ async function verifyAgainstSource() {
 function bracketTile(t, estimate) {
   const t_node = el("div", { class: "tile" });
   t_node.appendChild(el("div", { class: "label" }, "Bracket"));
-  const num = t.bracket ?? t.power_level ?? "—";
+  const num = t.bracket ?? t.power_level ?? "-";
   const label = t.bracket_name ? ` (${t.bracket_name})` : "";
   t_node.appendChild(el("div", { class: "value" }, `${num}${label}`));
   if (t.n_game_changers != null) {
@@ -3627,13 +3627,13 @@ function bracketTile(t, estimate) {
     if (declared == null) {
       text = `Estimated bracket: ${estimate.estimate}`;
     } else if (level === "low_signal") {
-      text = `Estimated bracket: unavailable/low-signal: ${estimate.estimate}? — insufficient signal (declared ${declared})`;
+      text = `Estimated bracket: unavailable/low-signal: ${estimate.estimate}? - insufficient signal (declared ${declared})`;
     } else if (level === "mismatch") {
-      text = `Estimated bracket: ${estimate.estimate} — declared ${declared} ⚠ mismatch`;
+      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} ⚠ mismatch`;
     } else if (level === "check") {
-      text = `Estimated bracket: ${estimate.estimate} — declared ${declared} (check)`;
+      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} (check)`;
     } else {
-      text = `Estimated bracket: ${estimate.estimate} — declared ${declared} ✓`;
+      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} ✓`;
     }
     const style = level === "mismatch"
       ? "color: var(--warn, #d4a017); font-weight: 600;"
@@ -3749,7 +3749,7 @@ async function copyToMoxfield() {
   // on http://127.0.0.1 even when the Clipboard API doesn't.
   const ok = await tryClipboardWrite(text);
   if (ok) {
-    flashStatus("Copied to clipboard — paste into Moxfield's bulk-edit.");
+    flashStatus("Copied to clipboard - paste into Moxfield's bulk-edit.");
     return;
   }
 
@@ -4017,8 +4017,8 @@ function showSimCoverageAlert(cov) {
   body.appendChild(el(
     "p", { class: "muted" },
     "The vendored Forge build has no card script for these cards. " +
-    "Simulations run WITHOUT them (Forge logs “An unsupported card " +
-    "was requested” and plays on), so sim win rates for this deck " +
+    "Simulations run WITHOUT them (Forge logs 'An unsupported card " +
+    "was requested' and plays on), so sim win rates for this deck " +
     "are built on partial data.",
   ));
   const names = (cov && cov.unsupported_names) || [];
@@ -4079,7 +4079,7 @@ async function refreshBuildOwnedToggle() {
     } else {
       cb.disabled = true;
       cb.checked = false;
-      if (note) note.textContent = "(no collection registered — Settings)";
+      if (note) note.textContent = "(no collection registered - Settings)";
     }
   } catch (e) {
     // Non-fatal: leave the toggle usable; the backend no-ops owned-bias
@@ -4119,7 +4119,7 @@ async function importMoxfield() {
     });
     const body = await resp.json();
     if (!resp.ok) {
-      status.textContent = `Error: ${body.error || resp.status}${body.detail ? " — " + body.detail : ""}`;
+      status.textContent = `Error: ${body.error || resp.status}${body.detail ? " - " + body.detail : ""}`;
       return;
     }
     status.textContent = `Imported as ${body.filename}.`;
@@ -4144,7 +4144,7 @@ async function bulkImportFromTextarea() {
   }
   if (urls.length > 50) {
     status.textContent =
-      `Too many URLs (${urls.length}). Max 50 per batch — split it up.`;
+      `Too many URLs (${urls.length}). Max 50 per batch - split it up.`;
     return;
   }
 
@@ -4261,7 +4261,7 @@ async function createPasteDeck() {
       // malformed Arena/CSV paste — without it the user only sees the
       // generic "could not parse" headline and has no idea which line
       // to fix.
-      const detail = body.detail ? ` — ${body.detail}` : "";
+      const detail = body.detail ? ` - ${body.detail}` : "";
       status.textContent = `Error: ${body.error || resp.status}${detail}`;
       return;
     }
@@ -4505,7 +4505,7 @@ function priceTile(t, savings, deferred) {
     "Est. price",
     t.est_price_usd != null
       ? `${partial ? "≥ " : ""}$${t.est_price_usd.toFixed(2)}`
-      : "—",
+      : "-",
     sub,
   );
   if (partial && unpriced.length) {
@@ -4557,7 +4557,7 @@ function renderPricingSavings(slot, savings) {
         + `$${Number(s.cheapest_price).toFixed(2)}`
         + ` (${s.cheapest_set || "?"}`
         + `${s.cheapest_collector ? ` #${s.cheapest_collector}` : ""})`
-        + ` — save $${Number(s.savings).toFixed(2)}`,
+        + ` - save $${Number(s.savings).toFixed(2)}`,
     ));
   }
   details.appendChild(ul);
@@ -4647,7 +4647,7 @@ function curveBars(curve) {
   wrap.appendChild(labels);
   // Average CMC summary line.
   const sumWeighted = curve.reduce((s, [b, c]) => s + b * c, 0);
-  const avg = total > 0 ? (sumWeighted / total).toFixed(2) : "—";
+  const avg = total > 0 ? (sumWeighted / total).toFixed(2) : "-";
   wrap.appendChild(el(
     "p", { class: "muted" },
     `Avg nonland CMC: ${avg}  ·  Total: ${total} nonland cards`,

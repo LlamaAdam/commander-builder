@@ -378,7 +378,7 @@ def test_partial_price_total_is_labeled_in_the_iteration_rows(tmp_path):
     text = format_deck_text(report, use_rich=False)
     partial_lines = [ln for ln in text.splitlines() if "(partial)" in ln]
     assert len(partial_lines) == 1
-    assert "Δ$+30.00 (partial)" in partial_lines[0]
+    assert "delta $+30.00 (partial)" in partial_lines[0]
 
 
 def test_format_deck_text_renders_core_sections(tmp_path):

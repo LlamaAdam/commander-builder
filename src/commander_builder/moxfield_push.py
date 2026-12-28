@@ -183,7 +183,7 @@ def _api_push(deck_id: str, payload: dict, api_token: Optional[str] = None) -> N
     structured payload Moxfield expects (boards.mainboard.cards keyed by card
     id, with quantities). Until then, use `prepare_push` for the manual flow."""
     raise NotImplementedError(
-        "Moxfield API push requires authenticated session — use prepare_push "
+        "Moxfield API push requires authenticated session - use prepare_push "
         "to generate a textarea blob and paste it into the bulk-edit page."
     )
 

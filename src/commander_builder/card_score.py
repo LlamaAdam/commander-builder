@@ -710,6 +710,14 @@ class DeckContext:
         # "computed, and legitimately unavailable" (the outage
         # contract) — distinct from "not computed yet" (key absent).
         self._memo: dict[str, object] = {}
+        # The slots that do not depend on which cards are in the deck:
+        # the combo pool and its three-card index, the salt map, the
+        # Game Changers list and the MDFC land set. :meth:`without`
+        # hands this SAME dict to the context it derives, so cut scoring
+        # (one derived context per deck card) works these out once and
+        # not once per card. Whichever context asks first fills the slot
+        # for the family; nothing is computed that was not asked for.
+        self._shared_memo: dict[str, object] = {}
         # Set by :meth:`without` so a derived context can subtract one
         # card from its parent's role report instead of re-walking.
         self._parent_report: Optional[dict] = None
@@ -765,6 +773,10 @@ class DeckContext:
         # Share the resolved-card memo: the deck differs by one name, the
         # Scryfall answers do not.
         ctx._cache = self._cache
+        # ...and the card-independent slots (see ``_shared_memo``). The
+        # derived context was built from the same ``_init_kwargs``, so
+        # its combo list, salt map and Game Changers source are ours.
+        ctx._shared_memo = self._shared_memo
         # Let the child derive its role report from ours by subtracting
         # the removed card, instead of re-walking the whole deck. Cut
         # ordering builds one child per card, so a fresh walk each time
@@ -790,6 +802,17 @@ class DeckContext:
             except Exception:  # noqa: BLE001 — scoring must never raise
                 self._memo[key] = None
         return self._memo[key]
+
+    def _lazy_shared(self, key: str, fn):
+        """``_lazy`` for a slot that is the same for this deck with or
+        without any one card (see ``_shared_memo``)."""
+        memo = self._shared_memo
+        if key not in memo:
+            try:
+                memo[key] = fn()
+            except Exception:  # noqa: BLE001 - scoring must never raise
+                memo[key] = None
+        return memo[key]
 
     @property
     def color_identity(self) -> Optional[frozenset[str]]:
@@ -898,7 +921,24 @@ class DeckContext:
                 return self.combos
             from .combo_detection import load_combos
             return load_combos()
-        return self._lazy("combo_pool", _compute) or []
+        return self._lazy_shared("combo_pool", _compute) or []
+
+    @property
+    def three_card_combos_by_card(self) -> dict[str, list[dict]]:
+        """The pool's three-card combos under each card's key, in pool
+        order. ``_mod_combo`` asks "which three-card lines hold this
+        card" once per scored card; walking the whole pool for that was
+        the largest single cost of a cut ordering."""
+        def _compute():
+            index: dict[str, list[dict]] = {}
+            for combo in self.combo_pool:
+                cards = combo.get("cards") or []
+                if len(cards) != 3:
+                    continue
+                for key in {_key(c) for c in cards}:
+                    index.setdefault(key, []).append(combo)
+            return index
+        return self._lazy_shared("three_card_combos_by_card", _compute) or {}
 
     @property
     def one_piece_away(self) -> list[dict]:
@@ -954,7 +994,7 @@ class DeckContext:
             if not isinstance(data, dict) or not data:
                 return None
             return {_key(k): float(v or 0) for k, v in data.items()}
-        return self._lazy("salt_scores", _compute)
+        return self._lazy_shared("salt_scores", _compute)
 
     def is_game_changer(self, name: str) -> bool:
         if self._game_changers is not None:
@@ -963,7 +1003,7 @@ class DeckContext:
         def _compute():
             from .game_changers import load_game_changers
             return frozenset(_key(n) for n in load_game_changers())
-        loaded = self._lazy("game_changers", _compute) or frozenset()
+        loaded = self._lazy_shared("game_changers", _compute) or frozenset()
         return _key(name) in loaded
 
     @property
@@ -1032,7 +1072,7 @@ class DeckContext:
         def _compute():
             from .deck_health import _MDFC_LANDS
             return _MDFC_LANDS
-        pool = self._lazy("mdfc_lands", _compute) or frozenset()
+        pool = self._lazy_shared("mdfc_lands", _compute) or frozenset()
         return _key(name) in pool
 
     def role_of(self, name: str) -> str:
@@ -1289,10 +1329,10 @@ def _f_synergy(name: str, ctx: DeckContext,
         why = (f"corpus under {MIN_CORPUS_DECKS} decks"
                if not corpus_ok else "no corpus lift row for this card")
         return edh, (f"EDHREC synergy {synergy_pct:.0f}% for this "
-                     f"commander — corpus lift not blended in ({why})")
+                     f"commander - corpus lift not blended in ({why})")
     if lift is not None:
         return lift, (f"lift {lift_score:.2f} against your harvested "
-                      f"corpus — no EDHREC synergy figure available")
+                      f"corpus - no EDHREC synergy figure available")
     return None, "deck fit unavailable (no EDHREC synergy, no corpus lift)"
 
 
@@ -1343,7 +1383,7 @@ def _f_role_fit(name: str, ctx: DeckContext,
         return None, "role unavailable (card text not resolvable)"
     numbers = _role_target_for(role, ctx)
     if numbers is None:
-        return None, (f"role '{role}' has no build target — deck need "
+        return None, (f"role '{role}' has no build target - deck need "
                       f"not scored")
     count, target, sat = numbers
     label = "finisher" if role == "win_condition" else role
@@ -1455,7 +1495,7 @@ def _f_mana_fit(name: str, ctx: DeckContext) -> tuple[Optional[float], str]:
     detail = "; ".join(worst) if worst else (
         f"{'/'.join(relevant)} already at target"
     )
-    return f, f"produces {'/'.join(relevant)} — {detail}"
+    return f, f"produces {'/'.join(relevant)} - {detail}"
 
 
 # ---------------------------------------------------------------------------
@@ -1480,10 +1520,10 @@ def _mod_combo(name: str, ctx: DeckContext) -> Optional[Modifier]:
                 f"completes a known combo with {have} "
                 f"({row.get('produces', 'combo')})",
             )
-    for combo in ctx.combo_pool:
+    # Only the three-card combos that hold this card, in pool order: the
+    # same rows the whole-pool walk kept, so the first match is the same.
+    for combo in ctx.three_card_combos_by_card.get(key, ()):
         cards = combo.get("cards") or []
-        if len(cards) != 3 or key not in {_key(c) for c in cards}:
-            continue
         present = [c for c in cards
                    if _key(c) != key and _key(c) in ctx.deck_keys]
         if len(present) == 1:
@@ -1586,7 +1626,7 @@ def _mod_salt(name: str, ctx: DeckContext) -> Optional[Modifier]:
     )
     return Modifier(
         "salt_penalty", points,
-        f"EDHREC salt {salt:.1f} — plays poorly at bracket {ctx.bracket}",
+        f"EDHREC salt {salt:.1f} - plays poorly at bracket {ctx.bracket}",
     )
 
 
@@ -1650,7 +1690,7 @@ def _mod_mdfc(name: str, ctx: DeckContext) -> Optional[Modifier]:
     if not ctx.is_mdfc_land(name):
         return None
     return Modifier("mdfc_bonus", CARD_SCORE_MODIFIERS["mdfc_bonus"],
-                    "modal double-faced land — counts as half a land "
+                    "modal double-faced land - counts as half a land "
                     "without costing a spell slot")
 
 
@@ -1753,7 +1793,7 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     """
     key = _key(card_name)
     if key in ctx.protected_keys:
-        return f"{card_name} is a Protect= line — the user locked it"
+        return f"{card_name} is a Protect= line - the user locked it"
     # Politics rail (decision C2, 2026-08-17). The one rail here that is
     # NOT about the deck's own arithmetic: it is about the MEASURING
     # INSTRUMENT. Every cut this module ranks is ultimately validated by
@@ -1766,7 +1806,7 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     if ctx.politics_guard:
         tags = ctx.politics_tags_of(card_name)
         if tags:
-            return (f"{card_name} is a politics card ({'/'.join(tags)}) — "
+            return (f"{card_name} is a politics card ({'/'.join(tags)}) - "
                     f"{POLITICS_SHIELD_REASON}")
     if key in ctx.combo_pieces:
         return (f"{card_name} is a piece of a combo the deck already "

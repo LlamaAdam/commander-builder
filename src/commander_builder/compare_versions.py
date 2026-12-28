@@ -82,8 +82,10 @@ from .forge_runner import (
 # web UI runs it on a background thread (/api/propose_swap_async) — so a second
 # job must not be handed a profile this one is already simulating in.
 from .forge_batch import (
+    _AB_MAX_CONSECUTIVE_TIMEOUTS,
     ProfileLockError,  # noqa: F401 — re-exported for callers/tests
     _all_locked_message,
+    _try_acquire_profile,
     acquire_profile_pool,
     is_profile_locked,
     release_profile_pool,
@@ -91,7 +93,7 @@ from .forge_batch import (
 from .dck_meta import check_compare_name_alignment
 from .filler_policy import describe_exclusions, partition_filler_candidates
 from .game_analyzer import analyze
-from .log_parser import _normalize, parse
+from .log_parser import _normalize, _parse_match_payload, parse
 from .run_match import (
     _fallback_opponents,
     _load_pool,
@@ -363,7 +365,7 @@ def _pick_filler_pairs(
         print(
             f"NOTE: {sum(excluded.values())} B{bracket} {source} deck(s) "
             f"excluded from filler seats by prefix "
-            f"({describe_exclusions(excluded)}); decision C1 — a filler "
+            f"({describe_exclusions(excluded)}); decision C1 - a filler "
             f"seat is never ranked, so [REF]/[PREMADE]/[CONTROL]/[USER] "
             f"decks may not sit in one.",
             flush=True,
@@ -429,16 +431,33 @@ def _aggregate_pod(
     lost_turns: dict[str, list[int]],
     ending_lives: dict[str, list[int]],
     damages: dict[str, list[int]],
+    *,
+    pod: Optional[list[str]] = None,
 ) -> None:
-    """Fold one pod's parsed result + match analysis into both VersionStats."""
+    """Fold one pod's parsed result + match analysis into both VersionStats.
+
+    ``pod`` is the list of deck filenames seated in the pod. A Match Result
+    line rebuilt for a killed pod (timeout salvage, intra-pod abort) names
+    only the seats that WON a game, so a compared deck with no win is
+    missing from ``parsed.deck_results``. It still played every finished
+    game: with ``pod`` given, a seated compared deck that the match line
+    does not name gets the pod's game count (and no win). Without ``pod``
+    only the decks the match line names are counted, as before."""
     # Wins come from log_parser (the authoritative match line).
+    named: set[str] = set()
     for d in parsed.deck_results:
         if d.normalized_name == old_norm:
             stats_old.wins += d.wins
             stats_old.games += parsed.games_completed
+            named.add(old_norm)
         elif d.normalized_name == new_norm:
             stats_new.wins += d.wins
             stats_new.games += parsed.games_completed
+            named.add(new_norm)
+    seated = {_normalize(deck) for deck in pod or []}
+    for norm, stats in ((old_norm, stats_old), (new_norm, stats_new)):
+        if norm in seated and norm not in named:
+            stats.games += parsed.games_completed
 
     # Per-game telemetry from game_analyzer.
     for game in ma.games:
@@ -607,6 +626,9 @@ def _make_pod_abort_check(
         # its own).
         "wins_by_seat_name": {},   # (seat:int, name:str) -> int
         "games_seen": 0,
+        # Games of this pod that timed out and will not be played (set by
+        # ``_run_pod_games``): no longer games "still to play".
+        "games_dropped": 0,
         "clock_draws": 0,
         "clock_stop_pending": False,
         "aborted": False,
@@ -640,7 +662,8 @@ def _make_pod_abort_check(
                 state["new_wins"] += 1
             # Otherwise: a filler deck won this game; doesn't affect the
             # old-vs-new margin but it is one game further along.
-        games_remaining = games_per_pod - state["games_seen"]
+        games_remaining = (games_per_pod - state["games_seen"]
+                           - state["games_dropped"])
         # Only fire when there's still a game we could skip; the
         # last-game case naturally satisfies margin > 0 with
         # games_remaining == 0, but there's nothing left to abort.
@@ -706,6 +729,140 @@ def _salvage_wins_from_stdout(stdout: str) -> dict:
 
 
 
+_MATCH_RESULT_LINE_RE = re.compile(r"^Match Result:\s*(.+)$")
+
+
+def _pod_crash_reason(result, aborted: bool) -> Optional[str]:
+    """Why a Forge call counts as crashed, or None. A timeout is not a
+    crash, and neither is the non-zero exit of our own intra-pod abort."""
+    if result.error and not result.timed_out:
+        return result.error
+    if (result.returncode not in (0, None) and not aborted
+            and not result.timed_out):
+        return f"Forge exited with code {result.returncode}"
+    return None
+
+
+def _merge_pod_segments(segments: list):
+    """One SimResult for a pod played in several Forge calls.
+
+    The game logs are joined in order and ONE ``Match Result:`` line is
+    written for the whole pod: the sum of each call's own line, or, for a
+    call that was killed before printing one, of its per-game winner lines
+    (``_salvage_wins_from_stdout``, the same rebuild a single killed pod
+    gets). The sum is Forge's raw tally, so a clock-stopped game's named
+    winner is taken back out by ``log_parser.parse`` exactly as it is for
+    a single call. Returns ``(result, salvaged)``; ``salvaged`` is True
+    when the rebuilt line names at least one seat.
+
+    A timed-out call was killed inside a game. Whatever that game had
+    printed (a "Stopping slow match as draw" line, turn lines) is cut off
+    after the call's last ``Game Result:`` line: left in, it would be read
+    as the start of the NEXT call's first game and turn that game into a
+    clock draw."""
+    import copy
+
+    tallies: dict = {}
+    bodies: list[str] = []
+    for seg in segments:
+        payload = None
+        kept: list[str] = []
+        seg_lines = (seg.stdout or "").splitlines()
+        if seg.timed_out:
+            last_end = max((i for i, line in enumerate(seg_lines)
+                            if _PER_GAME_END_RE.match(line.strip())), default=-1)
+            seg_lines = seg_lines[:last_end + 1]
+        for line in seg_lines:
+            m = _MATCH_RESULT_LINE_RE.match(line.strip())
+            if m:
+                payload = m.group(1).strip()
+                continue
+            kept.append(line)
+        if kept:
+            bodies.append("\n".join(kept) + "\n")
+        if payload is not None:
+            wins = {(d.seat, d.name): d.wins
+                    for d in _parse_match_payload(payload)}
+        else:
+            wins = _salvage_wins_from_stdout(
+                "\n".join(seg_lines))["wins_by_seat_name"]
+        for key, n in wins.items():
+            tallies[key] = tallies.get(key, 0) + n
+    merged = copy.copy(segments[-1])
+    merged.stdout = "".join(bodies) + _synthesize_match_result(
+        {"wins_by_seat_name": tallies})
+    merged.stderr = "".join(seg.stderr or "" for seg in segments)
+    merged.duration_sec = sum(seg.duration_sec for seg in segments)
+    merged.timed_out = any(seg.timed_out for seg in segments)
+    merged.error = next((seg.error for seg in segments if seg.error), None)
+    return merged, bool(tallies)
+
+
+def _run_pod_games(runner, pod: list[str], games: int, run_kwargs: dict,
+                   abort_state: Optional[dict] = None, label: str = "Pod"):
+    """Play one pod's ``games``, going on after a game that timed out.
+
+    2026-12-28. WHY: all games of a pod were ONE Forge call, so the first
+    game that hung ended the pod: the games not yet started were never
+    played, and a pod that hung in its first game was lost whole. Same
+    rule as ``forge_batch.run_ab_simulation`` now: the timed-out game is
+    dropped (it gets no credit: finished games only), the remaining games
+    are played in a new Forge call, and ``_AB_MAX_CONSECUTIVE_TIMEOUTS``
+    timeouts in a row stop the pod.
+
+    A pod with no timeout is one Forge call and its result is returned
+    untouched. A follow-up call that crashes adds nothing (a crash is
+    never salvaged) and ends the pod with what the earlier calls finished.
+
+    Returns ``(result, info)``; ``info`` holds ``games_requested``,
+    ``timeouts``, ``stopped_on_timeouts``, ``forge_calls``,
+    ``continuation_error`` and ``salvaged``."""
+    info = {"games_requested": games, "timeouts": 0,
+            "stopped_on_timeouts": False, "forge_calls": 0,
+            "continuation_error": None, "salvaged": False}
+    segments: list = []
+    remaining = games
+    streak = 0
+    while True:
+        result = runner.run(pod, num_games=remaining, **run_kwargs)
+        info["forge_calls"] += 1
+        aborted = bool(abort_state and abort_state.get("aborted"))
+        if segments:
+            crash = _pod_crash_reason(result, aborted)
+            if crash:
+                info["continuation_error"] = crash
+                print(f"WARNING: {label}: the follow-up Forge call after a "
+                      f"timeout failed ({crash}); keeping the games finished "
+                      f"before it.", flush=True)
+                break
+        segments.append(result)
+        if not result.timed_out or aborted:
+            break
+        info["timeouts"] += 1
+        finished = sum(1 for line in (result.stdout or "").splitlines()
+                       if _PER_GAME_END_RE.match(line.strip()))
+        streak = 1 if finished else streak + 1
+        remaining -= finished + 1
+        if abort_state is not None:
+            abort_state["games_dropped"] = abort_state.get("games_dropped", 0) + 1
+            # A stop line of the dropped game must not mark the next
+            # call's first game as clock-stopped.
+            abort_state["clock_stop_pending"] = False
+        if remaining <= 0:
+            break
+        if streak >= _AB_MAX_CONSECUTIVE_TIMEOUTS:
+            info["stopped_on_timeouts"] = True
+            print(f"--- {label}: stopped after {streak} timeouts in a row; "
+                  f"{remaining} game(s) not played ---", flush=True)
+            break
+        print(f"--- {label}: a game timed out after {finished} finished "
+              f"game(s); playing the remaining {remaining} ---", flush=True)
+    if len(segments) == 1:
+        return segments[0], info
+    merged, info["salvaged"] = _merge_pod_segments(segments)
+    return merged, info
+
+
 # Marker substituted for SimResult.forge_log_tail ONLY in the fallback
 # shared-profile case — i.e. when the host has a single Forge profile and
 # compare() must run every parallel pod inside it (see compare()'s parallel
@@ -717,7 +874,7 @@ def _salvage_wins_from_stdout(stdout: str) -> dict:
 # survives, so this marker never fires. See _run_one_pod's
 # ``shared_profile_parallel``. Tests assert on this exact string.
 _PARALLEL_LOG_TAIL_MARKER = (
-    "(forge.log tail unavailable under parallel dispatch — shared profile)"
+    "(forge.log tail unavailable under parallel dispatch - shared profile)"
 )
 
 
@@ -782,15 +939,14 @@ def _run_one_pod(
         abort_check, abort_state = _make_pod_abort_check(
             pod, h2h_a, h2h_b, games_per_pod, lead=pod_lead,
         )
+    run_kwargs: dict = {"abort_check": abort_check}
     if mode == "1v1":
-        result = runner.run(
-            pod, num_games=games_per_pod, game_format="constructed",
-            abort_check=abort_check,
-        )
-    else:
-        result = runner.run(
-            pod, num_games=games_per_pod, abort_check=abort_check,
-        )
+        run_kwargs["game_format"] = "constructed"
+    # One Forge call unless a game times out (see _run_pod_games).
+    result, run_info = _run_pod_games(
+        runner, pod, games_per_pod, run_kwargs, abort_state,
+        label=f"Pod {pod_index + 1}/{total_pods}",
+    )
     if shared_profile_parallel:
         # Every parallel pod shares ONE profile, so forge.log is a single
         # file all the concurrent JVMs append to; the tail read after
@@ -817,6 +973,8 @@ def _run_one_pod(
         if salvaged["wins_by_seat_name"]:
             stdout = stdout + _synthesize_match_result(salvaged)
             timeout_salvaged = True
+    if run_info["salvaged"]:
+        timeout_salvaged = True
     parsed = parse(stdout)
     ma = analyze(stdout)
     # What each of the head-to-head pair (always seats 1 and 2) drew /
@@ -837,17 +995,9 @@ def _run_one_pod(
     # A nonzero returncode caused by OUR intra-pod-abort kill is expected
     # and is NOT a failure — the synthesized Match Result covers it.
     pod_failed = False
-    failure_reason: Optional[str] = None
-    if result.error and not result.timed_out:
+    failure_reason: Optional[str] = _pod_crash_reason(result, pod_aborted)
+    if failure_reason:
         pod_failed = True
-        failure_reason = result.error
-    elif (
-        result.returncode not in (0, None)
-        and not pod_aborted
-        and not result.timed_out
-    ):
-        pod_failed = True
-        failure_reason = f"Forge exited with code {result.returncode}"
     elif result.timed_out and not parsed.deck_results:
         pod_failed = True
         failure_reason = result.error or "timed out with no attributable game results"
@@ -875,6 +1025,14 @@ def _run_one_pod(
         "pod_failed": pod_failed,
         "failure_reason": failure_reason,
         "timeout_salvaged": timeout_salvaged,
+        # Additive (2026-12-28): how the pod's games were run. A pod with
+        # no timeout is one Forge call; each timeout drops the hung game
+        # and plays the rest in a new call (see _run_pod_games).
+        "games_requested": run_info["games_requested"],
+        "timeouts": run_info["timeouts"],
+        "stopped_on_timeouts": run_info["stopped_on_timeouts"],
+        "forge_calls": run_info["forge_calls"],
+        "continuation_error": run_info["continuation_error"],
         "games_actually_played": (
             abort_state["games_seen"] if abort_state else games_per_pod
         ),
@@ -885,6 +1043,55 @@ def _run_one_pod(
         "_analyzed": ma,
         "_card_use": card_use,
     }
+
+
+def _lock_runner_profile(runner) -> list:
+    """Take the profile lock behind ``runner`` for a run that uses that one
+    runner for every pod (the sequential path and the shared-profile
+    parallel path). Returns the held locks, for ``release_profile_pool``.
+
+    WHY: only the isolated parallel path used to lock, so a one-pod or
+    ``parallel=False`` compare() and a second sim job could both write the
+    same profile. A runner with no ``forge_dir`` (a test double) has no
+    profile to fence and gets no lock; a profile another run holds raises
+    ``ProfileLockError`` instead of being shared."""
+    forge_dir = getattr(runner, "forge_dir", None)
+    if forge_dir is None:
+        return []
+    lock = _try_acquire_profile(forge_dir)
+    if lock is None:
+        raise ProfileLockError(_all_locked_message([Path(forge_dir)]))
+    return [lock]
+
+
+def _checkout_sequential_runner(runner, is_default: bool) -> "tuple[object, list]":
+    """``(runner to use, held locks)`` for the sequential path.
+
+    The runner's own profile is locked when it is free. When another run
+    holds it and the runner is the default one (nothing was injected), a
+    free profile is taken instead; an injected runner is never swapped, so
+    a busy profile raises ``ProfileLockError`` for it."""
+    forge_dir = getattr(runner, "forge_dir", None)
+    if forge_dir is None:
+        return runner, []
+    lock = _try_acquire_profile(forge_dir)
+    if lock is not None:
+        return runner, [lock]
+    profiles = [Path(forge_dir)]
+    if is_default:
+        profiles += [p for p in _discover_profiles(skip_locked=False)
+                     if Path(p) != Path(forge_dir)]
+    if len(profiles) < 2:
+        raise ProfileLockError(_all_locked_message(profiles))
+    try:
+        locks = acquire_profile_pool(profiles[1:], 1)
+    except ProfileLockError:
+        raise ProfileLockError(_all_locked_message(profiles)) from None
+    try:
+        return _runner_for(locks[0].profile), locks
+    except BaseException:
+        release_profile_pool(locks)
+        raise
 
 
 def compare(
@@ -903,6 +1110,7 @@ def compare(
     seat_parity: int = 0,
     suppress_seat_note: bool = False,
     progress_cb: Optional["Callable[[int, int], None]"] = None,
+    runner_profile_locked: bool = False,
 ) -> ComparisonReport:
     """Run the head-to-head comparison and persist the report.
 
@@ -974,6 +1182,14 @@ def compare(
     'running (pod 2/4)…'; it is best-effort telemetry (wrapped so an
     exception in the callback can never break or slow the sim) and has no
     effect on the report.
+
+    ``runner_profile_locked`` (default False): the caller already holds the
+    profile lock of the injected ``runner`` (a batch driver that checked
+    out one profile per worker, such as meta_test). compare() then runs
+    every pod through that runner, one after another whatever ``parallel``
+    says, and does not take the lock again (the locks are not
+    re-entrant). Leave it False otherwise: compare() then takes the locks
+    it needs itself and releases them on every exit.
     """
     if mode not in {"pod", "1v1"}:
         raise ValueError(f"mode must be 'pod' or '1v1', got {mode!r}")
@@ -1073,7 +1289,7 @@ def compare(
             ("OLD", old_deck) if seat_parity % 2 == 0 else ("NEW", new_deck)
         )
         print(
-            f"NOTE: odd pod count ({len(pods)}) — seat-order alternation "
+            f"NOTE: odd pod count ({len(pods)}) - seat-order alternation "
             f"leaves {extra_label} ({extra_deck}) with the extra seat-1 "
             f"(first-player) pod.",
             flush=True,
@@ -1093,7 +1309,11 @@ def compare(
     # (sim_card_use); a one-slot list so _absorb can rebind it.
     from .sim_card_use import merge_tallies as _merge_card_use
     new_use: list = [None]
-    use_parallel = parallel and len(pods) > 1
+    # A caller that holds the runner's profile lock gets every pod on that
+    # one runner, one after another: the parallel paths would either check
+    # out other profiles (and trip over the caller's own lock) or run
+    # several Forge processes in the one profile.
+    use_parallel = parallel and len(pods) > 1 and not runner_profile_locked
 
     # Finished pods' final tallies, read by every running pod's abort
     # check: a pod stops early only when the lead across ALL pods exceeds
@@ -1180,6 +1400,7 @@ def compare(
             report.old_stats, report.new_stats,
             parsed, ma, old_norm, new_norm,
             won_turns, lost_turns, ending_lives, damages,
+            pod=pr["pod"],
         )
 
     def _check_early_stop() -> bool:
@@ -1357,9 +1578,14 @@ def compare(
             # unattributable interleaving. With one profile run_ab_parallel
             # likewise degenerates to a single serial chunk — we mirror that
             # "don't synthesize profiles you don't have" decision here.
+            #
+            # The one shared profile is still fenced against OTHER runs for
+            # the whole dispatch (released by the ``finally`` below).
+            if not runner_profile_locked:
+                profile_locks = _lock_runner_profile(runner)
             print(
                 f"\n--- Dispatching {len(pods)} pods in parallel "
-                f"(workers={workers}, shared Forge profile — real forge.log "
+                f"(workers={workers}, shared Forge profile - real forge.log "
                 f"tail unavailable) ---",
                 flush=True,
             )
@@ -1449,24 +1675,33 @@ def compare(
             # the shared-profile fallback took no locks at all.
             release_profile_pool(profile_locks)
     else:
-        for i, pod in enumerate(pods):
-            _absorb(
-                _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
-                             pod_lead=pod_lead),
-            )
-            _fire_progress()
-            remaining = len(pods) - len(completed_pods)
-            # Only flag early-stop when there are still pods we can
-            # actually skip; otherwise the decisive check just
-            # confirms we ran the planned number.
-            if remaining > 0 and _check_early_stop():
-                report.stopped_early = True
-                print(
-                    f"--- Early stop: verdict locked in, "
-                    f"skipped {remaining} remaining pod(s) ---",
-                    flush=True,
+        # Same fence as the parallel paths: hold the profile lock while the
+        # pods run, release it on every exit.
+        seq_locks: list = []
+        if not runner_profile_locked:
+            runner, seq_locks = _checkout_sequential_runner(
+                runner, injected_runner is None)
+        try:
+            for i, pod in enumerate(pods):
+                _absorb(
+                    _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
+                                 pod_lead=pod_lead),
                 )
-                break
+                _fire_progress()
+                remaining = len(pods) - len(completed_pods)
+                # Only flag early-stop when there are still pods we can
+                # actually skip; otherwise the decisive check just
+                # confirms we ran the planned number.
+                if remaining > 0 and _check_early_stop():
+                    report.stopped_early = True
+                    print(
+                        f"--- Early stop: verdict locked in, "
+                        f"skipped {remaining} remaining pod(s) ---",
+                        flush=True,
+                    )
+                    break
+        finally:
+            release_profile_pool(seq_locks)
 
     # Order completed pods by their original index so the report's
     # `pods` list lines up with `filler_pairs_used`.
@@ -1514,7 +1749,7 @@ def compare(
         or (bal_old, bal_new) != (planned_old, planned_new)
     ):
         print(
-            f"NOTE: absorbed-pod seat balance — OLD on the play in "
+            f"NOTE: absorbed-pod seat balance - OLD on the play in "
             f"{bal_old} pod(s), NEW in {bal_new} (planned "
             f"{planned_old}/{planned_new}); early stop and/or excluded "
             f"pods changed the seat-1 split, so read a razor-thin margin "
@@ -1622,12 +1857,12 @@ def _format_summary(report: ComparisonReport) -> str:
     lines.append(f"=== Comparison: B{report.bracket} | mode={report.mode} ===")
     lines.append(f"Old: {report.old_deck}")
     lines.append(f"New: {report.new_deck}")
-    lines.append(f"Pods: {len(report.pods)} × {report.games_per_pod} games = {report.total_games} total ({report.draws} draws)")
+    lines.append(f"Pods: {len(report.pods)} x {report.games_per_pod} games = {report.total_games} total ({report.draws} draws)")
     rate = report.clock_draw_rate
     lines.append(
         f"Stopped by Forge's clock: {report.clock_draws} of {report.total_games} games"
         + (f" ({rate * 100:.0f}%)" if rate is not None else "")
-        + " — counted as draws, not wins"
+        + " - counted as draws, not wins"
         + (f" (Forge named a winner in {sum(report.clock_named_wins.values())}: "
            f"old {report.clock_named_wins['old']}, new {report.clock_named_wins['new']}, "
            f"the rest filler seats or none)"

@@ -214,7 +214,7 @@ def screen_candidates(
         # all, exactly as if screening were off.
         first_err = next((s.error for s in scores if s.error), "no scores")
         reason = f"no candidate could be measured ({first_err})"
-        _say(f"[screen] forge_py screening unavailable — {reason}; "
+        _say(f"[screen] forge_py screening unavailable - {reason}; "
              f"keeping all {n} candidates unscreened. Forge remains "
              f"the judge either way.")
         return ScreenReport(screened=False, reason=reason,
@@ -234,11 +234,11 @@ def screen_candidates(
     _say(f"[screen] forge_py screened {n} candidates "
          f"({games} forge_py games each, keep-frac {keep_fraction}, "
          f"min-kept {min_kept}): kept {len(kept_keys)}, "
-         f"pruned {len(pruned)}. forge_py is a SCREEN, not a judge — "
+         f"pruned {len(pruned)}. forge_py is a SCREEN, not a judge - "
          f"Forge still renders every verdict.")
     for s in scores:
         if s.score is None:
-            _say(f"[screen]   kept   {s.key!r} — unmeasured "
+            _say(f"[screen]   kept   {s.key!r} - unmeasured "
                  f"({s.error}); a screen only condemns what it "
                  f"measured.")
         elif s.key in kept_measured:

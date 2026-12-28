@@ -25,6 +25,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
@@ -183,7 +184,119 @@ class ABResult:
         return d
 
 
+#: Set to 1 to keep ``run_ab_simulation`` on one profile even when several
+#: are free (see ``_parallel_ab_profiles``).
+AB_SERIAL_ENV = "COMMANDER_BUILDER_AB_SERIAL"
+
+
+def _parallel_ab_profiles(
+    games: int,
+    fillers: Optional[list[str]],
+    game_format: str,
+    parallel: Optional[bool],
+) -> "Optional[tuple[list[Path], Optional[int]]]":
+    """How a runner-less ``run_ab_simulation`` checks out Forge profiles:
+    ``(profiles, max_workers)`` for ``run_ab_parallel``, or None for the
+    old path (the located runner, no lock).
+
+    WHY: every production A/B caller (commander-improve, the proposer, the
+    bandit, the calibration script) calls ``run_ab_simulation`` with no
+    runner and so played every game on one core in ``vendor/forge``, with
+    no profile lock, while ``run_ab_parallel`` sat unused. The games are
+    independent, so with more than one free profile they are split over
+    the free profiles (each locked for the run).
+
+    With one free profile, a one-game run, ``parallel=False`` or
+    ``COMMANDER_BUILDER_AB_SERIAL`` set, the games run one after another
+    in ONE profile: the first free one, under its lock (``max_workers``
+    1). When every profile is held by another run the result is ``failed``
+    with the "all locked" message; a run never starts in a busy profile.
+
+    None, i.e. the located runner with no lock exactly as before, when:
+      * the run is about to be skipped (a commander run with fewer than
+        two fillers) or has no game to play;
+      * Forge cannot be located, or the located runner is not a plain
+        ``ForgeRunner`` for one of the ``vendor/forge*`` profiles (a test
+        or e2e stand-in, or a jar override outside ``vendor``).
+    """
+    if games < 1:
+        return None
+    serial = parallel is False or games < 2 or (
+        parallel is None
+        and os.environ.get(AB_SERIAL_ENV, "").strip().lower()
+        in ("1", "true", "yes", "on"))
+    if game_format == "commander" and (fillers is None or len(fillers) < 2):
+        return None
+    # Lazy and late-bound through forge_runner (see module docstring).
+    from . import forge_runner as _fr
+
+    try:
+        located = _fr.ForgeRunner.locate()
+    except Exception:  # noqa: BLE001 - the serial path reports the skip
+        return None
+    if not isinstance(located, _fr.ForgeRunner):
+        return None
+    try:
+        every = _discover_profiles(skip_locked=False)
+        if Path(located.forge_dir) not in every:
+            return None
+        free = [p for p in every if not is_profile_locked(p)]
+    except OSError:
+        return None
+    if not serial and len(free) >= 2:
+        return free, None
+    # One profile: the first that is free at acquisition (the full list is
+    # passed so "every profile busy" is reported as such).
+    return every, 1
+
+
 def run_ab_simulation(
+    deck_a_path: Path,
+    deck_b_path: Path,
+    games: int = 5,
+    *,
+    runner: Optional["ForgeRunner"] = None,
+    fillers: Optional[list[str]] = None,
+    game_format: str = "commander",
+    timeout_per_game: Optional[int] = None,
+    parallel: Optional[bool] = None,
+) -> ABResult:
+    """Run a head-to-head between two decks; see ``_run_ab_serial`` for how
+    each game is played and scored.
+
+    With an explicit ``runner`` the games run one after another through it,
+    as they always did. With no runner (the production entry points) and
+    more than one free Forge profile, the games are split over the free
+    profiles by ``run_ab_parallel``: same scoring, same ``ABResult`` fields,
+    one locked profile per worker. ``parallel=False`` (or
+    ``COMMANDER_BUILDER_AB_SERIAL=1``) plays the games one after another
+    in one locked free profile; see ``_parallel_ab_profiles``.
+
+    Never raises: every failure lands in the returned ABResult.
+    """
+    if runner is None:
+        plan = _parallel_ab_profiles(games, fillers, game_format, parallel)
+        if plan is not None:
+            profiles, workers = plan
+            try:
+                return run_ab_parallel(
+                    deck_a_path, deck_b_path, games,
+                    fillers=fillers, game_format=game_format,
+                    timeout_per_game=timeout_per_game, profiles=profiles,
+                    max_workers=workers, _sim_fn=_run_ab_serial,
+                )
+            except Exception as exc:  # noqa: BLE001 - never raise from background
+                failed = ABResult(deck_a=deck_a_path.name, deck_b=deck_b_path.name,
+                                  status=_AB_STATUS_FAILED, games_requested=games)
+                failed.error = f"{type(exc).__name__}: {exc}"
+                return failed
+    return _run_ab_serial(
+        deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
+        game_format=game_format, timeout_per_game=timeout_per_game,
+    )
+
+
+def _run_ab_serial(
     deck_a_path: Path,
     deck_b_path: Path,
     games: int = 5,
@@ -1406,6 +1519,136 @@ def _default_max_workers() -> int:
     import os as _os
     logical = _os.cpu_count() or 1
     return max(1, logical // 2) if logical > 1 else 1
+
+
+# ---------------------------------------------------------------------------
+# Independent Forge runs over the free profiles (2026-12-28).
+#
+# run_match, pool_curator and meta_test each played their pods one after
+# another through one runner while the other profiles sat idle. The pods
+# are independent, so they are spread over the free profiles with the same
+# rules as everything above: a profile is locked for as long as it is
+# checked out, one worker per locked profile (never more workers than free
+# profiles), and no two runs in one profile at a time.
+# ---------------------------------------------------------------------------
+
+
+@contextmanager
+def checked_out_profile_runners(want: int, *, max_workers: Optional[int] = None):
+    """Lock up to ``want`` free Forge profiles and yield one runner for each.
+
+    The count is capped by the profiles on the host, by ``max_workers``
+    (default: physical cores, see ``_default_max_workers``) and by the
+    profiles no other run holds. Raises ``ProfileLockError`` when every
+    profile is busy. The locks are released when the block is left, on
+    every exit path."""
+    # Late-bound through forge_runner (tests stub ``_runner_for`` there).
+    from . import forge_runner as _fr
+
+    profiles = _discover_profiles(skip_locked=False)
+    # A jar override outside vendor/forge* makes the located runner work
+    # in the jar's own folder, which is none of the profiles: locking and
+    # pooling vendor/forge* would then fence the wrong folders and split
+    # one job over different installs. Keep to that one runner, locked on
+    # the folder it really uses (what these callers did before pooling).
+    located = None
+    if os.environ.get(_fr.FORGE_JAR_ENV, "").strip():
+        try:
+            located = _fr.ForgeRunner.locate()
+        except Exception:  # noqa: BLE001 - _runner_for below reports it
+            located = None
+    if (isinstance(located, _fr.ForgeRunner)
+            and Path(located.forge_dir) not in profiles):
+        usable, own_locks = _lock_runner_pool([located])
+        try:
+            yield usable
+        finally:
+            release_profile_pool(own_locks)
+        return
+    cap = max(1, min(int(want), max_workers or _default_max_workers(),
+                     len(profiles)))
+    locks = acquire_profile_pool(profiles, cap)
+    try:
+        yield [_fr._runner_for(lk.profile) for lk in locks]
+    finally:
+        release_profile_pool(locks)
+
+
+def map_over_runners(items: list, fn: "Callable", runners: list) -> list:
+    """``fn(runner, item)`` for every item; results in ``items`` order.
+
+    Each runner (one Forge profile) serves one item at a time and there is
+    one worker thread per runner. With a single runner the items run one
+    after another in the calling thread. An exception from ``fn`` is
+    raised once every started item has finished."""
+    if not runners:
+        raise ValueError("map_over_runners needs at least one runner.")
+    if not items:
+        return []
+    if len(runners) == 1 or len(items) == 1:
+        return [fn(runners[0], item) for item in items]
+
+    free: "queue.Queue" = queue.Queue()
+    for r in runners:
+        free.put(r)
+
+    def _do(item):
+        runner = free.get()
+        try:
+            return fn(runner, item)
+        finally:
+            free.put(runner)
+
+    with ThreadPoolExecutor(max_workers=min(len(runners), len(items))) as ex:
+        futures = [ex.submit(_do, item) for item in items]
+        return [f.result() for f in futures]
+
+
+@contextmanager
+def profile_runner_pool(
+    want: int,
+    *,
+    runner: "Optional[ForgeRunner]" = None,
+    max_workers: Optional[int] = None,
+):
+    """Yield the runners a job may use, locked for the whole block.
+
+    With an injected ``runner``: that one runner, under its profile lock
+    (a runner with no ``forge_dir``, i.e. a test double, has no profile to
+    lock). With none: up to ``want`` free Forge profiles (see
+    ``checked_out_profile_runners``). Use with ``map_over_runners``; hold
+    one pool across the stages of a job so another run cannot take the
+    profiles between them."""
+    if runner is not None:
+        usable, locks = _lock_runner_pool([runner])
+        try:
+            yield usable
+        finally:
+            release_profile_pool(locks)
+        return
+    with checked_out_profile_runners(want, max_workers=max_workers) as runners:
+        yield runners
+
+
+def run_over_profiles(
+    items: list,
+    fn: "Callable",
+    *,
+    runner: "Optional[ForgeRunner]" = None,
+    max_workers: Optional[int] = None,
+) -> list:
+    """``fn(runner, item)`` for every item; results in ``items`` order.
+
+    With an injected ``runner`` every item runs through it, one after
+    another, under that runner's profile lock. With no runner the items
+    are spread over the free Forge profiles; on a host with one profile
+    that is one locked profile and the items run one after another. See
+    ``profile_runner_pool``."""
+    if not items:
+        return []
+    with profile_runner_pool(len(items), runner=runner,
+                             max_workers=max_workers) as runners:
+        return map_over_runners(items, fn, runners)
 
 
 def _even_chunks(total: int, parts: int) -> "list[int]":

@@ -235,7 +235,7 @@ def mix_notes(summary: Mapping) -> list[str]:
             for b in summary.get("mixed_brackets") or []
         )
         notes.append(
-            f"mixes bracket rules: {detail} — an unstamped Bracket 3/4/5 "
+            f"mixes bracket rules: {detail} - an unstamped Bracket 3/4/5 "
             f"row was tagged before the {RULES_AS_OF} update (or its "
             f"rules are unknown), so per-bracket figures pool two "
             f"meanings of the number"
@@ -243,7 +243,7 @@ def mix_notes(summary: Mapping) -> list[str]:
     if summary.get("mixes_sim_pilots"):
         notes.append(
             f"mixes sim pilots: {_counts_text(summary.get('by_sim_pilot') or {})} "
-            f"— unstamped rows are stock Forge from before pilots were "
+            f"- unstamped rows are stock Forge from before pilots were "
             f"recorded; games piloted by different builds are different "
             f"instruments, read results per pilot"
         )
@@ -266,19 +266,20 @@ def stamp_summary(
     db_path: Optional[Path] = None, *, deck_ids: Optional[Iterable[str]] = None,
 ) -> dict:
     """``summarize`` over the knowledge log (optionally only some decks)."""
-    from .knowledge_log import _connect, _resolve_db_path, init_db
+    from .knowledge_log import _connect_ready, _resolve_db_path, init_db
 
     path = _resolve_db_path(db_path)
-    init_db(path)
     sql = "SELECT bracket, bracket_rules_as_of, sim_pilot FROM iterations"
     params: list = []
     if deck_ids is not None:
         ids = list(deck_ids)
         if not ids:
+            init_db(path)  # nothing to read; the log is still set up
             return summarize([])
         sql += f" WHERE deck_id IN ({','.join('?' for _ in ids)})"
         params = ids
-    with _connect(path) as conn:
+    # Schema setup and the read share one connection (see _connect_ready).
+    with _connect_ready(path) as conn:
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
     return summarize(rows)
 

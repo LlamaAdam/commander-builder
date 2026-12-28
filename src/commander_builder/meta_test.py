@@ -506,9 +506,16 @@ def run_meta_test(
     extra_urls: Optional[list[str]] = None,
     out_dir: Path = META_OUT_DIR,
     deck_dir: Path = DECK_DIR,
+    workers: int = 1,
 ) -> MetaTestReport:
     """Full workflow: fetch references → compare each → diff cards →
-    aggregate winner stats → persist."""
+    aggregate winner stats → persist.
+
+    ``workers`` is how many references are compared at once: 1 (the
+    default here) = one after another; 0 = one per free Forge profile
+    (what the command line passes); N = at most N. Each concurrent
+    comparison runs in its own locked profile. The report is the same
+    either way: comparisons are listed and added up in reference order."""
     user_path = deck_dir / user_deck if not Path(user_deck).is_absolute() else Path(user_deck)
     if not user_path.exists():
         raise FileNotFoundError(f"user deck not found: {user_path}")
@@ -558,9 +565,20 @@ def run_meta_test(
     # built from each report's h2h_seat_balance (old = the user deck).
     user_seat1_pods = 0
     counted_pods = 0
-    for ref_idx, r in enumerate(refs):
+
+    def _compare_reference(runner, job) -> ComparisonReport:
+        """One reference's compare(). ``runner`` is None on the sequential
+        path (compare() finds and locks its own profile) and a runner
+        whose profile THIS run has locked on the concurrent path."""
+        ref_idx, r = job
         print(f"\n--- Comparing user vs {r.source}: {r.name} ---", flush=True)
-        cmp_report = compare(
+        pooled: dict = {}
+        if runner is not None:
+            # Keep every pod of this comparison in the one profile checked
+            # out for it; the lock is ours, so compare() must not retake it.
+            pooled = {"runner": runner, "runner_profile_locked": True,
+                      "parallel": False}
+        return compare(
             old_deck=user_deck,
             new_deck=r.deck_filename,
             bracket=bracket,
@@ -583,7 +601,17 @@ def run_meta_test(
             # call the "odd pod count" residual is by design, and the
             # aggregate line below reports the whole batch's balance once.
             suppress_seat_note=True,
+            **pooled,
         )
+
+    jobs = list(enumerate(refs))
+    reports = None
+    if workers != 1 and len(jobs) >= 2:
+        reports = _compare_over_profiles(jobs, _compare_reference, workers)
+    if reports is None:
+        reports = [_compare_reference(None, job) for job in jobs]
+
+    for cmp_report in reports:
         comparisons.append(cmp_report.to_dict())
         user_seat1_pods += cmp_report.h2h_seat_balance["old_first"]
         counted_pods += (
@@ -609,7 +637,7 @@ def run_meta_test(
     # (all comparisons failed/stubbed) — 0-of-0 would be noise.
     if counted_pods:
         print(
-            f"\nNOTE: seat balance — user deck took seat 1 (on the play) "
+            f"\nNOTE: seat balance - user deck took seat 1 (on the play) "
             f"in {user_seat1_pods} of {counted_pods} head-to-head pod(s) "
             f"across {len(refs)} reference(s).",
             flush=True,
@@ -658,6 +686,37 @@ def run_meta_test(
     return report
 
 
+def _compare_over_profiles(jobs: list, compare_one, workers: int):
+    """Run ``compare_one(runner, job)`` for every job over the free Forge
+    profiles, one locked profile per concurrent comparison. Returns the
+    reports in job order, or None when fewer than two profiles are free
+    (the caller then compares one reference after another).
+
+    WHY: a meta-test of five references played them one after another on
+    one core while the other profiles sat idle; the comparisons are
+    independent of each other."""
+    from contextlib import ExitStack
+
+    from .forge_batch import (
+        ProfileLockError,
+        checked_out_profile_runners,
+        map_over_runners,
+    )
+
+    with ExitStack() as stack:
+        try:
+            runners = stack.enter_context(checked_out_profile_runners(
+                len(jobs), max_workers=workers if workers > 1 else None))
+        except ProfileLockError:
+            # Every profile is busy: the sequential path says so.
+            return None
+        if len(runners) < 2:
+            return None
+        print(f"\n--- Comparing {len(jobs)} references over {len(runners)} "
+              f"Forge profiles at once ---", flush=True)
+        return map_over_runners(jobs, compare_one, runners)
+
+
 # --- Output formatting -----------------------------------------------------
 
 def _min_significant_split(decisive: int,
@@ -680,14 +739,14 @@ def _min_significant_split(decisive: int,
 def format_report_text(report: MetaTestReport) -> str:
     lines = []
     lines.append("=" * 60)
-    lines.append(f" Meta-test — {report.user_deck}")
+    lines.append(f" Meta-test - {report.user_deck}")
     lines.append("=" * 60)
     lines.append(f"Bracket: B{report.bracket}")
     lines.append(f"References ({len(report.references)}):")
     for r in report.references:
         bracket_note = ""
         if r.bracket and r.bracket != report.bracket:
-            bracket_note = f"  ⚠ BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
+            bracket_note = f"  ! BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
         lines.append(f"  - [{r.source}] {r.name}  ({len(r.main_cards)} main cards){bracket_note}")
     lines.append("")
     rec = report.user_record
@@ -726,7 +785,7 @@ def format_report_text(report: MetaTestReport) -> str:
                      "is more 'cards you might add' than 'must-haves'.")
     elif significant and rec["user_wins"] < rec["user_losses"]:
         lines.append("=> The references BEAT your deck. The 'must-add' list "
-                     "below is concrete signal — those cards are in both "
+                     "below is concrete signal - those cards are in both "
                      "winning decks and missing from yours.")
     elif decisive > 0:
         need_k = _min_significant_split(decisive)
@@ -734,7 +793,7 @@ def format_report_text(report: MetaTestReport) -> str:
             need = f"need ~{need_k}-{decisive - need_k} for significance"
         else:
             need = (f"even {decisive}-0 wouldn't be significant; run more "
-                    f"games — 6+ decisive at minimum")
+                    f"games - 6+ decisive at minimum")
         lines.append(
             f"=> {rec['user_wins']}-{rec['user_losses']} is not "
             f"statistically distinguishable over {decisive} decisive games "
@@ -806,13 +865,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     # Faster shakedown runs (~3-5 min per reference). Bump to 5+ for real
     # signal once the workflow is stable.
     p.add_argument("--games", type=int, default=2,
-                   help="Games per comparison (default 2 — fast iteration; "
+                   help="Games per comparison (default 2 - fast iteration; "
                         "use 5+ for real signal once workflow is stable).")
     p.add_argument("--filler-pairs", type=int, default=1,
                    help="Filler pair pods per comparison (default 1; "
                         "matches the smaller scale of meta-test vs full compare).")
     p.add_argument("--reference-url", action="append", default=[],
                    help="Manually-supplied reference deck URL. Repeatable.")
+    p.add_argument("--workers", type=int, default=0,
+                   help="References compared at once: 0 = one per free Forge "
+                        "profile (default), 1 = one after another.")
     args = p.parse_args(argv)
 
     report = run_meta_test(
@@ -821,6 +883,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         games_per_pod=args.games,
         filler_pairs=args.filler_pairs,
         extra_urls=args.reference_url,
+        workers=args.workers,
     )
     text = format_report_text(report)
     try:

@@ -26,7 +26,7 @@
     <button class="topbar-btn" id="btn-illegal" title="Check the selected deck for banned-in-Commander cards">
       Illegal Cards
     </button>
-    <button class="topbar-btn" id="btn-settings" title="App settings — BYO Anthropic API token + preferences">
+    <button class="topbar-btn" id="btn-settings" title="App settings - BYO Anthropic API token + preferences">
       Settings
     </button>
     <form id="card-search-form" style="display: inline-flex; gap: 4px; align-items: center; margin: 0;" title="Look up any card's oracle text, identity, legality, and price">
@@ -60,7 +60,7 @@
       </label>
 
       <label style="display: block; margin: 0.75rem 0;">
-        Default bracket (1–5)<br />
+        Default bracket (1-5)<br />
         <input type="number" id="settings-bracket" min="1" max="5"
                style="width: 6rem;" />
       </label>
@@ -85,11 +85,11 @@
         Card collection
         <span class="muted" id="settings-collection-state">(not set)</span><br />
         <textarea id="settings-collection" spellcheck="false" rows="5"
-                  placeholder="Paste your collection — CSV export (with a Name column) or one card per line. Leave blank to keep the current collection."
+                  placeholder="Paste your collection - CSV export (with a Name column) or one card per line. Leave blank to keep the current collection."
                   style="width: 100%; box-sizing: border-box;"></textarea>
       </label>
       <button type="button" class="topbar-btn" id="settings-collection-clear"
-              title="Unregister your collection — ownership filtering and 'not owned' badges turn off.">
+              title="Unregister your collection - ownership filtering and 'not owned' badges turn off.">
         Clear collection
       </button>
 
@@ -243,17 +243,17 @@
         <button class="tab" role="tab" id="tab-btn-build" aria-selected="false" aria-controls="tab-build" data-tab="build">Build from scratch</button>
       </div>
       <div class="tab-panel" id="tab-moxfield" role="tabpanel" aria-labelledby="tab-btn-moxfield">
-        <label for="new-mox-name">Display name (optional — defaults to Moxfield deck name)</label>
+        <label for="new-mox-name">Display name (optional - defaults to Moxfield deck name)</label>
         <input id="new-mox-name" type="text" placeholder="e.g. Hakbal Test">
         <label for="new-mox-url">Moxfield or Archidekt URL (or Moxfield deck id)</label>
         <input id="new-mox-url" type="text" placeholder="https://moxfield.com/decks/abc123 or just abc123">
         <label for="new-mox-bracket">Bracket</label>
         <select id="new-mox-bracket">
-          <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Battlecruiser</option>
-          <option value="3" selected>3 — Clash</option>
-          <option value="4">4 — High-Power</option>
-          <option value="5">5 — Unlimited</option>
+          <option value="1">1 - Exhibition</option>
+          <option value="2">2 - Battlecruiser</option>
+          <option value="3" selected>3 - Clash</option>
+          <option value="4">4 - High-Power</option>
+          <option value="5">5 - Unlimited</option>
         </select>
         <button class="advise-btn" id="new-mox-import">Import from Moxfield</button>
       </div>
@@ -262,18 +262,18 @@
         <input id="new-paste-name" type="text" placeholder="e.g. Brewed Up">
         <label for="new-paste-bracket">Bracket</label>
         <select id="new-paste-bracket">
-          <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Battlecruiser</option>
-          <option value="3" selected>3 — Clash</option>
-          <option value="4">4 — High-Power</option>
-          <option value="5">5 — Unlimited</option>
+          <option value="1">1 - Exhibition</option>
+          <option value="2">2 - Battlecruiser</option>
+          <option value="3" selected>3 - Clash</option>
+          <option value="4">4 - High-Power</option>
+          <option value="5">5 - Unlimited</option>
         </select>
-        <label for="new-paste-text">Deck list (.dck, MTG Arena export, CSV, or plain card lines — auto-detected)</label>
+        <label for="new-paste-text">Deck list (.dck, MTG Arena export, CSV, or plain card lines - auto-detected)</label>
         <textarea id="new-paste-text" spellcheck="false" placeholder="1 Sol Ring&#10;1 Arcane Signet&#10;1 Command Tower&#10;..."></textarea>
         <button class="advise-btn" id="new-paste-create">Create deck</button>
       </div>
       <div class="tab-panel" id="tab-bulk" role="tabpanel" aria-labelledby="tab-btn-bulk" hidden>
-        <label for="new-bulk-urls">Moxfield URLs — one per line (max 50)</label>
+        <label for="new-bulk-urls">Moxfield URLs - one per line (max 50)</label>
         <textarea id="new-bulk-urls" spellcheck="false" placeholder="https://moxfield.com/decks/abc123&#10;https://moxfield.com/decks/def456&#10;..."></textarea>
         <p class="muted" style="font-size: 12px; margin-top: 4px;">
           Polite rate-limit: 1s between Moxfield fetches. A 20-URL batch
@@ -286,18 +286,18 @@
         <label for="new-build-commander">Commander</label>
         <input id="new-build-commander" type="text" autocomplete="off"
                placeholder="e.g. Krenko, Mob Boss">
-        <label for="new-build-partner">Partner (optional — a second commander with a Partner-style ability)</label>
+        <label for="new-build-partner">Partner (optional - a second commander with a Partner-style ability)</label>
         <input id="new-build-partner" type="text" autocomplete="off"
                placeholder="Partner commander (optional)">
-        <label for="new-build-name">Display name (optional — defaults to "&lt;Commander&gt; Build")</label>
+        <label for="new-build-name">Display name (optional - defaults to "&lt;Commander&gt; Build")</label>
         <input id="new-build-name" type="text" placeholder="e.g. Krenko Goblins">
         <label for="new-build-bracket">Target bracket</label>
         <select id="new-build-bracket">
-          <option value="1">1 — Exhibition</option>
-          <option value="2">2 — Battlecruiser</option>
-          <option value="3" selected>3 — Clash</option>
-          <option value="4">4 — High-Power</option>
-          <option value="5">5 — Unlimited</option>
+          <option value="1">1 - Exhibition</option>
+          <option value="2">2 - Battlecruiser</option>
+          <option value="3" selected>3 - Clash</option>
+          <option value="4">4 - High-Power</option>
+          <option value="5">5 - Unlimited</option>
         </select>
         <fieldset class="build-toggles" style="border: none; padding: 0; margin: 8px 0;">
           <label style="display: block; font-weight: normal;">
@@ -363,8 +363,8 @@
                that app.js (applySimSettings) rewrites from /api/sim_settings
                with this host's pod count, so the option and its tooltip
                describe the same run (R3 C-11, 2026-09-03). -->
-          <label title="Per pod. Quick look only — well below the verdict floor. Totals are filled in from the server's pod count."><input type="radio" name="games" value="10"> <span class="games-label">10 per pod (quick)</span></label>
-          <label title="Per pod. With N parallel pods this is 40×N games — comfortably above the 20-decisive verdict floor. Totals are filled in from the server's pod count. Recommended."><input type="radio" name="games" value="40" checked> <span class="games-label">40 per pod (recommended)</span></label>
+          <label title="Per pod. Quick look only - well below the verdict floor. Totals are filled in from the server's pod count."><input type="radio" name="games" value="10"> <span class="games-label">10 per pod (quick)</span></label>
+          <label title="Per pod. With N parallel pods this is 40×N games - comfortably above the 20-decisive verdict floor. Totals are filled in from the server's pod count. Recommended."><input type="radio" name="games" value="40" checked> <span class="games-label">40 per pod (recommended)</span></label>
           <label title="Per pod. 100×N games; ~2.5x the JVM time of 40. Totals are filled in from the server's pod count."><input type="radio" name="games" value="100"> <span class="games-label">100 per pod (thorough)</span></label>
           <span class="muted" id="games-eta" style="margin-left: 10px;"></span>
         </fieldset>

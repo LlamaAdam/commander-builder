@@ -746,7 +746,7 @@ def _above_floor(estimate: int, floor: int, reasons: list[str]) -> list[str]:
             pts = float(head)
         except ValueError:
             continue
-        short = text.split(" (")[0].split(" — ")[0].strip()
+        short = text.split(" (")[0].split(" - ")[0].strip()
         scored.append((pts, f"{head} {short}"))
     scored.sort(key=lambda t: -t[0])
     return [text for _pts, text in scored]
@@ -826,7 +826,7 @@ def _estimate_bracket_inner(
                 reasons.append(
                     f"floor B4: {n_two_card_combos - n_locks} two-card "
                     f"game-ending combo(s) detected (B1-B3 bar two-card "
-                    f"combos outright since {_rules.RULES_AS_OF} — no "
+                    f"combos outright since {_rules.RULES_AS_OF} - no "
                     f"turn-six allowance)"
                 )
             if n_locks:
@@ -839,7 +839,7 @@ def _estimate_bracket_inner(
             floor = max(floor, combo_floor)
             reasons.append(
                 f"floor B3: {len(combos)} game-ending combo(s), all "
-                f"3+-card lines (heuristic — the bracket rules bar only "
+                f"3+-card lines (heuristic - the bracket rules bar only "
                 f"two-card combos)"
             )
     if mld_hits:
@@ -849,7 +849,7 @@ def _estimate_bracket_inner(
         floor = max(floor, _rules.MASS_LAND_DENIAL_FLOOR)
         reasons.append(
             f"floor B5: mass land denial present ({', '.join(mld_hits)}) "
-            f"— barred in Brackets 1-4 since {_rules.RULES_AS_OF}"
+            f"- barred in Brackets 1-4 since {_rules.RULES_AS_OF}"
         )
     # Extra turns (2026-12-19). The 2026-12-14 rules replaced "chained
     # or looped" with one question: "Do you intend to take more than
@@ -874,7 +874,7 @@ def _estimate_bracket_inner(
         floor = max(floor, _rules.MULTIPLE_EXTRA_TURNS_FLOOR)
         if len(extra_turn_hits) >= 2:
             reasons.append(
-                f"floor B4: {len(extra_turn_hits)} extra-turn cards — "
+                f"floor B4: {len(extra_turn_hits)} extra-turn cards - "
                 f"more than one reads as intent to take multiple extra "
                 f"turns (B1-B3 expect 0-1 since {_rules.RULES_AS_OF})"
             )
@@ -882,7 +882,7 @@ def _estimate_bracket_inner(
             reasons.append(
                 f"floor B4: {len(extra_turn_hits)} extra-turn card "
                 f"plus repeatable recursion/copy engine "
-                f"({', '.join(extra_turn_repeatable_hits[:3])}) — "
+                f"({', '.join(extra_turn_repeatable_hits[:3])}) - "
                 f"built to take it more than once (B1-B3 expect 0-1 "
                 f"intentional extra turns since {_rules.RULES_AS_OF})"
             )
@@ -898,13 +898,13 @@ def _estimate_bracket_inner(
         fired += 1
         reasons.append(
             f"+{pts:.1f}: {n_gc} Game Changer(s) ({', '.join(gc_names[:5])}"
-            f"{'…' if len(gc_names) > 5 else ''})"
+            f"{'...' if len(gc_names) > 5 else ''})"
         )
     if len(tutor_hits) >= 4:
         score += w["tutors_4_plus"]
         fired += 1
         reasons.append(
-            f"+{w['tutors_4_plus']:.1f}: {len(tutor_hits)} tutors — "
+            f"+{w['tutors_4_plus']:.1f}: {len(tutor_hits)} tutors - "
             f"tutor-dense (consistency heuristic; not an official "
             f"bracket rule since the 2025-10-21 update)"
         )
@@ -963,7 +963,7 @@ def _estimate_bracket_inner(
             reasons.append(
                 f"+{pts:.1f}: {len(extra_turn_oneshot_hits)} one-shot "
                 f"extra-turn rebuy/copy piece(s) "
-                f"({', '.join(extra_turn_oneshot_hits[:2])}) — single "
+                f"({', '.join(extra_turn_oneshot_hits[:2])}) - single "
                 f"rebuys, not a plan (no B4 floor)"
             )
     if avg_cmc is not None and avg_cmc > 0:
@@ -1114,7 +1114,7 @@ def mismatch_warning(
     if result.get("mismatch"):
         return (
             f"WARN: {filename} declares B{declared} but estimates "
-            f"B{result['estimate']} ({result['confidence']} confidence) — "
+            f"B{result['estimate']} ({result['confidence']} confidence) - "
             f"mislabeled decks poison sim pools. "
             f"Top reason: {result['reasons'][0] if result['reasons'] else 'n/a'}"
         )
@@ -1125,6 +1125,6 @@ def mismatch_warning(
         return (
             f"NOTE: {filename} declares B{declared}; bracket estimate "
             f"unavailable/low-signal: B{result['estimate']}? "
-            f"(insufficient signal — not flagged as mismatch)"
+            f"(insufficient signal - not flagged as mismatch)"
         )
     return None

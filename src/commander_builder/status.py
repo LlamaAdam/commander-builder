@@ -21,6 +21,7 @@ or the web dashboard for the heavier Scryfall-priced view.
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import json
@@ -83,7 +84,7 @@ def _count_decks(deck_dir: Path) -> dict[int, dict[str, int]]:
     out: dict[int, dict[str, int]] = {}
     if not deck_dir.exists():
         return out
-    for path in deck_dir.glob("*.dck"):
+    for path in list_deck_files(deck_dir):
         name = path.name
         # Find " [B<n>].dck" suffix (n in 1-5 or '?' for unknown).
         bracket: Optional[int] = None
@@ -211,7 +212,7 @@ def format_text(report: StatusReport) -> str:
     """Render a StatusReport as terminal-friendly plain text."""
     lines: list[str] = []
     lines.append("=" * 60)
-    lines.append(f" Commander Builder — status as of {report.timestamp}")
+    lines.append(f" Commander Builder - status as of {report.timestamp}")
     lines.append("=" * 60)
     lines.append("")
 
@@ -231,7 +232,7 @@ def format_text(report: StatusReport) -> str:
                 f"({row['user']} [USER] + {row['filler']} filler)"
             )
     else:
-        lines.append("  (no decks found — run `commander-import --harvest <bracket>`)")
+        lines.append("  (no decks found - run `commander-import --harvest <bracket>`)")
     lines.append("")
 
     # Pools.
@@ -244,7 +245,7 @@ def format_text(report: StatusReport) -> str:
                 f"rejected={p['rejected_count']}"
             )
     else:
-        lines.append("  (no curated pools — run `commander-curate --bracket <n>`)")
+        lines.append("  (no curated pools - run `commander-curate --bracket <n>`)")
     lines.append("")
 
     # Recent matches + compares.
@@ -587,7 +588,7 @@ def _render_deck_text_plain(report: DeckStatusReport) -> str:
             )
             delta_s = ""
             if row.get("price_delta_usd") is not None:
-                delta_s = f"  Δ${row['price_delta_usd']:+.2f}"
+                delta_s = f"  delta ${row['price_delta_usd']:+.2f}"
                 if row.get("price_partial"):
                     delta_s += " (partial)"
             lines.append(
@@ -655,7 +656,7 @@ def collect_user_decks_summary(
         return []
 
     summaries: list[dict] = []
-    for path in deck_dir.glob("[[]USER[]]*.dck"):
+    for path in list_deck_files(deck_dir, "[[]USER[]]*.dck"):
         filename = path.name
         if not filename.startswith("[USER]"):
             continue  # glob is permissive; double-check the prefix

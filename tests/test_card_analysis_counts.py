@@ -44,6 +44,7 @@ def _plain(name: str) -> dict:
 
 _SOURCES = (
     _plain("oracle_card_analysis_counts_2026-12-28.json"),
+    _plain("oracle_mana_artifacts_that_draw_2026-12-28.json"),
     _plain("oracle_miku_lists_2026-12-20.json"),
     _plain("oracle_swap_process_2026-12-25.json"),
     _plain("oracle_looting_2026-12-26.json"),
@@ -402,6 +403,17 @@ def test_a_tap_for_mana_artifact_is_ramp_not_draw(name):
     assert "{T}: Add" in text and "Sacrifice this artifact: Draw" in text
     assert role(name) == "ramp"
     assert staples.classify_role_extended(text, card(name)["type_line"]) == "ramp"
+
+
+@pytest.mark.parametrize("name", ["The Great Henge", "Coveted Jewel", "Dragon's Hoard"])
+def test_a_mana_artifact_that_draws_without_being_sacrificed_is_draw(name):
+    """Owner decision 2026-12-28: read the card. The Great Henge draws on
+    every creature, Coveted Jewel draws three on entering, Dragon's Hoard
+    draws for a counter; only a rock cashed in once (Mind Stone) is ramp."""
+    c = card(name)
+    assert "{T}: Add" in c["oracle_text"]
+    assert role(name) == "draw"
+    assert staples.classify_role_extended(c["oracle_text"], c["type_line"]) == "draw"
 
 
 def test_draw_artifacts_without_a_mana_ability_stay_draw():

@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Optional
 
 from .dck_meta import rewrite_name_to_stem, stamp_name_preserving_display
-from .dck_utils import read_deck_text
+from .dck_utils import list_deck_files, read_deck_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DECK_OUT_DIR = REPO_ROOT / "vendor" / "forge" / "userdata" / "decks" / "commander"
@@ -728,7 +728,7 @@ def _existing_moxfield_ids(
     a character class. Glob `*.dck` and filter by suffix instead."""
     suffix = f" [B{bracket}].dck" if bracket is not None else None
     groups: dict[str, list[Path]] = {}
-    for path in sorted(out_dir.glob("*.dck")):
+    for path in list_deck_files(out_dir):
         if suffix is not None and not path.name.endswith(suffix):
             continue
         if is_user is not None and _deck_role(path) != (
@@ -1153,7 +1153,7 @@ SOURCE_ARCHIDEKT = "archidekt"
 #: the one that isn't" — the no-silent-failures principle applied to a
 #: capability gap rather than an exception.
 MOXFIELD_ONLY_NOTE = (
-    "  NOTE: this capability is Moxfield-only — Archidekt's public API "
+    "  NOTE: this capability is Moxfield-only - Archidekt's public API "
     "exposes no like count and leaves edhBracket unset on most decks, so "
     "there is no fallback lane for bracket harvest / top-likes search. "
     "SINGLE-DECK import does have one: pass an Archidekt deck URL "
@@ -1181,7 +1181,7 @@ def resolve_source(url_or_id: str, source: str = "auto") -> str:
         s = source.strip().lower()
         if s not in (SOURCE_MOXFIELD, SOURCE_ARCHIDEKT):
             raise ValueError(
-                f"unknown deck source {source!r} — expected "
+                f"unknown deck source {source!r} - expected "
                 f"{SOURCE_MOXFIELD!r}, {SOURCE_ARCHIDEKT!r} or 'auto'"
             )
         return s
@@ -1257,7 +1257,7 @@ def import_deck(
                 print(
                     f"  Moxfield fetch failed ({type(exc).__name__}: "
                     f"{exc}). Moxfield's API is undocumented and can break "
-                    f"without notice — re-run with "
+                    f"without notice - re-run with "
                     f"--source archidekt <archidekt-url> (or --archidekt "
                     f"<url> to keep Moxfield as the primary) to import the "
                     f"same deck from Archidekt's public API instead.",
@@ -1391,7 +1391,7 @@ def import_deck(
                 file=sys.stderr, flush=True,
             )
         if outcome is not None and outcome.action == "refused":
-            print(f"  WARN: primer sidecar NOT written — {outcome.reason}",
+            print(f"  WARN: primer sidecar NOT written - {outcome.reason}",
                   file=sys.stderr, flush=True)
         elif outcome is not None and outcome.path is not None:
             # Word count over the TEXT read-back — the card-links block
@@ -1401,7 +1401,7 @@ def import_deck(
             # no hash to compare, so its overwrite is never attributable
             # to "upstream changed" — say what actually happened.
             verb = {"written": "captured", "refreshed": "refreshed "
-                    "(overwrote the previous sidecar — upstream changed)",
+                    "(overwrote the previous sidecar - upstream changed)",
                     "unchanged": "unchanged (upstream words identical; "
                     "sidecar left as-is)",
                     "replaced_headerless": "replaced (old sidecar had no "
@@ -1708,7 +1708,7 @@ def _build_argparser() -> argparse.ArgumentParser:
         metavar="URL_OR_ID",
         help="Archidekt URL/id for the SAME deck, used as a fallback when "
              "the Moxfield fetch fails for a non-404 reason. Only "
-             "meaningful with a single Moxfield deck argument — deck ids "
+             "meaningful with a single Moxfield deck argument - deck ids "
              "can't be translated between the two sites.",
     )
     p.add_argument(
@@ -2053,7 +2053,7 @@ def bulk_main(argv: Optional[list[str]] = None) -> int:
             print()
             print("Imported:")
             for s in result.successes:
-                print(f"  ✓ {s['deck_id']:24}  {Path(s['path']).name}")
+                print(f"  ok {s['deck_id']:24}  {Path(s['path']).name}")
         if result.duplicates:
             print()
             print("Skipped (duplicates):")
@@ -2063,7 +2063,7 @@ def bulk_main(argv: Optional[list[str]] = None) -> int:
             print()
             print("Failures:")
             for f in result.failures:
-                print(f"  ✗ {f['url']}  {f['error']}")
+                print(f"  x {f['url']}  {f['error']}")
 
     # Exit non-zero only if EVERY URL failed (and there was at least one).
     if result.total > 0 and result.failure_count == result.total:

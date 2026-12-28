@@ -14,6 +14,7 @@ Or:
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import json
 import os
@@ -200,8 +201,8 @@ def list_decks(decks_dir: Path) -> tuple[list[Path], list[Path]]:
     """
     constructed_dir = decks_dir / "constructed"
     commander_dir = decks_dir / "commander"
-    constructed = sorted(constructed_dir.glob("*.dck")) if constructed_dir.is_dir() else []
-    commander = sorted(commander_dir.glob("*.dck")) if commander_dir.is_dir() else []
+    constructed = list_deck_files(constructed_dir) if constructed_dir.is_dir() else []
+    commander = list_deck_files(commander_dir) if commander_dir.is_dir() else []
     return constructed, commander
 
 
@@ -432,9 +433,9 @@ def main() -> int:
         constructed, commander = list_decks(decks_dir)
     else:
         findings.notes.append(
-            "Userdata `decks/` not found — falling back to bundled `res/quest/` decks."
+            "Userdata `decks/` not found - falling back to bundled `res/quest/` decks."
         )
-        print("Userdata `decks/` not found — falling back to bundled `res/quest/` decks.")
+        print("Userdata `decks/` not found - falling back to bundled `res/quest/` decks.")
 
     if not constructed and not commander:
         bundled_constructed, bundled_commander = list_bundled_decks(install)
@@ -554,9 +555,9 @@ def _print_run_summary(info: dict) -> None:
             # Heuristic warnings from common Forge issues.
             joined = "\n".join(lines).lower()
             if "javafx" in joined:
-                print("  WARN: JavaFX referenced in stdout — headless mode may not be clean.")
+                print("  WARN: JavaFX referenced in stdout - headless mode may not be clean.")
             if re.search(r"unknown card|unable to find card", joined):
-                print("  WARN: unknown card warnings — recent set coverage gap likely.")
+                print("  WARN: unknown card warnings - recent set coverage gap likely.")
     except Exception:
         pass
 

@@ -61,7 +61,7 @@ def test_redact_never_emits_raw_token(cfg_file):
     red = config_store.redact_config({"anthropic_api_key": "sk-ant-abcd1234efgh5678"})
     assert "anthropic_api_key" not in red
     assert red["anthropic_api_key_set"] is True
-    assert red["anthropic_api_key_hint"] == "…5678"
+    assert red["anthropic_api_key_hint"] == "...5678"
 
 
 def test_redact_unset_token(cfg_file):

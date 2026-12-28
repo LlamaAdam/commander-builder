@@ -75,7 +75,7 @@ MIN_SPEARMAN_N = _ps.MIN_SPEARMAN_N
 POOLED_MULTIPLE_TESTING_NOTE = (
     "one pre-registered test family: the pooled gate is a single "
     "conjunction (Spearman AND group direction), which needs no "
-    "correction — requiring both only makes it stricter. Per-arm "
+    "correction - requiring both only makes it stricter. Per-arm "
     "breakdowns are exploratory and NOT multiplicity-corrected; do "
     "not promote any single-arm number to a claim.")
 
@@ -116,20 +116,20 @@ def load_arm(path: Path, allow_empty_arm: bool = False) -> dict:
     if isinstance(data, dict) and data.get("dry_run") is True:
         raise ResultFileError(
             f"{path}: this file is DRY-RUN output (top-level "
-            f"dry_run=true) — a dry run simulates no games and is NOT "
+            f"dry_run=true) - a dry run simulates no games and is NOT "
             f"a completed arm; it must never be pooled. Re-run the "
             f"per-swap harness without --dry-run to produce real arm "
             f"data. (There is no override for this refusal.)")
     rows = data.get("rows") if isinstance(data, dict) else None
     if not isinstance(rows, list):
         raise ResultFileError(
-            f"{path}: no 'rows' list — not a validate_card_score_perswap "
+            f"{path}: no 'rows' list - not a validate_card_score_perswap "
             f"--out summary")
     if not all(isinstance(r, dict)
                and all(isinstance(s, dict) for s in (r.get("swaps") or []))
                for r in rows):
         raise ResultFileError(
-            f"{path}: malformed rows — every row (and every swap) must "
+            f"{path}: malformed rows - every row (and every swap) must "
             f"be an object")
     # Tag key is "source_file", NOT "source" — the harness's swap dicts
     # already carry a "source" (the candidate's evidence source) and the
@@ -148,7 +148,7 @@ def load_arm(path: Path, allow_empty_arm: bool = False) -> dict:
             f"possibilities: (1) it is unlabeled legacy DRY-RUN output "
             f"(files written before the top-level dry_run field "
             f"existed carry no label), in which case it must not be "
-            f"pooled — re-run the arm for real; or (2) it is a "
+            f"pooled - re-run the arm for real; or (2) it is a "
             f"genuinely empty arm (every deck/swap skipped or failed). "
             f"Pooling an empty arm silently evaluates the gate over "
             f"the other arm(s) alone. If you have verified it is a "
@@ -244,7 +244,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     caveat = None
     if args.allow_empty_arm and empty_arms:
         caveat = ("CAVEAT: --allow-empty-arm admitted arm(s) with ZERO "
-                  f"measured swaps: {', '.join(empty_arms)} — the "
+                  f"measured swaps: {', '.join(empty_arms)} - the "
                   "pooled gate is effectively evaluated over the "
                   "remaining arm(s) alone; make sure the empty file(s) "
                   "are genuinely empty arms and not unlabeled dry-run "

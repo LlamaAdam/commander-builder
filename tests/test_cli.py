@@ -178,7 +178,7 @@ def test_no_args_prints_grouped_help(capsys):
     assert cli.main([]) == 0
     out = capsys.readouterr().out
     for group, _gloss in cli.GROUPS:
-        assert f"{group} — " in out
+        assert f"{group} - " in out
     for cmd in cli.COMMANDS:
         assert f" {cmd.name} " in out or out.rstrip().endswith(f" {cmd.name}")
     assert "commander-improve" in out  # the alias equivalence is stated

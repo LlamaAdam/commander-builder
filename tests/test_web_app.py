@@ -6,6 +6,7 @@ Mocks ``lookup_card`` so dashboard tests don't hit Scryfall.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -2561,11 +2562,16 @@ def test_deck_text_put_preserves_file_mode(client, deck_dir):
     not silently become owner-only on every edit."""
     target = deck_dir / "Alpha.dck"
     target.chmod(0o644)
+    before = target.stat().st_mode & 0o777
+    if os.name != "nt":
+        # Windows keeps only the read-only bit, so 0o644 reads back as
+        # 0o666 there; everywhere else the mode set is the mode held.
+        assert before == 0o644
     resp = client.put("/api/deck_text?deck=Alpha", json={
         "text": "[metadata]\nName=Alpha\n\n[Main]\n1 Forest\n",
     })
     assert resp.status_code == 200
-    assert target.stat().st_mode & 0o777 == 0o644
+    assert target.stat().st_mode & 0o777 == before
 
 
 def test_deck_text_put_flags_bracket_tag_unverified_on_main_change(
@@ -6296,7 +6302,7 @@ def test_verdict_breakdown_route_reports_the_era_split(save_client):
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
 
     assert body["breakdown"]["v3"]["kept"] == 2      # unchanged shape
-    assert body["comparable_era"] == 4
+    assert body["comparable_era"] == 5       # owner decision 2026-12-28
     assert body["spans_multiple_eras"] is True
     assert body["eras_present"] == ["3", "4"]
     by_era = body["breakdown"]["v3"]["by_era"]
@@ -6312,7 +6318,7 @@ def test_verdict_breakdown_route_single_era_is_not_flagged(save_client):
     })
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
     assert body["spans_multiple_eras"] is False
-    assert body["eras_present"] == ["4"]
+    assert body["eras_present"] == ["5"]
 
 
 # --- R2-P06: web-saved rows record the rule their verdict was offered

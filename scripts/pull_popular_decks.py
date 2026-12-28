@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 from commander_builder.dck_meta import stamp_name_preserving_display
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.forge_runner import VENDOR_FORGE
 from commander_builder.moxfield_import import (
     find_top_liked_deck_for_commander, to_dck,
@@ -60,7 +61,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
 
-    bases = [p for p in sorted(args.source_dir.glob("[[]USER[]]*.dck"))
+    bases = [p for p in list_deck_files(args.source_dir, "[[]USER[]]*.dck")
              if " v2 " not in p.name and "-detune" not in p.name
              and "SPDET" not in p.name and "POP" not in p.name]
     made = failed = 0

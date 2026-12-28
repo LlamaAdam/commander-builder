@@ -28,6 +28,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import pytest  # noqa: E402
 import soak_pool  # noqa: E402
 
 from commander_builder.forge_batch import GauntletResult  # noqa: E402
@@ -377,3 +378,51 @@ def test_record_gauntlet_premade_row_schema_unchanged(tmp_path):
     assert row["role"] == "v2"
     assert row["pair_base"] == "[PREMADE] Popular [B4].dck"
     assert row["test_deck"] == "[PREMADE] Popular v2 [B4].dck"
+
+
+# --- The soak fences its profiles ------------------------------------------
+
+def _bare_soak(profiles, minimum=1):
+    import threading
+    import types
+    soak = soak_pool.Soak.__new__(soak_pool.Soak)
+    soak.args = types.SimpleNamespace(min=minimum)
+    soak.lock = threading.Lock()
+    soak.profiles = list(profiles)
+    soak.free_profiles = list(profiles)
+    soak.max = len(profiles)
+    return soak
+
+
+def test_soak_locks_its_profiles_and_skips_a_busy_one(tmp_path):
+    from commander_builder import forge_batch
+    free, busy = tmp_path / "forge", tmp_path / "forge2"
+    free.mkdir()
+    busy.mkdir()
+    other_run = forge_batch.acquire_profile_pool([busy])
+    soak = _bare_soak([free, busy])
+
+    locks = soak._lock_profiles()
+    try:
+        assert soak.profiles == [free]
+        assert soak.free_profiles == [free]
+        assert soak.max == 1
+        assert forge_batch.is_profile_locked(free)
+    finally:
+        forge_batch.release_profile_pool(locks)
+        forge_batch.release_profile_pool(other_run)
+    assert not forge_batch.is_profile_locked(free)
+
+
+def test_soak_refuses_to_start_below_its_minimum_of_free_profiles(tmp_path):
+    from commander_builder import forge_batch
+    free, busy = tmp_path / "forge", tmp_path / "forge2"
+    free.mkdir()
+    busy.mkdir()
+    other_run = forge_batch.acquire_profile_pool([busy])
+    try:
+        with pytest.raises(SystemExit):
+            _bare_soak([free, busy], minimum=2)._lock_profiles()
+        assert not forge_batch.is_profile_locked(free)
+    finally:
+        forge_batch.release_profile_pool(other_run)

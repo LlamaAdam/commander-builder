@@ -356,7 +356,7 @@ def test_compare_and_formatting(results):
     assert gf.compare(None, results["target"]) is None
     assert "could not be measured" in gf.format_comparison(None)
     report = gf.format_report(results["current"], title="Miku Current")
-    for needle in ("Goldfish — Miku Current", "not a prediction of a real game", "By turn",
+    for needle in ("Goldfish - Miku Current", "not a prediction of a real game", "By turn",
                    "Ramp the model recognised", "Held, never cast (9)", "Not modelled"):
         assert needle in report
     assert "nothing to measure" in gf.format_report(None)
@@ -365,7 +365,7 @@ def test_compare_and_formatting(results):
 def test_cli(capsys, tmp_path):
     base = [str(DECKS["current"]), "--oracle-json", str(ORACLE), "--cache-only", "--trials", "200"]
     assert gf.main(base) == 0
-    assert "Goldfish — miku_sim_current_2026-12-20" in capsys.readouterr().out
+    assert "Goldfish - miku_sim_current_2026-12-20" in capsys.readouterr().out
     assert gf.main(base + ["--compare", str(DECKS["target"]), "--json", "--turns", "8"]) == 0
     doc = json.loads(capsys.readouterr().out)
     assert set(doc) == {"before", "after", "diff"} and len(doc["before"]["by_turn"]) == 8

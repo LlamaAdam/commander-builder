@@ -222,7 +222,7 @@ def test_clip_for_prompt_marks_truncation_explicitly():
     long = "x" * (FREE_TEXT_PROMPT_CHAR_CAP + 500)
     clipped = clip_for_prompt(long)
     assert clipped.startswith("x" * 100)
-    assert "…[TRUNCATED —" in clipped
+    assert "...[TRUNCATED -" in clipped
     assert f"{FREE_TEXT_PROMPT_CHAR_CAP} of {len(long)} chars" in clipped
 
 

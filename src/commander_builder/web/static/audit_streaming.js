@@ -181,7 +181,7 @@ function updateAuditProgress(sug, phase, data, sourceFinal) {
     const n = (data.recommendations || []).length;
     const eff = data.effective_source;
     const fallback = data.fallback_reason
-      ? ` (fell back to ${eff} — ${data.fallback_reason})`
+      ? ` (fell back to ${eff} - ${data.fallback_reason})`
       : "";
     prog.textContent =
       `Source returned ${n} candidate${n === 1 ? "" : "s"} from ${eff}${
@@ -216,7 +216,7 @@ function renderManabasePreview(sug, recs) {
   // the streaming behavior discoverable to first-time users.
   const note = el(
     "p", { class: "muted", style: "font-size: 12px; margin: 0 0 6px;" },
-    "Curated color-fixing essentials — surfaced early; "
+    "Curated color-fixing essentials - surfaced early; "
     + "rest of audit loading…",
   );
   wrap.appendChild(note);
@@ -232,7 +232,7 @@ function renderManabasePreview(sug, recs) {
       if (badge.title) badgeEl.title = badge.title;
       row.appendChild(badgeEl);
     } else {
-      row.appendChild(el("span", { class: "verdict pending" }, "—"));
+      row.appendChild(el("span", { class: "verdict pending" }, "-"));
     }
     const wrap2 = el("div");
     wrap2.appendChild(el("div", { class: "name" }, a.card));

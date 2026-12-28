@@ -94,9 +94,15 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from . import dck_utils, knowledge_stamps
-from .forge_runner import VENDOR_FORGE
 
-DEFAULT_DB_PATH = VENDOR_FORGE.parent.parent / "knowledge_log.sqlite"
+# The repo root, worked out the way ``forge_runner.REPO_ROOT`` is (this
+# file sits beside it), and not imported from there: this was the one
+# name taken from ``forge_runner``, and importing it loaded the whole
+# sim runner (forge_batch, concurrent.futures, subprocess; about 65 ms)
+# into every command that only reads the log, such as commander-history
+# and commander-export. ``tests/test_knowledge_log.py`` pins that the
+# two roots agree.
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "knowledge_log.sqlite"
 
 
 def _resolve_db_path(db_path: Optional[Path]) -> Path:
@@ -218,17 +224,17 @@ def canonical_content_hash(row: dict, exclude: frozenset = frozenset()) -> str:
 #: era -> what changed. The value stored in ``iterations.measurement_era``.
 MEASUREMENT_ERAS: dict[int, str] = {
     1: (
-        "pre-seat-attribution (…2026-05-21, local ids < 314). A/B wins "
+        "pre-seat-attribution (up to 2026-05-21, local ids < 314). A/B wins "
         "were credited by deck NAME, and A/B decks routinely share a "
         "Name=, so wins funnelled to one side (e8777b6). margin, "
-        "win_rate_* and verdict are all measurement artifacts — archive "
+        "win_rate_* and verdict are all measurement artifacts - archive "
         "only, never training data."
     ),
     2: (
-        "seat-attributed, mixed win-rate denominators (2026-05-23 … "
+        "seat-attributed, mixed win-rate denominators (2026-05-23 to "
         "2026-07-18; rows dated 2026-05-21/22 join this era only when "
         "id >= 314 breaks the tie, since the seat fix landed mid-session "
-        "— see _SEAT_FIX_START/_SETTLED). Wins are correctly attributed, but the three "
+        "- see _SEAT_FIX_START/_SETTLED). Wins are correctly attributed, but the three "
         "writers used three different denominators "
         "(all-games-including-draws / decisive-only / per-version-games), "
         "so win_rate_old and win_rate_new are not comparable across rows. "
@@ -236,23 +242,38 @@ MEASUREMENT_ERAS: dict[int, str] = {
     ),
     3: (
         "head-to-head decisive denominator, margin-threshold verdicts "
-        "(2026-07-20 … 2026-08-13). Every writer computes win rates over "
+        "(2026-07-20 to 2026-08-13). Every writer computes win rates over "
         "wins_old + wins_new (``decisive_win_rate``), so the rates pool "
         "cleanly. Verdicts do NOT: kept/reverted came from a "
         "game-count-invariant |margin| >= 4, which labels ~half of "
         "NEUTRAL swaps confidently at 20 decisive games."
     ),
     4: (
-        "significance-based verdicts (2026-08-14 …). Same decisive "
-        "denominator as era 3, plus kept/reverted now requires an exact "
-        "two-sided binomial test vs p=0.5 at alpha 0.05 over >= 20 "
-        "decisive head-to-head games; everything else is 'inconclusive'. "
-        "Rates AND verdicts pool cleanly."
+        "significance-based verdicts (2026-08-14 to 2026-12-25). Same "
+        "decisive denominator as era 3, plus kept/reverted now requires "
+        "an exact two-sided binomial test vs p=0.5 at alpha 0.05 over "
+        ">= 20 decisive head-to-head games; everything else is "
+        "'inconclusive'. Rates AND verdicts pool cleanly. Wins include "
+        "the ones CREDITED for a timed-out game or a game Forge's clock "
+        "stopped."
+    ),
+    5: (
+        "played-only scoring (from 2026-12-26). Same denominator and "
+        "significance test as era 4, but only finished games score: a "
+        "win credited for a timed-out or clock-stopped game is nobody's "
+        "win (sim_outcomes, 'played_only'). An era-4 win count can hold "
+        "credits an era-5 count never does, so margins and verdicts of "
+        "the two are different quantities. Rows written 2026-12-26 to "
+        "2026-12-28, before this era existed, were stamped 4 and keep "
+        "it (a stored stamp is never rewritten): that tail of era 4 is "
+        "played-only scored. A run with "
+        "COMMANDER_BUILDER_NO_RESULT_SCORING=credit is still stamped 5 "
+        "by its date."
     ),
 }
 
 #: Stamped on every row written from now on.
-CURRENT_MEASUREMENT_ERA = 4
+CURRENT_MEASUREMENT_ERA = 5
 
 #: Lowest era whose ``win_rate_old`` / ``win_rate_new`` may be pooled or
 #: differenced with a current row's. Era 3 is where every writer landed on
@@ -268,7 +289,11 @@ MIN_COMPARABLE_RATE_ERA = 3
 #: instead of "|margin| >= 4" — an era-3 'kept' and an era-4 'kept' are
 #: different claims, so verdict tallies have to name the era they counted.
 #: 2026-08-20: added for verdict_breakdown_for_deck's era split.
-MIN_COMPARABLE_VERDICT_ERA = 4
+#: 2026-12-28 (owner decision): raised to 5. Era 5 scores finished games
+#: only, so an era-4 verdict can rest on wins credited for a timed-out or
+#: clock-stopped game; older verdicts stay stored but leave the comparable
+#: figure until the deck is re-run.
+MIN_COMPARABLE_VERDICT_ERA = 5
 
 #: Key under which a sim_report carries the verdict parameters that
 #: produced its row's verdict (see ``verdict_provenance``).
@@ -317,6 +342,7 @@ _SEAT_FIX_SETTLED = "2026-05-23"    # first date that is unambiguously post-fix
 _DECISIVE_MIXED_START = "2026-07-19"  # writers unified, denominators still mixed
 _DECISIVE_SETTLED = "2026-07-20"    # every writer on head-to-head decisive
 _SIGNIFICANCE_START = "2026-08-14"  # significance-based verdicts land
+_PLAYED_ONLY_START = "2026-12-26"   # only finished games score (sim_outcomes)
 
 
 def measurement_era_for(
@@ -379,6 +405,8 @@ def measurement_era_for(
         ):
             return 1
         return None
+    if stamp >= _PLAYED_ONLY_START:
+        return 5
     if stamp >= significance_start:
         return 4
     if stamp >= _DECISIVE_SETTLED:
@@ -723,58 +751,89 @@ def init_db(db_path: Optional[Path] = None) -> None:
                ``knowledge_stamps.migrate_add_stamps`` (2026-12-20).
     """
     with _connect(_resolve_db_path(db_path)) as conn:
-        # Per-statement execute, NOT executescript(): executescript()
-        # issues an implicit COMMIT before running, which detaches the
-        # schema from the surrounding transaction and could leave a
-        # v1 -> v2 upgrade half-applied if a later migration step fails.
-        for statement in _SCHEMA_SQL.split(";"):
-            if statement.strip():
-                conn.execute(statement)
-        # Run migrations unconditionally — they're each individually
-        # idempotent (check-then-add pattern via pragma_table_info),
-        # so calling them on a fresh DB just adds the v2 column +
-        # index that aren't in the base _SCHEMA_SQL.
-        _migrate_to_v2(conn)
-        _migrate_to_v3(conn)
-        _migrate_to_v4(conn)
-        knowledge_stamps.migrate_add_stamps(conn)
-        cur = conn.execute("SELECT version FROM schema_version")
-        rows = cur.fetchall()
-        if len(rows) > 1:
-            # R3 S-3 (2026-09-03). No in-tree writer ever inserts a second
-            # row, so two rows mean a hand edit. ``fetchone()`` on an
-            # unordered SELECT picked an arbitrary one, and the UPDATE
-            # below (no WHERE) then rewrote every row to one value and
-            # died on the PRIMARY KEY — a bare UNIQUE traceback with no
-            # hint of the cause. Refuse first, and say what to do.
-            versions = sorted(r["version"] for r in rows)
-            raise RuntimeError(
-                f"schema_version has {len(rows)} rows {versions}; expected "
-                f"exactly one. The table was edited by hand — keep the "
-                f"row you mean (DELETE the others) and rerun."
-            )
-        row = rows[0] if rows else None
-        if row is None:
-            conn.execute(
-                "INSERT INTO schema_version (version) VALUES (?)",
-                (SCHEMA_VERSION,),
-            )
-        elif row["version"] < SCHEMA_VERSION:
-            conn.execute(
-                "UPDATE schema_version SET version = ?",
-                (SCHEMA_VERSION,),
-            )
+        _init_schema(conn)
+
+
+def _init_schema(conn: sqlite3.Connection) -> None:
+    """Everything ``init_db`` does, on a connection the caller holds."""
+    # Per-statement execute, NOT executescript(): executescript()
+    # issues an implicit COMMIT before running, which detaches the
+    # schema from the surrounding transaction and could leave a
+    # v1 -> v2 upgrade half-applied if a later migration step fails.
+    for statement in _SCHEMA_SQL.split(";"):
+        if statement.strip():
+            conn.execute(statement)
+    # Run migrations unconditionally — they're each individually
+    # idempotent (check-then-add pattern via pragma_table_info),
+    # so calling them on a fresh DB just adds the v2 column +
+    # index that aren't in the base _SCHEMA_SQL.
+    _migrate_to_v2(conn)
+    _migrate_to_v3(conn)
+    _migrate_to_v4(conn)
+    knowledge_stamps.migrate_add_stamps(conn)
+    cur = conn.execute("SELECT version FROM schema_version")
+    rows = cur.fetchall()
+    if len(rows) > 1:
+        # R3 S-3 (2026-09-03). No in-tree writer ever inserts a second
+        # row, so two rows mean a hand edit. ``fetchone()`` on an
+        # unordered SELECT picked an arbitrary one, and the UPDATE
+        # below (no WHERE) then rewrote every row to one value and
+        # died on the PRIMARY KEY — a bare UNIQUE traceback with no
+        # hint of the cause. Refuse first, and say what to do.
+        versions = sorted(r["version"] for r in rows)
+        raise RuntimeError(
+            f"schema_version has {len(rows)} rows {versions}; expected "
+            f"exactly one. The table was edited by hand - keep the "
+            f"row you mean (DELETE the others) and rerun."
+        )
+    row = rows[0] if rows else None
+    if row is None:
+        conn.execute(
+            "INSERT INTO schema_version (version) VALUES (?)",
+            (SCHEMA_VERSION,),
+        )
+    elif row["version"] < SCHEMA_VERSION:
+        conn.execute(
+            "UPDATE schema_version SET version = ?",
+            (SCHEMA_VERSION,),
+        )
+
+
+@contextmanager
+def _connect_ready(db_path: Path) -> Iterator[sqlite3.Connection]:
+    """``_connect`` with the schema set up first, on the SAME connection.
+
+    Every reader and writer below used to call ``init_db`` (one
+    connection: open, schema, migrations, commit, close) and then open a
+    second connection for its own statement. Opening this WAL database
+    costs about 2 ms on Windows when no other connection holds it open
+    (the -wal and -shm files are made and removed again each time), so
+    each call paid that twice. Here the same setup runs, in the same
+    order, on the one connection that then serves the caller.
+
+    The setup still runs on EVERY call. It is not gated to once per
+    process, on purpose: ``_migrate_to_v3`` rescans for NULL eras each
+    time so that a legacy row inserted by hand is classified by the next
+    call, and a once-per-process gate would put that off until a restart.
+
+    One thing differs from two connections: setup and the caller's
+    statement now commit together. If the caller's statement raises,
+    a migration or backfill done on this connection is rolled back with
+    it and simply runs again on the next call.
+    """
+    with _connect(db_path) as conn:
+        _init_schema(conn)
+        yield conn
 
 
 def record_iteration(it: Iteration, db_path: Optional[Path] = None) -> int:
     """Insert one Iteration. Returns the new row id. Mutates `it.id`."""
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
     row = it.to_row()
     cols = list(row.keys())
     placeholders = ",".join("?" for _ in cols)
     sql = f"INSERT INTO iterations ({','.join(cols)}) VALUES ({placeholders})"
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(sql, [row[c] for c in cols])
         it.id = cur.lastrowid
     return it.id
@@ -798,13 +857,12 @@ def set_milestone(
     (matches ``update_verdict``'s fail-quiet contract).
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
     normalized: Optional[str]
     if label is None or not label.strip():
         normalized = None
     else:
         normalized = label.strip()[:64]
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         conn.execute(
             "UPDATE iterations SET milestone = ? WHERE id = ?",
             (normalized, iteration_id),
@@ -860,8 +918,7 @@ def update_iteration_judge(
             f"inconclusive, got {judge_verdict!r}"
         )
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         conn.execute(
             "UPDATE iterations SET judge_verdict = ?, judge_report = ? "
             "WHERE id = ?",
@@ -990,8 +1047,7 @@ def update_iteration_sim(
 
 def get_iteration(iteration_id: int, db_path: Optional[Path] = None) -> Optional[Iteration]:
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute("SELECT * FROM iterations WHERE id = ?", (iteration_id,))
         row = cur.fetchone()
     return Iteration.from_row(row) if row else None
@@ -1001,8 +1057,7 @@ def iterations_for_deck(deck_id: str, db_path: Optional[Path] = None) -> list[It
     """All iterations of a deck, oldest first. Useful for reconstructing the
     full v1→v2→...→vN chain when training the Phase 3 model."""
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT * FROM iterations WHERE deck_id = ? ORDER BY id ASC",
             (deck_id,),
@@ -1020,8 +1075,7 @@ def all_iterations(db_path: Optional[Path] = None) -> list[Iteration]:
     tens of MB — there is no memory reason for a cap. "All" means all.
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute("SELECT * FROM iterations ORDER BY id ASC")
         return [Iteration.from_row(r) for r in cur.fetchall()]
 
@@ -1030,8 +1084,7 @@ def recent_iterations(limit: int = 50, db_path: Optional[Path] = None) -> list[I
     """Most recent N iterations across all decks. Sized to fit in one screen
     by default; bump for analytics queries."""
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT * FROM iterations ORDER BY id DESC LIMIT ?",
             (limit,),
@@ -1058,13 +1111,12 @@ def migrate_legacy_deck_ids(
     moxfield_re = re.compile(r"^Moxfield=(.+)$", re.MULTILINE)
 
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
     scanned = 0
     updated = 0
     skipped: list[dict] = []
     details: list[dict] = []
 
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT id, deck_id, deck_snapshot FROM iterations ORDER BY id"
         )
@@ -1111,8 +1163,7 @@ def stats_summary(db_path: Optional[Path] = None) -> dict:
     """Aggregate counts useful as a one-glance sanity check on the log.
     Cheap query — runs every time the loop starts."""
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         rows = {
             "total": conn.execute("SELECT COUNT(*) FROM iterations").fetchone()[0],
             "kept": conn.execute("SELECT COUNT(*) FROM iterations WHERE verdict = 'kept'").fetchone()[0],
@@ -1197,8 +1248,7 @@ def fp013_gate_progress(
         (eras 1-2) or unknown (NULL).
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         rows = conn.execute(
             "SELECT sim_report, measurement_era, bracket, "
             "bracket_rules_as_of, sim_pilot FROM iterations "
@@ -1259,9 +1309,8 @@ def pricing_series_for_deck(
     in iteration-id order (== chronological).
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
     series: list[dict] = []
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT id, audit_manifest FROM iterations "
             "WHERE deck_id = ? ORDER BY id ASC",
@@ -1323,7 +1372,6 @@ def verdict_breakdown_for_deck(
     is pooled sitting next to it.
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
 
     def _empty() -> dict:
         return {
@@ -1332,7 +1380,7 @@ def verdict_breakdown_for_deck(
         }
 
     out: dict[str, dict] = {}
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT audit_version, verdict, measurement_era FROM iterations "
             "WHERE deck_id = ?",
@@ -1485,10 +1533,9 @@ def iteration_graph_for_deck(
       bracket_delta — child.bracket - parent.bracket. Signed int.
     """
     db_path = _resolve_db_path(db_path)
-    init_db(db_path)
     nodes_by_id: dict[int, dict] = {}
     iterations: list[Iteration] = []
-    with _connect(db_path) as conn:
+    with _connect_ready(db_path) as conn:
         cur = conn.execute(
             "SELECT * FROM iterations WHERE deck_id = ? ORDER BY id ASC",
             (deck_id,),

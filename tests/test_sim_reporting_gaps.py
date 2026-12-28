@@ -224,7 +224,7 @@ def test_match_summary_prints_clock_draws_and_timed_out_pods(tmp_path, monkeypat
     stored = json.loads(next((tmp_path / "_matches").glob("*.json")).read_text("utf-8"))
     assert stored["clock_draws"] == 1
     summary = run_match._format_summary(report)
-    assert ("Stopped by Forge's clock: 1 of 2 games (50%) — counted as draws, not wins; "
+    assert ("Stopped by Forge's clock: 1 of 2 games (50%) - counted as draws, not wins; "
             "timed-out pods: 0 of 3 (0%) cut short, 1 failed and excluded") in summary
 
 
@@ -233,7 +233,7 @@ def test_match_summary_prints_the_line_for_a_clean_run(tmp_path, monkeypatch):
     report = run_match.run_matchup(
         user_deck="[USER] Miku Current [B3].dck", bracket=3, games_per_pod=1,
         num_pods=1, runner=_SeqRunner([_ok(STOCK)]), out_dir=tmp_path / "_matches")
-    assert ("Stopped by Forge's clock: 0 of 1 games (0%) — counted as draws, not wins; "
+    assert ("Stopped by Forge's clock: 0 of 1 games (0%) - counted as draws, not wins; "
             "timed-out pods: 0 of 1 (0%) cut short, 0 failed and excluded"
             ) in run_match._format_summary(report)
 
@@ -287,7 +287,7 @@ def test_meta_test_report_adds_up_clock_draws_and_prints_the_line(tmp_path, monk
     assert rec["draws"] == 1                     # the clock draw IS the draw
     assert (rec["timed_out_pods"], rec["failed_pods"], rec["pods"]) == (0, 0, 2)
     text = meta_test.format_report_text(report)
-    assert ("Stopped by Forge's clock: 1 of 2 games (50%) — counted as draws, not wins; "
+    assert ("Stopped by Forge's clock: 1 of 2 games (50%) - counted as draws, not wins; "
             "timed-out pods: 0 of 2 (0%) cut short, 0 failed and excluded") in text
 
 

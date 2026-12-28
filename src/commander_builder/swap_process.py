@@ -37,6 +37,8 @@ to follow the same rule.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import os
 import re
 from dataclasses import dataclass, field
@@ -448,8 +450,34 @@ def _check_process_rules(raw: Any) -> tuple[tuple, dict]:
     return tuple(raw), style
 
 
+#: Distinct file texts whose parse is remembered (the packaged file, an
+#: override, a few test variants).
+_PARSE_MEMO_SIZE = 8
+
+
 def parse_swap_process(text: str) -> SwapProcess:
-    """Parse + validate the file's text. Raises ``SwapProcessError``."""
+    """Parse + validate the file's text. Raises ``SwapProcessError``.
+
+    The YAML parse costs about 10 ms and every guarded swap batch, combo
+    check and judge prompt loads the same file, so the parsed result is
+    remembered per distinct TEXT. The file is still read on every load:
+    an edit, or a test pointing the override at another file, changes
+    the text and so gets its own parse, with no reliance on timestamps.
+    Each call returns its own deep copy (the result holds dicts), so a
+    caller that changes one cannot change what the next caller gets. A
+    text that fails to parse is not remembered.
+    """
+    if not isinstance(text, str):  # a stream or bytes: nothing to key on
+        return _parse_swap_process_uncached(text)
+    return copy.deepcopy(_parse_swap_process_cached(text))
+
+
+@functools.lru_cache(maxsize=_PARSE_MEMO_SIZE)
+def _parse_swap_process_cached(text: str) -> SwapProcess:
+    return _parse_swap_process_uncached(text)
+
+
+def _parse_swap_process_uncached(text: str) -> SwapProcess:
     try:
         import yaml
     except ImportError as exc:  # pragma: no cover - core dependency

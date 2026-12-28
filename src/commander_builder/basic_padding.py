@@ -55,6 +55,7 @@ the numbers it compared.
 Core-layer module: no web imports.
 """
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import os
 import re
@@ -221,10 +222,7 @@ def version_siblings(path: Path) -> list[Path]:
 
     root, tag, _ver = key(path)
     out: list[tuple[int, Path]] = []
-    try:
-        candidates = sorted(path.parent.glob("*.dck"))
-    except OSError:
-        return []
+    candidates = list_deck_files(path.parent)
     for other in candidates:
         if other.name == path.name:
             continue

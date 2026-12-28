@@ -712,6 +712,44 @@ def test_combo_completion_outranks_combo_partial():
     assert complete.total > partial.total
 
 
+def test_combo_partial_takes_the_first_three_card_line_in_pool_order():
+    """The by-card index of three-card lines keeps pool order, so the
+    line reported is the one the whole-pool walk reported: the first in
+    the pool with exactly one other piece in the deck."""
+    later = {"cards": ["Brain Freeze", "Underworld Breach", "Lotus Petal"],
+             "produces": "A later line", "popularity": 1}
+    ctx = _ctx(_blue_deck(["Underworld Breach"]),
+               combos=[_ORACLE_COMBO, _BREACH_COMBO, later], commander_names=[])
+    assert "thassa's oracle" not in ctx.three_card_combos_by_card  # two cards
+    assert list(ctx.three_card_combos_by_card["brain freeze"]) \
+        == [_BREACH_COMBO, later]
+    result = cs.score_card("Brain Freeze", ctx, inclusion_pct=10.0)
+    mod = next(m for m in result.modifiers if m.name == "combo_partial")
+    assert "Infinite storm" in mod.explanation
+
+
+def test_a_derived_context_shares_the_card_independent_slots_only():
+    """``without()`` hands on the combo pool, its index, the salt map and
+    the Game Changers list (the same for the deck minus any one card).
+    Everything that depends on the cards is still worked out afresh."""
+    ctx = _ctx(_blue_deck(["Underworld Breach", "Brain Freeze",
+                           "Lion's Eye Diamond"]),
+               combos=[_BREACH_COMBO], commander_names=[])
+    pool = ctx.combo_pool
+    index = ctx.three_card_combos_by_card
+    child = ctx.without("Brain Freeze")
+    assert child.combo_pool is pool
+    assert child.three_card_combos_by_card is index
+    assert child._shared_memo is ctx._shared_memo
+    assert child._memo is not ctx._memo
+    assert "brain freeze" in ctx.deck_keys and "brain freeze" not in child.deck_keys
+    assert len(child.one_piece_away) == 1 and ctx.one_piece_away == []
+    # A context built on its own shares nothing with either.
+    other = _ctx(_blue_deck(), combos=[_ORACLE_COMBO], commander_names=[])
+    assert other._shared_memo is not ctx._shared_memo
+    assert other.three_card_combos_by_card == {}
+
+
 def test_bracket_pressure_penalizes_a_game_changer_tutor_over_budget():
     """Demonic / Vampiric Tutor are Game Changers AND tutors. Under the
     Game-Changer cap they pass the gate, but at a bracket whose tutor
