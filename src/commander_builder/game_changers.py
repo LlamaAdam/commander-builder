@@ -61,7 +61,6 @@ import sys
 import threading
 import time
 import urllib.error
-import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -205,6 +204,10 @@ def _cache_is_fresh(path: Path, ttl_days: int = CACHE_TTL_DAYS) -> bool:
 
 
 def _http_get_text(url: str, timeout: int = 20) -> str:
+    # Imported here, not at the top of the module: urllib.request pulls
+    # in http.client, email and ssl (35 to 45 ms), and most commands
+    # that load this module never make a request.
+    import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")

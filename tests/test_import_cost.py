@@ -1,7 +1,7 @@
 """What loading a module drags in with it.
 
-A command that only reads the knowledge log should not pay for the sim
-runner at start.
+A command that only reads the knowledge log, or only reads cached card
+data, should not pay for the sim runner or for the HTTP stack at start.
 Each check runs in a fresh interpreter, because inside the test process
 those modules are loaded already.
 """
@@ -40,6 +40,16 @@ def test_reading_the_log_does_not_load_the_sim_runner(module):
         "commander_builder.forge_runner", "commander_builder.forge_batch",
         "concurrent.futures"))
     assert loaded == set()
+
+
+@pytest.mark.parametrize("module", [
+    "commander_builder.scryfall_client",
+    "commander_builder.game_changers",
+    "commander_builder.combo_detection",
+    "commander_builder.win_routes",
+])
+def test_modules_that_mostly_read_local_data_do_not_load_the_http_stack(module):
+    assert _loaded_after_import(module, ("urllib.request", "http.client")) == set()
 
 
 def test_the_default_log_path_is_still_under_the_runners_repo_root():

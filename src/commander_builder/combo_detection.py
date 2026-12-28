@@ -23,7 +23,6 @@ import json
 import operator
 import re
 import time
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
@@ -911,6 +910,10 @@ def refresh_combos(top_n: int = 1500, page_size: int = 500,
     ``data/combos.json``. Returns the count written. ``_opener`` is
     injectable for tests (defaults to urllib)."""
     def _default_opener(url: str) -> bytes:
+        # Imported here, not at the top of the module: urllib.request
+        # pulls in http.client, email and ssl (35 to 45 ms), and only a
+        # --refresh ever makes a request from this module.
+        import urllib.request
         req = urllib.request.Request(
             url, headers={"User-Agent": USER_AGENT,
                           "Accept": "application/json"})
