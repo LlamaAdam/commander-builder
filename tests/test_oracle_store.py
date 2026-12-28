@@ -201,3 +201,21 @@ def test_cli_name_mode_json(cache_dir, monkeypatch, capsys):
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["checked"] == 1 and out["changed"] == 1
+
+
+def test_check_errata_flags_a_stored_token_even_when_the_text_matches(
+        cache_dir, monkeypatch):
+    """Real case, 2026-12-28: the Ornithopter token sat under the card's
+    name and both read "Flying", so the refresh left the token in place."""
+    fx = json.loads((Path(__file__).parent / "fixtures"
+                     / "oracle_token_under_card_name_2026-12-28.json")
+                    .read_text(encoding="utf-8"))
+    scryfall_client._cache_path("Ornithopter").write_text(
+        json.dumps(fx["stored_token"]), encoding="utf-8")
+    monkeypatch.setattr(scryfall_client, "lookup_card",
+                        lambda name, cache=True: fx["card"])
+
+    res = oracle_store.check_errata("Ornithopter")
+
+    assert res["status"] == "ok"
+    assert res["changed"] is True
