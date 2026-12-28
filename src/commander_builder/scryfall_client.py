@@ -63,7 +63,7 @@ def _resolve_cards_dir() -> Path:
     fallback = REPO_ROOT / ".cache"
     print(
         f"[scryfall] shared cards dir {_CANONICAL_CARDS_DIR} not found and "
-        f"MTG_CARDS_DIR unset — falling back: oracle snapshots live under "
+        f"MTG_CARDS_DIR unset; falling back: oracle snapshots live under "
         f"{fallback / 'scryfall'}",
         file=sys.stderr, flush=True,
     )
