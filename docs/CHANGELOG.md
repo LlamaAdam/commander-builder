@@ -6,6 +6,15 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 — third swap list; a deck can be retagged by its swaps
+
+`scripts/bracket_downswaps_2026-12-28.csv` (115 rows, 9 decks) brings the
+owner's Bracket 4 decks inside Bracket 4 (six Game Changers, three
+Permanent Fast Mana) and Dog Moves to Bracket 2, as he asked. The swap
+script reads an optional `target_bracket` column: the swaps are judged
+against that bracket and `--apply` writes the deck under the retagged
+file name, keeping the old file as `<old name>.bak`.
+
 ### 2026-12-28 — the Game Changers refresh command saves its result
 
 `python -m commander_builder.game_changers --refresh` fetched the list

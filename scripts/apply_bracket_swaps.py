@@ -124,6 +124,35 @@ def read_swaps(path: Path) -> "OrderedDict[str, list[tuple[str, str]]]":
     return by_deck
 
 
+def read_targets(path: Path) -> dict[str, int]:
+    """Optional ``target_bracket`` column (2026-12-28): the bracket the
+    owner wants a deck to END at when that differs from the ``[B<n>]`` in
+    its file name (Dog Moves: tagged B4, wanted at B2). The swaps are then
+    judged against the target, and ``--apply`` writes the deck under the
+    retagged name, keeping the old file as ``<old name>.bak``."""
+    targets: dict[str, int] = {}
+    with open(path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            deck = (row.get("deck") or "").strip()
+            raw = (row.get("target_bracket") or "").strip()
+            if deck and raw:
+                value = int(raw)
+                if not 1 <= value <= 5:
+                    raise ValueError(f"target_bracket must be 1 to 5, got {raw!r} for {deck}")
+                if targets.setdefault(deck, value) != value:
+                    raise ValueError(f"two different target_bracket values for {deck}")
+    return targets
+
+
+def retagged_name(name: str, bracket: int) -> str:
+    """``[USER] Dog Moves [B4].dck`` at 2 is ``[USER] Dog Moves [B2].dck``."""
+    import re
+    new, n = re.subn(r"\[B[1-5]\](?=\.dck$)", f"[B{bracket}]", name)
+    if n != 1:
+        raise ValueError(f"no [B<n>] tag before .dck in {name!r}")
+    return new
+
+
 def main(argv: list[str] | None = None) -> int:
     from commander_builder.bracket_audit import audit_deck, offline_game_changers
     from commander_builder.pool_curator import DECK_DIR
@@ -143,9 +172,14 @@ def main(argv: list[str] | None = None) -> int:
     mode = "APPLY" if args.apply else "dry run (nothing written; --apply to write)"
     print(f"apply_bracket_swaps -- {mode}\n  deck dir: {deck_dir}")
     written = refused = still_over = 0
+    targets = read_targets(Path(args.swaps))
     for deck, swaps in read_swaps(Path(args.swaps)).items():
         path = deck_dir / deck
         print(f"\n{deck}")
+        target = targets.get(deck)
+        out_name = retagged_name(deck, target) if target else deck
+        if out_name != deck:
+            print(f"    target: Bracket {target}; written as {out_name}")
         for out, add in swaps:
             print(f"    OUT {out}  ->  IN {add}")
         if not path.is_file():
@@ -161,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
             refused += 1
             continue
         from commander_builder.bracket_audit import declared_bracket
-        declared = declared_bracket(path.name)
+        declared = declared_bracket(out_name)
         if declared is not None:
             broken, notes = owner_rule_findings(text, swaps, declared)
             for b in broken:
@@ -173,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                 refused += 1
                 continue
         with tempfile.TemporaryDirectory() as tmp, offline_game_changers():
-            probe = Path(tmp) / path.name
+            probe = Path(tmp) / out_name
             probe.write_text(new_text, encoding="utf-8")
             finding = audit_deck(probe)
         if finding["contradicted"]:
@@ -191,8 +225,15 @@ def main(argv: list[str] | None = None) -> int:
         for u in finding["unchecked"]:
             print(f"    not checked: {u}")
         if args.apply:
+            dest = path.with_name(out_name)
+            if dest != path and dest.exists():
+                print(f"    REFUSED: {out_name} already exists; deck left unchanged")
+                refused += 1
+                continue
             shutil.copy2(path, path.with_name(path.name + ".bak"))
-            path.write_text(new_text, encoding="utf-8")
+            dest.write_text(new_text, encoding="utf-8")
+            if dest != path:
+                path.unlink()
         written += 1
     verb = "wrote" if args.apply else "would write"
     print(f"\n{verb} {written} deck(s){'' if args.apply else ' (dry run, nothing written)'}; "
