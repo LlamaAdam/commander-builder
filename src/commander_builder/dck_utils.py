@@ -92,10 +92,7 @@ def read_deck_text(path: Path, *, warn: bool = True) -> str:
                 f"names with diacritics may not resolve until you do.",
                 file=sys.stderr, flush=True,
             )
-    # Line ends are normalised to "\n", as ``Path.read_text`` gives them.
-    # Decoding raw bytes kept "\r\n" on Windows, and callers that match
-    # whole lines then carried the "\r" into what they wrote back.
-    return strip_bom(text).replace("\r\n", "\n").replace("\r", "\n")
+    return strip_bom(text)
 
 # A legal Commander deck is exactly 100 cards TOTAL: mainboard plus
 # command zone. The mainboard target is therefore NOT a constant 99 —
