@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
+from .dck_utils import is_probe_name
 from .forge_runner import ForgeRunner, VENDOR_FORGE
 from .game_analyzer import MatchAnalysis, analyze
 from .log_parser import ParsedSim, parse
@@ -961,6 +962,7 @@ def _list_bracket_candidates(bracket: int, deck_dir: Path = DECK_DIR) -> list[st
     return sorted(
         f.name for f in deck_dir.glob("*.dck")
         if f.name.endswith(suffix)
+        and not is_probe_name(f.name)
         and not f.name.startswith("[USER]")
         and not f.name.startswith("[CONTROL]")
         and not f.name.startswith("[PREMADE]")

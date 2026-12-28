@@ -657,7 +657,33 @@ class Soak:
         self.args.summary.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     # --- run --------------------------------------------------------------
+    def _lock_profiles(self) -> list:
+        """Take the lock of every profile this soak will use and keep only
+        the ones that were free. Without this a compare, curation or A/B
+        started during a soak saw the soak's profiles as free and ran a
+        second Forge in them."""
+        from commander_builder import forge_batch
+        locks = forge_batch.acquire_profile_pool(self.profiles)
+        held = [lk.profile for lk in locks]
+        if len(held) < self.args.min:
+            forge_batch.release_profile_pool(locks)
+            raise SystemExit(
+                f"only {len(held)} free profiles; need >= --min {self.args.min}")
+        with self.lock:
+            self.profiles = held
+            self.free_profiles = [p for p in self.free_profiles if p in held]
+            self.max = min(self.max, len(held))
+        return locks
+
     def run(self):
+        from commander_builder import forge_batch
+        locks = self._lock_profiles()
+        try:
+            self._run_locked()
+        finally:
+            forge_batch.release_profile_pool(locks)
+
+    def _run_locked(self):
         # Deferred so importing this module (e.g. the test suite exercising
         # _record_gauntlet) doesn't require psutil — it's only needed by the
         # CPU-autoscaling control loop below, and only on a soak host.
