@@ -3419,9 +3419,18 @@ function legalityBanner(legality, data) {
   if (legality.all_legal) {
     wrap.appendChild(el("span", { class: "pill good" },
       "✓ All cards legal in Commander"));
-  } else {
+  } else if (legality.n_illegal > 0) {
     wrap.appendChild(el("span", { class: "pill bad" },
       `✗ ${legality.n_illegal} illegal card${legality.n_illegal === 1 ? "" : "s"}`));
+  } else {
+    // Nothing is known to be banned, but some cards have no legality
+    // data in the local card cache. That is "not verified", not illegal:
+    // showing "0 illegal cards" in red would read as a failure.
+    const n = legality.n_unverified || 0;
+    wrap.appendChild(el("span", { class: "pill warn" },
+      n > 0
+        ? `Legality not verified for ${n} card${n === 1 ? "" : "s"}`
+        : "Legality not verified"));
   }
   // Deck-size pill — only show when the deck isn't 100 cards.
   // Universal staples-aware audit produces sub-100 proposed decks

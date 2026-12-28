@@ -6,6 +6,91 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-28 — correctness review of the changes since July: fixes
+
+A review of everything changed since `5dbb1f9` (six areas, read in
+full) found the problems below. Each fix has a test; card data in the
+new tests is copied whole from the local Scryfall cache or an existing
+capture, never written by hand.
+
+**Could lose data**
+
+- Card data: the bulk snapshot writer stored tokens and art cards under
+  real card names (wrong text, type and legality; 54 names in the
+  2026-12-22 bulk file, Tarmogoyf among them). Non-playable layouts are
+  skipped and a real card always wins. `commander-oracle-refresh
+  --list-nonplayable` lists snapshots that are already wrong; it changes
+  nothing.
+- `commander-improve`, auto-curate, search and bandit wrote to the next
+  version file name without checking it existed and could overwrite a
+  hand-edited `v2`. They now take the first unused version; probes use a
+  temporary file.
+- `scripts/apply_bracket_swaps.py`: cutting a card with more than one
+  copy removed the whole stack (36 Forest became one card), and every
+  `--apply` overwrote the only `.bak`. One copy is cut, a changed card
+  count is refused, and an existing backup is kept (later ones are
+  `.bak.<UTC stamp>`). It also now honours `Protect=`, refuses an
+  incoming card that is banned, off colour or unknown, reads a CSV saved
+  with a byte order mark, and stops on a row with a blank field.
+- Web: saving an iteration of an imported or versioned deck stored no
+  deck snapshot, so there was nothing to revert to.
+
+**Gave a wrong answer**
+
+- The owner's guards now run on the bandit, search and iteration-loop
+  write paths (a Game Changer could be added to a Bracket 2 deck), the
+  bandit strategy honours the protect list, and Sol Ring is never cut in
+  a deck of any colour count.
+- Two-faced cards: combos naming "A // B" are found when the deck uses
+  the front name (120 combos), guards read roles from the card faces,
+  spell-front lands written "Front // Back" count as lands, and the
+  advisor no longer suggests adding and cutting the same card.
+- Category counts: your own flicker and graveyard exile are not
+  removal, damage at a player is not removal, a rock that taps for mana
+  is ramp even if it can draw, lands that fetch a basic are a source of
+  every colour they can find, and partner decks use both commanders'
+  colours. Goldfish reads every mana ability and its cost (Signets,
+  Talismans), gives Mana Vault its mana once, and does not count looting
+  as draw.
+- Brackets: a combo's required third card is checked, a snapshot with
+  no keyword or power data leaves a requirement unchecked instead of
+  dropping the combo, a failed bracket check reads "not checked" instead
+  of "ok", partner variants pair correctly, and the dashboard's banned
+  card check works (it read a name that did not exist).
+- Sims: games on the AI fixes are always stamped `patched+ai`; margin
+  analysis scores played games only and counts timeouts before its
+  minimum-games filter; the early abort inside a pod ignores
+  clock-stopped winners and waits for games unplayed in other pods; a
+  filler whose name matches a scored deck is kept out of the pod; one
+  timed-out game no longer ends an A/B batch (it stops after three in a
+  row); a second sim job takes free Forge profiles instead of sharing a
+  busy one.
+- Importers: the top-liked search sorts by likes, accented commander
+  names get the right EDHREC slug, one deck file in another encoding no
+  longer stops every import, and a deck with no bracket is written as
+  `[B0]` (the old `[B?]` is not a legal Windows file name).
+
+**Security**
+
+- `/api/sim_job/<id>` accepted a backslash path on Windows and could
+  return files outside the job folder, including the config holding the
+  API key. Job ids must now be 32 hex characters.
+- A credentials line with no `KEY=` was printed in full in a warning;
+  only its line number is printed now.
+
+**Windows**
+
+- Primer sidecars are read with plain line ends. They are written in
+  text mode, so on Windows they hold CRLF and the source and card-link
+  blocks were never recognised.
+- The tests no longer read the developer's real card cache; 26 tests
+  failed on a PC with a populated cards folder and passed on CI.
+
+Not changed here: the measurement era for played-only scoring (it
+needs a decision on what the dashboard treats as comparable), legendary
+Vehicles as commanders (no rule in the repo's docs), and the larger
+speed changes proposed in the same review.
+
 ### 2026-12-28 — third swap list; a deck can be retagged by its swaps
 
 `scripts/bracket_downswaps_2026-12-28.csv` (115 rows, 9 decks) brings the

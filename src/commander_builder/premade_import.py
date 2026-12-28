@@ -188,7 +188,7 @@ def _premade_destination(deck_name: str, bracket: int, out_dir: Path) -> Path:
         core = vm.group("root").strip()
     if not core:
         core = "deck"
-    bracket_suffix = f" [B{bracket}]" if bracket else " [B?]"
+    bracket_suffix = f" [B{bracket}]" if bracket else " [B0]"
     return out_dir / f"{PREMADE_PREFIX} {core}{bracket_suffix}.dck"
 
 
@@ -587,7 +587,7 @@ _EDHREC_DISPLAY_RE = re.compile(
 # faithful than DisplayName (safe_filename strips non-ASCII), so it's
 # only used when the metadata line is missing.
 _EDHREC_STEM_RE = re.compile(
-    r"^\[PREMADE\] EDHREC (?P<name>.+?)(?: \[B[1-5?]\])?$",
+    r"^\[PREMADE\] EDHREC (?P<name>.+?)(?: \[B[0-5?]\])?$",
 )
 
 _SOURCE_EDHREC_RE = re.compile(r"^Source=edhrec$", re.MULTILINE)

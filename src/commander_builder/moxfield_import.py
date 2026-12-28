@@ -782,6 +782,13 @@ def resolve_bracket(deck_json: dict) -> int:
     return 0
 
 
+#: Filename tag for a deck whose bracket is not known. It was " [B?]",
+#: but "?" is not allowed in a Windows filename, so importing a deck with
+#: no bracket set failed with OSError there. Readers still accept the
+#: old tag on files written elsewhere.
+UNKNOWN_BRACKET_TAG = " [B0]"
+
+
 def deck_destination(
     deck_name: str,
     bracket: int,
@@ -795,7 +802,7 @@ def deck_destination(
     prefix so the orchestrator can distinguish them from the opponent pool.
     Subfolders were tried first, but Forge 2.0.12 sim mode doesn't recurse them.
     """
-    bracket_suffix = f" [B{bracket}]" if bracket else " [B?]"
+    bracket_suffix = f" [B{bracket}]" if bracket else UNKNOWN_BRACKET_TAG
     prefix = "[USER] " if is_user else ""
     return base / f"{prefix}{safe_filename(deck_name)}{bracket_suffix}.dck"
 
@@ -806,7 +813,7 @@ def deck_destination(
 # (status._count_decks, _existing_moxfield_ids, the orchestrator's deck
 # filters) matches on the ` [B<n>].dck` filename SUFFIX, so a name like
 # `Foo [B3] (2).dck` would be invisible to all of them.
-_BRACKET_TAG_STEM = re.compile(r"^(?P<base>.+)(?P<tag> \[B[1-5?]\])$")
+_BRACKET_TAG_STEM = re.compile(r"^(?P<base>.+)(?P<tag> \[B[0-5?]\])$")
 
 
 def _uniquify(path: Path) -> Path:

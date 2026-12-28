@@ -442,6 +442,10 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
                   f"(rules floor B{finding['floor']}):")
             for r in finding["reasons"]:
                 print(f"      - {r}")
+        elif finding.get("errors"):
+            # The bracket check itself failed, so "fits" is not known.
+            print(f"    after the swaps: bracket NOT CHECKED "
+                  f"({'; '.join(finding['errors'])})")
         elif not banned_now:
             print(f"    after the swaps: fits B{finding['declared']} ({finding['estimate_note']})")
         # 2026-12-27: a combo that needs a third card sets no two-card

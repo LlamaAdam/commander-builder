@@ -120,6 +120,16 @@ def plan(deck_dir: Path, pool_dir: Path) -> dict:
                                    + " — left in its pool",
                         })
                         continue
+                    if found["state"] == "not_checked":
+                        # A rule check failed for this deck, so "it fits"
+                        # is not known. Leave it where it is and say so.
+                        unchecked.append({
+                            "deck": deck, "pool": bracket,
+                            "why": "bracket check failed ("
+                                   + "; ".join(found.get("errors") or ["no detail"])
+                                   + ") - left in its pool",
+                        })
+                        continue
                     if not found["contradicted"]:
                         kept += 1
                         continue

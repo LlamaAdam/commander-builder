@@ -162,7 +162,7 @@ def test_premade_destination_prefix_and_bracket(tmp_path):
 
 def test_premade_destination_unknown_bracket(tmp_path):
     dest = _premade_destination("My Deck", 0, tmp_path)
-    assert dest.name == "[PREMADE] My Deck [B?].dck"
+    assert dest.name == "[PREMADE] My Deck [B0].dck"
 
 
 def test_deck_role_classifies_all_three_roles(tmp_path):

@@ -246,7 +246,7 @@ def _ref_destination(source: str, deck_name: str, bracket: int,
     """Compute the on-disk path for a reference .dck. `[REF]` prefix keeps
     it distinct from `[USER]` decks so it's never selected as a candidate
     in pool curation."""
-    bracket_suffix = f" [B{bracket}]" if bracket else " [B?]"
+    bracket_suffix = f" [B{bracket}]" if bracket else " [B0]"
     safe = safe_filename(deck_name)
     # Tag the source in the filename so the user can tell where it came from.
     tag = source.replace("_", "-")

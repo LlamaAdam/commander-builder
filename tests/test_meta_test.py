@@ -33,7 +33,7 @@ def test_ref_destination_uses_REF_prefix(tmp_path):
 
 def test_ref_destination_unknown_bracket(tmp_path):
     p = _ref_destination("edhrec_average", "Foo", 0, base=tmp_path)
-    assert "[B?]" in p.name
+    assert "[B0]" in p.name
 
 
 # --- _import_reference — Name= alignment (regression) ----------------------

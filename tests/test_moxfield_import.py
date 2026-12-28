@@ -93,7 +93,7 @@ def test_deck_destination_user_prefix_and_bracket_suffix():
 def test_deck_destination_unknown_bracket():
     base = Path("/tmp/decks")
     assert (
-        deck_destination("Foo", 0, base=base) == base / "Foo [B?].dck"
+        deck_destination("Foo", 0, base=base) == base / "Foo [B0].dck"
     )
 
 
