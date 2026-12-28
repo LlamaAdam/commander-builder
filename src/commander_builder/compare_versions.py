@@ -223,6 +223,17 @@ class ComparisonReport:
     h2h_seat_balance: dict[str, int] = field(
         default_factory=lambda: {"old_first": 0, "new_first": 0}
     )
+    # Cards Forge refused to load (2026-12-28, forge_names). ADDITIVE.
+    # Forge prints "An unsupported card was requested" and plays the deck
+    # WITHOUT the card; until this date nothing looked at that line here.
+    # One dict per card: {"card", "decks": [file names], "compared": True
+    # when one of the two compared decks lists it}. A result with a
+    # compared entry is suspect.
+    unsupported_cards: list[dict] = field(default_factory=list)
+    # Pre-run name check: {"filler_dropped": {file: [names]},
+    # "unresolved": {file: [names]}}. A compared deck with a name Forge
+    # would drop never gets this far (compare() raises ForgeNameError).
+    forge_name_check: dict = field(default_factory=dict)
 
     @property
     def clock_draw_rate(self) -> Optional[float]:
@@ -305,12 +316,30 @@ def diff_decks(old_path: Path, new_path: Path) -> dict[str, list[str]]:
     Returns `{"added": [...], "removed": [...], "unchanged": [...]}`. Cards are
     keyed by their full Forge line (`<qty> <Name>|<SET>|<CN>`) so quantity and
     printing changes both surface as add+remove pairs."""
-    old_lines = set(_read_main_section(old_path))
-    new_lines = set(_read_main_section(new_path))
+    return _diff_lines(_read_main_section(old_path),
+                       _read_main_section(new_path))
+
+
+def _line_key(line: str) -> str:
+    """A [Main] line with a ``Front // Back`` name cut to its front face,
+    so a double-faced card written both ways in the two decks is one
+    card (2026-12-28: deck files now carry the front face, the name Forge
+    accepts; older files carry both). Any other line is its own key."""
+    m = dck_utils.CARD_LINE_RE.match(line)
+    if not m or " // " not in m.group(2):
+        return line
+    front = m.group(2).split(" // ", 1)[0].strip()
+    return f"{m.group(1)} {front}{m.group(3) or ''}"
+
+
+def _diff_lines(old: list[str], new: list[str]) -> dict[str, list[str]]:
+    old_lines, new_lines = set(old), set(new)
+    old_keys = {_line_key(ln) for ln in old_lines}
+    new_keys = {_line_key(ln) for ln in new_lines}
     return {
-        "added": sorted(new_lines - old_lines),
-        "removed": sorted(old_lines - new_lines),
-        "unchanged_count": [str(len(old_lines & new_lines))],
+        "added": sorted(ln for ln in new_lines if _line_key(ln) not in old_keys),
+        "removed": sorted(ln for ln in old_lines if _line_key(ln) not in new_keys),
+        "unchanged_count": [str(len(old_keys & new_keys))],
     }
 
 
@@ -318,13 +347,8 @@ def diff_deck_text(old_text: str, new_text: str) -> dict[str, list[str]]:
     """Same as `diff_decks` but for in-memory .dck blobs. Used by the
     Flask `/api/compare` endpoint to diff iteration snapshots without
     writing temp files."""
-    old_lines = set(_main_lines_from_text(old_text))
-    new_lines = set(_main_lines_from_text(new_text))
-    return {
-        "added": sorted(new_lines - old_lines),
-        "removed": sorted(old_lines - new_lines),
-        "unchanged_count": [str(len(old_lines & new_lines))],
-    }
+    return _diff_lines(_main_lines_from_text(old_text),
+                       _main_lines_from_text(new_text))
 
 
 def _pick_filler_pairs(
@@ -1181,6 +1205,11 @@ def compare(
     # a deck with no Name= at all only warns (it cannot be verified).
     for note in check_compare_name_alignment(old_path, new_path):
         print(f"WARNING: {note}", flush=True)
+    # Fail before any game when a compared deck holds a card line Forge
+    # would drop (a double-faced card written "Front // Back"): the run
+    # would compare lists that are not the ones on disk (2026-12-28).
+    from . import forge_names
+    compared_name_check = forge_names.check_sim_decks([old_path, new_path])
 
     old_norm = _normalize(old_deck)
     new_norm = _normalize(new_deck)
@@ -1215,6 +1244,15 @@ def compare(
     # as one of the compared decks (see run_match.drop_name_collisions).
     for pod in pods:
         assert_no_name_collision(pod, [old_deck, new_deck])
+    # Filler seats get the same name check, as a warning: the run goes on.
+    filler_paths = [resolved_deck_dir / name for pod in pods for name in pod
+                    if name not in (old_deck, new_deck)]
+    report.forge_name_check = forge_names.check_sim_decks([], filler_paths)
+    report.forge_name_check["unresolved"] = {
+        **compared_name_check["unresolved"],
+        **report.forge_name_check["unresolved"],
+    }
+    unsupported_raw: list[str] = []
 
     # Seat-order alternation — first-player-bias fix. Forge does NOT
     # randomize turn order by seat: seat 1 is on the play for every game
@@ -1299,6 +1337,7 @@ def compare(
         parsed = pr.pop("_parsed")
         ma = pr.pop("_analyzed")
         card_use = pr.pop("_card_use", None) or {}
+        unsupported_raw.extend(parsed.unsupported_cards)
         pr["pod_index"] = pr["pod_index"] + 1   # display is 1-based
         # Seat-order provenance: pr["pod"] already lists the TRUE seat
         # order (pods are flipped in place before dispatch), but make
@@ -1735,6 +1774,14 @@ def compare(
             flush=True,
         )
 
+    # Cards Forge refused to load: said, and kept in the report.
+    report.unsupported_cards = forge_names.unsupported_report(
+        unsupported_raw, [old_path, new_path, *filler_paths],
+        compared=[old_deck, new_deck],
+    )
+    for line in forge_names.unsupported_lines(report.unsupported_cards):
+        print(line, flush=True)
+
     # Persist.
     out_dir.mkdir(parents=True, exist_ok=True)
     old_stem = re.sub(r"[^\w-]+", "_", Path(old_deck).stem).strip("_") or "old"
@@ -1837,6 +1884,9 @@ def _format_summary(report: ComparisonReport) -> str:
         )
         for f in report.pod_failures:
             lines.append(f"!!   pod {f['pod_index']}: {f['reason']}")
+    from .forge_names import unsupported_lines
+    lines.extend("!! " + ln for ln in unsupported_lines(
+        getattr(report, "unsupported_cards", None)))
     from .sim_evidence import caution_lines
     lines.extend(caution_lines(report.evidence_caution))
     # Added card never played: a NEW loss or a tie is "not tested", not a
@@ -1897,14 +1947,21 @@ def main(argv: Optional[list[str]] = None) -> int:
         # including the threaded parallel path.
         os.environ["COMMANDER_BUILDER_KEEP_GAME_LOGS"] = "1"
 
-    report = compare(
-        old_deck=args.old,
-        new_deck=args.new,
-        bracket=args.bracket,
-        games_per_pod=args.games,
-        filler_pairs=args.filler_pairs,
-        mode=args.mode,
-    )
+    from .forge_names import ForgeNameError
+    try:
+        report = compare(
+            old_deck=args.old,
+            new_deck=args.new,
+            bracket=args.bracket,
+            games_per_pod=args.games,
+            filler_pairs=args.filler_pairs,
+            mode=args.mode,
+        )
+    except ForgeNameError as exc:
+        # A compared deck holds a card line Forge would drop: the message
+        # names the repair command. Clean exit, not a traceback.
+        print(f"ERROR: {exc}", flush=True)
+        return 2
     summary = _format_summary(report)
     try:
         print("\n" + summary)

@@ -171,6 +171,12 @@ class ABResult:
     # of the deck); writers that know the two lists store the small
     # ``added_card_use`` block built from it instead.
     card_use_b: Optional[dict] = None
+    # Cards Forge refused to load (2026-12-28, forge_names). ADDITIVE.
+    # Forge prints "An unsupported card was requested" and plays the deck
+    # WITHOUT the card. One dict per card: {"card", "decks": [file
+    # names], "compared": True when deck A or deck B lists it}. A result
+    # with a compared entry is suspect.
+    unsupported_cards: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         from .sim_outcomes import outcome_breakdown
@@ -273,7 +279,60 @@ def run_ab_simulation(
     in one locked free profile; see ``_parallel_ab_profiles``.
 
     Never raises: every failure lands in the returned ABResult.
+
+    A compared deck holding a card line Forge would drop (a double-faced
+    card written "Front // Back") fails here, before any game, with the
+    repair command in ``error`` (2026-12-28, ``forge_names``).
     """
+    refused = _refuse_dropped_names(deck_a_path, deck_b_path, games, fillers)
+    if refused is not None:
+        return refused
+    result = _run_ab_checked(
+        deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
+        game_format=game_format, timeout_per_game=timeout_per_game,
+        parallel=parallel,
+    )
+    from .forge_names import unsupported_lines
+    for line in unsupported_lines(result.unsupported_cards):
+        print(line, flush=True)
+    return result
+
+
+def _refuse_dropped_names(deck_a_path: Path, deck_b_path: Path, games: int,
+                          fillers: Optional[list[str]]) -> Optional[ABResult]:
+    """A failed ABResult when deck A or B holds a name Forge would drop,
+    else None. Filler decks are only warned about. Never raises."""
+    from . import forge_names
+    try:
+        deck_dir = Path(deck_a_path).parent
+        forge_names.check_sim_decks(
+            [deck_a_path, deck_b_path],
+            [deck_dir / name for name in (fillers or [])],
+        )
+    except forge_names.ForgeNameError as exc:
+        failed = ABResult(deck_a=Path(deck_a_path).name,
+                          deck_b=Path(deck_b_path).name,
+                          status=_AB_STATUS_FAILED, games_requested=games)
+        failed.error = str(exc)
+        print(f"ERROR: {exc}", flush=True)
+        return failed
+    except Exception:  # noqa: BLE001 - a check must never sink a sim
+        return None
+    return None
+
+
+def _run_ab_checked(
+    deck_a_path: Path,
+    deck_b_path: Path,
+    games: int,
+    *,
+    runner: Optional["ForgeRunner"],
+    fillers: Optional[list[str]],
+    game_format: str,
+    timeout_per_game: Optional[int],
+    parallel: Optional[bool],
+) -> ABResult:
+    """``run_ab_simulation`` after its name check."""
     if runner is None:
         plan = _parallel_ab_profiles(games, fillers, game_format, parallel)
         if plan is not None:
@@ -467,6 +526,19 @@ def _run_ab_serial(
 
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
+        if parsed.unsupported_cards:
+            # Forge loaded a deck WITHOUT these cards: keep which and whose.
+            from . import forge_names as _fn
+            deck_dir = Path(deck_a_path).parent
+            result.unsupported_cards = _fn.merge_unsupported(
+                result.unsupported_cards,
+                _fn.unsupported_report(
+                    parsed.unsupported_cards,
+                    [deck_a_path, deck_b_path,
+                     *[deck_dir / name for name in (fillers or [])]],
+                    compared=[Path(deck_a_path).name, Path(deck_b_path).name],
+                ),
+            )
 
         # What the NEW list drew / cast / activated this game, by SEAT for
         # the same reason as the wins (sim_card_use; never raises, None
@@ -655,6 +727,22 @@ def run_gauntlet_simulation(
             f"(got {len(gauntlet_filenames)})"
         )
         return result
+
+    # A test deck holding a card line Forge would drop (a double-faced
+    # card written "Front // Back") fails here, before any game; gauntlet
+    # decks are only warned about (2026-12-28, forge_names).
+    from . import forge_names as _fn
+    try:
+        _deck_dir = Path(test_deck_path).parent
+        _fn.check_sim_decks(
+            [test_deck_path], [_deck_dir / name for name in gauntlet_filenames])
+    except _fn.ForgeNameError as exc:
+        result.status = _AB_STATUS_FAILED
+        result.error = str(exc)
+        print(f"ERROR: {exc}", flush=True)
+        return result
+    except Exception:  # noqa: BLE001 - a check must never sink a sim
+        pass
 
     if runner is None:
         try:
@@ -1825,6 +1913,10 @@ def run_ab_parallel(
         result.clock_draws += res.clock_draws
         result.clock_draw_wins_a += res.clock_draw_wins_a
         result.clock_draw_wins_b += res.clock_draw_wins_b
+        if getattr(res, "unsupported_cards", None):
+            from .forge_names import merge_unsupported
+            result.unsupported_cards = merge_unsupported(
+                result.unsupported_cards, res.unsupported_cards)
         result.card_use_b = _merge_card_use(
             result.card_use_b, getattr(res, "card_use_b", None))
         result.seat_orders.extend(res.seat_orders)

@@ -17,6 +17,7 @@ from ..dck_utils import (
     main_target,
     parse_card_line,
 )
+from ..forge_names import forge_deck_text
 from ..import_formats import (
     arena_to_dck,
     csv_to_lines,
@@ -58,8 +59,9 @@ def _normalize_pasted_deck(text: str) -> str:
         if not text:
             return ""
     elif fmt == "dck":
-        # The paste already has section headers — trust the user.
-        return text + "\n"
+        # The paste already has section headers — trust the user, but
+        # write the names Forge accepts (2026-12-28, ``forge_names``).
+        return forge_deck_text(text + "\n")
     # Otherwise wrap in [Main]. Filter trivial header lines like
     # "Mainboard (99)" that Moxfield's UI sometimes includes.
     body_lines: list[str] = []
@@ -74,7 +76,7 @@ def _normalize_pasted_deck(text: str) -> str:
         # A Moxfield/Arena printing tail on a minority of lines (too few
         # for Arena detection) would otherwise land in the card name.
         body_lines.append(strip_printing_tail(s))
-    return "[Main]\n" + "\n".join(body_lines) + "\n"
+    return forge_deck_text("[Main]\n" + "\n".join(body_lines) + "\n")
 
 
 def _to_constructed_format(text: str) -> str:
@@ -695,5 +697,9 @@ def _apply_swaps_to_dck(
     new_text = "\n".join(out_lines)
     if not new_text.endswith("\n"):
         new_text += "\n"
+    # Every writer of a swapped deck goes through here: emit the names
+    # Forge accepts, for the added lines and for any "Front // Back"
+    # line the source deck still carried (2026-12-28, ``forge_names``).
+    new_text = forge_deck_text(new_text)
     return new_text, list(add_names), removed, main_kept
 

@@ -249,12 +249,18 @@ def added_cards(old_decklist: dict, new_decklist: dict) -> "list[str]":
     """Names in the new list's main deck that the old list does not hold
     (main deck or command zone), each once, in deck order. ``*_decklist``
     is ``flow_report.read_decklist``'s shape. A changed COUNT of a card
-    both lists hold (8 Plains -> 9) adds no new card."""
-    old = {str(n).lower() for n in (old_decklist.get("main") or [])}
-    old |= {str(n).lower() for n in (old_decklist.get("commanders") or [])}
+    both lists hold (8 Plains -> 9) adds no new card. Neither does a
+    double-faced card one list names ``Front // Back`` and the other by
+    its front face (2026-12-28: deck files now carry the front face, the
+    name Forge accepts; older files and snapshots carry both)."""
+    def key(name) -> str:
+        return str(name).split(" // ", 1)[0].strip().lower()
+
+    old = {key(n) for n in (old_decklist.get("main") or [])}
+    old |= {key(n) for n in (old_decklist.get("commanders") or [])}
     out: list[str] = []
     for name in new_decklist.get("main") or []:
-        if str(name).lower() not in old and name not in out:
+        if key(name) not in old and name not in out:
             out.append(str(name))
     return out
 
@@ -273,6 +279,18 @@ def _type_line(data: Optional[dict]) -> str:
     if not line and data.get("card_faces"):
         line = str((data["card_faces"][0] or {}).get("type_line") or "")
     return line.split("//")[0]
+
+
+def _all_faces_name(name: str, data: Optional[dict]) -> str:
+    """``Front // Back`` for a deck-list name that is the front face of a
+    two-part card (deck files carry the front face, the name Forge
+    accepts; Forge logs a card played as its other face under that
+    face's name). ``name`` itself when the card data does not say so."""
+    full = (data or {}).get("name")
+    if (isinstance(full, str) and " // " not in name
+            and full.lower().startswith(name.strip().lower() + " // ")):
+        return full
+    return name
 
 
 def _tally_row(tally: dict, name: str) -> Optional[dict]:
@@ -326,16 +344,17 @@ def added_card_use(tally: Optional[dict], added: Iterable[str], *,
     draws_tracked = int(tally.get("games_with_draws") or 0) == games
     rows: list[dict] = []
     for name in names:
-        row = _tally_row(tally, name)
+        try:
+            data = resolve(name)
+        except Exception:  # noqa: BLE001 — a lookup must never break a sim
+            data = None
+        row = _tally_row(tally, _all_faces_name(name, data))
         cast = min(games, int(row["cast"])) if row else 0
         activations = int(row["activations"]) if row else 0
         triggers = int(row.get("triggers") or 0) if row else 0
         combat = int(row.get("combat") or 0) if row else 0
         drawn = (min(games, int(row["drawn"])) if row else 0) if draws_tracked else None
-        try:
-            type_line = _type_line(resolve(name))
-        except Exception:  # noqa: BLE001 — a lookup must never break a sim
-            type_line = ""
+        type_line = _type_line(data)
         land = bool(row and row.get("land")) or "Land" in type_line
         land_checked = bool(type_line) or bool(row)
         if cast > 0:

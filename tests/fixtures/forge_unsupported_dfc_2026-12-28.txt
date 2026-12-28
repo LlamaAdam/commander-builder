@@ -1,0 +1,21 @@
+Simulation mode
+An unsupported card was requested: "Virtue of Courage // Embereth Blaze" from "PWOE". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+An unsupported card was requested: "Stump Stomp // Burnwillow Clearing" from "MH3". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+An unsupported card was requested: "Bridgeworks Battle // Tanglespan Bridgeworks" from "MH3". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+An unsupported card was requested: "Stump Stomp // Burnwillow Clearing" from "[N.A.]". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+An unsupported card was requested: "Bridgeworks Battle // Tanglespan Bridgeworks" from "[N.A.]". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+An unsupported card was requested: "Virtue of Courage // Embereth Blaze" from "[N.A.]". 
+
+Forge could not find this card in the Database. Any chance you might have mistyped the card name?
+Ai(1)-[PREMADE] $100 Tannuk - High Power -Woodlands Ablaze [B4] vs Ai(2)-Eldrazi Incursion [M3C] [2024] vs Ai(3)-Graveyard Overdrive [M3C] [2024] vs Ai(4)-Creative Energy [M3C] [2024] - one game of Commander
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Tannuk, Memorial Ensign for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method

@@ -42,6 +42,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -344,3 +345,25 @@ def sweep_stale_probes(
         removed.append(path)
     return removed
 
+
+# ---------------------------------------------------------------------------
+# Backups of a deck file about to be rewritten
+# ---------------------------------------------------------------------------
+
+def backup_path(path: Path, *, now: Optional[datetime] = None) -> Path:
+    """Where the original of ``path`` is kept: ``<name>.bak`` when that
+    is free, else ``<name>.bak.<UTC time>``. Never an existing file.
+
+    One convention for every tool that rewrites a deck in place
+    (``scripts/apply_bracket_swaps.py``, ``commander-repair-forge-names``).
+    """
+    first = path.with_name(path.name + ".bak")
+    if not first.exists():
+        return first
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    candidate = path.with_name(f"{path.name}.bak.{stamp}")
+    n = 1
+    while candidate.exists():
+        n += 1
+        candidate = path.with_name(f"{path.name}.bak.{stamp}-{n}")
+    return candidate

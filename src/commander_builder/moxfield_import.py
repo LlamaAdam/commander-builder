@@ -468,7 +468,7 @@ def _clean_field(value: str) -> str:
     return _C0_CONTROLS.sub(" ", value).strip()
 
 
-def card_line(entry: dict) -> str:
+def card_line(entry: dict, unresolved: Optional[list] = None) -> str:
     """Render one Forge `.dck` card line: `<qty> <Name>|<SET>|<CN>`.
 
     Set + collector number are pipe-separated suffixes Forge uses to pick the
@@ -477,10 +477,24 @@ def card_line(entry: dict) -> str:
 
     Every field is passed through ``_clean_field``: an embedded newline in
     a web-sourced card name must never mint additional deck lines.
+
+    The name is the one Forge accepts (2026-12-28): Moxfield names a
+    double-faced card ``Front // Back``, Forge knows it by the front
+    face and DROPS a line written the long way. The entry's own
+    ``layout`` decides (a split card keeps both halves); an entry
+    without one falls back to the local card cache, and a name that
+    cannot be resolved is written as it came (``forge_names``) and
+    appended to ``unresolved`` when a list is passed.
     """
+    from .forge_names import forge_card_name
+
     qty = entry.get("quantity", 1)
     card = entry.get("card", {})
-    name = _clean_field(card.get("name", "<UNKNOWN>"))
+    name = forge_card_name(
+        _clean_field(card.get("name", "<UNKNOWN>")),
+        layout=card.get("layout") if isinstance(card.get("layout"), str) else None,
+        unresolved=unresolved,
+    )
     set_code = _clean_field((card.get("set") or "")).upper()
     cn = card.get("cn") or ""
     parts = [name]
@@ -506,6 +520,7 @@ def to_dck(deck_json: dict) -> str:
     main = list(boards.get("mainboard", {}).get("cards", {}).values())
 
     lines: list[str] = []
+    unresolved: list[str] = []
     lines.append("[metadata]")
     lines.append(f"Name={name}")
     # `Moxfield=<publicId>` lets re-harvests dedupe against on-disk decks without
@@ -516,11 +531,28 @@ def to_dck(deck_json: dict) -> str:
     if commanders:
         lines.append("[Commander]")
         for c in commanders:
-            lines.append(card_line(c))
+            lines.append(card_line(c, unresolved))
     lines.append("[Main]")
     for c in main:
-        lines.append(card_line(c))
+        lines.append(card_line(c, unresolved))
+    _warn_unresolved_names(unresolved, name)
     return "\n".join(lines) + "\n"
+
+
+def _warn_unresolved_names(unresolved: list, deck_name: str) -> None:
+    """Say which ``A // B`` names could not be checked against card data.
+    Forge drops such a line unless the card is a real split card."""
+    from .forge_names import REPAIR_COMMAND
+
+    if unresolved:
+        print(
+            f"  [forge names] WARN: {deck_name}: no card data for "
+            f"{len(unresolved)} two-part name(s), written as they came: "
+            f"{'; '.join(unresolved)}. Forge drops such a card unless it "
+            f"is a split card. Refresh the card cache, then run "
+            f"{REPAIR_COMMAND}.",
+            file=sys.stderr, flush=True,
+        )
 
 
 _MOXFIELD_META = re.compile(r"^Moxfield=(.+)$", re.MULTILINE)
