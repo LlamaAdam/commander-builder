@@ -583,7 +583,7 @@ class LocalModelClient:
             raise LocalModelUnavailable(
                 f"Ollama daemon at {self.config.base_url} answered HTTP "
                 f"{exc.code} ({exc.reason}) for {self.config.tags_url}. That is "
-                f"a reachable-but-wrong endpoint, not a missing daemon — check "
+                f"a reachable-but-wrong endpoint, not a missing daemon - check "
                 f"{LOCAL_MODEL_URL_ENV_VAR}."
             ) from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError,
@@ -602,7 +602,7 @@ class LocalModelClient:
             raise LocalModelUnavailable(
                 f"model {self.config.model!r} is not pulled on the Ollama "
                 f"daemon at {self.config.base_url} (pulled models: {have}). "
-                f"Run: ollama pull {self.config.model}   — or set "
+                f"Run: ollama pull {self.config.model}   - or set "
                 f"{LOCAL_MODEL_NAME_ENV_VAR} to one of the models above."
             )
         self._preflight_ok = True
@@ -632,7 +632,7 @@ class LocalModelClient:
             self.failures += 1
             _warn(
                 f"{task.name}: response was not a JSON object "
-                f"({len(raw)} chars — prose or truncated); discarding."
+                f"({len(raw)} chars - prose or truncated); discarding."
             )
             return None
 

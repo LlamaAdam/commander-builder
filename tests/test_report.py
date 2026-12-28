@@ -45,7 +45,7 @@ def test_format_sim_summary_comparison_report_shape():
         "winner": "new", "margin": 4,
     }
     md = _format_sim_summary(sim)
-    assert "OLD 8 – 12 NEW" in md
+    assert "OLD 8 - 12 NEW" in md
     assert "Winner" in md and "new" in md
     assert "margin 4" in md
 
@@ -113,7 +113,7 @@ def test_render_iteration_includes_all_sections(tmp_path):
     assert "clear improvement" in md
     assert "NewCard" in md
     assert "OldCard" in md
-    assert "OLD 6 – 10 NEW" in md
+    assert "OLD 6 - 10 NEW" in md
 
 
 def test_render_iteration_survives_explicit_null_rationale(tmp_path):
@@ -185,7 +185,7 @@ def test_render_deck_history_shows_win_rate_trajectory(tmp_path):
 
     md = render_deck_history("abc-123", db_path=db)
     # Should show the journey from first measured (50%) to last (70%).
-    assert "50% → 70%" in md
+    assert "50% -> 70%" in md
     assert "+20%" in md
 
 
@@ -219,8 +219,8 @@ def test_trajectory_baselines_on_the_first_era_3_plus_row(tmp_path):
                     measurement_era=4)
 
     md = render_deck_history("abc-123", db_path=db)
-    assert "50% → 70%" in md          # baselined on the era-3 row
-    assert "20% → 70%" not in md      # NOT on the era-1 artifact
+    assert "50% -> 70%" in md          # baselined on the era-3 row
+    assert "20% -> 70%" not in md      # NOT on the era-1 artifact
     assert "+20%" in md
     assert "2 measured iterations in era 3+" in md
     assert "1 earlier measured iteration excluded" in md
@@ -237,7 +237,7 @@ def test_trajectory_refuses_to_print_when_every_row_predates_era_3(tmp_path):
 
     md = render_deck_history("abc-123", db_path=db)
     assert "**Win-rate trajectory**: not shown" in md
-    assert "20% → 60%" not in md
+    assert "20% -> 60%" not in md
     assert "predate era 3" in md
 
 
@@ -253,7 +253,7 @@ def test_trajectory_ignores_rows_with_an_unknown_era(tmp_path):
                     measurement_era=4)
 
     md = render_deck_history("abc-123", db_path=db)
-    assert "50% → 80%" in md
+    assert "50% -> 80%" in md
     assert "1 earlier measured iteration excluded" in md
 
 

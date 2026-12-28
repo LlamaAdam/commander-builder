@@ -190,7 +190,7 @@ def _get_json_with_retry(
                  else base_delay * (2 ** attempt))
         print(
             f"[archidekt] retry {attempt + 1}/{max_retries} after "
-            f"HTTP {last_exc.code} — sleeping {delay:.1f}s",
+            f"HTTP {last_exc.code} - sleeping {delay:.1f}s",
             file=sys.stderr, flush=True,
         )
         time.sleep(delay)
@@ -432,7 +432,7 @@ def fetch_deck(
             "intentionallySkippedCardData"):
         raise ValueError(
             f"Archidekt returned deck {parse_deck_id(deck_id)} with "
-            f"intentionallySkippedCardData=true — the response omits the "
+            f"intentionallySkippedCardData=true - the response omits the "
             f"card data, so importing it would write an empty deck. "
             f"Retry, or export the deck from Archidekt by hand."
         )
@@ -514,7 +514,7 @@ def to_deck_json(deck_json: dict) -> dict:
     if nameless:
         print(
             f"[archidekt] WARN: {nameless} of {len(counted)} in-deck "
-            f"entries have no oracleCard name and were dropped — the "
+            f"entries have no oracleCard name and were dropped - the "
             f"imported deck is incomplete (custom cards, or a response "
             f"with card data omitted).",
             file=sys.stderr, flush=True,

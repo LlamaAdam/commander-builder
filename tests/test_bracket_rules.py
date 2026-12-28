@@ -244,7 +244,7 @@ def test_bracket_3_fast_mana_is_flagged_by_name():
     """The line a deck owner acts on, exactly as specified."""
     out = rules.game_changer_violations(3, ["Rhystic Study", "Gaea's Cradle"])
     assert out == [
-        "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3 "
+        "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket 3 "
         "since 2026-12-14",
     ]
     out = rules.game_changer_violations(3, ["Gaea's Cradle", "Mox Opal"])
@@ -467,7 +467,7 @@ def test_deck_audit_flags_fast_mana_in_a_b3_deck_by_name(client):
         "Gaea's Cradle": "Permanent Fast Mana",
         "Rhystic Study": "Resource Advantage",
     }
-    expected = ("Gaea's Cradle is Permanent Fast Mana — not allowed in "
+    expected = ("Gaea's Cradle is Permanent Fast Mana - not allowed in "
                 "Bracket 3 since 2026-12-14")
     assert expected in body["warnings"]
     assert body["bracket_warnings"] == [expected]
@@ -531,7 +531,7 @@ def test_legality_fields_shape():
         },
         "permanent_fast_mana": ["Gaea's Cradle"],
         "bracket_warnings": [
-            "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket "
+            "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket "
             "3 since 2026-12-14",
         ],
     }
@@ -551,7 +551,7 @@ def test_dashboard_legality_names_the_fast_mana(tmp_path, monkeypatch):
     legality = data["legality"]
     assert legality["permanent_fast_mana"] == ["Gaea's Cradle"]
     assert legality["bracket_warnings"] == [
-        "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3 "
+        "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket 3 "
         "since 2026-12-14",
     ]
     assert data["stat_tiles"]["bracket_name"] == "Clash"

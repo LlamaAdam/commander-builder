@@ -94,13 +94,13 @@ def main(argv=None) -> int:
     # is broken.
     passed = (res.wins_b == 0) and (res.wins_a >= 1)
     if passed:
-        print(f"RESULT: PASS — broken decks won 0; the good deck won "
+        print(f"RESULT: PASS - broken decks won 0; the good deck won "
               f"{res.wins_a}/{res.games}. The harness clearly resolves an "
               f"obviously-broken deck.")
         return 0
-    print(f"RESULT: FAIL — expected broken deck=0 wins, good deck>=1. Got "
+    print(f"RESULT: FAIL - expected broken deck=0 wins, good deck>=1. Got "
           f"good={res.wins_a}, control={res.wins_b}. Measurement suspect "
-          f"(scoring bug) — or the good deck can't close out a do-nothing "
+          f"(scoring bug) - or the good deck can't close out a do-nothing "
           f"pod within the turn limit (try --games higher / a faster deck).")
     return 1
 

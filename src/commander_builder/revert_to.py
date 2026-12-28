@@ -148,7 +148,7 @@ def revert_to_iteration(
         raise ValueError(f"iteration {iteration_id} not found")
     if not target.deck_snapshot:
         raise ValueError(
-            f"iteration {iteration_id} has no deck_snapshot — cannot reconstruct .dck"
+            f"iteration {iteration_id} has no deck_snapshot - cannot reconstruct .dck"
         )
 
     out_path = deck_path or (DECK_DIR / target.deck_name)
@@ -287,7 +287,7 @@ def revert_deck_to_version(
         raise ValueError(f"no iteration history for deck_id={deck_id!r}")
     if version < 1 or version > len(history):
         raise ValueError(
-            f"version {version} out of range — deck has {len(history)} recorded iteration(s)"
+            f"version {version} out of range - deck has {len(history)} recorded iteration(s)"
         )
     target_iteration_id = history[version - 1].id
     if target_iteration_id is None:
@@ -343,7 +343,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if result.revert_iteration_id:
         print(f"  Revert recorded as iteration #{result.revert_iteration_id}")
     print()
-    print("Push to Moxfield by pasting the textarea blob — generating now:")
+    print("Push to Moxfield by pasting the textarea blob - generating now:")
     prepare_push(result.restored_path, copy_to_clipboard=not args.no_clipboard)
     return 0
 

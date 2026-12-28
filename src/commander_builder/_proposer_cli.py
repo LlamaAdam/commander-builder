@@ -167,7 +167,7 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
                         "When > 1, runs that many decks through the "
                         "pipeline concurrently via a ThreadPoolExecutor. "
                         "Each worker spawns its own Forge JVM for "
-                        "--run-sim — verified safe via the 2026-05-19 "
+                        "--run-sim - verified safe via the 2026-05-19 "
                         "feasibility spike (see scripts/_spike_concurrent_"
                         "forge.py): two JVMs co-exist in the same Forge "
                         "install cwd with no lock contention. A 2-deck "
@@ -193,7 +193,7 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
             "<35 rebuild; score unavailable falls back to polish). "
             "Auto is opt-in, NOT the default: escalating the budget "
             "multiplies curator + Forge A/B cost, and that spend is "
-            "the operator's call. The score only sizes the budget — "
+            "the operator's call. The score only sizes the budget - "
             "what stays is still decided by the A/B verdict. "
             "Override individual caps with --max-adds / --max-cuts."
         ),
@@ -263,7 +263,7 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
                         "advisor drops unowned candidates and any "
                         "unowned add Claude proposes anyway is "
                         "post-filtered to dropped_for_unowned. "
-                        "Requires a registered collection file — "
+                        "Requires a registered collection file - "
                         "inert with a warning otherwise.")
     p.add_argument("--run-sim", action="store_true",
                    help="After applying the proposal, run a Forge A/B "
@@ -514,7 +514,7 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
         if collection_keys is None:
             print(
                 "WARN: --owned-only requested but no collection file "
-                "found — curating without ownership filtering. "
+                "found - curating without ownership filtering. "
                 "Register one via the web Settings panel or pass "
                 "--collection.",
                 file=sys.stderr, flush=True,
@@ -1204,7 +1204,7 @@ def _process_one_deck(
             # arguments: ..." line LAST, so a head-only cut dropped the
             # one line that identifies the failure once the usage text
             # grew past the cap (it did, with the round-3 flags).
-            err_text = (err_text[:650] + " …[truncated; full text on stderr]… "
+            err_text = (err_text[:650] + " ...[truncated; full text on stderr]... "
                         + err_text[-300:])
         return {
             "deck": str(deck_path),
@@ -1299,7 +1299,7 @@ def _run_batch(args, parser, batch_argv: list[str]) -> int:
         print(
             f"[batch] tip: {len(paths)} decks queued with --run-sim and "
             f"--parallelism 1. Pass --parallelism 2 (or higher) to halve "
-            f"wall time — Forge JVMs co-exist safely (verified via "
+            f"wall time - Forge JVMs co-exist safely (verified via "
             f"2026-05-19 feasibility spike).",
             file=sys.stderr,
             flush=True,

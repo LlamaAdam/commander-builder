@@ -268,7 +268,7 @@ def lift_swaps(
         working[idx] = cand_name
         swapped_out.add(name_key(out_name))
         notes.append(
-            f"swapped {out_name} for {cand_name} — {cand['rationale']}"
+            f"swapped {out_name} for {cand_name} - {cand['rationale']}"
         )
 
     return working, notes, None
@@ -525,7 +525,7 @@ def apply_collection_bias(
             live.discard(name_key(current))
             live.add(ok)
             notes.append(
-                f"owned-bias: {owned} (owned) replaces {current} — same "
+                f"owned-bias: {owned} (owned) replaces {current} - same "
                 f"role ({role}), near-equivalent cost"
             )
             break

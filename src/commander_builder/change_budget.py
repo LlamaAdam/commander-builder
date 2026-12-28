@@ -109,7 +109,7 @@ REBUILD_TIER_ENV_VAR = "COMMANDER_BUILDER_REBUILD_TIER"
 REBUILD_OPT_IN_NOTE = (
     "deck-health suggests a rebuild-tier budget (30+30); re-run with "
     "--mode rebuild, or set COMMANDER_BUILDER_REBUILD_TIER=1 to let "
-    "auto escalate there — the health score gating this escalation is "
+    "auto escalate there - the health score gating this escalation is "
     "unvalidated. Capped at overhaul (15+15)."
 )
 
@@ -229,7 +229,7 @@ def format_auto_mode_line(tier: BudgetTier) -> str:
     """
     if tier.fallback:
         return (
-            f"auto mode: {tier.mode} (health score unavailable — "
+            f"auto mode: {tier.mode} (health score unavailable - "
             f"defaulting to {FALLBACK_TIER})"
         )
     line = f"auto mode: {tier.mode} (health {tier.health_score}/100)"
@@ -237,7 +237,7 @@ def format_auto_mode_line(tier: BudgetTier) -> str:
         # One line, not two: callers indent this string differently
         # (auto-curate pads it, advise doesn't), so a newline inside it
         # would land ragged on one of them.
-        line = f"{line} — {REBUILD_OPT_IN_NOTE}"
+        line = f"{line} - {REBUILD_OPT_IN_NOTE}"
     return line
 
 

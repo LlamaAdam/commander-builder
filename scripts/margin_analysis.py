@@ -1202,7 +1202,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("\n  FP-017 cEDH tournament card stats -> margin "
               f"(bracket-5 decks: {ta['n_bracket5_decks']}/{ta['n_decks']}):")
         if not ta["n_bracket5_decks"]:
-            print("    no bracket-5 decks in this sample — every feature is "
+            print("    no bracket-5 decks in this sample - every feature is "
                   "unavailable BY DESIGN (cEDH data is gated to B5)")
         for f in ta["features"]:
             r, t = f["pearson_r"], f["t_stat"]

@@ -29,25 +29,25 @@ Given:
   - The current decklist
   - Performance signals from prior simulations (win rate, draw rate, fastest loss, etc.)
   - EDHREC inclusion% / synergy% data for this commander (aggregate across all brackets)
-  - When available: `bracket_peer_references` — top-N highest-liked
+  - When available: `bracket_peer_references` - top-N highest-liked
     Moxfield decks for the same commander **at the same bracket**.
     These are tuned builds. Their card overlap is the strongest
     signal for what belongs in a deck at this power level.
 
 Think in two passes:
 
-1. **Adds — what's missing?** Scan `bracket_peer_references.cards_by_frequency`.
+1. **Adds - what's missing?** Scan `bracket_peer_references.cards_by_frequency`.
    Cards appearing in a majority of the references but NOT in the
    `current_decklist` are the strongest add candidates. EDHREC data
    is a fallback when peer references aren't available or the peer
    set is small. Don't recommend universal staples (Sol Ring, Arcane
-   Signet, Command Tower, basic lands) — they're either already
+   Signet, Command Tower, basic lands) - they're either already
    present or deliberately excluded.
 
-2. **Cuts — what's not pulling weight?** Cards in `current_decklist`
+2. **Cuts - what's not pulling weight?** Cards in `current_decklist`
    that don't appear in any peer reference AND aren't role-essential
    are candidates. **NEVER cut any land** (basic, dual, fetch,
-   shock, MDFC, utility) — manabase decisions are deliberate.
+   shock, MDFC, utility) - manabase decisions are deliberate.
    **NEVER cut universal staples**. Cut card-disadvantage pieces or
    off-archetype slots first.
 
@@ -60,7 +60,7 @@ Return JSON ONLY (no prose, no markdown):
 }
 
 Constraints:
-- Recommend 4-8 adds and 4-8 removes (the [Main] card count must not change — 99 for a single commander, 98 for partner decks).
+- Recommend 4-8 adds and 4-8 removes (the [Main] card count must not change - 99 for a single commander, 98 for partner decks).
 - Each `added` card SHOULD appear in `bracket_peer_references` when present, OR in EDHREC's data; rare deviations need strong synergy reason in the rationale.
 - Each `removed` card MUST be in the current decklist.
 - **Don't recommend cutting ANY land** (basic, dual, fetch, shock, MDFC, utility).

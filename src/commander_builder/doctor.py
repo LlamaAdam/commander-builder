@@ -123,7 +123,7 @@ def _check_package() -> CheckResult:
     except ImportError as exc:
         return CheckResult(
             "package", RED,
-            "commander_builder package not importable — run `pip install -e .`",
+            "commander_builder package not importable - run `pip install -e .`",
             str(exc),
         )
     pkg_path = Path(commander_builder.__file__).parent
@@ -139,7 +139,7 @@ def _check_forge() -> CheckResult:
     if not VENDOR_FORGE.exists():
         return CheckResult(
             "forge", YELLOW,
-            "vendor/forge missing — live sims will fail. See setup/forge/README.md.",
+            "vendor/forge missing - live sims will fail. See setup/forge/README.md.",
             f"expected: {VENDOR_FORGE}",
         )
     jars = list(VENDOR_FORGE.glob("forge-gui-desktop-*.jar"))
@@ -168,7 +168,7 @@ def _check_java() -> CheckResult:
             if not sys_java:
                 return CheckResult(
                     "java", YELLOW,
-                    "No Java found in vendor/jre or PATH — Forge sims will fail.",
+                    "No Java found in vendor/jre or PATH - Forge sims will fail.",
                     f"checked: {VENDOR_JRE}",
                 )
             return CheckResult(
@@ -183,14 +183,14 @@ def _check_decks_dir() -> CheckResult:
     if not DECK_DIR.exists():
         return CheckResult(
             "decks_dir", YELLOW,
-            "Deck directory missing — run `commander-import` to populate it.",
+            "Deck directory missing - run `commander-import` to populate it.",
             f"expected: {DECK_DIR}",
         )
     deck_count = sum(1 for _ in DECK_DIR.glob("*.dck"))
     if deck_count == 0:
         return CheckResult(
             "decks_dir", YELLOW,
-            "Deck directory empty — run `commander-import --harvest <bracket>`.",
+            "Deck directory empty - run `commander-import --harvest <bracket>`.",
             f"path: {DECK_DIR}",
         )
     return CheckResult(
@@ -257,7 +257,7 @@ def _check_oracle_snapshots() -> CheckResult:
     if not snap_dir.is_dir():
         return CheckResult(
             "oracle_snapshots", YELLOW,
-            "No oracle-snapshot store — legality checks will report "
+            "No oracle-snapshot store - legality checks will report "
             "unverified. Run `commander-oracle-refresh --from-bulk "
             "--everything` to populate it.",
             f"expected: {snap_dir}",
@@ -282,7 +282,7 @@ def _check_oracle_snapshots() -> CheckResult:
     if count == 0:
         return CheckResult(
             "oracle_snapshots", YELLOW,
-            "Oracle-snapshot store is empty — legality checks will "
+            "Oracle-snapshot store is empty - legality checks will "
             "report unverified. Run `commander-oracle-refresh "
             "--from-bulk --everything` to populate it.",
             f"path: {snap_dir}",
@@ -292,7 +292,7 @@ def _check_oracle_snapshots() -> CheckResult:
         return CheckResult(
             "oracle_snapshots", YELLOW,
             f"Oracle snapshots last refreshed {age_days:.0f} days ago "
-            f"(threshold {STALE_SNAPSHOT_DAYS:g}) — bans from newer B&R "
+            f"(threshold {STALE_SNAPSHOT_DAYS:g}) - bans from newer B&R "
             f"windows may be invisible. Run `commander-oracle-refresh "
             f"--from-bulk`.",
             f"{count} snapshots at {snap_dir}",
@@ -308,7 +308,7 @@ def _check_anthropic_key() -> CheckResult:
     if "ANTHROPIC_API_KEY" not in os.environ:
         return CheckResult(
             "anthropic_key", YELLOW,
-            "ANTHROPIC_API_KEY not set — claude_verdict / claude_propose will fall back.",
+            "ANTHROPIC_API_KEY not set - claude_verdict / claude_propose will fall back.",
         )
     val = os.environ["ANTHROPIC_API_KEY"]
     return CheckResult(
@@ -323,7 +323,7 @@ def _check_anthropic_sdk() -> CheckResult:
     except ImportError:
         return CheckResult(
             "anthropic_sdk", YELLOW,
-            "`anthropic` not installed — claude backends unavailable. "
+            "`anthropic` not installed - claude backends unavailable. "
             "Install with `pip install -e \".[claude]\"`.",
         )
 
@@ -368,7 +368,7 @@ def _check_ollama() -> CheckResult:
     if not local_model.is_enabled():
         return CheckResult(
             "ollama", GREEN,
-            "local-model tier disabled — nothing to check.",
+            "local-model tier disabled - nothing to check.",
             f"enable with {local_model.LOCAL_MODEL_ENV_VAR}=1 "
             f"(the deterministic classifiers are the default answer)",
         )
@@ -428,7 +428,7 @@ def format_text(report: DoctorReport) -> str:
     icons = {GREEN: "OK ", YELLOW: "WARN", RED: "FAIL"}
     lines = []
     lines.append("=" * 60)
-    lines.append(" Commander Builder — environment health check")
+    lines.append(" Commander Builder - environment health check")
     lines.append("=" * 60)
     for c in report.checks:
         icon = icons.get(c.status, "?")

@@ -220,7 +220,7 @@ def _pairs(added: Iterable[str], removed: Iterable[str]) -> list[tuple[str, str]
 
 
 def _batch_note(n: int) -> str:
-    return "single swap" if n == 1 else f"batch of {n} — not per-swap"
+    return "single swap" if n == 1 else f"batch of {n} - not per-swap"
 
 
 def _covers(row: Row, added_keys: set[str], removed_keys: set[str]) -> bool:

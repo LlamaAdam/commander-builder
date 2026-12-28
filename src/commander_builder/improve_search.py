@@ -700,7 +700,7 @@ def make_search_round_fn(
                 "UCB1 swap search: "
                 + "; ".join(f"{w['key']} (mean {w['mean']:+.2f}, "
                             f"{w['pulls']} pulls)" for w in search.chosen)
-                + f" — {search.pulls_used}/{budget} pulls used"
+                + f" - {search.pulls_used}/{budget} pulls used"
             ),
             source="bandit-search",
         )

@@ -201,12 +201,12 @@ def step_dependencies(opts: InitOptions) -> StepResult:
     # The card cache is step 2's job — a missing mtg_cards dir here is
     # not a reason to call this step incomplete.
     if status.forge_present and status.jre_present:
-        print("      → already satisfied; nothing to download.")
+        print("      -> already satisfied; nothing to download.")
         return StepResult("dependencies", "already",
                           "forge jar + java already on disk")
 
     wanted = [w for w in ("forge", "jre") if w in status.missing]
-    print(f"      → would download: {', '.join(wanted)}")
+    print(f"      -> would download: {', '.join(wanted)}")
     if opts.dry_run:
         return StepResult("dependencies", "planned", f"download {','.join(wanted)}")
 
@@ -224,7 +224,7 @@ def step_dependencies(opts: InitOptions) -> StepResult:
                 rc = 1
                 detail.append("forge failed")
             else:
-                print(f"      ✓ Forge jar: {jar}")
+                print(f"      ok Forge jar: {jar}")
                 detail.append("forge downloaded")
         else:
             print("      - skipped. Sim steps stay unavailable until Forge exists.")
@@ -239,7 +239,7 @@ def step_dependencies(opts: InitOptions) -> StepResult:
                 rc = 1
                 detail.append("jre failed")
             else:
-                print(f"      ✓ JRE: {jre_dir}")
+                print(f"      ok JRE: {jre_dir}")
                 detail.append("jre installed")
         else:
             print("      - skipped. Forge needs Java 17+ to run at all.")
@@ -266,11 +266,11 @@ def step_oracle(opts: InitOptions) -> StepResult:
         ],
     )
     if primed:
-        print("      → already primed; nothing to fetch.")
+        print("      -> already primed; nothing to fetch.")
         return StepResult("oracle", "already", f"{count}+ snapshots present")
 
     if opts.dry_run:
-        print("      → would download the bulk file and write snapshots.")
+        print("      -> would download the bulk file and write snapshots.")
         return StepResult("oracle", "planned", "bulk prime")
 
     # --everything, not --all: under --from-bulk, `--all` means "every card
@@ -311,9 +311,9 @@ def _choose_deck_mode(opts: InitOptions) -> str:
     if opts.assume_yes:
         print("  deck source [--yes] harvest")
         return "harvest"
-    print("      1) harvest  — bulk-pull ~60 community decks at this bracket")
-    print("      2) premade  — pull 10 Moxfield top-liked + 10 EDHREC average decks")
-    print("      3) skip     — I'll paste/import my own decks later")
+    print("      1) harvest  - bulk-pull ~60 community decks at this bracket")
+    print("      2) premade  - pull 10 Moxfield top-liked + 10 EDHREC average decks")
+    print("      3) skip     - I'll paste/import my own decks later")
     answer = _read_line("  Choose 1/2/3 [1]: ").strip().lower()
     return {
         "": "harvest", "1": "harvest", "harvest": "harvest",
@@ -326,22 +326,22 @@ def step_decks(opts: InitOptions) -> StepResult:
     count, enough = probe_decks(opts.bracket)
     _announce(
         3, f"Acquire decks for bracket B{opts.bracket}",
-        "harvest: ~60 decks, one Moxfield API call each — several minutes, "
+        "harvest: ~60 decks, one Moxfield API call each - several minutes, "
         "network-bound",
         [
             f"B{opts.bracket} pool candidates already on disk: {count} "
             f"(need >= {DECKS_ENOUGH} for a healthy curation)",
             "Moxfield's API is undocumented and ToS-gray (docs/architecture.md "
-            "risk tiers) — harvest has no fallback source if it breaks.",
+            "risk tiers) - harvest has no fallback source if it breaks.",
         ],
     )
     if enough:
-        print("      → enough candidates already; nothing to pull.")
+        print("      -> enough candidates already; nothing to pull.")
         return StepResult("decks", "already", f"{count} candidates on disk")
 
     if opts.dry_run:
         mode = opts.decks or "harvest (default under --yes; asked interactively)"
-        print(f"      → would acquire decks via: {mode}")
+        print(f"      -> would acquire decks via: {mode}")
         return StepResult("decks", "planned", f"acquire via {mode}")
 
     mode = _choose_deck_mode(opts)
@@ -377,7 +377,7 @@ def step_decks(opts: InitOptions) -> StepResult:
 #: saying yes has been ambushed. Numbers are the measured wall-times from
 #: docs/architecture.md ("Data flow — pool curation"), not estimates.
 JVM_COST_WARNING = (
-    "COST WARNING: curation runs Forge on the JVM — measured wall-time "
+    "COST WARNING: curation runs Forge on the JVM - measured wall-time "
     "~35 min for B3 and ~55 min for B5 (cEDH games are slower). It pins a "
     "CPU core for that whole time. One-time per bracket: the pool is reused "
     "until it is 30 days old or you pass --recurate."
@@ -397,7 +397,7 @@ def step_pool(opts: InitOptions) -> StepResult:
         ],
     )
     if exists:
-        print("      → pool already curated; nothing to run.")
+        print("      -> pool already curated; nothing to run.")
         return StepResult("pool", "already", f"{pool_path} exists")
 
     status = probe_dependencies()
@@ -417,7 +417,7 @@ def step_pool(opts: InitOptions) -> StepResult:
             print(f"      note: needs >= 4 B{opts.bracket} candidates from "
                   f"step 3 first (have {count}).")
         print(f"      {JVM_COST_WARNING}")
-        print("      → would run the curation once the steps above are done.")
+        print("      -> would run the curation once the steps above are done.")
         return StepResult("pool", "planned", "curate")
 
     # A curation with no Forge/Java is a guaranteed failure after a long
@@ -463,7 +463,7 @@ def run_init(opts: InitOptions) -> int:
     gives the operator the whole picture in one pass instead of one
     problem per run.
     """
-    print("commander-init — guided first-run setup"
+    print("commander-init - guided first-run setup"
           + (" (dry run: nothing will be downloaded or run)" if opts.dry_run
              else ""))
     print(f"target bracket: B{opts.bracket}")
@@ -475,14 +475,14 @@ def run_init(opts: InitOptions) -> int:
     print("")
     print("Summary")
     for res in results:
-        detail = f" — {res.detail}" if res.detail else ""
+        detail = f" - {res.detail}" if res.detail else ""
         print(f"  {res.key:13s} {res.status}{detail}")
 
     failed = [r for r in results if r.status == "failed"]
     if failed:
         print("")
         print(f"{len(failed)} step(s) failed. Fix the cause and re-run "
-              "`commander-init` — completed steps are detected and skipped.")
+              "`commander-init` - completed steps are detected and skipped.")
         return 1
 
     remaining = [r for r in results if r.status == "skipped"]
@@ -500,8 +500,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     p = argparse.ArgumentParser(
         prog="commander-init",
         description=(
-            "Guided first-run setup: external dependencies → oracle card "
-            "store → decks → curated opponent pool, in the order they "
+            "Guided first-run setup: external dependencies -> oracle card "
+            "store -> decks -> curated opponent pool, in the order they "
             "actually depend on each other. Every step checks whether it is "
             "already done and skips itself, so re-running resumes."
         ),

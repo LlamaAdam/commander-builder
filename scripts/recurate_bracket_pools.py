@@ -9,19 +9,19 @@ combos. A pool deck that breaks its pool's bracket under the new table is
 a stronger table than the bracket it is meant to stand for: the owner
 chose to re-curate rather than grandfather.
 
-WHAT IT CHECKS — every deck named in a pool's ``pool_a`` / ``pool_b``,
+WHAT IT CHECKS - every deck named in a pool's ``pool_a`` / ``pool_b``,
 with the same rule floor ``commander-bracket-audit`` uses
 (``bracket_audit.audit_deck``): a deck whose floor is ABOVE its pool's
 bracket is proposed for the pool of its floor (an old Bracket 4 deck over
 the new Bracket 4 limits belongs in the Bracket 5 pool). The ``[REF]`` /
 ``[CONTROL]`` / ``[PREMADE]`` sets are deck FILES, not pool members, so
-they are checked and REPORTED only — their bracket is the filename tag,
+they are checked and REPORTED only - their bracket is the filename tag,
 and this script never renames a file.
 
-WHAT ``--apply`` CHANGES — pool JSON membership only:
+WHAT ``--apply`` CHANGES - pool JSON membership only:
   * the deck's filename leaves its pool's ``pool_a`` / ``pool_b``;
   * it joins the shorter slice of the target bracket's pool JSON, if that
-    pool exists (a missing target pool is NOT created — a one-deck pool is
+    pool exists (a missing target pool is NOT created - a one-deck pool is
     worse than none, because ``commander-match`` falls back to on-disk
     opponents only when no pool exists; the report says to curate it);
   * both JSONs gain a ``recurated`` entry recording the move and reason.
@@ -30,7 +30,7 @@ first copied beside itself (``B4.json.bak-<UTC timestamp>``) and then
 replaced atomically. Deck files are never touched.
 
 Dry-run by default, with a per-deck reason; pass ``--apply`` on the PC
-that holds the pools. Offline: local caches only. Idempotent — a second
+that holds the pools. Offline: local caches only. Idempotent - a second
 run finds nothing to move.
 
 Usage:
@@ -76,10 +76,10 @@ def _load_pools(pool_dir: Path) -> tuple[dict[int, dict], list[str]]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            problems.append(f"{path.name}: unreadable ({exc}) — skipped")
+            problems.append(f"{path.name}: unreadable ({exc}) - skipped")
             continue
         if not isinstance(data, dict):
-            problems.append(f"{path.name}: not a pool object — skipped")
+            problems.append(f"{path.name}: not a pool object - skipped")
             continue
         pools[int(m.group(1))] = data
     return pools, problems
@@ -96,7 +96,7 @@ def plan(deck_dir: Path, pool_dir: Path) -> dict:
     with offline_game_changers() as bundled:
         if bundled:
             problems.append(
-                "Game Changers: no trusted local cache — the bundled list "
+                "Game Changers: no trusted local cache - the bundled list "
                 "was used"
             )
         for bracket, data in sorted(pools.items()):
@@ -107,7 +107,7 @@ def plan(deck_dir: Path, pool_dir: Path) -> dict:
                         unchecked.append({
                             "deck": deck, "pool": bracket,
                             "why": "deck file not found in the deck "
-                                   "directory — left in its pool",
+                                   "directory - left in its pool",
                         })
                         continue
                     # Against the POOL's bracket, not the filename tag:
@@ -117,7 +117,7 @@ def plan(deck_dir: Path, pool_dir: Path) -> dict:
                         unchecked.append({
                             "deck": deck, "pool": bracket,
                             "why": found["unchecked"][0]
-                                   + " — left in its pool",
+                                   + " - left in its pool",
                         })
                         continue
                     if found["state"] == "not_checked":
@@ -219,9 +219,9 @@ def apply(summary: dict, pool_dir: Path, *, now: Optional[datetime] = None) -> d
 def print_report(summary: dict) -> None:
     mode = ("APPLIED" if summary["applied"]
             else "DRY-RUN (pass --apply to write)")
-    print(f"recurate_bracket_pools — {mode}")
+    print(f"recurate_bracket_pools - {mode}")
     print(f"  rules of {summary['rules_as_of']}; scope: pool JSON membership "
-          f"only — deck files are never renamed or edited")
+          f"only - deck files are never renamed or edited")
     print(f"  pools: " + (", ".join(
         f"B{b} ({n} decks)" for b, n in sorted(summary["pools"].items())
     ) or "none found") + f"   in {summary['pool_dir']}")
@@ -232,7 +232,7 @@ def print_report(summary: dict) -> None:
           f"could not check: {len(summary['unchecked'])}")
     for mv in summary["moves"]:
         tail = ("" if mv["target_pool_exists"] else
-                f" — no B{mv['to']}.json on disk: the deck only LEAVES "
+                f" - no B{mv['to']}.json on disk: the deck only LEAVES "
                 f"B{mv['from']}; run `commander-curate --bracket {mv['to']}`")
         print(f"\n  {mv['deck']}\n    B{mv['from']} pool -> B{mv['to']} pool"
               f"{tail}   ({mv['estimate_note']})")
@@ -246,10 +246,10 @@ def print_report(summary: dict) -> None:
             warn = ""
             if n < MIN_POOL_SIZE:
                 warn = (f"   WARNING: below the {MIN_POOL_SIZE} opponents "
-                        f"commander-match needs — re-run `commander-curate "
+                        f"commander-match needs - re-run `commander-curate "
                         f"--bracket {b}`")
             print(f"  B{b} pool after: {n} deck(s){warn}")
-    print(f"\n  reference sets ({' / '.join(REFERENCE_PREFIXES)}) — report "
+    print(f"\n  reference sets ({' / '.join(REFERENCE_PREFIXES)}) - report "
           f"only, nothing is changed: {len(summary['reference'])} deck(s) "
           f"break their tag's rules")
     for ref in summary["reference"]:

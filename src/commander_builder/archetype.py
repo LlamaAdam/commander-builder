@@ -829,7 +829,7 @@ def _warn_cold_cache_once(deck_path: Path) -> None:
     try:
         print(
             f"[archetype] WARN: oracle snapshot coverage below "
-            f"{MIN_ORACLE_COVERAGE:.0%} for {deck_path.name!r} — the "
+            f"{MIN_ORACLE_COVERAGE:.0%} for {deck_path.name!r} - the "
             f"stax/control/aggro rungs are abstaining and labels are "
             f"coming from the card-NAME scan (v1 behavior). Most decks "
             f"will read 'midrange', which downstream diversity checks "

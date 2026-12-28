@@ -183,6 +183,6 @@ def extract_json_object(text: str, *, context: str = "LLM response") -> dict:
         )
     raise LLMJsonError(
         f"{context}: could not extract a JSON object from the model "
-        f"response ({len(raw)} chars — possibly prose-only or truncated "
+        f"response ({len(raw)} chars - possibly prose-only or truncated "
         f"by max_tokens). {snippet}"
     )

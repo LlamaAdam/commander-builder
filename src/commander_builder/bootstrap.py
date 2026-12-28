@@ -134,16 +134,16 @@ def check_dependencies(
     )
     if not status.forge_present:
         status.notes.append(
-            "Forge jar missing — run `commander-builder-bootstrap "
+            "Forge jar missing - run `commander-builder-bootstrap "
             "--download-forge` or grab it from "
             "github.com/Card-Forge/forge/releases.")
     if not status.jre_present:
         status.notes.append(
-            "Java not found — install a JRE 17+ (or drop one under "
+            "Java not found - install a JRE 17+ (or drop one under "
             "vendor/jre/). Forge needs Java to run.")
     if not status.cards_present:
         status.notes.append(
-            "mtg_cards cache absent — it primes itself from Scryfall on "
+            "mtg_cards cache absent - it primes itself from Scryfall on "
             "demand; audits/images will be slower until it warms.")
     return status
 
@@ -503,7 +503,7 @@ def _verify_asset_checksum(
         raise RuntimeError(
             f"checksum mismatch for {asset.get('name')!r}: "
             f"expected sha256 {expected}, got {actual}. "
-            "Download removed — retry, and if it persists treat the "
+            "Download removed - retry, and if it persists treat the "
             "release asset as suspect."
         )
 

@@ -235,7 +235,7 @@ def mix_notes(summary: Mapping) -> list[str]:
             for b in summary.get("mixed_brackets") or []
         )
         notes.append(
-            f"mixes bracket rules: {detail} — an unstamped Bracket 3/4/5 "
+            f"mixes bracket rules: {detail} - an unstamped Bracket 3/4/5 "
             f"row was tagged before the {RULES_AS_OF} update (or its "
             f"rules are unknown), so per-bracket figures pool two "
             f"meanings of the number"
@@ -243,7 +243,7 @@ def mix_notes(summary: Mapping) -> list[str]:
     if summary.get("mixes_sim_pilots"):
         notes.append(
             f"mixes sim pilots: {_counts_text(summary.get('by_sim_pilot') or {})} "
-            f"— unstamped rows are stock Forge from before pilots were "
+            f"- unstamped rows are stock Forge from before pilots were "
             f"recorded; games piloted by different builds are different "
             f"instruments, read results per pilot"
         )

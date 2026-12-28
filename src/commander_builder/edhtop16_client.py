@@ -222,7 +222,7 @@ def _warn_empty_parse(kind: str, ident: str, reason: str = "") -> None:
     tail = f" ({reason})" if reason else ""
     print(
         f"[edhtop16] WARNING: {kind} {ident!r} fetched OK but contained no "
-        f"usable data{tail} — the API returned 200 with an empty/errored "
+        f"usable data{tail} - the API returned 200 with an empty/errored "
         "payload (possibly a Cloudflare challenge, an unknown name, or a "
         "schema change). Result NOT cached; will retry next run.",
         file=sys.stderr, flush=True,
@@ -283,7 +283,7 @@ def _post_json_with_retry(
                  else base_delay * (2 ** attempt))
         print(
             f"[edhtop16] retry {attempt + 1}/{max_retries} after "
-            f"HTTP {last_exc.code} — sleeping {delay:.1f}s",
+            f"HTTP {last_exc.code} - sleeping {delay:.1f}s",
             file=sys.stderr, flush=True,
         )
         time.sleep(delay)
@@ -642,7 +642,7 @@ def fetch_top_commanders(
             fetch_json=fetch_json,
         )
     except Exception as exc:  # noqa: BLE001 — outage = empty source
-        print(f"[edhtop16] commander leaderboard unavailable ({exc}) — "
+        print(f"[edhtop16] commander leaderboard unavailable ({exc}) - "
               "degrading to no tournament data",
               file=sys.stderr, flush=True)
         if cache:
@@ -716,7 +716,7 @@ def fetch_commander_entries(
             fetch_json=fetch_json,
         )
     except Exception as exc:  # noqa: BLE001 — outage = empty source
-        print(f"[edhtop16] entries for {commander!r} unavailable ({exc}) — "
+        print(f"[edhtop16] entries for {commander!r} unavailable ({exc}) - "
               "degrading to no tournament data",
               file=sys.stderr, flush=True)
         if cache:

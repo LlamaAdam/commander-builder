@@ -157,7 +157,7 @@ def test_gate_pass_verdict_verbatim(pooled):
     assert gate["spearman"].startswith("pass (rho +0.947, p 0.0")
     assert gate["group_contrast"] == (
         "pass (top mean +0.333 > bottom mean -0.375)")
-    assert gate["overall"] == "pass — CardScore is predictive per policy"
+    assert gate["overall"] == "pass - CardScore is predictive per policy"
     assert pooled["gate_policy"] == pool.GATE_POLICY
     assert "pre-registered" in pooled["multiple_testing"]
     assert "exploratory" in pooled["multiple_testing"]
@@ -182,7 +182,7 @@ def test_gate_fail_verdict_verbatim(tmp_path):
     assert gate["spearman"].startswith("fail (rho -")
     assert gate["spearman"].endswith("needs rho > 0 and p < .05)")
     assert gate["group_contrast"].startswith("fail (top mean ")
-    assert gate["overall"] == "fail — CardScore is not shown predictive"
+    assert gate["overall"] == "fail - CardScore is not shown predictive"
 
 
 def test_gate_not_evaluated_below_min_n(tmp_path):
@@ -229,7 +229,7 @@ def test_cli_json_and_out_two_files(tmp_path, capsys):
     assert printed == written
     assert printed["pooled_measured_swaps"] == 5
     assert printed["gate"]["overall"] == (
-        "pass — CardScore is predictive per policy")
+        "pass - CardScore is predictive per policy")
 
 
 def test_cli_human_output(tmp_path, capsys):
@@ -240,7 +240,7 @@ def test_cli_human_output(tmp_path, capsys):
     assert "arm_b.json: 2 measured / 0 skipped swaps" in out
     assert "pooled n: 5 measured swaps (top 3 / bottom 2)" in out
     assert "pooled spearman: rho +0.947" in out
-    assert "gate[overall]: pass — CardScore is predictive per policy" in out
+    assert "gate[overall]: pass - CardScore is predictive per policy" in out
     assert "gate policy: pre-registered 2026-08-01" in out
     assert "multiple testing: one pre-registered test family" in out
 

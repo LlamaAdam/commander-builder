@@ -266,7 +266,7 @@ def create_app(
             if _forge_info.is_stale:
                 print(
                     f"[startup] WARN: Forge jar {_forge_info.version} is "
-                    f"{age_str} — consider updating from "
+                    f"{age_str} - consider updating from "
                     f"github.com/Card-Forge/forge/releases",
                     flush=True,
                 )
@@ -340,7 +340,7 @@ def create_app(
             return _jsonify({
                 "error": (
                     "Host header must be 127.0.0.1 / localhost / [::1] "
-                    "(with an optional port) — this server is "
+                    "(with an optional port) - this server is "
                     "loopback-only"
                 ),
                 "received": _request.host or None,

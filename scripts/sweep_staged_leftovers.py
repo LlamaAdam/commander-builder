@@ -43,7 +43,7 @@ def main(argv=None) -> int:
         print(f"{verb} {p.name}")
         if args.delete:
             p.unlink()
-    tail = "" if args.delete else " (dry run — pass --delete to remove)"
+    tail = "" if args.delete else " (dry run - pass --delete to remove)"
     print(f"{len(hits)} staged leftover(s){tail}")
     return 0
 

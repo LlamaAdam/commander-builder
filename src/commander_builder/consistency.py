@@ -1022,7 +1022,7 @@ def format_consistency_report(stats: Optional[dict]) -> str:
     """
     if not stats:
         return (
-            "Consistency: unavailable — the deck is empty or card data "
+            "Consistency: unavailable - the deck is empty or card data "
             "could not be resolved for a majority of its lines."
         )
     lines = []
@@ -1051,7 +1051,7 @@ def format_consistency_report(stats: Optional[dict]) -> str:
     )
     if stats.get("lookup_failures"):
         lines.append(
-            f"  note: {stats['lookup_failures']} card line(s) unresolved — "
+            f"  note: {stats['lookup_failures']} card line(s) unresolved - "
             "simulated as non-land spells, so these numbers read low."
         )
     lines.append("")

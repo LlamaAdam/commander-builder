@@ -233,7 +233,7 @@ def _store_import_primer(target: Path, deck_json: Optional[dict],
         print(f"[import] WARN: {warning}", file=sys.stderr, flush=True)
         return {"action": "error", "path": None, "words": 0, "warning": warning}
     if outcome.action == "refused":
-        warning = f"primer sidecar NOT written — {outcome.reason}"
+        warning = f"primer sidecar NOT written - {outcome.reason}"
         print(f"[import] WARN: {warning}", file=sys.stderr, flush=True)
     words = 0
     if outcome.path is not None and outcome.action != "refused":
@@ -397,7 +397,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             if not _has_main_section(new_text):
                 return jsonify({
                     "error": (
-                        "deck text has no [Main] section — refusing to "
+                        "deck text has no [Main] section - refusing to "
                         "overwrite the deck with what looks like a "
                         "partial paste"
                     ),
@@ -924,7 +924,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         MAX_BULK_URLS = 50
         if len(urls) > MAX_BULK_URLS:
             return jsonify({
-                "error": f"too many urls — max {MAX_BULK_URLS} per request",
+                "error": f"too many urls - max {MAX_BULK_URLS} per request",
                 "received": len(urls),
             }), 400
 

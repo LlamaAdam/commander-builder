@@ -322,9 +322,9 @@ def test_flow_reports_for_both_versions(tmp_path):
         "[USER] Miku Current [B3].dck", "Filler Ezuri 1 [B3].dck", logs,
         deck_dir=tmp_path / "no-decks", max_cards=5)
     assert "== FLOW REPORT BEGIN (old: [USER] Miku Current [B3]) ==" in text
-    assert "Flow report — Ai(0)-[USER] Miku Current [B3]" in text
+    assert "Flow report - Ai(0)-[USER] Miku Current [B3]" in text
     assert "== FLOW REPORT BEGIN (new: Filler Ezuri 1 [B3]) ==" in text
-    assert "Flow report — Ai(0)-Filler Ezuri 1 [B3]" in text
+    assert "Flow report - Ai(0)-Filler Ezuri 1 [B3]" in text
     assert text.rstrip().endswith("== FLOW REPORT END (new) ==")
 
 

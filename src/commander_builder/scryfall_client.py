@@ -187,7 +187,7 @@ def format_card_for_display(name: str) -> str:
         pt = f"   {power}/{toughness}"
 
     oracle = (card.get("oracle_text") or "").rstrip()
-    color_id = "".join(card.get("color_identity") or []) or "—"
+    color_id = "".join(card.get("color_identity") or []) or "-"
     cmc = card.get("cmc")
     cmc_s = f"{cmc:g}" if isinstance(cmc, (int, float)) else "?"
 

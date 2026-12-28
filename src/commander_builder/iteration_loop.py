@@ -190,7 +190,7 @@ def propose_then_iterate(
     new_path = DECK_DIR / new_deck_filename
     if not old_path.exists():
         raise FileNotFoundError(
-            f"old deck not found: {old_path} — auto-propose needs the "
+            f"old deck not found: {old_path} - auto-propose needs the "
             f"baseline deck to audit and apply the proposal to."
         )
     if new_path.exists():
@@ -309,7 +309,7 @@ def run_one_iteration(
             f"sim produced no attributed games "
             f"({cmp_report.failed_pods}/{cmp_report.pods_planned or len(cmp_report.pods)} "
             f"pod(s) failed, {cmp_report.excluded_games} unattributed game(s) "
-            f"discarded) — no empirical verdict recorded"
+            f"discarded) - no empirical verdict recorded"
         )
         print(f"WARNING: {reason}", flush=True)
         verdict = Verdict(
@@ -495,7 +495,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             filler_pairs=args.filler_pairs,
         )
 
-    print(f"\nIteration #{result.iteration_id} — verdict: {result.verdict.label} "
+    print(f"\nIteration #{result.iteration_id} - verdict: {result.verdict.label} "
           f"(confidence {result.verdict.confidence:.2f}, source {result.verdict.source})")
     print(f"  Reasoning: {result.verdict.reasoning}")
     if result.verdict.lessons:

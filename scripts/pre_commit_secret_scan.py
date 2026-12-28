@@ -292,7 +292,7 @@ def scan_path(path: Path, allowlist: Set[str]) -> List[Finding]:
         sys.stderr.write(
             f"secret-scan WARNING: path not found, skipping: {path}\n"
             "  (expected for deleted files; anything else may mean the "
-            "hook mangled a filename — spaces/brackets need -z/--staged)\n"
+            "hook mangled a filename - spaces/brackets need -z/--staged)\n"
         )
         return []
     if _should_skip_path(path):
@@ -491,7 +491,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sys.stderr.write(f"  {fingerprint(f)}\n")
     sys.stderr.write(
         "\nIf this is a real secret: rotate it immediately (see "
-        "docs/SECRETS.md) — do NOT just delete the file and re-commit.\n"
+        "docs/SECRETS.md) - do NOT just delete the file and re-commit.\n"
     )
     return 1
 

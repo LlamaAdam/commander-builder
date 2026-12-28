@@ -676,7 +676,7 @@ def win_routes_for_cards(
         verdict = "unknown"
         notes.append(
             f"card text readable for {coverage:.0%} of the deck (needs "
-            f"{MIN_ORACLE_COVERAGE:.0%}) — routes other than known kill "
+            f"{MIN_ORACLE_COVERAGE:.0%}) - routes other than known kill "
             "combos could not be checked")
     elif routes:
         verdict = "thin"
@@ -692,7 +692,7 @@ def win_routes_for_cards(
     lock = sig["lock"]
     if oracle_ok and len(lock) >= MIN_STAX_CARDS and verdict in ("thin", "none"):
         notes.append(
-            f"{len(lock)} lock pieces and no closer that clears its bar — a "
+            f"{len(lock)} lock pieces and no closer that clears its bar - a "
             "lock is not a win route; it still needs one of the nine to end "
             "the game")
 
@@ -733,7 +733,7 @@ def _wide_route(sig: dict[str, list[str]]) -> Optional[WinRoute]:
         return WinRoute(
             "combat_wide", "thin", pieces, strength=len(tokens),
             bar=WIDE_TOKEN_MAKERS_BAR,
-            note=(f"{len(tokens)} token makers and no anthem or overrun — "
+            note=(f"{len(tokens)} token makers and no anthem or overrun - "
                   "a wide board with no card that makes it lethal"))
     return None
 
@@ -783,7 +783,7 @@ def _combo_route(kills: list[dict], loops: list[dict], commanders: set[str],
         hint = "; ".join(OUTLET_HINTS.get(n, n) for n in needs[:3])
         if oracle_ok:
             note = (f"engine present, kill not recognised: {len(loops)} loop(s) "
-                    "with no outlet this tool recognises — it cannot see the "
+                    "with no outlet this tool recognises - it cannot see the "
                     f"last step (would count: {hint})")
         else:
             note = (f"{len(loops)} loop(s) found, but the card text needed to "
@@ -855,7 +855,7 @@ def _candidates(sig: dict[str, list[str]], commanders: set[str],
                     "produces": row["produces"], "bracket_floor": floor,
                     "text": (f"combo: add {row['missing']} to "
                              f"{' + '.join(have_cards)} ({row['produces']})"
-                             + (f" — would floor the deck at bracket {floor}"
+                             + (f" - would floor the deck at bracket {floor}"
                                 if floor else ""))})
     return out
 
@@ -919,7 +919,7 @@ def summarize(wr: WinRoutes) -> str:
         return line
     if wr.verdict == "thin":
         return ("thin: " + ", ".join(thin) + " found, but nothing clears its "
-                "bar — one removal or one missing card away from no closer")
+                "bar - one removal or one missing card away from no closer")
     if wr.verdict == "none":
         return ("no closer detected: no combo kill, alternate win, drain, "
                 "burn, poison, mill or combat plan found")
@@ -958,7 +958,7 @@ def improve_flag(wr: WinRoutes, *, max_bracket: Optional[int] = None) -> Optiona
     cands = candidate_lines(wr, max_bracket=max_bracket, limit=4)
     tail = ("; candidates: " + " | ".join(cands)) if cands else \
         "; no near candidates in the current list"
-    return (f"[win-routes] {head}{tail}. Nothing was added — choosing a "
+    return (f"[win-routes] {head}{tail}. Nothing was added - choosing a "
             "win condition is yours.")
 
 

@@ -299,7 +299,7 @@ def make_meta_blueprint(
                 if needs_migration_note:
                     f.write(
                         f"--- {ts} [migration] this log moved here from "
-                        f"{legacy_js_error_log} — earlier entries are "
+                        f"{legacy_js_error_log} - earlier entries are "
                         f"still in that file (left in place, not moved)\n"
                     )
                 f.write(f"--- {ts} [{kind}] {url}\n")

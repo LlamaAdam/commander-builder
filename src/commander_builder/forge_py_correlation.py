@@ -400,11 +400,11 @@ def _cli_main(argv: Optional[list[str]] = None) -> int:
           f"({summary['agree']} / {summary['agree'] + summary['disagree']} valid pairs)")
     print(f"Errors:          {summary['errors']}")
     if summary["pearson_r"] is not None:
-        gate = "✓ ≥ 0.90" if summary["pearson_r"] >= 0.90 else "below 0.90 gate"
+        gate = "ok >= 0.90" if summary["pearson_r"] >= 0.90 else "below 0.90 gate"
         print(f"Pearson r:       {summary['pearson_r']:+.3f} "
               f"(n={summary['pearson_n']}, {gate})")
     else:
-        print(f"Pearson r:       n/a (need ≥2 valid rows with variance)")
+        print(f"Pearson r:       n/a (need >=2 valid rows with variance)")
     if summary["rows"] < 30:
         print()
         print("(Need ~30+ rows before per-archetype Pearson r is meaningful;")

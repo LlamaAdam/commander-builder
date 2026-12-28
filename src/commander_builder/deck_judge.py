@@ -666,7 +666,7 @@ def render_report(report: JudgeReport, deck_a: Path, deck_b: Path) -> str:
     is what keeps it legible as six opinions.
     """
     lines: list[str] = [
-        "Deck judge — blinded panel of "
+        "Deck judge - blinded panel of "
         f"{report.panel_size} ({report.per_order} per presentation order)",
         "",
         f"  deck A: {deck_a.name}",
@@ -682,7 +682,7 @@ def render_report(report: JudgeReport, deck_a: Path, deck_b: Path) -> str:
     ]
     if report.discarded:
         lines.append(
-            f"  discarded: {report.discarded} judgment(s) — see below"
+            f"  discarded: {report.discarded} judgment(s) - see below"
         )
     lines.append(f"  order flip: {'YES' if report.order_flip else 'no'}")
     # Printed with its REASON, never as a bare word: "staple_ward" alone
@@ -704,7 +704,7 @@ def render_report(report: JudgeReport, deck_a: Path, deck_b: Path) -> str:
     for j in report.judgments:
         if not j.valid:
             lines.append(
-                f"    [{j.index}] order {j.order}: DISCARDED — {j.error}"
+                f"    [{j.index}] order {j.order}: DISCARDED - {j.error}"
             )
             continue
         pick = {"a": "deck A", "b": "deck B"}.get(j.preferred_deck, "neither")

@@ -71,7 +71,7 @@ def _format_sim_summary(sim_report: Optional[dict]) -> str:
         winner = sim_report.get("winner", "?")
         margin = sim_report.get("margin", 0)
         return (
-            f"**Head-to-head**: OLD {old_w} – {new_w} NEW over {total} games "
+            f"**Head-to-head**: OLD {old_w} - {new_w} NEW over {total} games "
             f"({draws} draws). Winner: **{winner}** (margin {margin})."
         )
     if "user_wins" in sim_report:
@@ -84,17 +84,17 @@ def _format_sim_summary(sim_report: Optional[dict]) -> str:
 
 
 def _verdict_badge(verdict: str) -> str:
-    """Markdown badge for the verdict label. Uses Unicode arrows so the
-    output works in any markdown viewer."""
+    """Markdown badge for the verdict label. Plain ASCII markers so the
+    output prints on any console and in any markdown viewer."""
     badges = {
-        "kept": "↑ KEPT",
-        "reverted": "↓ REVERTED",
-        "neutral": "→ NEUTRAL",
+        "kept": "+ KEPT",
+        "reverted": "- REVERTED",
+        "neutral": "= NEUTRAL",
         # Reader migrated for R3 C-01 (2026-09-03): the analyst writer
         # now emits the schema's 'inconclusive' for sub-floor sims, so
         # commander-history renders it as a label rather than "? ...".
         "inconclusive": "~ INCONCLUSIVE",
-        "pending": "… PENDING",
+        "pending": "... PENDING",
     }
     return badges.get(verdict, f"? {verdict.upper()}")
 
@@ -102,7 +102,7 @@ def _verdict_badge(verdict: str) -> str:
 def render_iteration(it: Iteration, position: int, total: int) -> str:
     """Render one iteration as a Markdown section."""
     lines: list[str] = []
-    header = f"## Iteration {position}/{total} — #{it.id}"
+    header = f"## Iteration {position}/{total} - #{it.id}"
     if it.audit_version:
         header += f" (audit {it.audit_version})"
     lines.append(header)
@@ -115,12 +115,12 @@ def render_iteration(it: Iteration, position: int, total: int) -> str:
     meta_bits.append(_verdict_badge(it.verdict))
     if it.win_rate_old is not None and it.win_rate_new is not None:
         meta_bits.append(
-            f"win rate: {it.win_rate_old:.0%} → {it.win_rate_new:.0%}"
+            f"win rate: {it.win_rate_old:.0%} -> {it.win_rate_new:.0%}"
         )
     if it.margin is not None:
         sign = "+" if it.margin > 0 else ""
         meta_bits.append(f"margin: {sign}{it.margin}")
-    lines.append(" • ".join(meta_bits))
+    lines.append(" | ".join(meta_bits))
     lines.append("")
 
     # Rationale.
@@ -188,7 +188,7 @@ def render_deck_history(
         ]
         lines.append(
             f"**Measurement eras**: {', '.join(era_parts)} "
-            f"— verdicts are only comparable within an era "
+            f"- verdicts are only comparable within an era "
             f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested)"
         )
     # 2026-12-20 (BR-D1): same idea for the two provenance stamps — the
@@ -238,7 +238,7 @@ def render_deck_history(
                 f"(incomparable win-rate denominators)"
             )
         lines.append(
-            f"**Win-rate trajectory**: {first_wr:.0%} → {last_wr:.0%} "
+            f"**Win-rate trajectory**: {first_wr:.0%} -> {last_wr:.0%} "
             f"({sign}{delta:.0%} over {len(measured)} measured iterations "
             f"in era {MIN_COMPARABLE_RATE_ERA}+{note})"
         )
@@ -246,7 +246,7 @@ def render_deck_history(
     elif excluded:
         # Refuse to print a number rather than print an incomparable one.
         lines.append(
-            f"**Win-rate trajectory**: not shown — all "
+            f"**Win-rate trajectory**: not shown - all "
             f"{len(excluded)} measured iteration"
             f"{'' if len(excluded) == 1 else 's'} predate era "
             f"{MIN_COMPARABLE_RATE_ERA} (or carry an unknown era), so "

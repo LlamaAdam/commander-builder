@@ -743,7 +743,7 @@ def format_lift_report(
         lines.append("  (no in-deck pair clears the support floor)")
     for p in pairs:
         lines.append(
-            f"  {p['card_a']} + {p['card_b']} — together in {p['co']} "
+            f"  {p['card_a']} + {p['card_b']} - together in {p['co']} "
             f"harvested decks (lift {p['lift']:.1f})"
         )
     cands = lift_candidates(matrix, deck_keys, bracket=bracket)
@@ -754,6 +754,6 @@ def format_lift_report(
     for c in cands:
         lines.append(
             f"  + {c['card']} (score {c['score']:.2f}, "
-            f"{c['n_pairs']} supporting pairs) — {c['rationale']}"
+            f"{c['n_pairs']} supporting pairs) - {c['rationale']}"
         )
     return "\n".join(lines)

@@ -931,7 +931,7 @@ def main(argv=None) -> int:
         src = "data/combos.json" if COMBO_DATA_PATH.exists() else "fallback list"
         print(f"combos found in {args.deck.name} (DB: {src}): {len(found)}")
         for c in found:
-            print(f"  • {' + '.join(c['cards'])}  =>  {c.get('produces','combo')}")
+            print(f"  - {' + '.join(c['cards'])}  =>  {c.get('produces','combo')}")
         return 0
     p.print_help()
     return 1

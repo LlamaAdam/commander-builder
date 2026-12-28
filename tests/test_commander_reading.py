@@ -295,7 +295,7 @@ def test_counter_and_type_commanders():
 def test_ledger_text_fills_the_oracle_vs_commander_cell():
     reading = _deck(BATCH1)
     assert cr.ledger_text(reading.get("Parallel Lives")) == (
-        "engine — multiplier: multiplies the tokens the commander makes")
+        "engine - multiplier: multiplies the tokens the commander makes")
     assert cr.ledger_text(reading.get("Sol Ring")) == "no interaction read"
     assert cr.ledger_text(None) == ""
     assert cr.ledger_text(cr.CardReading("X", "unknown")) == ""
@@ -336,8 +336,8 @@ def test_cli_text_and_json(capsys):
     args = [str(BATCH1), "--oracle-json", str(MIKU_ORACLE), "--cache-only"]
     assert cr.main(args + ["--card", "Boon Reflection", "--card", "Omnipresence"]) == 0
     out = capsys.readouterr().out
-    assert "Commander reading — Trostani, Selesnya's Voice" in out
-    assert "Boon Reflection: engine — multiplier: multiplies the life the commander makes" in out
+    assert "Commander reading - Trostani, Selesnya's Voice" in out
+    assert "Boon Reflection: engine - multiplier: multiplies the life the commander makes" in out
     assert "Omnipresence: no interaction read" in out
     assert cr.main(args + ["--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
@@ -386,7 +386,7 @@ def test_judge_prompt_is_unchanged_without_the_opt_in(monkeypatch):
     block = jp._commander_reading_block(
         [TROSTANI], *jp.changed_cards(a, b)[:2], LOOKUP)
     assert block and on.replace(block, "") == off
-    assert "  - Boon Reflection: engine — multiplier: multiplies the life the commander makes" in on
+    assert "  - Boon Reflection: engine - multiplier: multiplies the life the commander makes" in on
     assert "  - Omnipresence: no interaction read" in on
     assert "  - Exalted Sunborn: engine" in on
     # Blinding: the block names positions only, never a file or deck name.

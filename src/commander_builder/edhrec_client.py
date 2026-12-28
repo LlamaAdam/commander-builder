@@ -353,7 +353,7 @@ def _http_get_text_with_retry(
         )
         print(
             f"[edhrec] retry {attempt + 1}/{max_retries} "
-            f"after {reason} — sleeping {delay:.1f}s",
+            f"after {reason} - sleeping {delay:.1f}s",
             file=sys.stderr, flush=True,
         )
         time.sleep(delay)
@@ -387,7 +387,7 @@ def _try_fetch_page_payload(path: str) -> Optional[tuple[dict, int]]:
         # seam, not a terminal failure, so log at info-ish volume — the
         # HTML path emits the loud warnings if IT also fails.
         print(
-            f"[edhrec] json-api fetch failed for {path!r} ({exc!r}) — "
+            f"[edhrec] json-api fetch failed for {path!r} ({exc!r}) - "
             "falling back to the HTML scrape",
             file=sys.stderr, flush=True,
         )
@@ -654,7 +654,7 @@ def _warn_empty_parse(kind: str, ident: str) -> None:
     """
     print(
         f"[edhrec] WARNING: {kind} {ident!r} fetched OK but contained no "
-        "card data — EDHREC returned a page with no usable __NEXT_DATA__ "
+        "card data - EDHREC returned a page with no usable __NEXT_DATA__ "
         "(possibly a bot-challenge page, redirect interstitial, or schema "
         "change). Result NOT cached; will retry next run.",
         file=sys.stderr, flush=True,
@@ -708,7 +708,7 @@ def fetch_top_cards(
         # not be silently converted into "no top cards".
         print(
             f"[edhrec] WARNING: top-cards fetch failed for {slug!r} "
-            f"({exc!r}) — continuing without trending signal",
+            f"({exc!r}) - continuing without trending signal",
             file=sys.stderr, flush=True,
         )
         return []
@@ -735,7 +735,7 @@ def fetch_top_cards(
     if not cards:
         print(
             f"[edhrec] WARNING: top-cards page {slug!r} fetched OK but "
-            "contained no recognizable cardlists — bad slug or JSON "
+            "contained no recognizable cardlists - bad slug or JSON "
             "schema change. Result NOT cached; will retry next run.",
             file=sys.stderr, flush=True,
         )
@@ -788,7 +788,7 @@ def fetch_top_commanders(
         # disconnects, ValueError covers non-JSON challenge pages.
         print(
             f"[edhrec] WARNING: top-commanders fetch failed for {slug!r} "
-            f"({exc!r}) — continuing without commander ranking",
+            f"({exc!r}) - continuing without commander ranking",
             file=sys.stderr, flush=True,
         )
         return []
@@ -809,7 +809,7 @@ def fetch_top_commanders(
     if not commanders:
         print(
             f"[edhrec] WARNING: top-commanders page {slug!r} fetched OK but "
-            "contained no recognizable cardlists — bad slug or JSON "
+            "contained no recognizable cardlists - bad slug or JSON "
             "schema change. Result NOT cached; will retry next run.",
             file=sys.stderr, flush=True,
         )
@@ -830,14 +830,14 @@ def top_main(argv=None) -> int:
     p = argparse.ArgumentParser(
         prog="commander-top",
         description="EDHREC top cards by time window (year/month/week) or "
-                    "card type (creatures/instants/lands/…).")
+                    "card type (creatures/instants/lands/...).")
     p.add_argument("slug", nargs="?", default="year",
                    help="year (past 2yr) | month | week | a card type. Default year.")
     p.add_argument("--limit", type=int, default=25)
     args = p.parse_args(argv)
     cards = fetch_top_cards(args.slug)
     if not cards:
-        print(f"(no top cards for {args.slug!r} — bad slug or network)")
+        print(f"(no top cards for {args.slug!r} - bad slug or network)")
         return 1
     print(f"EDHREC top cards [{args.slug}] (by deck count):")
     for i, c in enumerate(cards[:args.limit], 1):
@@ -929,7 +929,7 @@ def fetch_commander_page(
         # enough (exception repr) to be diagnosable from the server log.
         print(
             f"[edhrec] WARNING: commander-page fetch failed for {slug!r} "
-            f"({exc!r}) — continuing without EDHREC signal",
+            f"({exc!r}) - continuing without EDHREC signal",
             file=sys.stderr, flush=True,
         )
         return None
@@ -1089,7 +1089,7 @@ def fetch_salt_list(
         # programming errors like the old blanket ``except Exception``
         # did.
         print(
-            f"[edhrec] WARNING: salt-list fetch failed ({exc!r}) — "
+            f"[edhrec] WARNING: salt-list fetch failed ({exc!r}) - "
             "continuing without salt scores",
             file=sys.stderr, flush=True,
         )
@@ -1199,7 +1199,7 @@ def fetch_tag_page(
         # instead of masquerading as "EDHREC unavailable".
         print(
             f"[edhrec] WARNING: tag-page fetch failed for {safe_slug!r} "
-            f"({exc!r}) — continuing without tag signal",
+            f"({exc!r}) - continuing without tag signal",
             file=sys.stderr, flush=True,
         )
         return None
@@ -1544,7 +1544,7 @@ class AverageDeck:
             # Non-basics keep qty=1 (singleton format).
             mainboard[f"main-{i}"] = entry
         return {
-            "name": f"EDHREC Average — {self.commander_name}"
+            "name": f"EDHREC Average - {self.commander_name}"
                     + (f" ({self.bracket_slug})" if self.bracket_slug else "")
                     + (f"/{self.budget_slug}" if self.budget_slug else ""),
             "publicId": None,  # Not a Moxfield deck.
@@ -1736,7 +1736,7 @@ def fetch_average_deck(
         # disconnects from resp.read(); programming errors propagate.
         print(
             f"[edhrec] WARNING: average-deck fetch failed for {url!r} "
-            f"({exc!r}) — continuing without average-deck signal",
+            f"({exc!r}) - continuing without average-deck signal",
             flush=True,
         )
         return None

@@ -392,7 +392,7 @@ def _analyze_rows(paired: list) -> dict:
 def _render_no_data(collected: dict) -> str:
     """The honest empty state. No table — see the module docstring."""
     lines = [
-        "FP-016 Phase 2 — instrument agreement: NO DATA YET.",
+        "FP-016 Phase 2 - instrument agreement: NO DATA YET.",
         "",
         f"  rows in the knowledge log:        {collected['rows_total']}",
         f"  rows with a sim verdict only:     {collected['simmed_only']}",
@@ -415,7 +415,7 @@ def _render_no_data(collected: dict) -> str:
         # changes nothing about the answer — it is still NOT COMPUTED —
         # but it changes WHY, and the difference is the whole point: G3 is
         # now waiting for data rather than waiting for an implementation.
-        "  G3 consensus bias    NOT COMPUTED — no pairings are labeled yet",
+        "  G3 consensus bias    NOT COMPUTED - no pairings are labeled yet",
         f"                       (needs >= {G3_MIN_PER_ARM} in each arm).",
         f"                       rule: {G3_RULE}",
         "",
@@ -427,7 +427,7 @@ def _render_no_data(collected: dict) -> str:
 def _render(collected: dict, stats: dict) -> str:
     n = stats["n"]
     lines = [
-        "FP-016 Phase 2 — instrument agreement (sim verdict vs judge opinion)",
+        "FP-016 Phase 2 - instrument agreement (sim verdict vs judge opinion)",
         "",
         f"  paired rows: {n}"
         + ("" if stats["sample_reached"]
@@ -440,15 +440,15 @@ def _render(collected: dict, stats: dict) -> str:
         f"  ({stats['agreement_rate']:.0%}) over pairings both instruments "
         f"decided",
         f"  undecided (either side inconclusive): {stats['undecided']}"
-        f"  — of which both inconclusive: {stats['both_inconclusive']} "
+        f"  - of which both inconclusive: {stats['both_inconclusive']} "
         f"(not counted as agreement)",
         "  prompt versions: " + ", ".join(
             f"{v} x{c}" for v, c in sorted(stats["by_prompt_version"].items())
-        ) + ("   (MIXED — the pooled gates below are INFORMATIONAL; "
+        ) + ("   (MIXED - the pooled gates below are INFORMATIONAL; "
              "the per-version block is the read)"
              if stats.get("pooled_informational") else ""),
         "",
-        "  Agreement table — rows: sim verdict, columns: judge opinion",
+        "  Agreement table - rows: sim verdict, columns: judge opinion",
     ]
     header = "    " + "sim \\ judge".ljust(14) + "".join(
         v.ljust(14) for v in VERDICTS
@@ -462,7 +462,7 @@ def _render(collected: dict, stats: dict) -> str:
         lines.append("    " + sim.ljust(14) + cells)
     lines += [
         "",
-        "  Pre-registered kill criteria (FP-016 §7, declared 2026-08-17):",
+        "  Pre-registered kill criteria (FP-016 section 7, declared 2026-08-17):",
         f"    G1 self-consistency  order-flip {stats['g1_order_flips']}/{n} "
         f"({stats['g1_order_flip_rate']:.0%}) vs >{G1_ORDER_FLIP_MAX:.0%} "
         f"=> {'FAILED' if stats['g1_failed'] else 'passing'}",
@@ -478,7 +478,7 @@ def _render(collected: dict, stats: dict) -> str:
         else "passing" if stats["g3_computed"]
         else "NOT COMPUTED"
     )
-    lines.append(f"    G3 consensus bias    {g3_state} — {stats['g3_reason']}")
+    lines.append(f"    G3 consensus bias    {g3_state} - {stats['g3_reason']}")
     lines.append(f"                         rule: {stats['g3_rule']}")
     labeled = stats["g3_labeled"]
     lines.append(
@@ -489,7 +489,7 @@ def _render(collected: dict, stats: dict) -> str:
     lines.append(
         "                         (staple-ward is membership in the "
         "universal-staples + Game Changers lists, a coarse proxy for "
-        "EDHREC inclusion% — G3 is an alarm, not a measurement of it.)"
+        "EDHREC inclusion% - G3 is an alarm, not a measurement of it.)"
     )
     # 2026-12-20 (BR-D1): say when the table pools provenance stamps,
     # and give the per-pilot read when more than one pilot is present.
@@ -521,7 +521,7 @@ def _render(collected: dict, stats: dict) -> str:
                 f"      G2 kept {vs['g2_kept']}/{vs['n']} "
                 f"({vs['g2_kept_rate']:.0%}) => "
                 f"{'FAILED' if vs['g2_failed'] else 'passing'}",
-                f"      G3 {g3} — {vs['g3_reason']}",
+                f"      G3 {g3} - {vs['g3_reason']}",
             ]
     lines += [
         "",

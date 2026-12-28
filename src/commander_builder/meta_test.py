@@ -609,7 +609,7 @@ def run_meta_test(
     # (all comparisons failed/stubbed) — 0-of-0 would be noise.
     if counted_pods:
         print(
-            f"\nNOTE: seat balance — user deck took seat 1 (on the play) "
+            f"\nNOTE: seat balance - user deck took seat 1 (on the play) "
             f"in {user_seat1_pods} of {counted_pods} head-to-head pod(s) "
             f"across {len(refs)} reference(s).",
             flush=True,
@@ -680,14 +680,14 @@ def _min_significant_split(decisive: int,
 def format_report_text(report: MetaTestReport) -> str:
     lines = []
     lines.append("=" * 60)
-    lines.append(f" Meta-test — {report.user_deck}")
+    lines.append(f" Meta-test - {report.user_deck}")
     lines.append("=" * 60)
     lines.append(f"Bracket: B{report.bracket}")
     lines.append(f"References ({len(report.references)}):")
     for r in report.references:
         bracket_note = ""
         if r.bracket and r.bracket != report.bracket:
-            bracket_note = f"  ⚠ BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
+            bracket_note = f"  ! BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
         lines.append(f"  - [{r.source}] {r.name}  ({len(r.main_cards)} main cards){bracket_note}")
     lines.append("")
     rec = report.user_record
@@ -726,7 +726,7 @@ def format_report_text(report: MetaTestReport) -> str:
                      "is more 'cards you might add' than 'must-haves'.")
     elif significant and rec["user_wins"] < rec["user_losses"]:
         lines.append("=> The references BEAT your deck. The 'must-add' list "
-                     "below is concrete signal — those cards are in both "
+                     "below is concrete signal - those cards are in both "
                      "winning decks and missing from yours.")
     elif decisive > 0:
         need_k = _min_significant_split(decisive)
@@ -734,7 +734,7 @@ def format_report_text(report: MetaTestReport) -> str:
             need = f"need ~{need_k}-{decisive - need_k} for significance"
         else:
             need = (f"even {decisive}-0 wouldn't be significant; run more "
-                    f"games — 6+ decisive at minimum")
+                    f"games - 6+ decisive at minimum")
         lines.append(
             f"=> {rec['user_wins']}-{rec['user_losses']} is not "
             f"statistically distinguishable over {decisive} decisive games "
@@ -806,7 +806,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     # Faster shakedown runs (~3-5 min per reference). Bump to 5+ for real
     # signal once the workflow is stable.
     p.add_argument("--games", type=int, default=2,
-                   help="Games per comparison (default 2 — fast iteration; "
+                   help="Games per comparison (default 2 - fast iteration; "
                         "use 5+ for real signal once workflow is stable).")
     p.add_argument("--filler-pairs", type=int, default=1,
                    help="Filler pair pods per comparison (default 1; "

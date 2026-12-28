@@ -183,7 +183,7 @@ def _call_with_retry(
                  else base_delay * (2 ** attempt))
         print(
             f"[oracle] retry {attempt + 1}/{max_retries} for {label!r} "
-            f"after HTTP {last_exc.code} — sleeping {delay:.1f}s",
+            f"after HTTP {last_exc.code} - sleeping {delay:.1f}s",
             file=sys.stderr, flush=True,
         )
         sleep(delay)
@@ -242,7 +242,7 @@ def bulk_refresh(
             # loudly and move on — do NOT kill the run.
             print(
                 f"[oracle] giving up on {name!r}: HTTP {exc.code} "
-                f"persisted past {MAX_RETRIES} retries — continuing "
+                f"persisted past {MAX_RETRIES} retries - continuing "
                 f"with the next card",
                 file=sys.stderr, flush=True,
             )
@@ -257,7 +257,7 @@ def bulk_refresh(
             # the same "never raises" contract as the 429 path above.
             print(
                 f"[oracle] giving up on {name!r}: "
-                f"{type(exc).__name__}: {exc} — continuing with the "
+                f"{type(exc).__name__}: {exc} - continuing with the "
                 f"next card",
                 file=sys.stderr, flush=True,
             )
@@ -801,7 +801,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         description=(
             "Detect oracle-text drift (WotC errata) between cached "
             "snapshots and current Scryfall, and optionally rewrite stale "
-            "snapshots. Read-only by default — pass --write to persist."
+            "snapshots. Read-only by default - pass --write to persist."
         ),
     )
     src = p.add_mutually_exclusive_group(required=True)
@@ -877,7 +877,7 @@ def main(argv: Optional[list[str]] = None) -> int:
           f"{summary['skipped']} skipped (fresh), {summary['errors']} error(s).")
     for res in summary["results"]:
         if res.get("changed"):
-            flag = "✎ rewrote" if res.get("refreshed") else "≠ drifted"
+            flag = "+ rewrote" if res.get("refreshed") else "!= drifted"
             print(f"  {flag}: {res['name']}")
         elif res["status"] not in ("ok", "skipped_fresh"):
             print(f"  ! {res['status']}: {res['name']}")

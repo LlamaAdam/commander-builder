@@ -3,10 +3,10 @@ per-version filename stem onto the stable per-deck identity
 (R3 C-08, 2026-09-03).
 
 WHY: ``iteration_loop.resolve_deck_id`` read only ``Moxfield=<publicId>``
-and otherwise fell back to the RAW filename stem — and the two unattended
+and otherwise fell back to the RAW filename stem - and the two unattended
 writers (``_proposer_sim._log_auto_curate_iteration``, ``improve.
 _log_bandit_pull``) passed the NEW deck's stem, which gains `` v2``,
-`` v3`` … on every accepted round. So every hand-built deck and every
+`` v3`` ... on every accepted round. So every hand-built deck and every
 deck adopted through the Archidekt lane (``Archidekt=<id>`` /
 ``Source=archidekt``, no ``Moxfield=`` line) got a fresh ``deck_id`` per
 iteration: ``commander-history``, ``/api/verdict_breakdown``, the
@@ -15,7 +15,7 @@ judge-agreement joins all saw one-row "decks". ``deck_identity`` now
 keys new rows stably; this script brings the existing rows onto the same
 key so the per-deck surfaces see one deck again.
 
-WHAT IT CHANGES — ``deck_id`` only, and only on rows whose current id is
+WHAT IT CHANGES - ``deck_id`` only, and only on rows whose current id is
 FILENAME-SHAPED (a ``.dck`` extension, a ``[B<n>]`` suffix, or a `` v<N>``
 version): an explicit id (a Moxfield publicId, a test id, an already
 namespaced ``archidekt:<id>``) is never second-guessed. The new id is
@@ -23,14 +23,14 @@ what ``deck_identity.resolve_deck_id`` would produce today for the row's
 own ``deck_snapshot``: the snapshot's ``Moxfield=`` publicId, else its
 ``Archidekt=`` id under the ``archidekt:`` namespace, else the
 version-stripped stem of the current id. No measurement column is read or
-written — this is a KEY repair, not a relabel — and ``parent_id`` is
+written - this is a KEY repair, not a relabel - and ``parent_id`` is
 deliberately left alone: the auto-curate writer's missing parents could
 only be re-threaded by guessing lineage from timestamps, and a guessed
 parent is worse than a NULL one (the chain is correct for new rows).
 
 Dry-run by default; pass ``--apply`` to write. Prints a per-row
 before/after table either way, following ``backfill_web_margins.py``.
-Idempotent — already-stable rows show up as no-ops.
+Idempotent - already-stable rows show up as no-ops.
 
 Usage:
     python scripts/backfill_deck_ids.py                # dry-run, default DB
@@ -115,7 +115,7 @@ def backfill(db_path: Path, apply: bool = False) -> dict:
 def print_report(summary: dict) -> None:
     """Human-readable per-row before/after table + totals."""
     mode = "APPLIED" if summary["applied"] else "DRY-RUN (pass --apply to write)"
-    print(f"backfill_deck_ids — {mode}")
+    print(f"backfill_deck_ids - {mode}")
     print("  scope: deck_id only, on rows whose deck_id is a filename / "
           "stem; explicit ids are never touched, parent_id is never touched")
     print(f"  scanned: {summary['scanned']}   "

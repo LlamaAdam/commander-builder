@@ -133,7 +133,7 @@ def redact_config(cfg: dict[str, Any]) -> dict[str, Any]:
             out[f"{key}_set"] = has
             if has:
                 s = str(val)
-                out[f"{key}_hint"] = ("…" + s[-4:]) if len(s) > 4 else "…"
+                out[f"{key}_hint"] = ("..." + s[-4:]) if len(s) > 4 else "..."
         elif key in cfg:
             out[key] = cfg[key]
     return out
@@ -171,7 +171,7 @@ def validate_update(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
             else:
                 errors.append(
                     f"{key}: does not look like a valid Anthropic API key "
-                    f"(expected 'sk-ant-…')"
+                    f"(expected 'sk-ant-...')"
                 )
             continue
 

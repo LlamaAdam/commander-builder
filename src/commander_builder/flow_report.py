@@ -551,7 +551,7 @@ def summarize(r: dict) -> list[str]:
     out: list[str] = []
     n = r["games"]
     if n < 5:
-        out.append(f"Only {n} game(s) — treat every line below as an anecdote, not a rate.")
+        out.append(f"Only {n} game(s) - treat every line below as an anecdote, not a rate.")
     for row in r["by_turn"]:
         if row["own_turn"] <= 5 and row["missed_land"]:
             held = row["missed_with_land_in_hand"]
@@ -589,7 +589,7 @@ def summarize(r: dict) -> list[str]:
             f"{x['name']} ({x['turns_held_castable']} turns)" for x in held) + ".")
     if r["drawn_never_cast"]:
         out.append(f"Drawn but never cast or played in any game: {len(r['drawn_never_cast'])} "
-                   f"card(s) — {', '.join(r['drawn_never_cast'][:8])}"
+                   f"card(s) - {', '.join(r['drawn_never_cast'][:8])}"
                    f"{', ...' if len(r['drawn_never_cast']) > 8 else ''}.")
     elif r["never_cast"] and not r["has_flow"]:
         out.append(f"{len(r['never_cast'])} card(s) in the list were never cast or played "
@@ -613,7 +613,7 @@ def render_text(r: dict, max_cards: int = 40) -> str:
         return f"flow report: {r['error']}"
     res = r["results"]
     lines = [
-        f"Flow report — {r['deck']}",
+        f"Flow report - {r['deck']}",
         f"games: {r['games']} ({r['complete_games']} complete)   wins: {res['wins']}   "
         f"losses: {res['losses']}   avg own turns: {_fmt(res['avg_own_turns'])}   "
         f"source: {'stock log + Flow lines' if r['has_flow'] else 'stock log only'}",
@@ -621,7 +621,7 @@ def render_text(r: dict, max_cards: int = 40) -> str:
     if res["loss_reasons"]:
         lines.append("lost because: " + "; ".join(f"{k} x{v}" for k, v in res["loss_reasons"].items()))
     if res.get("cut_off"):
-        lines.append(f"stopped by Forge's time limit: {res['cut_off']} game(s) — counted as neither "
+        lines.append(f"stopped by Forge's time limit: {res['cut_off']} game(s) - counted as neither "
                      "win nor loss (Forge logs every player as the winner of such a game)")
     m = r["mulligans"]
     lines.append(f"mulligans: {m['games_with_mulligan']} game(s); kept hand sizes {m['kept_sizes']}")
@@ -648,7 +648,7 @@ def render_text(r: dict, max_cards: int = 40) -> str:
     if r["clogged_turns"]:
         lines += ["", "Clogged turns"]
         lines += [f"  game {c['game'][1]} turn {c['own_turn']}: hand {c['hand']} "
-                  f"({c['spells_in_hand']} spells), {c['lands']} lands — {c['reason']}"
+                  f"({c['spells_in_hand']} spells), {c['lands']} lands - {c['reason']}"
                   for c in r["clogged_turns"]]
     lines += ["", "Cards (sorted by turns held while affordable; AI = struggle markers / script flag)",
               "  seen cast  T.seen T.cast held afford uses AI  card"]

@@ -359,7 +359,7 @@ def snapshot_staleness(
         return oldest, None
     as_of = datetime.now(timezone.utc) - timedelta(days=oldest)
     return oldest, (
-        f"Legality data as of {as_of:%Y-%m-%d} — the oldest card "
+        f"Legality data as of {as_of:%Y-%m-%d} - the oldest card "
         f"snapshot backing this verdict is {oldest:.0f} days old "
         f"(warning threshold {threshold_days:g}). Bans from newer B&R "
         f"windows may be invisible; run "
@@ -948,7 +948,7 @@ def _check_commanders(
         unverified.append(Violation(
             code=CODE_UNVERIFIED_COMMANDER,
             message=(
-                "Commander eligibility could not be verified — no card "
+                "Commander eligibility could not be verified - no card "
                 "data available."
             ),
             cards=tuple(unknown),
@@ -965,7 +965,7 @@ def _check_commanders(
             code=CODE_UNVERIFIED_PAIR,
             message=(
                 "Two commanders are listed but the partner pairing could "
-                "not be verified — no card data available."
+                "not be verified - no card data available."
             ),
             cards=tuple(names),
         ))
@@ -1039,7 +1039,7 @@ def _check_singleton(
             code=CODE_UNVERIFIED_SINGLETON,
             message=(
                 "Cards appear more than once but the singleton exemption "
-                "could not be verified — no card data available."
+                "could not be verified - no card data available."
             ),
             cards=tuple(unknown),
         ))
@@ -1077,7 +1077,7 @@ def _check_color_identity(
             unverified.append(Violation(
                 code=CODE_UNVERIFIED_COLOR_IDENTITY,
                 message=(
-                    "Color identity could not be checked — the commander's "
+                    "Color identity could not be checked - the commander's "
                     "identity is unknown."
                 ),
                 cards=(name,),
@@ -1112,7 +1112,7 @@ def _check_color_identity(
         unverified.append(Violation(
             code=CODE_UNVERIFIED_COLOR_IDENTITY,
             message=(
-                "Color identity could not be verified for these cards — "
+                "Color identity could not be verified for these cards - "
                 "no card data available."
             ),
             cards=tuple(unknown),
@@ -1143,7 +1143,7 @@ def _check_banned(
         unverified.append(Violation(
             code=CODE_UNVERIFIED_BANNED,
             message=(
-                "Ban status could not be verified — Scryfall commander "
+                "Ban status could not be verified - Scryfall commander "
                 "legality is unavailable for these cards."
             ),
             cards=scan.unverified,
