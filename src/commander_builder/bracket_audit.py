@@ -60,6 +60,7 @@ one answer.
 Core-layer module: no web imports.
 """
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import argparse
 import json
@@ -642,7 +643,7 @@ def audit_dir(deck_dirs: list[Path], *, online: bool = False,
         # By NAME, not by Path: WindowsPath compares case-folded, which put
         # "[USER] ..." ahead of "Hakbal ..." on Windows and after it on
         # Linux, so the same folder printed in two orders.
-        paths = sorted(deck_dir.glob("*.dck"), key=lambda p: p.name)
+        paths = sorted(list_deck_files(deck_dir), key=lambda p: p.name)
         if not mine:
             return paths
         keep = [p for p in paths if is_owner_deck(p.name)]

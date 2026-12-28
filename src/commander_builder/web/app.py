@@ -36,6 +36,7 @@ from ..forge_runner import detect_forge_version
 # default DB path is read at app-creation time — a from-import would freeze
 # the value at import time and bypass the test suite's isolation patch.
 from .. import knowledge_log as _knowledge_log
+from ..dck_utils import list_deck_files, sweep_stale_probes
 
 # Pure helpers extracted to ``_helpers.py`` as part of the
 # 2026-05-13 blueprint refactor (tier-3 issue #3.1). Re-exported
@@ -102,6 +103,10 @@ def _cleanup_stale_staged_files(
             deleted += 1
         except OSError:
             pass
+    # Probe decks a crashed search / bandit run left behind
+    # (``dck_utils.PROBE_TAG``). They have their own, much longer, age
+    # limit: a probe of a run that is still going must stay.
+    deleted += len(sweep_stale_probes(deck_dir))
     return deleted
 
 
@@ -170,7 +175,7 @@ def _list_decks(deck_dir: Path, user_only: bool = True) -> list[dict]:
     out: list[dict] = []
     import re as _re
     resolved_dir = deck_dir.resolve()
-    for p in sorted(deck_dir.glob("*.dck")):
+    for p in list_deck_files(deck_dir):
         # A symlink pointing OUTSIDE the deck dir is listed here but 404s
         # in ``_resolve_deck_path`` (R3 W-04, 2026-09-03): skip it so the
         # sidebar never offers a deck no route can open.
@@ -266,7 +271,7 @@ def create_app(
             if _forge_info.is_stale:
                 print(
                     f"[startup] WARN: Forge jar {_forge_info.version} is "
-                    f"{age_str} — consider updating from "
+                    f"{age_str} - consider updating from "
                     f"github.com/Card-Forge/forge/releases",
                     flush=True,
                 )
@@ -340,7 +345,7 @@ def create_app(
             return _jsonify({
                 "error": (
                     "Host header must be 127.0.0.1 / localhost / [::1] "
-                    "(with an optional port) — this server is "
+                    "(with an optional port) - this server is "
                     "loopback-only"
                 ),
                 "received": _request.host or None,

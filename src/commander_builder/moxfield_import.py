@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import Optional
 
 from .dck_meta import rewrite_name_to_stem, stamp_name_preserving_display
-from .dck_utils import read_deck_text
+from .dck_utils import list_deck_files, read_deck_text
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DECK_OUT_DIR = REPO_ROOT / "vendor" / "forge" / "userdata" / "decks" / "commander"
@@ -728,7 +728,7 @@ def _existing_moxfield_ids(
     a character class. Glob `*.dck` and filter by suffix instead."""
     suffix = f" [B{bracket}].dck" if bracket is not None else None
     groups: dict[str, list[Path]] = {}
-    for path in sorted(out_dir.glob("*.dck")):
+    for path in list_deck_files(out_dir):
         if suffix is not None and not path.name.endswith(suffix):
             continue
         if is_user is not None and _deck_role(path) != (

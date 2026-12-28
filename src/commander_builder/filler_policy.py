@@ -48,7 +48,9 @@ FILLER_EXCLUDED_PREFIXES: tuple[str, ...] = (
 
 def is_filler_eligible(deck_filename: str) -> bool:
     """False for any deck whose filename starts with an excluded prefix."""
-    return not deck_filename.startswith(FILLER_EXCLUDED_PREFIXES)
+    from .dck_utils import is_probe_name
+    return (not deck_filename.startswith(FILLER_EXCLUDED_PREFIXES)
+            and not is_probe_name(deck_filename))
 
 
 def partition_filler_candidates(

@@ -225,7 +225,7 @@ function renderIterationGraph(data) {
     // Card count + price (bottom)
     const priceLabel = n.price_usd != null
       ? `$${Number(n.price_usd).toFixed(0)}`
-      : "—";
+      : "-";
     g.appendChild(svgEl("text", {
       x: x + 10, y: y + _GRAPH_NODE_H - 10,
       "font-size": 11,

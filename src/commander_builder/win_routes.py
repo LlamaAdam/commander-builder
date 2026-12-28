@@ -58,6 +58,7 @@ HONEST LIMITS (carried from the research, not hidden):
   weight, not understood.
 """
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import math
 import re
@@ -1161,7 +1162,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     for raw in args.paths:
         path = Path(raw)
         if path.is_dir():
-            decks.extend(sorted(path.glob("*.dck")))
+            decks.extend(list_deck_files(path))
         elif path.is_file():
             decks.append(path)
         else:

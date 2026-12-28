@@ -81,7 +81,7 @@ test("a scripted SSE stream drives the progress phases and the final render", as
   // The final render replaces the progress paragraph; the stream is
   // replayed in one chunk, so assert on the END state and on the
   // request that produced it.
-  await expect(panel.locator("h3")).toHaveText("Audit — full proposed deck");
+  await expect(panel.locator("h3")).toHaveText("Audit - full proposed deck");
   await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
   await expect(panel).toContainText("Cultivate");
   expect(seen.urls).toHaveLength(1);

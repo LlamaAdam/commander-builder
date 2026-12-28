@@ -185,7 +185,7 @@
       } catch (err) {
         const status = err.message.match(/-> (\d+)/);
         const msg = status && status[1] === "400"
-          ? "Invalid search — please enter a card name."
+          ? "Invalid search - please enter a card name."
           : "Could not load library results. Please try again.";
         results.innerHTML = '<p class="muted" role="alert">' + msg + "</p>";
       }

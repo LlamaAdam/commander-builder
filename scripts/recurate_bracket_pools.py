@@ -53,6 +53,7 @@ from typing import Optional
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from commander_builder.atomic_io import atomic_write_text  # noqa: E402
+from commander_builder.dck_utils import list_deck_files  # noqa: E402
 from commander_builder.bracket_audit import (  # noqa: E402
     audit_deck,
     offline_game_changers,
@@ -141,7 +142,7 @@ def plan(deck_dir: Path, pool_dir: Path) -> dict:
                         "estimate_note": found["estimate_note"],
                         "target_pool_exists": min(found["floor"], 5) in pools,
                     })
-        for path in sorted(deck_dir.glob("*.dck")):
+        for path in list_deck_files(deck_dir):
             if not path.name.startswith(REFERENCE_PREFIXES):
                 continue
             found = audit_deck(path)

@@ -25,6 +25,7 @@ from pathlib import Path
 
 from commander_builder.forge_runner import VENDOR_FORGE, run_ab_simulation
 from commander_builder._proposer_sim import _pick_filler_decks
+from commander_builder.dck_utils import list_deck_files
 from commander_builder.web._helpers import _bracket_from_filename
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
@@ -39,7 +40,7 @@ def _build_controls(good_path: Path, n: int) -> list[Path]:
     from make_control_decks import make_do_nothing
     b = _bracket_from_filename(good_path.name) or 3
     # Borrow commanders from distinct [USER] decks for variety/legality.
-    srcs = [p for p in sorted(DECK_DIR.glob("[[]USER[]]*.dck"))
+    srcs = [p for p in list_deck_files(DECK_DIR, "[[]USER[]]*.dck")
             if " v2 " not in p.name and "-detune" not in p.name
             and "SPDET" not in p.name and p != good_path]
     out: list[Path] = []
@@ -63,7 +64,7 @@ def main(argv=None) -> int:
     if args.good:
         good = Path(args.good)
     else:
-        cand = [p for p in sorted(DECK_DIR.glob("[[]USER[]]*.dck"))
+        cand = [p for p in list_deck_files(DECK_DIR, "[[]USER[]]*.dck")
                 if " v2 " not in p.name and "-detune" not in p.name
                 and "SPDET" not in p.name]
         if not cand:

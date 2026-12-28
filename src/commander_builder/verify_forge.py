@@ -14,6 +14,7 @@ Or:
 """
 
 from __future__ import annotations
+from .dck_utils import list_deck_files
 
 import json
 import os
@@ -200,8 +201,8 @@ def list_decks(decks_dir: Path) -> tuple[list[Path], list[Path]]:
     """
     constructed_dir = decks_dir / "constructed"
     commander_dir = decks_dir / "commander"
-    constructed = sorted(constructed_dir.glob("*.dck")) if constructed_dir.is_dir() else []
-    commander = sorted(commander_dir.glob("*.dck")) if commander_dir.is_dir() else []
+    constructed = list_deck_files(constructed_dir) if constructed_dir.is_dir() else []
+    commander = list_deck_files(commander_dir) if commander_dir.is_dir() else []
     return constructed, commander
 
 

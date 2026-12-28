@@ -41,8 +41,8 @@ test("a [B3] deck holding fast mana is flagged by name in the banner", async ({
   const title = await banner
     .locator(".pill.warn", { hasText: "Game Changers" })
     .getAttribute("title");
-  expect(title).toContain("Gaea's Cradle — Permanent Fast Mana");
-  expect(title).toContain("Rhystic Study — Resource Advantage");
+  expect(title).toContain("Gaea's Cradle - Permanent Fast Mana");
+  expect(title).toContain("Rhystic Study - Resource Advantage");
 });
 
 test("a [B3] deck without fast mana shows no bracket breach", async ({
@@ -104,14 +104,14 @@ test("bracket pickers carry the 2026-12-14 names", async ({ page }) => {
   const labels = await page.evaluate(() =>
     [...document.querySelectorAll("select option")]
       .map((o) => o.textContent.trim())
-      .filter((t) => /^[1-5] — /.test(t)),
+      .filter((t) => /^[1-5] - /.test(t)),
   );
   expect(labels.length).toBeGreaterThan(0);
   expect(new Set(labels)).toEqual(new Set([
-    "1 — Exhibition",
-    "2 — Battlecruiser",
-    "3 — Clash",
-    "4 — High-Power",
-    "5 — Unlimited",
+    "1 - Exhibition",
+    "2 - Battlecruiser",
+    "3 - Clash",
+    "4 - High-Power",
+    "5 - Unlimited",
   ]));
 });
