@@ -123,22 +123,34 @@ def _is_valid_job_id(job_id) -> bool:
     return isinstance(job_id, str) and _JOB_ID_RE.fullmatch(job_id) is not None
 
 
-def _evict_finished_jobs_locked(now: Optional[float] = None) -> int:
-    """Drop finished jobs older than ``_JOB_RETENTION_SEC``. The caller
-    holds ``_SIM_JOBS_LOCK``. Returns how many were dropped."""
+def evict_finished_jobs(
+    jobs: dict, finished: dict, now: Optional[float] = None,
+) -> int:
+    """Drop finished jobs older than ``_JOB_RETENTION_SEC`` from ``jobs``.
+
+    ``finished`` maps job id to the monotonic time it reached a terminal
+    status. The caller holds the lock that guards both dicts. Shared with
+    the build-job registry in ``routes_decks``. Returns how many were
+    dropped."""
     now = time.monotonic() if now is None else now
     stale = [
-        job_id for job_id, finished in _SIM_JOBS_FINISHED.items()
-        if now - finished > _JOB_RETENTION_SEC
-        and (_SIM_JOBS.get(job_id) or {}).get("status") in _TERMINAL_STATUSES
+        job_id for job_id, when in finished.items()
+        if now - when > _JOB_RETENTION_SEC
+        and (jobs.get(job_id) or {}).get("status") in _TERMINAL_STATUSES
     ]
     for job_id in stale:
-        _SIM_JOBS.pop(job_id, None)
-        _SIM_JOBS_FINISHED.pop(job_id, None)
+        jobs.pop(job_id, None)
+        finished.pop(job_id, None)
     # A finish time whose job is gone (popped elsewhere) is just leftover.
-    for job_id in [j for j in _SIM_JOBS_FINISHED if j not in _SIM_JOBS]:
-        _SIM_JOBS_FINISHED.pop(job_id, None)
+    for job_id in [j for j in finished if j not in jobs]:
+        finished.pop(job_id, None)
     return len(stale)
+
+
+def note_job_finished(job_id: str, record: dict, finished: dict) -> None:
+    """Stamp the finish time the first time ``record`` is terminal."""
+    if record.get("status") in _TERMINAL_STATUSES:
+        finished.setdefault(job_id, time.monotonic())
 
 
 class SimExecutionError(Exception):
@@ -160,7 +172,7 @@ def _new_job() -> str:
     """
     job_id = uuid4().hex
     with _SIM_JOBS_LOCK:
-        _evict_finished_jobs_locked()
+        evict_finished_jobs(_SIM_JOBS, _SIM_JOBS_FINISHED)
         _SIM_JOBS[job_id] = {
             "status": "queued",
             # ISO-8601 UTC so a reloaded client can sort/age jobs.
@@ -182,8 +194,7 @@ def _set_job(job_id: str, **fields) -> None:
         rec = _SIM_JOBS.get(job_id)
         if rec is not None:
             rec.update(fields)
-            if rec.get("status") in _TERMINAL_STATUSES:
-                _SIM_JOBS_FINISHED.setdefault(job_id, time.monotonic())
+            note_job_finished(job_id, rec, _SIM_JOBS_FINISHED)
 
 
 def _get_job(job_id: str) -> Optional[dict]:

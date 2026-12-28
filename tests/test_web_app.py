@@ -8847,3 +8847,167 @@ def test_sim_job_registry_drops_finished_jobs_after_an_hour():
             for j in (done, failed, running, fresh):
                 routes_sim._SIM_JOBS.pop(j, None)
                 routes_sim._SIM_JOBS_FINISHED.pop(j, None)
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-28 web fixes: Archidekt URLs on deck_source and bulk_import, build
+# overwrite guard, build job registry eviction.
+# ---------------------------------------------------------------------------
+
+_ARCHIDEKT_URL = "https://archidekt.com/decks/24864897/hazel_demands_sacrifice"
+
+
+def test_deck_source_put_refuses_an_archidekt_url(client, deck_dir):
+    """An Archidekt URL used to be read as Moxfield id 24864897 and written
+    as ``Moxfield=24864897``, which then pointed verify_against_source at an
+    unrelated Moxfield deck."""
+    before = (deck_dir / "Alpha.dck").read_bytes()
+    resp = client.put("/api/deck_source?deck=Alpha",
+                      json={"moxfield_url": _ARCHIDEKT_URL})
+    assert resp.status_code == 400
+    assert "Archidekt" in resp.get_json()["error"]
+    assert (deck_dir / "Alpha.dck").read_bytes() == before
+    assert client.get("/api/deck_source?deck=Alpha").get_json()["moxfield_id"] is None
+
+
+def test_bulk_import_sends_an_archidekt_url_down_the_archidekt_lane(
+        client, deck_dir, monkeypatch):
+    """Pinned on the real Archidekt capture, like the single import test."""
+    import json as _json
+    raw = _json.loads((Path(__file__).parent / "fixtures" / "archidekt_deck_shape.json")
+                      .read_text(encoding="utf-8"))
+    calls = {"archidekt": [], "moxfield": []}
+    monkeypatch.setattr("commander_builder.archidekt_client.fetch_deck",
+                        lambda deck_id, **kw: (calls["archidekt"].append(deck_id), raw)[1])
+    monkeypatch.setattr("commander_builder.moxfield_import.fetch_deck",
+                        lambda public_id: (calls["moxfield"].append(public_id), {})[1])
+    monkeypatch.setattr("commander_builder.moxfield_import.time.sleep", lambda s: None)
+    # The capture carries no bracket, and the importer names such a deck
+    # "[B?]", which is not a legal filename on Windows. Pin the bracket so
+    # this test exercises the lane dispatch on every platform.
+    monkeypatch.setattr("commander_builder.moxfield_import.resolve_bracket",
+                        lambda deck_json: 3)
+    resp = client.post("/api/bulk_import", json={
+        "urls": [_ARCHIDEKT_URL, _ARCHIDEKT_URL]})
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert calls == {"archidekt": ["24864897"], "moxfield": []}
+    assert body["success_count"] == 1 and body["failure_count"] == 0
+    assert body["duplicate_count"] == 1           # the repeated URL
+    assert body["total"] == 2
+    written = Path(body["successes"][0]["path"])
+    assert written.parent == deck_dir and written.name.startswith("[USER]")
+    text = written.read_text(encoding="utf-8")
+    assert "Archidekt=24864897" in text and "Moxfield=" not in text
+
+
+def test_bulk_import_archidekt_failure_is_reported_per_url(client, monkeypatch):
+    def boom(deck_id, **kw):
+        raise RuntimeError("network is out")
+    monkeypatch.setattr("commander_builder.archidekt_client.fetch_deck", boom)
+    resp = client.post("/api/bulk_import", json={"urls": [_ARCHIDEKT_URL]})
+    assert resp.status_code == 502
+    body = resp.get_json()
+    assert body["failure_count"] == 1
+    assert body["failures"][0]["url"] == _ARCHIDEKT_URL
+
+
+def test_bulk_import_400_on_a_non_string_url(client):
+    resp = client.post("/api/bulk_import", json={"urls": ["a", 7]})
+    assert resp.status_code == 400
+
+
+def test_build_deck_409_when_the_deck_already_exists(client, deck_dir, monkeypatch):
+    """A build whose name and bracket match a deck on disk used to replace
+    that deck without a word. It is now refused unless the request says
+    ``overwrite: true``."""
+    _install_build_stub(monkeypatch)
+    first = client.post("/api/build_deck", json={
+        "commander": "Krenko, Mob Boss", "bracket": 3})
+    job = _wait_for_build(client, first.get_json()["job_id"], {"done", "failed"})
+    assert job["status"] == "done", job
+    target = deck_dir / job["result"]["filename"]
+    target.write_text(target.read_text(encoding="utf-8") + "1 Hand Edit\n",
+                      encoding="utf-8")
+
+    again = client.post("/api/build_deck", json={
+        "commander": "Krenko, Mob Boss", "bracket": 3})
+    assert again.status_code == 409, again.get_json()
+    assert again.get_json()["filename"] == target.name
+    assert "1 Hand Edit" in target.read_text(encoding="utf-8")   # untouched
+
+    forced = client.post("/api/build_deck", json={
+        "commander": "Krenko, Mob Boss", "bracket": 3, "overwrite": True})
+    assert forced.status_code == 202, forced.get_json()
+    job = _wait_for_build(client, forced.get_json()["job_id"], {"done", "failed"})
+    assert job["status"] == "done", job
+    assert "1 Hand Edit" not in target.read_text(encoding="utf-8")
+
+
+def test_build_deck_overwrite_must_be_a_boolean(client, monkeypatch):
+    _install_build_stub(monkeypatch)
+    resp = client.post("/api/build_deck", json={
+        "commander": "Krenko, Mob Boss", "bracket": 3, "overwrite": "yes"})
+    assert resp.status_code == 400
+
+
+def test_build_job_does_not_overwrite_a_deck_that_appeared_meanwhile(
+        client, deck_dir, monkeypatch):
+    """The request-time check predicts the filename; the worker checks the
+    real one again, so a deck written while the build ran is kept."""
+    result = _fake_build_result(name="Other Name")
+    _install_build_stub(monkeypatch, result=result)
+    existing = deck_dir / f"{result.stem}.dck"
+    existing.write_text("kept\n", encoding="utf-8")
+    resp = client.post("/api/build_deck", json={
+        "commander": "Krenko, Mob Boss", "bracket": 3})
+    assert resp.status_code == 202, resp.get_json()
+    job = _wait_for_build(client, resp.get_json()["job_id"], {"done", "failed"})
+    assert job["status"] == "failed"
+    assert "already exists" in job["error"]
+    assert existing.read_text(encoding="utf-8") == "kept\n"
+
+
+def test_build_job_registry_drops_finished_jobs_after_an_hour():
+    import time as _time
+    from commander_builder.web import routes_decks, routes_sim
+    done = routes_decks._new_build_job()
+    running = routes_decks._new_build_job()
+    try:
+        routes_decks._set_build_job(done, status="done")
+        routes_decks._set_build_job(running, status="running")
+        old = _time.monotonic() - routes_sim._JOB_RETENTION_SEC - 5
+        with routes_decks._BUILD_JOBS_LOCK:
+            routes_decks._BUILD_JOBS_FINISHED[done] = old
+            routes_decks._BUILD_JOBS_FINISHED[running] = old
+        newest = routes_decks._new_build_job()
+        try:
+            assert routes_decks._get_build_job(done) is None
+            assert routes_decks._get_build_job(running)["status"] == "running"
+        finally:
+            with routes_decks._BUILD_JOBS_LOCK:
+                routes_decks._BUILD_JOBS.pop(newest, None)
+    finally:
+        with routes_decks._BUILD_JOBS_LOCK:
+            for j in (done, running):
+                routes_decks._BUILD_JOBS.pop(j, None)
+                routes_decks._BUILD_JOBS_FINISHED.pop(j, None)
+
+
+def test_iterations_do_not_read_a_deck_file_outside_the_deck_dir(tmp_path):
+    """/api/iterations and /api/iteration_graph look up the deck file to
+    find its stable id. A stem with path separators must not reach a .dck
+    outside the deck directory."""
+    deck_dir, db, _stem = _moxfield_deck_setup(tmp_path)
+    inner = deck_dir / "inner"
+    inner.mkdir()
+    app = create_app(deck_dir=inner, knowledge_db=db)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    escaped = "..\\[USER] Moxy [B3]"
+    resp = client.get("/api/iterations", query_string={"deck": escaped})
+    assert resp.status_code == 200
+    assert resp.get_json()["iterations"] == []
+    resp = client.get("/api/iteration_graph", query_string={"deck": escaped})
+    assert resp.status_code == 200
+    assert not resp.get_json().get("nodes")

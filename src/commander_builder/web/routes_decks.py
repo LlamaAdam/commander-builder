@@ -37,6 +37,7 @@ from ._helpers import (
     _resolve_deck_path,
     atomic_write_text,
 )
+from .routes_sim import evict_finished_jobs, note_job_finished
 
 
 # ---------------------------------------------------------------------------
@@ -127,12 +128,18 @@ _BUILD_JOBS: dict[str, dict] = {}
 # are tiny dict ops, so there's no meaningful contention — a poll GET waits
 # microseconds at most behind a status update.
 _BUILD_JOBS_LOCK = threading.Lock()
+# job_id -> time.monotonic() at which the job finished. Finished jobs are
+# dropped an hour later, the next time a build starts (a queued or running
+# job never is). Guarded by _BUILD_JOBS_LOCK; kept beside the registry so
+# the JSON the poll returns is unchanged.
+_BUILD_JOBS_FINISHED: dict[str, float] = {}
 
 
 def _new_build_job() -> str:
     """Register a fresh queued build job and return its uuid4-hex id."""
     job_id = uuid4().hex
     with _BUILD_JOBS_LOCK:
+        evict_finished_jobs(_BUILD_JOBS, _BUILD_JOBS_FINISHED)
         _BUILD_JOBS[job_id] = {
             "status": "queued",
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -151,6 +158,7 @@ def _set_build_job(job_id: str, **fields) -> None:
         rec = _BUILD_JOBS.get(job_id)
         if rec is not None:
             rec.update(fields)
+            note_job_finished(job_id, rec, _BUILD_JOBS_FINISHED)
 
 
 def _get_build_job(job_id: str) -> Optional[dict]:
@@ -236,6 +244,44 @@ def _store_import_primer(target: Path, deck_json: Optional[dict],
         "words": words,
         "warning": warning,
     }
+
+
+def _bulk_import_archidekt(urls: list[str], deck_dir: Path, is_user: bool,
+                           result) -> None:
+    """Import each Archidekt URL and add its outcome to ``result`` (a
+    ``BulkImportResult``), in the same per-URL shape ``bulk_import`` uses.
+
+    One failure never stops the batch. A URL repeated within the batch is
+    reported as a duplicate and fetched once. Fetches are spaced by the
+    importer's own politeness delay."""
+    import time
+    from .. import archidekt_client, moxfield_import
+    seen: set[str] = set()
+    fetched = 0
+    for url in urls:
+        try:
+            deck_id = f"archidekt:{archidekt_client.parse_deck_id(url)}"
+            if deck_id in seen:
+                result.duplicates.append({
+                    "url": url, "deck_id": deck_id,
+                    "reason": "duplicate URL within this batch",
+                })
+                continue
+            seen.add(deck_id)
+            if fetched:
+                time.sleep(moxfield_import.FETCH_SLEEP_SEC)
+            fetched += 1
+            path = moxfield_import.import_deck(
+                url, out_dir=deck_dir, is_user=is_user,
+            )
+            result.successes.append({
+                "url": url, "deck_id": deck_id, "path": str(path),
+            })
+        except Exception as exc:  # noqa: BLE001 - one bad URL, not the batch
+            result.failures.append({
+                "url": url, "error": f"{type(exc).__name__}: {exc}",
+            })
+
 
 def make_decks_blueprint(deck_dir: Path) -> Blueprint:
     """Build a Flask Blueprint for the deck-edit / deck-info route
@@ -609,8 +655,14 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
             {"commander": "Krenko, Mob Boss", "bracket": 3,
              "partner": "optional second commander (partner pair)",
+             "overwrite": false,
              "options": {"no_lift": false, "no_steer": false,
                          "owned_bias": true}}
+
+        A build whose name and bracket match a deck already on disk is
+        refused with 409 unless ``overwrite`` is true: the filename is
+        derived from the name and bracket alone, so "build Krenko B3
+        again" used to replace a deck the user had since edited by hand.
 
         ASYNC (see the module-level rationale): a real build hits EDHREC plus
         the lift/steer loops and can outlast a synchronous POST's safe
@@ -686,6 +738,33 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # an API change.
         display_name = (payload.get("name") or "").strip() or None
 
+        overwrite = payload.get("overwrite", False)
+        if not isinstance(overwrite, bool):
+            return jsonify({"error": "overwrite must be a boolean"}), 400
+        if not overwrite:
+            # Same stem rule as deck_builder._assemble. The worker checks
+            # the stem the build actually produced as well, so this is the
+            # early, synchronous answer and not the only guard.
+            from ..moxfield_import import safe_filename
+            if display_name:
+                predicted_name = display_name
+            elif partner is not None:
+                predicted_name = f"{commander} + {partner} Build"
+            else:
+                predicted_name = f"{commander} Build"
+            predicted = f"[USER] {safe_filename(predicted_name)} [B{bracket}].dck"
+            try:
+                taken = (deck_dir / predicted).exists()
+            except (OSError, ValueError):
+                taken = False
+            if taken:
+                return jsonify({
+                    "error": "deck with this name already exists",
+                    "filename": predicted,
+                    "hint": "send overwrite: true to replace it, or "
+                            "choose another name",
+                }), 409
+
         job_id = _new_build_job()
 
         def _worker():
@@ -727,12 +806,21 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 )
 
                 # Write via the import path's invariant: stem-named file, Name=
-                # already stamped to the stem inside _assemble. Overwrite is
-                # allowed — a from-scratch build is an explicit regenerate, and
-                # the deterministic stem means "build Krenko B3 again" should
-                # refresh, not 409.
+                # already stamped to the stem inside _assemble. An existing
+                # deck is replaced only when the request asked for it; the
+                # request thread answered 409 for the predicted name, and
+                # this covers a deck that appeared while the build ran or a
+                # stem that differs from the prediction.
                 deck_dir.mkdir(parents=True, exist_ok=True)
                 target = deck_dir / f"{result.stem}.dck"
+                if target.exists() and not overwrite:
+                    _set_build_job(
+                        job_id, status="failed",
+                        error=f"{target.name} already exists. Nothing was "
+                              f"written. Build again with overwrite to "
+                              f"replace it, or choose another name.",
+                    )
+                    return
                 atomic_write_text(target, result.text)  # R3 W-09
 
                 import re as _re
@@ -786,10 +874,15 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
 
     @bp.route("/api/bulk_import", methods=["POST"])
     def bulk_import_route():
-        """Import many Moxfield URLs at once.
+        """Import many Moxfield or Archidekt URLs at once.
 
         Body: ``{"urls": ["https://moxfield.com/decks/a", ...],
                  "is_user": true}``
+
+        An Archidekt URL goes through ``moxfield_import.import_deck``, the
+        same host dispatch the single import uses. ``bulk_import`` itself
+        reads every URL as a Moxfield id, so an Archidekt URL used to
+        fetch the Moxfield deck that happened to share its number.
 
         Wraps the same ``bulk_import`` library function the
         ``commander-bulk-import`` CLI uses, so the politeness contract
@@ -816,7 +909,9 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             return jsonify({"error": "expected JSON body"}), 400
 
         urls = payload.get("urls")
-        if not isinstance(urls, list):
+        if not isinstance(urls, list) or not all(
+            isinstance(u, str) for u in urls
+        ):
             return jsonify({
                 "error": "urls must be a list of strings",
             }), 400
@@ -833,8 +928,14 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "received": len(urls),
             }), 400
 
+        from ..archidekt_client import is_archidekt_url
         from ..moxfield_import import bulk_import as _bulk_import
-        result = _bulk_import(urls, out_dir=deck_dir, is_user=is_user)
+        archidekt_urls = [u.strip() for u in urls if is_archidekt_url(u)]
+        result = _bulk_import(
+            [u for u in urls if not is_archidekt_url(u)],
+            out_dir=deck_dir, is_user=is_user,
+        )
+        _bulk_import_archidekt(archidekt_urls, deck_dir, is_user, result)
 
         # If at least one URL was provided AND every one failed, surface
         # 502 so the UI can warn about network rather than just showing
@@ -901,6 +1002,16 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             # URL without /decks/<id> became ``Moxfield=<raw url>``.
             # ``parse_deck_id`` now accepts only a Moxfield URL or an id
             # of the shape ``[A-Za-z0-9_-]+`` (ValueError otherwise).
+            # An Archidekt URL also has a /decks/<id> path, so
+            # ``parse_deck_id`` read it as a Moxfield id and the deck was
+            # stamped ``Moxfield=<archidekt number>``. This line only ever
+            # holds a Moxfield id.
+            from ..archidekt_client import is_archidekt_url
+            if is_archidekt_url(url):
+                return jsonify({
+                    "error": "this is an Archidekt URL; the deck source "
+                             "takes a Moxfield deck URL or id",
+                }), 400
             try:
                 from ..moxfield_import import parse_deck_id
                 mox_id = parse_deck_id(url)
