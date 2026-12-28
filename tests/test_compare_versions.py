@@ -2598,3 +2598,107 @@ def test_jar_override_refusal_says_keep_the_variable_set(tmp_path, monkeypatch):
     msg = str(exc.value)
     assert "unset" not in msg
     assert f"keep {cv.FORGE_JAR_ENV} pointed at the jar inside" in msg
+
+
+# --- intra-pod abort: clock-stopped games and the cross-pod rule -----------
+# Every Forge line below is read from a captured log under tests/fixtures.
+
+_FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _fixture_lines(rel):
+    return (_FIXTURES / rel).read_text(encoding="utf-8").splitlines()
+
+
+def test_pod_abort_check_does_not_count_a_clock_stopped_named_winner():
+    """Forge names a winner for a game its clock stopped; the parser
+    discards it, so the abort margin must not count it either."""
+    from commander_builder.compare_versions import (
+        _make_pod_abort_check, _synthesize_match_result,
+    )
+    from commander_builder.log_parser import parse
+    lines = _fixture_lines("forge_cut_off_game_2026-12-20.txt")
+    assert any(l.startswith("Stopping slow match as draw") for l in lines)
+    old, new = "[USER] Miku Current [B3].dck", "[USER] Miku Batch1 [B3].dck"
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=2)
+    assert not any(check(l) for l in lines)
+    assert state["games_seen"] == 1 and state["clock_draws"] == 1
+    assert (state["old_wins"], state["new_wins"]) == (0, 0)
+    assert state["aborted"] is False
+    # The named win stays in the synthesis data: the parser takes it back
+    # out exactly as it does from Forge's own Match Result line.
+    assert state["wins_by_seat_name"] == {(2, "[USER] Miku Batch1 [B3]"): 1}
+    game_only = [l for l in lines if not l.startswith("Match Result:")]
+    parsed = parse("\n".join(game_only) + "\n" + _synthesize_match_result(state))
+    assert parsed.clock_draws == 1
+    assert all(d.wins == 0 for d in parsed.deck_results)
+
+
+def test_pod_abort_check_counts_a_clock_stopped_game_with_no_named_winner():
+    from commander_builder.compare_versions import _make_pod_abort_check
+    lines = _fixture_lines("replays/multi_game.log")
+    old, new = "Alpha Ramp [B3].dck", "Beta Control [B3].dck"
+    check, state = _make_pod_abort_check([old, new], old, new, games_per_pod=10)
+    for line in lines:
+        check(line)
+    # Game 1 is a played win for seat 1; game 2 was stopped by the clock
+    # and its result line names nobody. Both are games seen.
+    assert state["games_seen"] == 2 and state["clock_draws"] == 1
+    assert (state["old_wins"], state["new_wins"]) == (1, 0)
+
+
+def _alpha_win_line():
+    (line,) = [l for l in _fixture_lines("replays/multi_game.log")
+               if l.startswith("Game Result: Game 1")]
+    return line
+
+
+def test_pod_abort_waits_for_games_unplayed_in_other_pods():
+    """The verdict sums every pod, so a pod whose own margin is locked
+    must keep playing while another pod could still change the winner."""
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()           # a win for NEW (Alpha Ramp)
+    lead = _CrossPodLead(2, 5, old, new)
+    check, state = _make_pod_abort_check(
+        [new, old], old, new, games_per_pod=5, lead=lead)
+    # 3-0 in this pod locks the pod (3 > 2 left) but not the run: the
+    # other pod still has 5 unplayed games.
+    assert [check(win) for _ in range(3)] == [False, False, False]
+    assert state["new_wins"] == 3 and state["aborted"] is False
+    # Alone, the same stream aborts at game 3 (one-pod run: same rule).
+    solo, solo_state = _make_pod_abort_check([new, old], old, new, games_per_pod=5)
+    assert [solo(win) for _ in range(3)] == [False, False, True]
+
+
+def test_pod_abort_fires_once_the_lead_across_pods_is_out_of_reach():
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    lead = _CrossPodLead(2, 5, old, new)
+    lead.update(0, 4, 1)              # pod 1 absorbed: NEW 4, OLD 0
+    check, state = _make_pod_abort_check(
+        [old, new], old, new, games_per_pod=5, lead=lead)
+    # After game 1: lead 5, unplayed 4 (this pod only) -> locked.
+    assert check(win) is True and state["aborted"] is True
+
+
+def test_pod_abort_uses_the_signed_lead_across_pods():
+    """A pod that goes the other way from the finished pods must not be
+    read as widening the lead."""
+    from commander_builder.compare_versions import (
+        _CrossPodLead, _make_pod_abort_check,
+    )
+    old, new = "Beta Control [B3].dck", "Alpha Ramp [B3].dck"
+    win = _alpha_win_line()
+    lead = _CrossPodLead(2, 5, old, new)
+    lead.update(3, 0, 1)              # pod 1 absorbed: OLD 3, NEW 0
+    check, state = _make_pod_abort_check(
+        [new, old], old, new, games_per_pod=5, lead=lead)
+    # NEW wins 3 here: this pod alone would abort, the run is 3-3.
+    assert [check(win) for _ in range(4)] == [False, False, False, False]
+    assert state["aborted"] is False
