@@ -763,3 +763,105 @@ def test_cli_from_bulk_corrupt_cached_file_quarantined_rc2(
     assert "Re-run" in out
     assert not bulk.exists()  # quarantined away from the freshness scan
     assert (tmp_path / "oracle-cards-20260801.jsonl.gz.corrupt").exists()
+
+
+# --- tokens / art cards never stand in for a card ---------------------------
+#
+# Eight rows copied verbatim, in bulk-file order, from Scryfall's
+# oracle_cards export of 2026-12-22: Storm Crow and its token, the
+# Tarmogoyf token and Tarmogoyf, the Brightglass Gearhulk art card and
+# card, Bind and the split card Bind // Liberate.
+
+COLLISION_BULK = (
+    Path(__file__).parent / "fixtures"
+    / "scryfall_oracle_bulk_layout_collisions_2026-12-22.jsonl"
+)
+
+
+def _stored_card(name: str) -> dict:
+    return json.loads(
+        scryfall_client._cache_path(name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "name", ["Tarmogoyf", "Storm Crow", "Brightglass Gearhulk", "Bind"])
+def test_named_bulk_write_stores_the_card_not_a_token_or_art_card(
+        cache_dir, name):
+    summary = oracle_store.write_snapshots_from_bulk(
+        [name], bulk_path=COLLISION_BULK)
+
+    assert summary["missing"] == []
+    card = _stored_card(name)
+    assert card["name"] == name
+    assert card["layout"] == "normal"
+
+
+@pytest.mark.parametrize(
+    "name", ["Tarmogoyf", "Storm Crow", "Brightglass Gearhulk", "Bind"])
+def test_everything_bulk_write_stores_the_card_not_a_token_or_art_card(
+        cache_dir, name):
+    oracle_store.write_snapshots_from_bulk(
+        None, bulk_path=COLLISION_BULK, everything=True)
+
+    card = _stored_card(name)
+    assert card["name"] == name
+    assert card["layout"] == "normal"
+
+
+def test_everything_bulk_write_skips_nonplayable_layouts(cache_dir):
+    summary = oracle_store.write_snapshots_from_bulk(
+        None, bulk_path=COLLISION_BULK, everything=True)
+
+    # Five cards: Storm Crow, Brightglass Gearhulk, Bind, Tarmogoyf and
+    # Bind // Liberate. The two tokens and the art card are not counted.
+    assert summary["targets"] == 5
+    assert summary["written"] == 5
+    assert _stored_card("Bind // Liberate")["layout"] == "split"
+    layouts = {
+        json.loads(p.read_text(encoding="utf-8"))["layout"]
+        for p in cache_dir.glob("*.json")
+    }
+    assert layouts == {"normal", "split"}
+
+
+def test_find_nonplayable_snapshots_lists_only_tokens_and_art_cards(cache_dir):
+    rows = [json.loads(line) for line in
+            COLLISION_BULK.read_text(encoding="utf-8").splitlines()]
+    token = next(r for r in rows
+                 if r["name"] == "Tarmogoyf" and r["layout"] == "token")
+    real_crow = next(r for r in rows
+                     if r["name"] == "Storm Crow" and r["layout"] == "normal")
+    art = next(r for r in rows if r["layout"] == "art_series")
+    scryfall_client._cache_path("Tarmogoyf").write_text(
+        json.dumps(token), encoding="utf-8")
+    scryfall_client._cache_path("Storm Crow").write_text(
+        json.dumps(real_crow), encoding="utf-8")
+    scryfall_client._cache_path("Brightglass Gearhulk").write_text(
+        json.dumps(art), encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in cache_dir.glob("*.json")}
+
+    found = oracle_store.find_nonplayable_snapshots()
+
+    assert [(f["name"], f["layout"]) for f in found] == [
+        ("Brightglass Gearhulk // Brightglass Gearhulk", "art_series"),
+        ("Tarmogoyf", "token"),
+    ]
+    # Listing only: nothing rewritten or removed.
+    assert {p.name: p.read_bytes() for p in cache_dir.glob("*.json")} == before
+
+
+def test_cli_list_nonplayable_reports_and_changes_nothing(cache_dir, capsys):
+    rows = [json.loads(line) for line in
+            COLLISION_BULK.read_text(encoding="utf-8").splitlines()]
+    token = next(r for r in rows
+                 if r["name"] == "Storm Crow" and r["layout"] == "token")
+    path = scryfall_client._cache_path("Storm Crow")
+    path.write_text(json.dumps(token), encoding="utf-8")
+
+    rc = oracle_store.main(["--list-nonplayable"])
+
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "1 snapshot(s)" in out
+    assert "token: Storm Crow" in out
+    assert path.exists()
