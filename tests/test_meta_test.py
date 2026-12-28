@@ -895,6 +895,41 @@ def test_run_meta_test_spreads_references_over_free_profiles(tmp_path, monkeypat
     assert (rec["user_wins"], rec["user_losses"], rec["total_games"]) == (4, 6, 10)
 
 
+def test_run_meta_test_prints_each_concurrent_comparison_whole(
+        tmp_path, monkeypatch, capsys):
+    """Two comparisons running at the same time print in turns; the
+    console shows each comparison's lines together, header first."""
+    import threading
+
+    mt, user, deck_dir, _profiles, _calls = _refs_world(tmp_path, monkeypatch, 2, 2)
+    inner = mt.compare
+    both_started = threading.Barrier(2, timeout=10)
+    turn = {"Ref0": threading.Event(), "Ref1": threading.Event()}
+
+    def chatty_compare(**kwargs):
+        name = kwargs["new_deck"].split("] ")[1].split(" [")[0]
+        other = "Ref1" if name == "Ref0" else "Ref0"
+        both_started.wait()
+        if name == "Ref1":
+            assert turn["Ref1"].wait(10)
+        print(f"{name} pod starting")
+        turn[other].set()
+        if name == "Ref0":
+            assert turn["Ref0"].wait(10)
+        print(f"{name} pod done")
+        return inner(**kwargs)
+
+    monkeypatch.setattr(mt, "compare", chatty_compare)
+    mt.run_meta_test(user_deck=user, bracket=3, workers=0,
+                     out_dir=tmp_path / "_meta", deck_dir=deck_dir)
+
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
+    for name in ("Ref0", "Ref1"):
+        start = lines.index(f"--- Comparing user vs manual: {name} ---")
+        assert lines[start + 1:start + 3] == [
+            f"{name} pod starting", f"{name} pod done"]
+
+
 def test_run_meta_test_default_is_one_reference_after_another(tmp_path, monkeypatch):
     """The function default (workers=1) is the path it always had: no
     runner is handed to compare() and no profile is checked out."""

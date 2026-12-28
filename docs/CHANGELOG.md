@@ -25,6 +25,11 @@ applies once we tag a 1.0.
   return that depends on a condition (Parting Gust). Of Scryfall's
   removal pool the tag now reads 421 of 684 (423 before: Eldrazi
   Confluence and The Eternal Wanderer were counted for their flicker).
+- `commander-meta-test` with more than one worker prints each
+  comparison's console output in one piece when that comparison ends;
+  the lines of comparisons running at the same time used to come out
+  mixed. New module `task_output` (a per-thread stdout router; stderr
+  is not held back).
 
 ### 2026-12-28 - second fix round (everything outside the sim runner)
 

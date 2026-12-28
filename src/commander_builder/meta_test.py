@@ -694,7 +694,11 @@ def _compare_over_profiles(jobs: list, compare_one, workers: int):
 
     WHY: a meta-test of five references played them one after another on
     one core while the other profiles sat idle; the comparisons are
-    independent of each other."""
+    independent of each other.
+
+    Each comparison's console output is held back and written in one
+    piece when that comparison ends (``task_output``): the lines of
+    comparisons running at the same time used to come out mixed."""
     from contextlib import ExitStack
 
     from .forge_batch import (
@@ -702,6 +706,7 @@ def _compare_over_profiles(jobs: list, compare_one, workers: int):
         checked_out_profile_runners,
         map_over_runners,
     )
+    from .task_output import whole_task_output
 
     with ExitStack() as stack:
         try:
@@ -714,7 +719,8 @@ def _compare_over_profiles(jobs: list, compare_one, workers: int):
             return None
         print(f"\n--- Comparing {len(jobs)} references over {len(runners)} "
               f"Forge profiles at once ---", flush=True)
-        return map_over_runners(jobs, compare_one, runners)
+        with whole_task_output() as whole:
+            return map_over_runners(jobs, whole(compare_one), runners)
 
 
 # --- Output formatting -----------------------------------------------------
