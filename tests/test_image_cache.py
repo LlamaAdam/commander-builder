@@ -611,3 +611,61 @@ def test_card_image_route_handles_double_faced_card_name(
     )
     assert resp.status_code == 200
     assert resp.data == b"\xff\xd8\xffmdfc-bytes"
+
+
+def test_fetch_and_cache_uses_a_unique_temp_name_per_write(tmp_path, monkeypatch):
+    """Two threads fetching the same image used to share one ``<path>.tmp``:
+    one could rename the other's half-written file, or fail on a temp file
+    that was already gone. Each write now has its own temp name."""
+    from commander_builder.web import _image_cache
+    payload = b"\xff\xd8\xffcomplete-bytes"
+    sources = []
+    real_replace = _image_cache.os.replace
+
+    def spy(src, dst):
+        sources.append(Path(src).name)
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(_image_cache.os, "replace", spy)
+    for _ in range(2):
+        fetch_and_cache("Sol Ring", "small", root=tmp_path,
+                        http_get=lambda url: payload)
+    assert len(sources) == 2 and sources[0] != sources[1]
+    # Still ".tmp" so the quota pass keeps skipping writes in flight.
+    assert all(name.endswith(".tmp") for name in sources)
+    assert list((tmp_path / "images" / "small").glob("*.tmp")) == []
+    assert cache_path("Sol Ring", "small", root=tmp_path).read_bytes() == payload
+
+
+def test_fetch_and_cache_removes_its_temp_file_when_the_rename_fails(
+        tmp_path, monkeypatch):
+    from commander_builder.web import _image_cache
+
+    def boom(src, dst):
+        raise OSError("rename failed")
+
+    monkeypatch.setattr(_image_cache.os, "replace", boom)
+    with pytest.raises(OSError):
+        fetch_and_cache("Sol Ring", "small", root=tmp_path,
+                        http_get=lambda url: b"\xff\xd8\xffbytes")
+    assert list((tmp_path / "images" / "small").glob("*.tmp")) == []
+
+
+def test_fetch_and_cache_survives_losing_a_race_for_the_same_image(
+        tmp_path, monkeypatch):
+    """On Windows the rename can be refused while another thread holds the
+    finished file open. That thread already cached the image, so the fetch
+    still returns its bytes and leaves no temp file."""
+    from commander_builder.web import _image_cache
+    payload = b"\xff\xd8\xffbytes"
+    final = cache_path("Sol Ring", "small", root=tmp_path)
+
+    def other_thread_won(src, dst):
+        final.write_bytes(payload)
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(_image_cache.os, "replace", other_thread_won)
+    data = fetch_and_cache("Sol Ring", "small", root=tmp_path,
+                           http_get=lambda url: payload)
+    assert data == payload and final.read_bytes() == payload
+    assert list((tmp_path / "images" / "small").glob("*.tmp")) == []
