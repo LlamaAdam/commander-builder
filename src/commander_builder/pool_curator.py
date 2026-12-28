@@ -343,8 +343,20 @@ def _preflight_failure_reason(pre: PreflightResult) -> Optional[str]:
     return None
 
 
+def _run_pods(runner: Optional[ForgeRunner], jobs: list, fn) -> list:
+    """``fn(runner, job)`` for every job, results in job order.
+
+    With an injected ``runner`` the jobs run one after another through it;
+    with none they are spread over the free Forge profiles, one locked
+    profile per worker (``forge_batch.run_over_profiles``)."""
+    # Lazy: forge_batch is re-exported by forge_runner (import order).
+    from .forge_batch import run_over_profiles
+
+    return run_over_profiles(jobs, fn, runner=runner)
+
+
 def _preflight_pool(
-    runner: ForgeRunner,
+    runner: Optional[ForgeRunner],
     candidates: list[str],
     scores: dict[str, CandidateScore],
 ) -> int:
@@ -380,7 +392,14 @@ def _preflight_pool(
     # (candidate, first-pod fillers, first failure reason) — deferred verdicts.
     suspects: list[tuple[str, list[str], str]] = []
 
-    # Pass 1: rotated-filler smoke for every candidate.
+    def _smoke(pod_runner, job):
+        return preflight_candidate(pod_runner, job[0], job[1])
+
+    # Pass 1: rotated-filler smoke for every candidate. The smoke pods are
+    # independent of each other, so they are planned first and then run
+    # (over the free profiles when no runner was injected); the verdicts
+    # are read in candidate order afterwards.
+    first_pass: list[tuple[str, list[str]]] = []
     for i, f in enumerate(ordered):
         # Cyclic rotation: the 3 candidates after f, wrapping around. Contrast
         # with the old `[c for c in candidates if c != f][:3]`, which put the
@@ -391,7 +410,9 @@ def _preflight_pool(
             scores[f].rejected_reason = "insufficient_fillers"
             continue
         scores[f].preflight_pods.append(list(fillers))
-        pre = preflight_candidate(runner, f, fillers)
+        first_pass.append((f, fillers))
+    for (f, fillers), pre in zip(first_pass,
+                                 _run_pods(runner, first_pass, _smoke)):
         games += 1
         scores[f].unsupported_cards = pre.unsupported
         reason = _preflight_failure_reason(pre)
@@ -436,7 +457,7 @@ def _preflight_pool(
             f"new fillers: {alt})",
             flush=True,
         )
-        pre2 = preflight_candidate(runner, f, alt)
+        (pre2,) = _run_pods(runner, [(f, alt)], _smoke)
         games += 1
         scores[f].unsupported_cards = pre2.unsupported
         second_reason = _preflight_failure_reason(pre2)
@@ -655,8 +676,12 @@ def curate_bracket(
          split into Pool A/B with diversity rules.
       7. Persist to `_pools/B<n>.json` (the suspected_inflated tag rides
          along in the JSON for the operator).
+
+    With an injected ``runner`` every pod runs through it, one after
+    another. With none, the first-pass smoke pods and the qualifier pods
+    are spread over the free Forge profiles (one locked profile per
+    worker); scores are folded in pod order either way.
     """
-    runner = runner or ForgeRunner.locate()
 
     scores: dict[str, CandidateScore] = {
         f: CandidateScore(filename=f) for f in candidate_filenames
@@ -718,9 +743,19 @@ def curate_bracket(
     # 3. Round-robin qualifier
     pods = schedule_pods(survivors, pods_per_deck=pods_per_deck, seed=seed)
     pod_analyses: list[dict] = []  # one entry per pod, persisted to analysis JSON
-    for pod_idx, pod in enumerate(pods):
+
+    def _play_qualifier(pod_runner, job):
+        pod_idx, pod = job
         print(f"  Pod {pod_idx + 1}/{len(pods)}: {pod}", flush=True)
-        result = runner.run(pod, num_games=games_per_pod)
+        # Streamed capture: output printed before a timeout kill is kept
+        # on every platform, and a silent multi-game run is cut short
+        # (forge_runner's stall watchdog).
+        return pod_runner.run(pod, num_games=games_per_pod,
+                              keep_partial_output=True)
+
+    qualifier_results = _run_pods(runner, list(enumerate(pods)), _play_qualifier)
+    for pod_idx, pod in enumerate(pods):
+        result = qualifier_results[pod_idx]
         stdout, salvaged = _qualifier_stdout(result)
         parsed = parse(stdout)
         ma = analyze(stdout)

@@ -407,3 +407,75 @@ def test_run_matchup_salvaged_pod_counts_winless_opponents(tmp_path, monkeypatch
         "Gamma Aggro": {"games": 2, "wins_vs_user": 0},
         "Delta Combo": {"games": 2, "wins_vs_user": 0},
     }
+
+
+# --- pods spread over the free Forge profiles (round 2) ---------------------
+
+def test_run_matchup_without_a_runner_uses_the_free_profiles(tmp_path, monkeypatch):
+    """No runner injected: one locked profile per worker, and the same
+    report as the pods played one after another through one runner."""
+    import threading
+    import time
+
+    from commander_builder import forge_runner as fr
+    from commander_builder import run_match as rm
+    from commander_builder.forge_batch import _PROFILE_LOCK_NAME
+
+    decks = ["Alpha Ramp [B3].dck", "Beta Control [B3].dck",
+             "Gamma Aggro [B3].dck", "Delta Combo [B3].dck"]
+    deck_dir = tmp_path / "decks" / "commander"
+    deck_dir.mkdir(parents=True)
+    for name in decks:
+        (deck_dir / name).write_text(
+            "[metadata]\nName=" + Path(name).stem + "\n[Main]\n1 Forest\n",
+            encoding="utf-8")
+    monkeypatch.setattr(rm, "DECK_DIR", deck_dir)
+    monkeypatch.setattr(rm, "_load_pool", lambda bracket: decks[1:])
+    game = (Path(__file__).parent / "fixtures" / "replays"
+            / "complete_game.log").read_text(encoding="utf-8")
+    profiles = []
+    for name in ("forge", "forge2"):
+        (tmp_path / "vendor" / name).mkdir(parents=True)
+        profiles.append(tmp_path / "vendor" / name)
+    monkeypatch.setattr(fr, "VENDOR_FORGE", profiles[0])
+    mu = threading.Lock()
+    seen = {"profiles": set(), "active": {}, "shared": False, "unlocked": False,
+            "kwargs": []}
+
+    class ProfileRunner:
+        def __init__(self, profile=None):
+            self.forge_dir = profile
+
+        def run(self, pod, num_games, **kwargs):
+            key = str(self.forge_dir)
+            with mu:
+                seen["kwargs"].append(kwargs)
+                if self.forge_dir is not None:
+                    seen["profiles"].add(key)
+                    if not (self.forge_dir / _PROFILE_LOCK_NAME).exists():
+                        seen["unlocked"] = True
+                seen["active"][key] = seen["active"].get(key, 0) + 1
+                if seen["active"][key] > 1:
+                    seen["shared"] = True
+            time.sleep(0.05)
+            with mu:
+                seen["active"][key] -= 1
+            return fr.SimResult(cmd=["x"], returncode=0, duration_sec=1.0,
+                                stdout=game, stderr="", timed_out=False, error=None)
+
+    monkeypatch.setattr(fr, "_runner_for", ProfileRunner)
+
+    def play(**kw):
+        d = rm.run_matchup(user_deck=decks[0], bracket=3, games_per_pod=1,
+                           num_pods=4, out_dir=tmp_path / "_matches", **kw).to_dict()
+        d.pop("timestamp")
+        return d
+
+    pooled = play()
+    assert seen["profiles"] == {str(p) for p in profiles}
+    assert not seen["shared"] and not seen["unlocked"]
+    assert not any((p / _PROFILE_LOCK_NAME).exists() for p in profiles)
+    assert all(kw == {"keep_partial_output": True} for kw in seen["kwargs"])
+    assert (pooled["games_played"], pooled["user_wins"]) == (4, 4)
+    assert [pod["pod_index"] for pod in pooled["pods"]] == [1, 2, 3, 4]
+    assert pooled == play(runner=ProfileRunner())

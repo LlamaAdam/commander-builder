@@ -220,8 +220,12 @@ def run_matchup(
     runner: Optional[ForgeRunner] = None,
     out_dir: Path = MATCH_OUT_DIR,
 ) -> MatchupReport:
-    runner = runner or ForgeRunner.locate()
+    """Play the user deck against ``num_pods`` pods and persist the report.
 
+    With an injected ``runner`` the pods run one after another through it.
+    With none they are spread over the free Forge profiles (one locked
+    profile per worker, see ``forge_batch.run_over_profiles``); the report
+    is built from the pods in their planned order either way."""
     # Verify the user deck exists on disk before booting the JVM.
     if not (DECK_DIR / user_deck).exists():
         raise FileNotFoundError(f"user deck not found: {user_deck}")
@@ -258,9 +262,23 @@ def run_matchup(
     ending_lives: list[int] = []
     damages: list[int] = []
 
-    for i, pod in enumerate(pods):
+    # Lazy: forge_batch is re-exported by forge_runner (import order).
+    from .forge_batch import run_over_profiles
+
+    def _play_pod(pod_runner, job):
+        i, pod = job
         print(f"\n--- Pod {i + 1}/{len(pods)}: {pod} ---", flush=True)
-        result = runner.run(pod, num_games=games_per_pod)
+        # Streamed capture: output printed before a timeout kill is kept
+        # on every platform, and a silent multi-game run is cut short
+        # (forge_runner's stall watchdog).
+        return pod_runner.run(pod, num_games=games_per_pod,
+                              keep_partial_output=True)
+
+    pod_results = run_over_profiles(list(enumerate(pods)), _play_pod,
+                                    runner=runner)
+
+    for i, pod in enumerate(pods):
+        result = pod_results[i]
         stdout = result.stdout
         if result.timed_out and "Match Result:" not in stdout:
             # The watchdog killed Forge before the trailing "Match Result:"

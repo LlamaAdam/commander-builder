@@ -811,3 +811,129 @@ def test_run_ab_simulation_serial_cases(tmp_path, monkeypatch, how):
     else:
         assert result.status == "done"
         assert [tag for tag, _ in calls] == ["located"] * kwargs["games"]
+
+
+# --- independent runs over the free profiles (round 2) ----------------------
+
+class _BusyTracker:
+    """fn for map_over_runners: records which runner served which item and
+    the most items ever running at once (overall and per runner)."""
+
+    def __init__(self, sleep=0.05):
+        self.sleep = sleep
+        self.mu = threading.Lock()
+        self.active = {}
+        self.max_overall = 0
+        self.max_per_runner = 0
+        self.served = []
+
+    def __call__(self, runner, item):
+        key = str(getattr(runner, "forge_dir", runner))
+        with self.mu:
+            self.active[key] = self.active.get(key, 0) + 1
+            self.max_per_runner = max(self.max_per_runner, self.active[key])
+            self.max_overall = max(self.max_overall, sum(self.active.values()))
+        time.sleep(self.sleep)
+        with self.mu:
+            self.active[key] -= 1
+            self.served.append((key, item))
+        return item * 10
+
+
+def test_map_over_runners_keeps_order_and_never_shares_a_runner():
+    fn = _BusyTracker()
+    out = fb.map_over_runners(list(range(7)), fn, ["r1", "r2", "r3"])
+    assert out == [i * 10 for i in range(7)]
+    assert fn.max_per_runner == 1          # one item per profile at a time
+    assert 2 <= fn.max_overall <= 3        # never more workers than runners
+    assert {key for key, _ in fn.served} == {"r1", "r2", "r3"}
+
+
+def test_map_over_runners_with_one_runner_runs_in_the_calling_thread():
+    threads = []
+
+    def fn(runner, item):
+        threads.append(threading.current_thread())
+        return item
+
+    assert fb.map_over_runners([1, 2, 3], fn, ["only"]) == [1, 2, 3]
+    assert set(threads) == {threading.current_thread()}
+
+
+def test_map_over_runners_raises_what_fn_raised():
+    def fn(runner, item):
+        if item == 2:
+            raise OSError("pod blew up")
+        return item
+
+    with pytest.raises(OSError, match="pod blew up"):
+        fb.map_over_runners([1, 2, 3], fn, ["r1", "r2"])
+
+
+def test_checked_out_profile_runners_locks_free_profiles_and_releases(
+        tmp_path, monkeypatch):
+    p1, p2, p3 = _profiles(tmp_path, 3)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    _foreign_lock(p2)
+    with fb.checked_out_profile_runners(5, max_workers=8) as runners:
+        assert [r.forge_dir for r in runners] == [p1, p3]     # busy one skipped
+        assert _lock_file(p1).exists() and _lock_file(p3).exists()
+    assert not _lock_file(p1).exists() and not _lock_file(p3).exists()
+    assert _lock_file(p2).exists()                            # not ours
+    # Never more than asked for, never more than max_workers.
+    with fb.checked_out_profile_runners(1, max_workers=8) as runners:
+        assert [r.forge_dir for r in runners] == [p1]
+    with fb.checked_out_profile_runners(5, max_workers=1) as runners:
+        assert [r.forge_dir for r in runners] == [p1]
+
+
+def test_checked_out_profile_runners_all_busy_raises_and_bad_runner_releases(
+        tmp_path, monkeypatch):
+    p1, p2 = _profiles(tmp_path, 2)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+
+    def _boom(profile):
+        raise FileNotFoundError("Forge jar not found")
+
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _boom)
+    with pytest.raises(FileNotFoundError):
+        with fb.checked_out_profile_runners(2, max_workers=8):
+            raise AssertionError("must not get here")
+    assert not _lock_file(p1).exists() and not _lock_file(p2).exists()
+    _foreign_lock(p1)
+    _foreign_lock(p2)
+    with pytest.raises(ProfileLockError, match="all locked"):
+        with fb.checked_out_profile_runners(2, max_workers=8):
+            raise AssertionError("must not get here")
+
+
+def test_run_over_profiles_with_a_runner_is_sequential_and_locked(tmp_path):
+    (p1,) = _profiles(tmp_path, 1)
+    runner = _ProfileRunner(p1)
+    seen = []
+
+    def fn(r, item):
+        seen.append((r is runner, _lock_file(p1).exists(),
+                     threading.current_thread() is threading.main_thread()))
+        return item + 1
+
+    assert fb.run_over_profiles([1, 2], fn, runner=runner) == [2, 3]
+    assert seen == [(True, True, True)] * 2
+    assert not _lock_file(p1).exists()
+    _foreign_lock(p1)
+    with pytest.raises(ProfileLockError):
+        fb.run_over_profiles([1], fn, runner=runner)
+
+
+def test_run_over_profiles_without_a_runner_spreads_over_free_profiles(
+        tmp_path, monkeypatch):
+    p1, p2, p3 = _profiles(tmp_path, 3)
+    monkeypatch.setattr("commander_builder.forge_runner.VENDOR_FORGE", p1)
+    monkeypatch.setattr("commander_builder.forge_runner._runner_for", _ProfileRunner)
+    fn = _BusyTracker()
+    out = fb.run_over_profiles(list(range(6)), fn, max_workers=8)
+    assert out == [i * 10 for i in range(6)]
+    assert fn.max_per_runner == 1 and fn.max_overall <= 3
+    assert {key for key, _ in fn.served} == {str(p1), str(p2), str(p3)}
+    assert not any(_lock_file(p).exists() for p in (p1, p2, p3))

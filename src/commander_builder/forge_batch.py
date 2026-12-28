@@ -25,6 +25,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
@@ -1506,6 +1507,97 @@ def _default_max_workers() -> int:
     import os as _os
     logical = _os.cpu_count() or 1
     return max(1, logical // 2) if logical > 1 else 1
+
+
+# ---------------------------------------------------------------------------
+# Independent Forge runs over the free profiles (2026-12-28).
+#
+# run_match, pool_curator and meta_test each played their pods one after
+# another through one runner while the other profiles sat idle. The pods
+# are independent, so they are spread over the free profiles with the same
+# rules as everything above: a profile is locked for as long as it is
+# checked out, one worker per locked profile (never more workers than free
+# profiles), and no two runs in one profile at a time.
+# ---------------------------------------------------------------------------
+
+
+@contextmanager
+def checked_out_profile_runners(want: int, *, max_workers: Optional[int] = None):
+    """Lock up to ``want`` free Forge profiles and yield one runner for each.
+
+    The count is capped by the profiles on the host, by ``max_workers``
+    (default: physical cores, see ``_default_max_workers``) and by the
+    profiles no other run holds. Raises ``ProfileLockError`` when every
+    profile is busy. The locks are released when the block is left, on
+    every exit path."""
+    # Late-bound through forge_runner (tests stub ``_runner_for`` there).
+    from . import forge_runner as _fr
+
+    profiles = _discover_profiles(skip_locked=False)
+    cap = max(1, min(int(want), max_workers or _default_max_workers(),
+                     len(profiles)))
+    locks = acquire_profile_pool(profiles, cap)
+    try:
+        yield [_fr._runner_for(lk.profile) for lk in locks]
+    finally:
+        release_profile_pool(locks)
+
+
+def map_over_runners(items: list, fn: "Callable", runners: list) -> list:
+    """``fn(runner, item)`` for every item; results in ``items`` order.
+
+    Each runner (one Forge profile) serves one item at a time and there is
+    one worker thread per runner. With a single runner the items run one
+    after another in the calling thread. An exception from ``fn`` is
+    raised once every started item has finished."""
+    if not runners:
+        raise ValueError("map_over_runners needs at least one runner.")
+    if not items:
+        return []
+    if len(runners) == 1 or len(items) == 1:
+        return [fn(runners[0], item) for item in items]
+
+    free: "queue.Queue" = queue.Queue()
+    for r in runners:
+        free.put(r)
+
+    def _do(item):
+        runner = free.get()
+        try:
+            return fn(runner, item)
+        finally:
+            free.put(runner)
+
+    with ThreadPoolExecutor(max_workers=min(len(runners), len(items))) as ex:
+        futures = [ex.submit(_do, item) for item in items]
+        return [f.result() for f in futures]
+
+
+def run_over_profiles(
+    items: list,
+    fn: "Callable",
+    *,
+    runner: "Optional[ForgeRunner]" = None,
+    max_workers: Optional[int] = None,
+) -> list:
+    """``fn(runner, item)`` for every item; results in ``items`` order.
+
+    With an injected ``runner`` every item runs through it, one after
+    another, under that runner's profile lock (a runner with no
+    ``forge_dir``, i.e. a test double, has no profile to lock). With no
+    runner the items are spread over the free Forge profiles (see
+    ``checked_out_profile_runners``); on a host with one profile that is
+    one locked profile and the items run one after another."""
+    if not items:
+        return []
+    if runner is not None:
+        usable, locks = _lock_runner_pool([runner])
+        try:
+            return [fn(usable[0], item) for item in items]
+        finally:
+            release_profile_pool(locks)
+    with checked_out_profile_runners(len(items), max_workers=max_workers) as runners:
+        return map_over_runners(items, fn, runners)
 
 
 def _even_chunks(total: int, parts: int) -> "list[int]":
