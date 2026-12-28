@@ -454,8 +454,9 @@ def make_search_round_fn(
     """
 
     def round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
-        from .proposer import Proposal, apply_proposal_to_deck, \
-            _bump_version_filename
+        from .proposer import (
+            Proposal, apply_proposal_to_deck, discard_probe, probe_path_for,
+        )
         from ._proposer_sim import (
             MIN_DECISIVE_GAMES_FOR_VERDICT,
             VERDICT_ALPHA,
@@ -543,7 +544,10 @@ def make_search_round_fn(
         # pull would add filler-asymmetry variance to exactly the signal
         # the bandit is trying to separate from noise.
         deck_dir = deck_path.parent
-        probe_path = deck_dir / _bump_version_filename(deck_path.name)
+        # Probes get a temporary name of their own (2026-12-28). They used
+        # to take the next version name, so a search on ``Foo [B3].dck``
+        # overwrote an existing ``Foo v2 [B3].dck``.
+        probe_path = probe_path_for(deck_path)
         if getattr(args, "sim_fillers", None):
             fillers = [f.strip() for f in args.sim_fillers.split(",")
                        if f.strip()]
@@ -562,11 +566,10 @@ def make_search_round_fn(
         # Probe decks are written through apply_proposal_to_deck so the
         # SAME legality pipeline that guards real proposals guards the
         # probes (a probe Forge would reject is a wasted sim). All
-        # probes share one on-disk path (the bumped-version name derived
-        # from the base deck) and each pull overwrites the last — the
-        # final applied proposal overwrites it once more at step 4.
-        probe_existed_before = probe_path.exists()
-        probe_written = {"flag": False}
+        # probes share one temporary on-disk path (``probe_path_for``)
+        # and each pull overwrites the last. The probe is deleted when
+        # the search ends, however it ends; the applied proposal is
+        # written separately, under the first unused version name.
 
         def evaluate(arm: SearchArm) -> Optional[float]:
             probe_proposal = Proposal(
@@ -578,11 +581,11 @@ def make_search_round_fn(
             try:
                 probe = apply_proposal_to_deck(
                     deck_path, probe_proposal, dry_run=False,
+                    out_path=probe_path,
                 )
             except Exception:  # noqa: BLE001 — swap can't legally apply
                 arm.death_reason = "apply_failed"
                 return None
-            probe_written["flag"] = True
             if not probe_proposal.applied_adds and not probe_proposal.applied_cuts:
                 # Pair validation dropped the whole swap (cut not in
                 # decklist / add already present / add is the
@@ -621,23 +624,20 @@ def make_search_round_fn(
             return reward
 
         # --- 4. Run the search, then apply the winners. ----------------
-        search = run_swap_search(
-            arms, budget, evaluate,
-            ucb_c=ucb_c, min_pulls=min_pulls, max_swaps=MAX_APPLIED_SWAPS,
-        )
+        try:
+            search = run_swap_search(
+                arms, budget, evaluate,
+                ucb_c=ucb_c, min_pulls=min_pulls, max_swaps=MAX_APPLIED_SWAPS,
+            )
+        finally:
+            # A probe is a discarded experiment, never a proposal: it is
+            # removed whether the search finished, found nothing or raised.
+            discard_probe(probe_path)
 
         if not search.chosen:
-            # Nothing beat break-even with enough evidence. Clean up the
-            # last probe (it's a discarded experiment, not a proposal —
-            # leaving it would look like a curated v2) unless the path
-            # pre-existed this round, and report a zero-change round so
-            # the loop converges rather than re-running an identical
-            # search.
-            if probe_written["flag"] and not probe_existed_before:
-                try:
-                    probe_path.unlink()
-                except OSError:
-                    pass
+            # Nothing beat break-even with enough evidence: report a
+            # zero-change round so the loop converges rather than
+            # re-running an identical search.
             if not getattr(args, "json", False):
                 print(f"[search] round {round_no}: {search.pulls_used} pulls, "
                       f"no swap beat break-even with >= {min_pulls} pulls; "

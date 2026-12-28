@@ -1495,6 +1495,54 @@ def _make_dck(tmp_path, name: str, main_cards: list[str]) -> Path:
     return p
 
 
+def test_apply_proposal_never_overwrites_an_existing_version(tmp_path):
+    """2026-12-28: ``[USER] Foo v2 [B3].dck`` already exists (hand-edited).
+    Applying to ``[USER] Foo [B3].dck`` writes v3 and leaves v2 alone; a
+    dry run names the same file and writes nothing."""
+    src = _make_dck(tmp_path, "[USER] Foo [B3].dck",
+                    ["Sol Ring", "OldCard A", "Filler"])
+    hand_edited = "[metadata]\nName=mine\n[Commander]\n1 Test Commander\n[Main]\n1 Mine\n"
+    v2 = tmp_path / "[USER] Foo v2 [B3].dck"
+    v2.write_text(hand_edited, encoding="utf-8")
+
+    def swap():
+        return Proposal(adds=["NewCard A"], cuts=["OldCard A"],
+                        rationale="t", source="claude-auto")
+
+    would = apply_proposal_to_deck(src, swap(), dry_run=True)
+    assert would.name == "[USER] Foo v3 [B3].dck" and not would.exists()
+    out = apply_proposal_to_deck(src, swap())
+    assert out.name == "[USER] Foo v3 [B3].dck"
+    assert "1 NewCard A" in out.read_text(encoding="utf-8")
+    assert "Name=[USER] Foo v3 [B3]" in out.read_text(encoding="utf-8")
+    assert v2.read_text(encoding="utf-8") == hand_edited
+    again = apply_proposal_to_deck(src, swap())
+    assert again.name == "[USER] Foo v4 [B3].dck"
+
+
+def test_probe_path_is_temporary_and_only_a_probe_can_be_named(tmp_path):
+    from commander_builder.proposer import (
+        discard_probe, is_probe_path, probe_path_for, promote_probe)
+    src = _make_dck(tmp_path, "[USER] Foo v2 [B3].dck",
+                    ["Sol Ring", "OldCard A", "Filler"])
+    probe = probe_path_for(src)
+    assert probe.parent == tmp_path and is_probe_path(probe)
+    assert probe.name.startswith("[USER] Foo v2 TMP-PROBE-")
+    assert probe.name.endswith(" [B3].dck")
+    proposal = Proposal(adds=["NewCard A"], cuts=["OldCard A"],
+                        rationale="t", source="claude-auto")
+    with pytest.raises(ValueError):
+        apply_proposal_to_deck(src, proposal, out_path=tmp_path / "[USER] Other [B3].dck")
+    assert apply_proposal_to_deck(src, proposal, out_path=probe) == probe
+    # A real deck is never deleted by the probe cleanup.
+    discard_probe(src)
+    assert src.exists()
+    final = promote_probe(probe, src)
+    assert final.name == "[USER] Foo v3 [B3].dck" and not probe.exists()
+    assert "Name=[USER] Foo v3 [B3]" in final.read_text(encoding="utf-8")
+    assert promote_probe(src, src) == src
+
+
 def test_apply_proposal_writes_new_dck_with_adds_and_without_cuts(tmp_path):
     """Happy path with a BALANCED proposal: 2 adds + 2 cuts. All four
     cards land/leave because adds and cuts are pair-matched and the

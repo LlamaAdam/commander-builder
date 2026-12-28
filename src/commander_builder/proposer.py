@@ -1047,12 +1047,103 @@ def _bump_version_filename(name: str) -> str:
     return f"{name} v2"
 
 
+def next_free_version_path(src_path: Path) -> Path:
+    """The first version-bumped sibling of ``src_path`` that is NOT on disk.
+
+    2026-12-28: the write path used to take the next version name without
+    looking, so applying to ``[USER] Foo [B3].dck`` overwrote an existing
+    (possibly hand-edited) ``[USER] Foo v2 [B3].dck`` with no backup. The
+    version is now bumped until the name is free: v2, else v3, and so on.
+    """
+    name = src_path.name
+    for _ in range(_MAX_VERSION_PROBES):
+        name = _bump_version_filename(name)
+        candidate = src_path.parent / name
+        if not candidate.exists():
+            return candidate
+    raise RuntimeError(
+        f"no free version name found beside {src_path.name} after "
+        f"{_MAX_VERSION_PROBES} tries")
+
+
+_MAX_VERSION_PROBES = 10_000
+
+#: Marker in the file name of a search / bandit probe deck. A probe is a
+#: throwaway copy of the base deck with one swap applied, written beside
+#: the base (Forge loads decks by name from that folder) and deleted when
+#: the pull is over. It is never a version of the deck.
+PROBE_TAG = "TMP-PROBE"
+
+
+def probe_path_for(src_path: Path) -> Path:
+    """Temporary probe name beside ``src_path``:
+    ``[USER] Foo [B3].dck`` -> ``[USER] Foo TMP-PROBE-<pid> [B3].dck``.
+    The bracket tag stays last so bracket-reading tooling still parses it;
+    the process id keeps two runs on one folder apart."""
+    tag = f"{PROBE_TAG}-{os.getpid()}"
+    m = _re.match(r"^(?P<stem>.+?)(?P<bracket>\s+\[B\d+\])?\.dck$", src_path.name)
+    if m:
+        name = f"{m.group('stem')} {tag}{m.group('bracket') or ''}.dck"
+    else:
+        name = f"{src_path.name} {tag}"
+    return src_path.parent / name
+
+
+def is_probe_path(path: Path) -> bool:
+    return f" {PROBE_TAG}-" in Path(path).name
+
+
+def discard_probe(path: Optional[Path]) -> None:
+    """Delete a probe deck. Only ever removes a file that carries the
+    probe marker in its name, so it cannot delete a real deck."""
+    if path is None or not is_probe_path(path):
+        return
+    try:
+        Path(path).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print(f"[probe] WARN: could not delete temporary probe deck "
+              f"{Path(path).name}: {exc}", file=_sys.stderr, flush=True)
+
+
+def promote_probe(probe_path: Path, src_path: Path) -> Path:
+    """Turn an accepted probe into the next free version of ``src_path``.
+
+    A path without the probe marker is returned unchanged (a caller that
+    wrote a real version already has its file). Otherwise the probe's
+    text is written under the first unused version name, with ``Name=``
+    restamped to that file's stem, and the probe is deleted.
+    """
+    probe_path = Path(probe_path)
+    if not is_probe_path(probe_path):
+        return probe_path
+    from .dck_meta import rewrite_name
+    final = next_free_version_path(src_path)
+    text = rewrite_name(probe_path.read_text(encoding="utf-8"), final.stem)
+    _write_new_file(final, text)
+    discard_probe(probe_path)
+    return final
+
+
+def _write_new_file(path: Path, text: str) -> None:
+    """Create ``path`` with ``text``; refuse if it already exists."""
+    try:
+        with open(path, "x", encoding="utf-8") as fh:
+            fh.write(text)
+    except FileExistsError as exc:
+        raise RuntimeError(
+            f"refusing to overwrite the existing deck file {path.name}"
+        ) from exc
+
+
 def apply_proposal_to_deck(
     src_path: Path,
     proposal: Proposal,
     *,
     dry_run: bool = False,
     allow_basic_padding: bool = False,
+    out_path: Optional[Path] = None,
 ) -> Path:
     """Write a new .dck file with ``proposal.adds`` appended and
     ``proposal.cuts`` removed from the [Main] section.
@@ -1066,7 +1157,11 @@ def apply_proposal_to_deck(
 
     The new file lives next to the source with a bumped version
     (``[USER] Foo [B3].dck`` -> ``[USER] Foo v2 [B3].dck``). Bracket
-    suffix preserved as the last token.
+    suffix preserved as the last token. An existing deck file is NEVER
+    overwritten (2026-12-28): the version is bumped until the name is
+    unused (``next_free_version_path``). ``out_path`` is for probe decks
+    only (``probe_path_for``): it must carry the probe marker, and a
+    probe may replace the previous probe of the same run.
 
     Deck-legality invariants -- shared with the audit-endpoint path
     via ``web/_helpers._apply_swaps_to_dck`` and ``_pad_main_to_target``.
@@ -1128,7 +1223,16 @@ def apply_proposal_to_deck(
     from ._advisor_models import SwapRecommendation
     from .web._helpers import _apply_swaps_to_dck, _pad_main_to_target
 
-    out_path = src_path.parent / _bump_version_filename(src_path.name)
+    if out_path is None:
+        out_path = next_free_version_path(src_path)
+        is_probe = False
+    else:
+        out_path = Path(out_path)
+        if not is_probe_path(out_path):
+            raise ValueError(
+                f"out_path is for probe decks only; {out_path.name} does not "
+                f"carry the {PROBE_TAG} marker")
+        is_probe = True
 
     # Build SwapRecommendation-shape objects so _apply_swaps_to_dck
     # accepts them. The helper only reads .card and .action -- the
@@ -1299,7 +1403,10 @@ def apply_proposal_to_deck(
     if dry_run:
         return out_path
 
-    out_path.write_text(proposed_text, encoding="utf-8")
+    if is_probe:
+        out_path.write_text(proposed_text, encoding="utf-8")
+    else:
+        _write_new_file(out_path, proposed_text)
     return out_path
 
 

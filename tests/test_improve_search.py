@@ -826,3 +826,50 @@ def test_search_round_stamps_verdict_provenance(tmp_path):
     assert params["margin"] == 3
     assert params["alpha"] == 0.05
     assert params["min_decisive"] == 20
+
+
+# --- 2026-12-28: an existing version file is never overwritten --------------
+
+_HAND_EDITED = "[metadata]\nName=hand edited\n[Commander]\n1 Test Commander\n[Main]\n1 Mine\n"
+
+
+def _good_and_meh(deck_path, bracket, source, *, protected=(), max_arms=None):
+    return [SearchArm(key="+Good / -OldCard A", add="Good", cut="OldCard A"),
+            SearchArm(key="+Meh / -OldCard B", add="Meh", cut="OldCard B")]
+
+
+def test_search_round_never_overwrites_an_existing_v2(tmp_path):
+    """A hand-edited ``v2`` sits beside the base. Probes go to a temporary
+    name and the applied deck to the first unused version (v3); the v2 is
+    byte for byte what it was and no probe is left behind."""
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    existing = tmp_path / "[USER] Foo v2 [B3].dck"
+    existing.write_text(_HAND_EDITED, encoding="utf-8")
+    sim = _scripted_sim()
+    round_fn = make_search_round_fn(arm_builder=_good_and_meh, sim_fn=sim)
+
+    res = run_improve_loop(deck, "foo", 1, _search_args(tmp_path), round_fn=round_fn)
+
+    assert existing.read_text(encoding="utf-8") == _HAND_EDITED
+    assert Path(res.final_deck).name == "[USER] Foo v3 [B3].dck"
+    probes = {Path(c["b"]).name for c in sim.calls} - {"[USER] Foo v3 [B3].dck"}
+    assert probes and all("TMP-PROBE" in name for name in probes)
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == [
+        "[USER] Foo [B3].dck", "[USER] Foo v2 [B3].dck", "[USER] Foo v3 [B3].dck"]
+
+
+def test_search_probe_is_removed_when_the_sim_raises(tmp_path):
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    existing = tmp_path / "[USER] Foo v2 [B3].dck"
+    existing.write_text(_HAND_EDITED, encoding="utf-8")
+
+    def sim(deck_a_path, deck_b_path, games=None, fillers=None, **kw):
+        assert Path(deck_b_path).exists()
+        raise KeyboardInterrupt
+
+    round_fn = make_search_round_fn(arm_builder=_good_and_meh, sim_fn=sim)
+    with pytest.raises(KeyboardInterrupt):
+        round_fn(deck, 1, _search_args(tmp_path))
+    assert sorted(p.name for p in tmp_path.glob("*.dck")) == [
+        "[USER] Foo [B3].dck", "[USER] Foo v2 [B3].dck"]
+    assert existing.read_text(encoding="utf-8") == _HAND_EDITED
