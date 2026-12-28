@@ -83,7 +83,9 @@ from .forge_runner import (
 # job must not be handed a profile this one is already simulating in.
 from .forge_batch import (
     ProfileLockError,  # noqa: F401 — re-exported for callers/tests
+    _all_locked_message,
     acquire_profile_pool,
+    is_profile_locked,
     release_profile_pool,
 )
 from .dck_meta import check_compare_name_alignment
@@ -1234,7 +1236,16 @@ def compare(
         # We reuse forge_batch's OWN discovery (_discover_profiles: vendor/
         # forge, forge2..N) rather than duplicate it, so this dispatch and
         # run_ab_parallel agree on what a profile is and where it lives.
-        profiles = _discover_profiles()
+        #
+        # RAW layout on purpose (skip_locked=False, 2026-12-28). Discovery
+        # that hides busy profiles made two things go wrong here: an
+        # injected default runner whose profile another job holds was no
+        # longer "in" the list, so every pod fell back to running UNLOCKED
+        # in that busy profile while free ones sat idle; and the "all
+        # profiles locked" error could never fire. acquire_profile_pool
+        # below is the fence: it skips busy profiles and raises when none
+        # is free.
+        profiles = _discover_profiles(skip_locked=False)
         # An explicitly injected ``runner`` may only be superseded by the
         # per-worker profile pool when the pool actually REPRODUCES it — a
         # forge_dir that happens to match a discovered profile is NOT enough.
@@ -1276,6 +1287,14 @@ def compare(
                     pivot = profiles.index(injected_dir)
                     profiles = profiles[pivot:] + profiles[:pivot]
         isolated = len(profiles) >= 2 and runner_is_pool_covered
+        if (
+            runner_is_pool_covered and len(profiles) == 1
+            and is_profile_locked(profiles[0])
+        ):
+            # One profile on this host and another sim is in it: the
+            # shared-profile fallback below takes no lock, so say so
+            # instead of writing into a live JVM's profile.
+            raise ProfileLockError(_all_locked_message(profiles))
         free_runners: "Optional[queue.Queue]" = None
         profile_locks: list = []
         if isolated:

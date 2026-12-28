@@ -614,3 +614,68 @@ def test_run_ab_batch_runners_without_forge_dir_are_unfenced(tmp_path):
     results = run_ab_batch(jobs, [object(), object()], _sim_fn=_batch_sim)
     assert len(results) == 1
     assert results[0].status == "done"
+
+
+from commander_builder import forge_batch as fb  # noqa: E402
+
+# --- heartbeat: a live holder keeps its lock fresh --------------------------
+# The Forge game clock is 300 s (360 s wall per game) and a lock is held
+# across every pod or chunk that reuses the profile, so a fixed stale window
+# cannot be "longer than the longest run". The holder refreshes the mtime.
+
+def test_refresh_makes_an_old_lock_fresh_again(tmp_path):
+    (profile,) = _profiles(tmp_path, 1)
+    lock = _try_acquire_profile(profile)
+    when = time.time() - (_PROFILE_LOCK_STALE_SEC + 60)
+    os.utime(lock.path, (when, when))
+    assert not is_profile_locked(profile)        # looks abandoned
+    assert lock.refresh() is True
+    assert is_profile_locked(profile)
+    assert _try_acquire_profile(profile) is None  # nobody can reclaim it
+    lock.release()
+    assert lock.refresh() is False               # nothing left to refresh
+
+
+def test_heartbeat_refreshes_held_locks_and_forgets_released_ones(tmp_path):
+    p1, p2 = _profiles(tmp_path, 2)
+    a, b = acquire_profile_pool([p1, p2])
+    assert {id(a), id(b)} <= {id(lk) for lk in fb._LOCK_HEARTBEAT.tracked()}
+    when = time.time() - (_PROFILE_LOCK_STALE_SEC + 60)
+    for lk in (a, b):
+        os.utime(lk.path, (when, when))
+    b.release()
+    assert id(b) not in {id(lk) for lk in fb._LOCK_HEARTBEAT.tracked()}
+    fb._LOCK_HEARTBEAT.refresh_all()             # one beat
+    assert is_profile_locked(p1)
+    a.release()
+    assert id(a) not in {id(lk) for lk in fb._LOCK_HEARTBEAT.tracked()}
+
+
+def test_heartbeat_does_not_refresh_a_lock_that_was_reclaimed(tmp_path):
+    """A's lock went stale and B reclaimed it: A's beat must not touch B's
+    file, and A drops out of the heartbeat."""
+    (profile,) = _profiles(tmp_path, 1)
+    a = _try_acquire_profile(profile)
+    when = time.time() - (_PROFILE_LOCK_STALE_SEC + 60)
+    os.utime(a.path, (when, when))
+    b = _try_acquire_profile(profile)
+    assert b is not None and b.reclaimed_stale
+    assert a.refresh() is False
+    fb._LOCK_HEARTBEAT.refresh_all()
+    tracked = {id(lk) for lk in fb._LOCK_HEARTBEAT.tracked()}
+    assert id(a) not in tracked and id(b) in tracked
+    a.release()
+    b.release()
+
+
+def test_refresh_interval_is_far_below_the_stale_window():
+    assert fb._PROFILE_LOCK_REFRESH_SEC * 10 <= _PROFILE_LOCK_STALE_SEC
+
+
+def test_all_locked_message_has_no_dashes_or_curly_quotes(tmp_path):
+    p1, p2 = _profiles(tmp_path, 2)
+    _foreign_lock(p1)
+    _foreign_lock(p2)
+    with pytest.raises(ProfileLockError) as exc:
+        acquire_profile_pool([p1, p2])
+    assert not set(str(exc.value)) & set("\u2014\u2013\u2018\u2019\u201c\u201d")

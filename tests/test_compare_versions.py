@@ -2023,7 +2023,7 @@ def test_compare_parallel_isolated_assigns_distinct_profile_per_worker(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     runner_for, tracker = _make_profile_tracking_runner_factory("real pod tail")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
@@ -2064,7 +2064,7 @@ def test_compare_parallel_isolated_pods_exceed_profiles_reuse_serially(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=3)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     runner_for, tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
@@ -2101,7 +2101,7 @@ def test_compare_single_profile_fallback_blanks_tail_and_uses_shared_runner(
     from commander_builder.compare_versions import _PARALLEL_LOG_TAIL_MARKER
 
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [Path("vendor/forge")])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [Path("vendor/forge")])
 
     def _boom(_profile):
         raise AssertionError("fallback path must not provision isolated profiles")
@@ -2140,7 +2140,7 @@ def test_compare_multi_profile_host_honors_foreign_injected_runner(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
 
     def _boom(_profile):
@@ -2183,7 +2183,7 @@ def test_compare_customized_runner_on_pool_profile_is_not_superseded(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [Path("vendor/forge"), Path("vendor/forge2")],
+        lambda **_kw: [Path("vendor/forge"), Path("vendor/forge2")],
     )
     # The pool's would-be runners (java_path/forge_jar unset on the fakes)
     # differ from the injection's pinned jar, so coverage must not hold.
@@ -2231,7 +2231,7 @@ def test_compare_default_runner_for_secondary_profile_rotates_pool(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     monkeypatch.setattr(
         cv, "_discover_profiles",
-        lambda: [
+        lambda **_kw: [
             Path("vendor/forge"), Path("vendor/forge2"),
             Path("vendor/forge3"), Path("vendor/forge4"),
         ],
@@ -2320,7 +2320,7 @@ def test_compare_parallel_locks_pooled_profiles_and_releases_them(
     """Every pooled profile is fenced for the whole dispatch, then freed."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     profiles = _real_profiles(tmp_path, 2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: list(profiles))
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: list(profiles))
     runner_for, tracker = _make_profile_tracking_runner_factory("real pod tail")
 
     locked_during = []
@@ -2360,7 +2360,7 @@ def test_compare_parallel_skips_a_profile_another_sim_holds(
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     p1, p2 = _real_profiles(tmp_path, 2)
     _hold_profile(p1)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [p1, p2])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
     runner_for, tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
 
@@ -2389,7 +2389,7 @@ def test_compare_parallel_all_profiles_locked_fails_fast(tmp_path, monkeypatch):
     p1, p2 = _real_profiles(tmp_path, 2)
     _hold_profile(p1)
     _hold_profile(p2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: [p1, p2])
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
     runner_for, _tracker = _make_profile_tracking_runner_factory("t")
     monkeypatch.setattr(cv, "_runner_for", runner_for)
 
@@ -2412,7 +2412,7 @@ def test_compare_parallel_releases_locks_when_a_pod_explodes(
     """An exception escaping the dispatch must not leave profiles fenced."""
     cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
     profiles = _real_profiles(tmp_path, 2)
-    monkeypatch.setattr(cv, "_discover_profiles", lambda: list(profiles))
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: list(profiles))
     runner_for, _tracker = _make_profile_tracking_runner_factory("t")
 
     # The FIRST _runner_for call is compare()'s coverage probe (it must
@@ -2741,3 +2741,78 @@ def test_compare_fails_loudly_when_a_colliding_filler_is_seated(
         cv.compare(old_deck="[USER] Old [B3].dck", new_deck="[USER] New [B3].dck",
                    bracket=3, games_per_pod=2, filler_pairs=1, runner=NeverRun(),
                    out_dir=tmp_path / "_compare", parallel=False)
+
+
+# --- compare() discovery must not hide the busy profiles -------------------
+
+def _discovery_like_production(profiles):
+    """Stand-in for forge_batch._discover_profiles over ``profiles`` that
+    honors ``skip_locked`` exactly as the real one does (default: hide the
+    profiles another process holds)."""
+    from commander_builder.forge_batch import is_profile_locked
+
+    def discover(max_n=64, *, skip_locked=True):
+        return [p for p in profiles
+                if not (skip_locked and is_profile_locked(p))]
+    return discover
+
+
+def test_compare_takes_a_free_profile_when_the_runners_own_is_busy(
+        tmp_path, monkeypatch):
+    """The injected default runner's profile is held by another job. With
+    discovery hiding busy profiles the runner was 'not in the list' and
+    every pod ran UNLOCKED in that busy profile; now the free one is used."""
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1, p2]))
+    runner_for, tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+
+    report = cv.compare(
+        old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2, filler_pairs=2,
+        runner=_injected_for(p1),     # explodes if a pod runs through it
+        out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+    )
+    assert len(report.pods) == 2
+    assert tracker["distinct_profiles"] == {str(p2)}
+    assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_all_profiles_busy_is_reachable_through_real_discovery(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    _hold_profile(p2)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1, p2]))
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2,
+            filler_pairs=2, runner=_injected_for(p1),
+            out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+        )
+
+
+def test_compare_single_busy_profile_fails_instead_of_sharing_it(
+        tmp_path, monkeypatch):
+    """One profile on the host, held by another sim: the shared-profile
+    fallback takes no lock, so it must not start there."""
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv, _ = _setup_compare_world(tmp_path, monkeypatch, num_filler_pairs=2)
+    (p1,) = _real_profiles(tmp_path, 1)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", _discovery_like_production([p1]))
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    with pytest.raises(ProfileLockError, match="1 Forge profile"):
+        cv.compare(
+            old_deck=OLD, new_deck=NEW, bracket=3, games_per_pod=2,
+            filler_pairs=2, runner=_injected_for(p1),
+            out_dir=tmp_path / "_compare", parallel=True, early_stop=False,
+        )

@@ -21,6 +21,7 @@ import os
 import queue
 import re
 import socket
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -688,13 +689,16 @@ def run_gauntlet_simulation(
 #   pid checks are wrong after pid reuse anyway. The pid/host/timestamp payload
 #   we write is DIAGNOSTICS for a human reading the file — never the policy.
 #
-#   Sizing: 6h. A per-chunk sim is bounded by the 180s/game cap, so the
-#   worst realistic hold is a fully serial 100-game commander test (~5h). A
-#   multi-day soak run is the one workload that could outlive the window and
-#   see its own lock reclaimed under it — soak_pool drives its own profile pool
-#   directly, and if that ever changes, bump this constant rather than adding a
-#   heartbeat: a stale window shorter than the longest legitimate hold is the
-#   only way this policy misfires.
+#   Sizing: 6h, plus a heartbeat (2026-12-28). The window used to have to
+#   exceed the longest legitimate hold, sized against a 180s/game cap. The
+#   Forge game clock is now 300 s (360 s wall per game), a compare pod may
+#   run for games * 360 s, and a lock is held across every pod or chunk
+#   that reuses the profile, so no fixed window is safely "longer than the
+#   longest run": a 100-game serial test is 10h. Instead a live holder
+#   refreshes its lockfile's mtime every ``_PROFILE_LOCK_REFRESH_SEC`` from
+#   a daemon thread (``_LOCK_HEARTBEAT``), so a lock goes stale only once
+#   its process is gone (killed JVM host, power loss), which is the case
+#   the stale policy exists for. The policy itself is unchanged: mtime.
 #
 # * NOT RE-ENTRANT, BY DESIGN — locking lives at the profile-CHECKOUT layer
 #   (run_ab_batch / run_ab_parallel / any caller building a pool), never inside
@@ -716,6 +720,10 @@ _PROFILE_LOCK_NAME = ".commander-builder.lock"
 #: Locks older than this are considered abandoned and reclaimed. Generous on
 #: purpose — see the STALE POLICY note above.
 _PROFILE_LOCK_STALE_SEC = 6 * 60 * 60
+
+#: How often a live holder refreshes its lockfile's mtime. Far below the
+#: stale window, so a few missed beats (a suspended laptop) cost nothing.
+_PROFILE_LOCK_REFRESH_SEC = 5 * 60
 
 
 class ProfileLockError(RuntimeError):
@@ -764,6 +772,24 @@ class ProfileLock:
             return True
         return body == "" or body == self.payload
 
+    def refresh(self) -> bool:
+        """Mark the lock as still held: set the lockfile's mtime to now.
+
+        Returns False when there is nothing left to refresh (released, a
+        no-op lock, the file gone, or the file now belongs to a run that
+        reclaimed it), so the heartbeat can stop tracking this lock.
+        Never raises.
+        """
+        if self.released or self.path is None:
+            return False
+        if not self._file_is_ours():
+            return False
+        try:
+            os.utime(self.path, None)
+        except OSError:
+            return False
+        return True
+
     def release(self) -> None:
         """Drop the lock. Idempotent, and never raises — a release that fails
         must not mask the exception that sent us into the ``finally``.
@@ -779,6 +805,7 @@ class ProfileLock:
         if self.released:
             return
         self.released = True
+        _LOCK_HEARTBEAT.discard(self)
         if self.path is None:
             return
         if not self._file_is_ours():
@@ -800,6 +827,73 @@ class ProfileLock:
     def __exit__(self, *exc) -> bool:
         self.release()
         return False
+
+
+class _LockHeartbeat:
+    """Keeps the lockfiles of this process's held locks fresh.
+
+    One daemon thread for the whole process, started with the first real
+    lock and ended when none is left. Daemon on purpose: when the process
+    dies the beats stop and the lock ages out through the normal stale
+    policy. ``refresh_all`` is the whole beat and is callable directly
+    (tests do; nothing here sleeps on the test path).
+    """
+
+    def __init__(self) -> None:
+        self._mu = threading.Lock()
+        self._locks: "list[ProfileLock]" = []
+        self._thread: "Optional[threading.Thread]" = None
+        self._wake = threading.Event()
+
+    def add(self, lock: "ProfileLock") -> None:
+        if lock.path is None:
+            return
+        with self._mu:
+            self._locks.append(lock)
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(
+                    target=self._run, name="profile-lock-heartbeat", daemon=True)
+                self._thread.start()
+
+    def discard(self, lock: "ProfileLock") -> None:
+        with self._mu:
+            self._locks = [lk for lk in self._locks if lk is not lock]
+
+    def tracked(self) -> "list[ProfileLock]":
+        with self._mu:
+            return list(self._locks)
+
+    def refresh_all(self) -> int:
+        """Refresh every tracked lock; drop the ones that are gone.
+        Returns how many were refreshed."""
+        alive = 0
+        for lock in self.tracked():
+            if lock.refresh():
+                alive += 1
+            else:
+                self.discard(lock)
+        return alive
+
+    def _run(self) -> None:
+        while True:
+            self._wake.wait(_PROFILE_LOCK_REFRESH_SEC)
+            self.refresh_all()
+            with self._mu:
+                if not self._locks:
+                    self._thread = None
+                    return
+
+
+_LOCK_HEARTBEAT = _LockHeartbeat()
+
+
+def _held_lock(profile: Path, path: Path, payload: str,
+               reclaimed_stale: bool = False) -> "ProfileLock":
+    """A real (file-backed) lock we just created, with its heartbeat on."""
+    lock = ProfileLock(profile=profile, path=path, payload=payload,
+                       reclaimed_stale=reclaimed_stale)
+    _LOCK_HEARTBEAT.add(lock)
+    return lock
 
 
 def _profile_lock_path(profile: "Path | str") -> Path:
@@ -984,7 +1078,7 @@ def _try_acquire_profile(
     if state is None:
         return ProfileLock(profile=profile, path=None)
     if state:
-        return ProfileLock(profile=profile, path=lock_path, payload=payload)
+        return _held_lock(profile, lock_path, payload)
 
     # Busy. Stale?
     age = _lock_age_sec(lock_path)
@@ -1005,10 +1099,8 @@ def _try_acquire_profile(
     if state is None:
         return ProfileLock(profile=profile, path=None)
     if state:
-        return ProfileLock(
-            profile=profile, path=lock_path, payload=payload,
-            reclaimed_stale=age is not None,
-        )
+        return _held_lock(profile, lock_path, payload,
+                          reclaimed_stale=age is not None)
     return None
 
 
@@ -1031,8 +1123,9 @@ def _all_locked_message(
         where = f"oldest lock at {oldest_path} ({oldest_age / 60:.0f} min old)"
     return (
         f"{len(profiles)} Forge profile(s), all locked; another sim running? "
-        f"{where} — delete if no sim is active. Locks older than "
-        f"{stale_after / 3600:.0f}h are reclaimed automatically."
+        f"{where}; delete if no sim is active. A running sim refreshes its "
+        f"lock every {_PROFILE_LOCK_REFRESH_SEC // 60} min; locks untouched "
+        f"for {stale_after / 3600:.0f}h are reclaimed automatically."
     )
 
 
