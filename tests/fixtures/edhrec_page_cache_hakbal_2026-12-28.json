@@ -1,0 +1,1334 @@
+{
+ "_provenance": {
+  "source": "the tool's own EDHREC page cache on the owner's PC (.cache/edhrec/hakbal-of-the-surging-soul.json): the parsed commander page as edhrec_client stores it",
+  "copied": "2026-12-28, the cached object whole and unchanged (json.loads of the file)",
+  "fetched_at": "2026-08-04T21:09:38.877957+00:00",
+  "why": "an EDHREC page that names a two-part card with both halves (Commit // Memory)",
+  "sha256": "8dd59f2776a0fbf6db5ed06b47fcde3c6e686a8d4d761cb5f3ce4e102a226b87"
+ },
+ "page": {
+  "commander_name": "Hakbal of the Surging Soul",
+  "slug": "hakbal-of-the-surging-soul",
+  "fetched_at": "2026-08-04T21:09:38.877957+00:00",
+  "top_cards": [
+   {
+    "name": "Herald of Secret Streams",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 77.98635767173188,
+    "num_decks": 22708
+   },
+   {
+    "name": "Hardened Scales",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 67.2503077719357,
+    "num_decks": 20908
+   },
+   {
+    "name": "Kumena, Tyrant of Orazca",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 77.46713431928464,
+    "num_decks": 20568
+   },
+   {
+    "name": "Cold-Eyed Selkie",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 69.53622185118714,
+    "num_decks": 19809
+   },
+   {
+    "name": "Seafloor Oracle",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 73.11767070425917,
+    "num_decks": 19712
+   },
+   {
+    "name": "Inspiring Call",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 64.83450286035264,
+    "num_decks": 19354
+   },
+   {
+    "name": "Mist Dancer",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 71.73440310510586,
+    "num_decks": 19163
+   },
+   {
+    "name": "Deeproot Elite",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 71.06818694713309,
+    "num_decks": 19152
+   },
+   {
+    "name": "Singer of Swift Rivers",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 70.7723441359064,
+    "num_decks": 19011
+   },
+   {
+    "name": "Wave Goodbye",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 65.26626912706972,
+    "num_decks": 18792
+   }
+  ],
+  "high_synergy_cards": [
+   {
+    "name": "Nicanzil, Current Conductor",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 90.10136777723872,
+    "num_decks": 23919
+   },
+   {
+    "name": "Master of the Pearl Trident",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 84.39050520437524,
+    "num_decks": 23064
+   },
+   {
+    "name": "Svyelun of Sea and Sky",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 84.36659670178466,
+    "num_decks": 22793
+   },
+   {
+    "name": "Emperor Mihail II",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 83.46695233114694,
+    "num_decks": 22461
+   },
+   {
+    "name": "Kopala, Warden of Waves",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 81.45719124535414,
+    "num_decks": 21973
+   },
+   {
+    "name": "Merrow Reejerey",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 80.88785801023829,
+    "num_decks": 21820
+   },
+   {
+    "name": "Stonybrook Banneret",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 80.88671047902388,
+    "num_decks": 21775
+   },
+   {
+    "name": "Merfolk Sovereign",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 79.7525729552911,
+    "num_decks": 21513
+   },
+   {
+    "name": "Deeproot Waters",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 79.38059760952292,
+    "num_decks": 21399
+   },
+   {
+    "name": "Topography Tracker",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 79.22052967777259,
+    "num_decks": 21036
+   }
+  ],
+  "new_cards": [
+   {
+    "name": "Namor, Scourge of the Seas",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 15.813460511170103,
+    "num_decks": 711
+   },
+   {
+    "name": "Daughter of the Deep",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 13.214090881690021,
+    "num_decks": 608
+   },
+   {
+    "name": "Attuma, Atlantean Warlord",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 13.32029297387764,
+    "num_decks": 1741
+   },
+   {
+    "name": "Namor the Sub-Mariner",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 9.692976793139813,
+    "num_decks": 1268
+   },
+   {
+    "name": "Atlantean Cavalry",
+    "inclusion_pct": 0.0,
+    "synergy_pct": 1.9028663139045974,
+    "num_decks": 101
+   }
+  ],
+  "category_lists": {
+   "Game Changers": [
+    {
+     "name": "Cyclonic Rift",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 1.0427654600323522,
+     "num_decks": 5912
+    },
+    {
+     "name": "Rhystic Study",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.7135765497338058,
+     "num_decks": 4415
+    },
+    {
+     "name": "Fierce Guardianship",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -0.5690395789939573,
+     "num_decks": 3781
+    },
+    {
+     "name": "Worldly Tutor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.995176283059087,
+     "num_decks": 2165
+    },
+    {
+     "name": "Force of Will",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -2.692633925905605,
+     "num_decks": 1559
+    }
+   ],
+   "Creatures": [
+    {
+     "name": "Tatyova, Benthic Druid",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 45.59727559833735,
+     "num_decks": 18411
+    },
+    {
+     "name": "Zegana, Utopian Speaker",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 67.04455839671203,
+     "num_decks": 18206
+    },
+    {
+     "name": "Merfolk Mistbinder",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 62.834828337960836,
+     "num_decks": 16986
+    },
+    {
+     "name": "Vodalian Hexcatcher",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 60.16209791709058,
+     "num_decks": 16313
+    },
+    {
+     "name": "Thieving Skydiver",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 59.91050672369609,
+     "num_decks": 16288
+    },
+    {
+     "name": "Kiora's Follower",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 50.94519974299321,
+     "num_decks": 15804
+    },
+    {
+     "name": "Deeproot Historian",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 57.97703068135329,
+     "num_decks": 15463
+    },
+    {
+     "name": "Benthic Biomancer",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 55.467309997311595,
+     "num_decks": 14968
+    },
+    {
+     "name": "Realmwalker",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 53.16399285994366,
+     "num_decks": 14699
+    },
+    {
+     "name": "Lord of Atlantis",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 53.06177474721746,
+     "num_decks": 14447
+    },
+    {
+     "name": "Metallic Mimic",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 48.90253343997071,
+     "num_decks": 13200
+    },
+    {
+     "name": "Tishana's Tidebinder",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 42.78411375091504,
+     "num_decks": 11737
+    },
+    {
+     "name": "Merfolk Skydiver",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 41.420341946734965,
+     "num_decks": 11421
+    },
+    {
+     "name": "Merfolk Cave-Diver",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 41.52033928503938,
+     "num_decks": 11027
+    },
+    {
+     "name": "Tributary Instructor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 40.58012055291725,
+     "num_decks": 10821
+    },
+    {
+     "name": "Tishana, Voice of Thunder",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 38.95064458196087,
+     "num_decks": 10819
+    },
+    {
+     "name": "Evolution Sage",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 32.32202840728816,
+     "num_decks": 10372
+    },
+    {
+     "name": "Prime Speaker Zegana",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 31.842672806282035,
+     "num_decks": 10195
+    },
+    {
+     "name": "Vorel of the Hull Clade",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 32.70068355585279,
+     "num_decks": 10029
+    },
+    {
+     "name": "Roaming Throne",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 29.26132886972532,
+     "num_decks": 8916
+    },
+    {
+     "name": "Harbinger of the Seas",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 30.557698291154285,
+     "num_decks": 8348
+    },
+    {
+     "name": "Forerunner of the Heralds",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 30.098836129356936,
+     "num_decks": 8242
+    },
+    {
+     "name": "Surgespanner",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 29.65243731019715,
+     "num_decks": 8006
+    },
+    {
+     "name": "Deepfathom Echo",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 26.975803710040086,
+     "num_decks": 7364
+    },
+    {
+     "name": "Thassa, God of the Sea",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 19.670547896032325,
+     "num_decks": 6126
+    },
+    {
+     "name": "Sage of Fables",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 21.753942817400894,
+     "num_decks": 5846
+    },
+    {
+     "name": "Wildgrowth Walker",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 20.487447662514967,
+     "num_decks": 5470
+    },
+    {
+     "name": "Jadelight Spelunker",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 19.17515482527415,
+     "num_decks": 5273
+    },
+    {
+     "name": "Wanderwine Prophets",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 18.89116837996879,
+     "num_decks": 5113
+    },
+    {
+     "name": "Xolatoyac, the Smiling Flood",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 13.136592558829907,
+     "num_decks": 4834
+    },
+    {
+     "name": "Merrow Harbinger",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 17.26523987984203,
+     "num_decks": 4758
+    },
+    {
+     "name": "Mindspring Merfolk",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.632879471637043,
+     "num_decks": 3948
+    },
+    {
+     "name": "Coralhelm Commander",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.71288451324953,
+     "num_decks": 4523
+    },
+    {
+     "name": "Summon: Leviathan",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.332207371254409,
+     "num_decks": 3212
+    },
+    {
+     "name": "Cenote Scout",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 14.773757775501739,
+     "num_decks": 4099
+    },
+    {
+     "name": "Kiora, the Rising Tide",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 13.833250775731399,
+     "num_decks": 3742
+    },
+    {
+     "name": "Seahunter",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 14.433288847489786,
+     "num_decks": 3965
+    },
+    {
+     "name": "Tide Shaper",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 14.323703112419722,
+     "num_decks": 3921
+    },
+    {
+     "name": "Mist-Cloaked Herald",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 13.174548923549082,
+     "num_decks": 3828
+    },
+    {
+     "name": "Harmonized Trio",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.214457780640185,
+     "num_decks": 1051
+    },
+    {
+     "name": "Thada Adel, Acquisitor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 13.659631255920344,
+     "num_decks": 3755
+    },
+    {
+     "name": "Tempest Caller",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 12.430970983012687,
+     "num_decks": 3401
+    },
+    {
+     "name": "Deepchannel Mentor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.817635213382314,
+     "num_decks": 3235
+    },
+    {
+     "name": "Lullmage Mentor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 10.997366267286912,
+     "num_decks": 3162
+    },
+    {
+     "name": "Sentinel of the Nameless City",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.043746018026265,
+     "num_decks": 3051
+    },
+    {
+     "name": "Murkfiend Liege",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.4155217038508514,
+     "num_decks": 2929
+    },
+    {
+     "name": "Silvergill Adept",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.91142199564147,
+     "num_decks": 2764
+    },
+    {
+     "name": "Merfolk Trickster",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.238134493376396,
+     "num_decks": 2592
+    },
+    {
+     "name": "Thrasios, Triton Hero",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.3257547767483477,
+     "num_decks": 2584
+    },
+    {
+     "name": "Wonder",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 7.925714929535356,
+     "num_decks": 2564
+    }
+   ],
+   "Instants": [
+    {
+     "name": "Ripples of Potential",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 64.5922798216324,
+     "num_decks": 18394
+    },
+    {
+     "name": "Beast Within",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 19.157622855616047,
+     "num_decks": 16599
+    },
+    {
+     "name": "Rapid Hybridization",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 39.616816167129414,
+     "num_decks": 16464
+    },
+    {
+     "name": "Growth Spiral",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.462549901493885,
+     "num_decks": 13733
+    },
+    {
+     "name": "Counterspell",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.4774294746696075,
+     "num_decks": 12828
+    },
+    {
+     "name": "Aetherize",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 36.224622129791626,
+     "num_decks": 11964
+    },
+    {
+     "name": "Heroic Intervention",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 6.144773578042223,
+     "num_decks": 8991
+    },
+    {
+     "name": "Quandrix Command",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 26.445628994392393,
+     "num_decks": 7994
+    },
+    {
+     "name": "Ruinous Intrusion",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 25.109540834524637,
+     "num_decks": 6768
+    },
+    {
+     "name": "Negate",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.1038843883539124,
+     "num_decks": 5802
+    },
+    {
+     "name": "An Offer You Can't Refuse",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.122974221218176,
+     "num_decks": 5552
+    },
+    {
+     "name": "Pongify",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.373535988219776,
+     "num_decks": 4999
+    },
+    {
+     "name": "Swan Song",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -2.525421672820749,
+     "num_decks": 3994
+    },
+    {
+     "name": "Arcane Denial",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -6.201874399160237,
+     "num_decks": 3903
+    },
+    {
+     "name": "Mutational Advantage",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.701661942014967,
+     "num_decks": 3622
+    },
+    {
+     "name": "Flare of Denial",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.494437731357708,
+     "num_decks": 3050
+    },
+    {
+     "name": "Mana Drain",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -2.925151018013787,
+     "num_decks": 2993
+    },
+    {
+     "name": "Harmonized Crescendo",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 8.847915796182615,
+     "num_decks": 1275
+    },
+    {
+     "name": "Commit // Memory",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 8.88557803264478,
+     "num_decks": 2522
+    },
+    {
+     "name": "Nature's Claim",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -0.6829466911315418,
+     "num_decks": 1991
+    },
+    {
+     "name": "Sink into Stupor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.22625914031445,
+     "num_decks": 1969
+    },
+    {
+     "name": "Reality Shift",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -6.409030439646345,
+     "num_decks": 1878
+    },
+    {
+     "name": "Stubborn Denial",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.970456253909871,
+     "num_decks": 1660
+    },
+    {
+     "name": "Repulsive Mutation",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -0.26445875018792153,
+     "num_decks": 1460
+    },
+    {
+     "name": "Filter Out",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.8746815333224687,
+     "num_decks": 1399
+    }
+   ],
+   "Sorceries": [
+    {
+     "name": "Kodama's Reach",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 17.837090604419508,
+     "num_decks": 12779
+    },
+    {
+     "name": "Explore",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 24.67668384506911,
+     "num_decks": 11017
+    },
+    {
+     "name": "Raise the Palisade",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 25.603486163122362,
+     "num_decks": 7774
+    },
+    {
+     "name": "Ravenform",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 25.298111326617708,
+     "num_decks": 7122
+    },
+    {
+     "name": "Curse of the Swine",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 15.846693780128673,
+     "num_decks": 6805
+    },
+    {
+     "name": "Bygone Marvels",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 24.70055651462101,
+     "num_decks": 6575
+    },
+    {
+     "name": "Cultivate",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -22.093981311960377,
+     "num_decks": 5794
+    },
+    {
+     "name": "Rampant Growth",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -15.891059451901073,
+     "num_decks": 5788
+    },
+    {
+     "name": "Nature's Lore",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -9.683902301464745,
+     "num_decks": 5678
+    },
+    {
+     "name": "Farseek",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -7.162575208795949,
+     "num_decks": 4751
+    },
+    {
+     "name": "Three Visits",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -8.592311704297057,
+     "num_decks": 4223
+    },
+    {
+     "name": "Overwhelming Stampede",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 2.543927689347446,
+     "num_decks": 3684
+    },
+    {
+     "name": "Aquitect's Will",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 8.177358124534763,
+     "num_decks": 2326
+    },
+    {
+     "name": "Distant Melody",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 5.855816828078556,
+     "num_decks": 2217
+    },
+    {
+     "name": "Over the Edge",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 6.71491436749327,
+     "num_decks": 1979
+    },
+    {
+     "name": "Bala Ged Recovery",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -3.2471016938273007,
+     "num_decks": 1604
+    },
+    {
+     "name": "Triumph of the Hordes",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.5375000681155484,
+     "num_decks": 1596
+    },
+    {
+     "name": "River's Rebuke",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.7864924922289616,
+     "num_decks": 1577
+    },
+    {
+     "name": "Germination Practicum",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -0.18786752609407723,
+     "num_decks": 350
+    }
+   ],
+   "Utility Artifacts": [
+    {
+     "name": "Swiftfoot Boots",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 27.074206915111375,
+     "num_decks": 12747
+    },
+    {
+     "name": "Ozolith, the Shattered Spire",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.40132323371272,
+     "num_decks": 6218
+    },
+    {
+     "name": "Bident of Thassa",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.102262877805263,
+     "num_decks": 5631
+    },
+    {
+     "name": "Herald's Horn",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 15.374244778834573,
+     "num_decks": 4674
+    },
+    {
+     "name": "The Ozolith",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.634377983086814,
+     "num_decks": 4101
+    },
+    {
+     "name": "Lightning Greaves",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -5.1059742236085,
+     "num_decks": 3681
+    },
+    {
+     "name": "The Great Henge",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 2.2073470830208803,
+     "num_decks": 2873
+    },
+    {
+     "name": "The Earth Crystal",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 2.450427928682793,
+     "num_decks": 1470
+    },
+    {
+     "name": "Chronicle of Victory",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 6.0908091932544375,
+     "num_decks": 802
+    },
+    {
+     "name": "Vanquisher's Banner",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 5.18745680562068,
+     "num_decks": 1749
+    },
+    {
+     "name": "Banner of Kinship",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 5.140833270702489,
+     "num_decks": 1583
+    }
+   ],
+   "Enchantments": [
+    {
+     "name": "Deeproot Pilgrimage",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 64.31933432212419,
+     "num_decks": 17466
+    },
+    {
+     "name": "Kindred Discovery",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 59.881033612390986,
+     "num_decks": 17006
+    },
+    {
+     "name": "Branching Evolution",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 55.52104819364101,
+     "num_decks": 16774
+    },
+    {
+     "name": "Reflections of Littjara",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 45.207774837735215,
+     "num_decks": 12871
+    },
+    {
+     "name": "Simic Ascendancy",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 37.67065916198732,
+     "num_decks": 12617
+    },
+    {
+     "name": "Merrow Commerce",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 34.130261861597766,
+     "num_decks": 9358
+    },
+    {
+     "name": "Exploration",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 7.0261299893032705,
+     "num_decks": 4816
+    },
+    {
+     "name": "Twists and Turns",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.595186527812245,
+     "num_decks": 4492
+    },
+    {
+     "name": "Bred for the Hunt",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.099307329445738,
+     "num_decks": 3988
+    },
+    {
+     "name": "Sphere Grid",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 10.704539013295824,
+     "num_decks": 2658
+    },
+    {
+     "name": "Burgeoning",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 6.57942702630295,
+     "num_decks": 3345
+    },
+    {
+     "name": "Growing Rites of Itlimoc",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 8.15617861373169,
+     "num_decks": 3344
+    },
+    {
+     "name": "Path of Discovery",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 10.696097372629401,
+     "num_decks": 3092
+    },
+    {
+     "name": "Doubling Season",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 0.9169158952829437,
+     "num_decks": 2922
+    },
+    {
+     "name": "Innkeeper's Talent",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.660597917687062,
+     "num_decks": 2309
+    },
+    {
+     "name": "Court of Garenbrig",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 5.983566854842996,
+     "num_decks": 2022
+    },
+    {
+     "name": "Mystic Remora",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -5.9556249504591845,
+     "num_decks": 1987
+    },
+    {
+     "name": "Intruder Alarm",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 4.175308492201623,
+     "num_decks": 1953
+    },
+    {
+     "name": "Terrasymbiosis",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.1596410068602347,
+     "num_decks": 1040
+    },
+    {
+     "name": "Hadana's Climb",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 2.2831999450653298,
+     "num_decks": 1413
+    },
+    {
+     "name": "Spreading Seas",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 4.544450405984176,
+     "num_decks": 1285
+    },
+    {
+     "name": "Guardian Project",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.4115691448887988,
+     "num_decks": 1259
+    }
+   ],
+   "Utility Lands": [
+    {
+     "name": "Reliquary Tower",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 28.326057281882832,
+     "num_decks": 19365
+    },
+    {
+     "name": "Karn's Bastion",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 50.010540375726286,
+     "num_decks": 15012
+    },
+    {
+     "name": "Rogue's Passage",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 33.90517837706321,
+     "num_decks": 14084
+    },
+    {
+     "name": "Alchemist's Refuge",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 31.934301382100845,
+     "num_decks": 12543
+    },
+    {
+     "name": "Mosswort Bridge",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 29.235814435218156,
+     "num_decks": 11385
+    },
+    {
+     "name": "Llanowar Reborn",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 28.78064176544033,
+     "num_decks": 8267
+    },
+    {
+     "name": "Temple of the False God",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 12.322541955910848,
+     "num_decks": 6956
+    },
+    {
+     "name": "Three Tree City",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 14.13910571773771,
+     "num_decks": 4683
+    },
+    {
+     "name": "Boseiju, Who Endures",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -6.395313814631434,
+     "num_decks": 3867
+    },
+    {
+     "name": "Otawara, Soaring City",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.379230819440721,
+     "num_decks": 3481
+    },
+    {
+     "name": "Yavimaya, Cradle of Growth",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -7.814764917065678,
+     "num_decks": 3163
+    },
+    {
+     "name": "Mistrise Village",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -2.777002052390361,
+     "num_decks": 1554
+    },
+    {
+     "name": "Mystic Sanctuary",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.293352572353995,
+     "num_decks": 1898
+    }
+   ],
+   "Mana Artifacts": [
+    {
+     "name": "Sol Ring",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.183774978375528,
+     "num_decks": 22472
+    },
+    {
+     "name": "Arcane Signet",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 17.363183373246315,
+     "num_decks": 19810
+    },
+    {
+     "name": "Simic Signet",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 15.31986508371509,
+     "num_decks": 10943
+    },
+    {
+     "name": "Thought Vessel",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.0402580213010908,
+     "num_decks": 4674
+    },
+    {
+     "name": "Commander's Sphere",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.942780353029805,
+     "num_decks": 4623
+    },
+    {
+     "name": "Talisman of Curiosity",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -7.432989235217683,
+     "num_decks": 3465
+    },
+    {
+     "name": "Patchwork Banner",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 8.49439923706042,
+     "num_decks": 2897
+    }
+   ],
+   "Lands": [
+    {
+     "name": "Island",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.5257769836185893,
+     "num_decks": 24447
+    },
+    {
+     "name": "Forest",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 3.5088541756180924,
+     "num_decks": 24399
+    },
+    {
+     "name": "Command Tower",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 9.187378742034946,
+     "num_decks": 23191
+    },
+    {
+     "name": "Hinterland Harbor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 25.510153770012998,
+     "num_decks": 21578
+    },
+    {
+     "name": "Path of Ancestry",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 57.68163971600464,
+     "num_decks": 18562
+    },
+    {
+     "name": "Vineglimmer Snarl",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 31.294132784332724,
+     "num_decks": 17468
+    },
+    {
+     "name": "Secluded Courtyard",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 60.78407076000839,
+     "num_decks": 16569
+    },
+    {
+     "name": "Unclaimed Territory",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 59.925832339545515,
+     "num_decks": 16301
+    },
+    {
+     "name": "Simic Growth Chamber",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 11.90333604322873,
+     "num_decks": 14130
+    },
+    {
+     "name": "Temple of Mystery",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 19.117866536185463,
+     "num_decks": 13802
+    },
+    {
+     "name": "Dreamroot Cascade",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -0.8798767689564002,
+     "num_decks": 11088
+    },
+    {
+     "name": "Yavimaya Coast",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -8.802316908346752,
+     "num_decks": 10828
+    },
+    {
+     "name": "Breeding Pool",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -5.616243249279468,
+     "num_decks": 10377
+    },
+    {
+     "name": "Rejuvenating Springs",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -3.213667720782892,
+     "num_decks": 9673
+    },
+    {
+     "name": "Myriad Landscape",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 16.968033228204007,
+     "num_decks": 9049
+    },
+    {
+     "name": "Flooded Grove",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -8.72738084770665,
+     "num_decks": 8628
+    },
+    {
+     "name": "Cavern of Souls",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 18.937451556299006,
+     "num_decks": 5851
+    },
+    {
+     "name": "Misty Rainforest",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -7.500709745434183,
+     "num_decks": 5786
+    },
+    {
+     "name": "Barkchannel Pathway",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 1.0938310360619292,
+     "num_decks": 5094
+    },
+    {
+     "name": "Willowrush Verge",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 1.6269714456064426,
+     "num_decks": 4343
+    },
+    {
+     "name": "Waterlogged Grove",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -2.0076342638504885,
+     "num_decks": 4276
+    },
+    {
+     "name": "Hedge Maze",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.47461662046193,
+     "num_decks": 3724
+    },
+    {
+     "name": "Eclipsed Realms",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 13.529980605900851,
+     "num_decks": 1623
+    },
+    {
+     "name": "Botanical Sanctum",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 1.8367849573393018,
+     "num_decks": 3629
+    },
+    {
+     "name": "Overflowing Basin",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -8.493603918396966,
+     "num_decks": 3288
+    },
+    {
+     "name": "Exotic Orchard",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -12.012143502178132,
+     "num_decks": 3259
+    },
+    {
+     "name": "Sodden Verdure",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -10.062606791004933,
+     "num_decks": 1363
+    },
+    {
+     "name": "Thornwood Falls",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -6.684874482393395,
+     "num_decks": 2385
+    },
+    {
+     "name": "Tropical Island",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -5.449187437997645,
+     "num_decks": 2224
+    },
+    {
+     "name": "Evolving Wilds",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -15.38230240566722,
+     "num_decks": 2131
+    },
+    {
+     "name": "Fabled Passage",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -9.378873559675169,
+     "num_decks": 2009
+    },
+    {
+     "name": "Sink into Stupor",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -4.22625914031445,
+     "num_decks": 1969
+    },
+    {
+     "name": "Tangled Islet",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -7.847476111500547,
+     "num_decks": 1911
+    },
+    {
+     "name": "Turbulent Wilderness",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -9.501497510534312,
+     "num_decks": 531
+    },
+    {
+     "name": "Bala Ged Recovery",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -3.2471016938273007,
+     "num_decks": 1604
+    },
+    {
+     "name": "Glasspool Mimic",
+     "inclusion_pct": 0.0,
+     "synergy_pct": 1.0985190462935377,
+     "num_decks": 1327
+    },
+    {
+     "name": "Terramorphic Expanse",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -15.045833231351194,
+     "num_decks": 1252
+    },
+    {
+     "name": "Prismatic Vista",
+     "inclusion_pct": 0.0,
+     "synergy_pct": -1.8997012184426134,
+     "num_decks": 1241
+    }
+   ]
+  },
+  "related_commanders": [],
+  "average_deck_url": null,
+  "deck_count": 711,
+  "raw_size_bytes": 593252
+ }
+}
