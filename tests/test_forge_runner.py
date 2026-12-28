@@ -1659,3 +1659,105 @@ def test_gauntlet_timeout_salvage_survives_blocking_stdout_loss(tmp_path):
     assert result.wins == 1  # loop credited to the test deck's seat
     assert result.draws == 0
     assert "credited to active seat 1" in result.error
+
+
+# ---------------------------------------------------------------------------
+# Stall watchdog (round 2): a Forge process that prints nothing for longer
+# than one game can take is killed instead of waiting out the whole run's
+# timeout. These tests drive real child processes (the Python interpreter).
+# ---------------------------------------------------------------------------
+
+def _py(code: str) -> list:
+    import sys
+    return [sys.executable, "-u", "-c", code]
+
+
+def test_run_streaming_kills_a_process_that_goes_silent(tmp_path):
+    import time
+    started = time.monotonic()
+    stdout, _stderr, _rc, timed_out, error = _run_streaming(
+        _py("import time; print('game one done'); time.sleep(60)"),
+        timeout=60, cwd=str(tmp_path), stream=False, stall_timeout=1.0,
+    )
+    elapsed = time.monotonic() - started
+    assert timed_out is True
+    assert error.startswith("Timed out") and "no output for 1s" in error
+    assert "game one done" in stdout          # what was printed is kept
+    assert elapsed < 20, f"waited {elapsed:.1f}s for a 1s stall limit"
+
+
+def test_run_streaming_leaves_a_process_that_keeps_printing(tmp_path):
+    code = ("import time\n"
+            "for i in range(5):\n"
+            "    print('line', i); time.sleep(0.4)\n")
+    stdout, _stderr, rc, timed_out, error = _run_streaming(
+        _py(code), timeout=60, cwd=str(tmp_path), stream=False,
+        stall_timeout=1.5,
+    )
+    # 2 s of run time in all, never 1.5 s without a line.
+    assert (rc, timed_out, error) == (0, False, None)
+    assert stdout.count("line") == 5
+
+
+def test_run_streaming_whole_run_timeout_still_applies_with_the_watchdog(tmp_path):
+    code = ("import time\n"
+            "while True:\n"
+            "    print('still here'); time.sleep(0.2)\n")
+    _stdout, _stderr, _rc, timed_out, error = _run_streaming(
+        _py(code), timeout=1, cwd=str(tmp_path), stream=False,
+        stall_timeout=30.0,
+    )
+    assert timed_out is True and error == "Timed out after 1s"
+
+
+def _stall_seen_by_streaming(tmp_path, monkeypatch, *, num_games, env=None, **run_kw):
+    """The ``stall_timeout`` ForgeRunner.run hands to _run_streaming
+    ('absent' when it passes none)."""
+    from commander_builder import forge_runner as fr
+    from commander_builder.forge_runner import ForgeRunner
+
+    monkeypatch.delenv(fr.FORGE_CLOCK_ENV, raising=False)
+    if env is None:
+        monkeypatch.delenv(fr.FORGE_STALL_ENV, raising=False)
+    else:
+        monkeypatch.setenv(fr.FORGE_STALL_ENV, env)
+    seen = {}
+
+    def fake_streaming(cmd, timeout, cwd, **kw):
+        seen["stall"] = kw.get("stall_timeout", "absent")
+        seen["timeout"] = timeout
+        return "", "", 0, False, None
+
+    monkeypatch.setattr(fr, "_run_streaming", fake_streaming)
+    runner = ForgeRunner(java_path=tmp_path / "java",
+                         forge_jar=tmp_path / "forge.jar", forge_dir=tmp_path)
+    runner.run(["a.dck", "b.dck", "c.dck", "d.dck"], num_games=num_games,
+               keep_partial_output=True, **run_kw)
+    return seen
+
+
+def test_run_gives_a_multi_game_streamed_sim_one_games_budget_as_stall_limit(
+        tmp_path, monkeypatch):
+    from commander_builder import forge_runner as fr
+    seen = _stall_seen_by_streaming(tmp_path, monkeypatch, num_games=10)
+    assert seen["stall"] == fr.FORGE_GAME_CLOCK_SEC + 60
+    assert seen["timeout"] == 10 * (fr.FORGE_GAME_CLOCK_SEC + 60)
+
+
+def test_run_single_game_sim_gets_no_stall_limit(tmp_path, monkeypatch):
+    """One game: the limit would equal the run's own timeout."""
+    seen = _stall_seen_by_streaming(tmp_path, monkeypatch, num_games=1)
+    assert seen["stall"] == "absent"
+
+
+def test_run_stall_limit_can_be_set_or_switched_off(tmp_path, monkeypatch):
+    assert _stall_seen_by_streaming(
+        tmp_path, monkeypatch, num_games=10, env="0")["stall"] == "absent"
+    assert _stall_seen_by_streaming(
+        tmp_path, monkeypatch, num_games=10, env="900")["stall"] == 900
+    assert _stall_seen_by_streaming(
+        tmp_path, monkeypatch, num_games=10, stall_timeout_sec=0)["stall"] == "absent"
+    assert _stall_seen_by_streaming(
+        tmp_path, monkeypatch, num_games=10, stall_timeout_sec=450)["stall"] == 450
+    with pytest.raises(ValueError):
+        _stall_seen_by_streaming(tmp_path, monkeypatch, num_games=10, env="soon")
