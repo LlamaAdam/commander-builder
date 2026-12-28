@@ -855,6 +855,10 @@ def test_init_db_migration_is_idempotent(tmp_path):
     # Era 4 — significance-based verdicts.
     ("2026-08-14T00:00:00+00:00", 900, 4),
     ("2026-09-01T12:00:00+00:00", None, 4),
+    ("2026-12-25T23:59:59+00:00", None, 4),     # last day of credit scoring
+    # Era 5: played-only scoring (finished games only).
+    ("2026-12-26T00:00:00+00:00", None, 5),
+    ("2026-12-28T12:00:00+00:00", 1200, 5),
     # Unknown — never guessed.
     (None, None, None),
     ("", None, None),
@@ -917,12 +921,34 @@ def test_recording_a_boundary_day_row_uses_the_shipped_boundary(db):
     assert get_iteration(iid, db_path=db).measurement_era == 4
 
 
+def test_played_only_rows_get_their_own_era_and_stored_stamps_stay(db):
+    """Credit-scored rows (before 2026-12-26) and played-only rows must
+    not share an era. The bump is additive: a row already stamped 4
+    keeps 4 even when its date now reads as era 5."""
+    from commander_builder.knowledge_log import (
+        Iteration, get_iteration, init_db, record_iteration,
+    )
+    before = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-12-20T10:00:00+00:00"), db_path=db)
+    after = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-12-27T10:00:00+00:00"), db_path=db)
+    stored = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3, measurement_era=4,
+        created_at="2026-12-27T11:00:00+00:00"), db_path=db)
+    init_db(db)                      # the backfill only fills NULL eras
+    eras = [get_iteration(i, db_path=db).measurement_era
+            for i in (before, after, stored)]
+    assert eras == [4, 5, 4]
+
+
 def test_measurement_eras_mapping_documents_every_stamped_value():
     from commander_builder.knowledge_log import (
         CURRENT_MEASUREMENT_ERA,
         MEASUREMENT_ERAS,
     )
-    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4}
+    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4, 5}
     assert CURRENT_MEASUREMENT_ERA in MEASUREMENT_ERAS
     assert all(v.strip() for v in MEASUREMENT_ERAS.values())
 

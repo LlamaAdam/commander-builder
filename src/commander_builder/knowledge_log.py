@@ -243,16 +243,31 @@ MEASUREMENT_ERAS: dict[int, str] = {
         "NEUTRAL swaps confidently at 20 decisive games."
     ),
     4: (
-        "significance-based verdicts (2026-08-14 …). Same decisive "
-        "denominator as era 3, plus kept/reverted now requires an exact "
-        "two-sided binomial test vs p=0.5 at alpha 0.05 over >= 20 "
-        "decisive head-to-head games; everything else is 'inconclusive'. "
-        "Rates AND verdicts pool cleanly."
+        "significance-based verdicts (2026-08-14 … 2026-12-25). Same "
+        "decisive denominator as era 3, plus kept/reverted now requires "
+        "an exact two-sided binomial test vs p=0.5 at alpha 0.05 over "
+        ">= 20 decisive head-to-head games; everything else is "
+        "'inconclusive'. Rates AND verdicts pool cleanly. Wins include "
+        "the ones CREDITED for a timed-out game or a game Forge's clock "
+        "stopped."
+    ),
+    5: (
+        "played-only scoring (2026-12-26 …). Same denominator and "
+        "significance test as era 4, but only finished games score: a "
+        "win credited for a timed-out or clock-stopped game is nobody's "
+        "win (sim_outcomes, 'played_only'). An era-4 win count can hold "
+        "credits an era-5 count never does, so margins and verdicts of "
+        "the two are different quantities. Rows written 2026-12-26 … "
+        "2026-12-28, before this era existed, were stamped 4 and keep "
+        "it (a stored stamp is never rewritten): that tail of era 4 is "
+        "played-only scored. A run with "
+        "COMMANDER_BUILDER_NO_RESULT_SCORING=credit is still stamped 5 "
+        "by its date."
     ),
 }
 
 #: Stamped on every row written from now on.
-CURRENT_MEASUREMENT_ERA = 4
+CURRENT_MEASUREMENT_ERA = 5
 
 #: Lowest era whose ``win_rate_old`` / ``win_rate_new`` may be pooled or
 #: differenced with a current row's. Era 3 is where every writer landed on
@@ -317,6 +332,7 @@ _SEAT_FIX_SETTLED = "2026-05-23"    # first date that is unambiguously post-fix
 _DECISIVE_MIXED_START = "2026-07-19"  # writers unified, denominators still mixed
 _DECISIVE_SETTLED = "2026-07-20"    # every writer on head-to-head decisive
 _SIGNIFICANCE_START = "2026-08-14"  # significance-based verdicts land
+_PLAYED_ONLY_START = "2026-12-26"   # only finished games score (sim_outcomes)
 
 
 def measurement_era_for(
@@ -379,6 +395,8 @@ def measurement_era_for(
         ):
             return 1
         return None
+    if stamp >= _PLAYED_ONLY_START:
+        return 5
     if stamp >= significance_start:
         return 4
     if stamp >= _DECISIVE_SETTLED:
