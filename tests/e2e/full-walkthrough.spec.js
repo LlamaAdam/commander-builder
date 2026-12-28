@@ -158,7 +158,7 @@ function writeChecklist() {
   lines.push("# Full walkthrough checklist");
   lines.push("");
   lines.push(`Generated ${payload.generated} against ${payload.base_url || "(fixture server)"}` +
-    `${OFFLINE ? " — OFFLINE (network/Forge rows skipped)" : ""}.`);
+    `${OFFLINE ? " - OFFLINE (network/Forge rows skipped)" : ""}.`);
   lines.push("");
   lines.push(`Deck A: \`${decks.A || "(not created)"}\` · Deck B: \`${decks.B || "(not created)"}\` (${decks.bSource})` +
     (decks.build ? ` · built: \`${decks.build}\`` : ""));
@@ -180,7 +180,7 @@ function writeChecklist() {
     });
   }
   lines.push("");
-  lines.push(`**Totals:** ${rows.length} rows — PASS ${totals.PASS} · FAIL ${totals.FAIL} · SOFT ${totals.SOFT} · SKIP ${totals.SKIP}`);
+  lines.push(`**Totals:** ${rows.length} rows - PASS ${totals.PASS} · FAIL ${totals.FAIL} · SOFT ${totals.SOFT} · SKIP ${totals.SKIP}`);
   lines.push("");
   fs.writeFileSync(path.join(RESULTS, "CHECKLIST.md"), `${lines.join("\n")}\n`);
 }
@@ -626,7 +626,7 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
   for (const key of ["A", "B"]) {
     const deckId = decks[key];
     if (!deckId) {
-      await row(page, key, "dashboard: (deck missing — remaining rows not attempted)", { skip: "deck was never created" }, async () => {});
+      await row(page, key, "dashboard: (deck missing - remaining rows not attempted)", { skip: "deck was never created" }, async () => {});
       continue;
     }
     const enc = encodeURIComponent(deckId);
@@ -653,8 +653,8 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
       const tile = page.locator("#dashboard .tile").filter({ hasText: "Est. price" }).first();
       const value = (await tile.locator(".value").textContent()) || "";
       const sub = (await tile.locator(".sub").first().textContent().catch(() => "")) || "";
-      if (!/\$\d|—/.test(value)) throw new Error(`unexpected price value ${JSON.stringify(value)}`);
-      if (value.trim() === "—" && !OFFLINE) throw new SoftFail(`no price (Scryfall lookups failed): ${short(sub, 80)}`);
+      if (!/\$\d|-/.test(value)) throw new Error(`unexpected price value ${JSON.stringify(value)}`);
+      if (value.trim() === "-" && !OFFLINE) throw new SoftFail(`no price (Scryfall lookups failed): ${short(sub, 80)}`);
       return `value=${value.trim()} ${sub ? `(${short(sub, 80)})` : ""}`;
     });
 
@@ -701,7 +701,7 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
       expect(ps.status).toBe(200);
       const cost = dash.locator("section.panel").filter({ hasText: "Cost over time" });
       const costShown = (await cost.count()) > 0;
-      return `${n} iterations; breakdown pill "${short(pill, 40)}"; cost-over-time panel ${costShown ? "rendered" : "absent (no priced rows yet — expected for seeded rows)"}`;
+      return `${n} iterations; breakdown pill "${short(pill, 40)}"; cost-over-time panel ${costShown ? "rendered" : "absent (no priced rows yet - expected for seeded rows)"}`;
     });
 
     await row(page, key, "history: view iteration graph (/api/iteration_graph)", {}, async () => {
@@ -797,7 +797,7 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
       await page.getByRole("button", { name: "Run audit" }).click();
       const resp = await streamResp;
       const panel = page.locator("#sug-panel");
-      await expect(panel).toContainText(/Audit — full proposed deck|Audit failed/, { timeout: 180_000 });
+      await expect(panel).toContainText(/Audit - full proposed deck|Audit failed/, { timeout: 180_000 });
       // Terminal: either the rendered result (a proposed-text "Use this
       // list" button) or the failure line.
       await expect(panel.locator("button", { hasText: "Use this list" }).or(panel.getByText(/Audit failed/))).toBeVisible({ timeout: 180_000 });
@@ -876,12 +876,12 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
       await sleep(POLITE_MS);
       const trail = result.events.map((e) => `${e.event}@${e.ms}ms`).join(" > ") || "(no frames)";
       const base = `source=${result.source} HTTP ${result.status}; frames: ${trail}; total ${result.elapsed}ms`;
-      if (result.timedOut) throw new Error(`stream still open after 300 s — ${base}; last frame: ${short(result.lastFrame, 160)}`);
-      if (result.error) throw new Error(`stream error — ${base}; ${short(result.error, 200)}`);
-      if (!result.complete) throw new Error(`no complete frame — ${base}; last frame: ${short(result.lastFrame, 160)}`);
+      if (result.timedOut) throw new Error(`stream still open after 300 s - ${base}; last frame: ${short(result.lastFrame, 160)}`);
+      if (result.error) throw new Error(`stream error - ${base}; ${short(result.error, 200)}`);
+      if (!result.complete) throw new Error(`no complete frame - ${base}; last frame: ${short(result.lastFrame, 160)}`);
       const warning = String(result.complete.warning || "");
       if (!/no API key|requires ANTHROPIC_API_KEY/i.test(warning)) {
-        throw new Error(`complete frame lacks the no-key warning — ${base}; source=${result.complete.source}; warning=${short(warning, 160) || "(none)"}`);
+        throw new Error(`complete frame lacks the no-key warning - ${base}; source=${result.complete.source}; warning=${short(warning, 160) || "(none)"}`);
       }
       return `${base}; effective source=${result.complete.source}; warning: ${short(warning, 160)}`;
     });
@@ -1036,7 +1036,7 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
       const sidecar = fs.existsSync(path.join(serverState.deckDir, `${deckId}.primer.md`));
       fs.writeFileSync(path.join(RESULTS, key, "adopt.json"), res.stdout);
       const keys = parsed ? Object.keys(parsed).slice(0, 8).join(",") : short(res.stdout, 120);
-      if (!sidecar) throw new Error(`deck ${key} has no primer sidecar — adopt explanation ran without the primer`);
+      if (!sidecar) throw new Error(`deck ${key} has no primer sidecar - adopt explanation ran without the primer`);
       return `primer sidecar: ${sidecar}; adopt keys: ${keys}`;
     });
   }

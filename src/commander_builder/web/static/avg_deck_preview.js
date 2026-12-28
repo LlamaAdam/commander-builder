@@ -16,7 +16,7 @@ function renderAverageDeckPreview(preview) {
   const bracketLabel = preview.bracket_slug
     ? ` (B${bracketSlugToInt(preview.bracket_slug) ?? "?"})`
     : "";
-  const summary = `EDHREC average deck${bracketLabel} — ${preview.card_count} cards`;
+  const summary = `EDHREC average deck${bracketLabel} - ${preview.card_count} cards`;
 
   const details = el("details", {
     class: "avg-deck-preview",

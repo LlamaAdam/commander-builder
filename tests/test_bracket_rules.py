@@ -569,8 +569,10 @@ def test_ui_labels_use_the_current_names():
     index = (_SRC / "web" / "templates" / "index.html").read_text(
         encoding="utf-8")
     for number, name in rules.BRACKET_NAMES.items():
-        assert index.count(f">{number} — {name}</option>") == 3
-    for stale in ("— Core<", "— Upgraded<", "— Optimized<", "— cEDH<"):
+        assert index.count(f">{number} - {name}</option>") == 3
+    assert "\u2014" not in "".join(
+        line for line in index.splitlines() if "<option" in line)
+    for stale in ("- Core<", "- Upgraded<", "- Optimized<", "- cEDH<"):
         assert stale not in index
     assert '"2 Core"' not in app_js and '"4 Optimized"' not in app_js
 

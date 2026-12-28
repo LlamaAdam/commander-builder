@@ -94,7 +94,7 @@
     else if (g.winner_name) outcome = "won by " + fmtDeck(g.winner_name);
     else outcome = "no winner";
     const turns = turnCountLabel(g);
-    return "Game " + g.game + " — " + outcome + (turns ? ", " + turns : "");
+    return "Game " + g.game + " - " + outcome + (turns ? ", " + turns : "");
   }
 
   function renderRunList(container, data) {
@@ -177,7 +177,7 @@
           + " (" + (delta > 0 ? "+" : "") + delta + ")";
       }
       case "elimination":
-        return fmtDeck(ev.name) + " eliminated — " + (ev.reason || "unknown reason");
+        return fmtDeck(ev.name) + " eliminated - " + (ev.reason || "unknown reason");
       case "cast":
         return fmtDeck(ev.name) + " casts " + (ev.spell || "?");
       case "attack":
@@ -210,7 +210,7 @@
 
     const wrap = el("div", { class: "replay-view" }, []);
     wrap.appendChild(el("h2", { style: "margin-top:0;" },
-      ["Replay — game " + game]));
+      ["Replay - game " + game]));
 
     // Seats / decks header. meta.decks is positional in SEAT order (seat
     // N = decks[N-1]) while players carry their real 1-based seat numbers
@@ -237,9 +237,9 @@
         : (p ? p.name : "?");
       const bits = ["Seat " + seat + ": " + fmtDeck(deckName)];
       if (p && p.eliminated) {
-        bits.push(" — eliminated (" + (p.loss_reason || "unknown reason") + ")");
+        bits.push(" - eliminated (" + (p.loss_reason || "unknown reason") + ")");
       } else if (p && p.ending_life != null) {
-        bits.push(" — " + p.ending_life + " life");
+        bits.push(" - " + p.ending_life + " life");
       }
       seatList.appendChild(el("li",
         { class: p && p.eliminated ? "replay-elim" : "" }, bits));
@@ -271,7 +271,7 @@
         role: "status",
       }, [
         "Partial replay: this log was truncated (timeout, abort, or hung "
-        + "game) — the timeline below covers only what Forge logged.",
+        + "game) - the timeline below covers only what Forge logged.",
       ]));
     }
 
@@ -288,7 +288,7 @@
       // `Turn:` log line, i.e. the player-turn counter, not the round
       // counter in the result line above. Say so in the label.
       const summary = el("summary", {}, [
-        "Player turn " + t.turn + " — " + fmtDeck(t.active),
+        "Player turn " + t.turn + " - " + fmtDeck(t.active),
         hasElim ? el("span", { class: "replay-elim" }, [" ☠ elimination"]) : null,
         life ? el("span", { class: "muted" }, ["  ·  " + life]) : null,
       ]);

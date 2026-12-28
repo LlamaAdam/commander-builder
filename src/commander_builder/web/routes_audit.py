@@ -235,7 +235,7 @@ def _fallback_warning(
             "then try again."
         )
     return (
-        f"{requested_label} was requested but unavailable — "
+        f"{requested_label} was requested but unavailable - "
         "falling back to EDHREC heuristic."
     )
 

@@ -37,8 +37,8 @@ const GC_CATEGORY_ORDER = [
 ];
 
 function gameChangersBlurb(count) {
-  return `Wizards' Game Changers list — ${count} cards, in five ` +
-    "categories. Since the 2026-12-14 update: Brackets 1–2 allow none; " +
+  return `Wizards' Game Changers list - ${count} cards, in five ` +
+    "categories. Since the 2026-12-14 update: Brackets 1-2 allow none; " +
     "Bracket 3 (Clash) up to three, none of them Permanent Fast Mana; " +
     "Bracket 4 (High-Power) up to six, at most three Permanent Fast " +
     "Mana; Bracket 5 (Unlimited) has no limit. Sol Ring is not on the " +
@@ -101,6 +101,6 @@ function renderBracketWarnings(warnings) {
 function gameChangerPillTitle(legality) {
   const categories = (legality && legality.game_changer_categories) || {};
   return ((legality && legality.in_deck_game_changers) || [])
-    .map((name) => (categories[name] ? `${name} — ${categories[name]}` : name))
+    .map((name) => (categories[name] ? `${name} - ${categories[name]}` : name))
     .join("\n");
 }

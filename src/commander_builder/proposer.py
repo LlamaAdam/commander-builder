@@ -308,7 +308,7 @@ OLLAMA_PROPOSE_RETIRED_NOTE = (
     "rather than left as dead code. Proposal + verdict work stays on "
     "Claude; local models now handle narrow, oracle-supplied "
     "classification (card role tagging, deck archetype tagging) via "
-    "commander_builder.local_model — opt in with "
+    "commander_builder.local_model - opt in with "
     "COMMANDER_BUILDER_LOCAL_MODEL=1. Falling back to the manual manifest."
 )
 
@@ -1436,10 +1436,10 @@ def apply_proposal_to_deck(
             f"refusing to write {out_path.name}: proposed mainboard has "
             f"{final_main} cards, not {expected_main}. A legal Commander "
             f"deck is main + commanders == 100, and this deck has "
-            f"{n_commanders} commander(s) — partner decks run 98 main + "
+            f"{n_commanders} commander(s) - partner decks run 98 main + "
             "2 commanders, single-commander decks 99 + 1. The "
             "swap/padding pipeline should have produced a legal "
-            "mainboard — this deck would be rejected (or silently "
+            "mainboard - this deck would be rejected (or silently "
             "mis-simmed) by Forge. "
             f"Source deck: {src_path.name}; adds applied: "
             f"{len(applied_adds)}; cuts applied: {len(applied_cuts)}; "
