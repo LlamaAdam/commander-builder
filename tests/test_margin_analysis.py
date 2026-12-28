@@ -89,6 +89,32 @@ def test_aggregate_sums_across_rows():
     assert p.wins_a == 18 and p.wins_b == 26 and p.games == 80 and p.rows == 2
 
 
+def test_aggregate_scores_ab_rows_on_played_out_games(monkeypatch):
+    """A/B rows go through sim_outcomes.scored_wins like the gauntlet rows:
+    a win credited for a timed-out or clock-stopped game is nobody's."""
+    from commander_builder import sim_outcomes
+    monkeypatch.delenv(sim_outcomes.NO_RESULT_SCORING_ENV, raising=False)
+    row = dict(_row("D.dck", "D v2.dck", 40, 10, 14),
+               timeout_wins_a=2, timeout_wins_b=1,
+               clock_draw_wins_a=1, clock_draw_wins_b=3)
+    p = ma.aggregate_pairs([row], min_games=40)["D.dck"]
+    assert (p.wins_a, p.wins_b) == sim_outcomes.scored_wins(row) == (7, 10)
+    monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
+    p = ma.aggregate_pairs([row], min_games=40)["D.dck"]
+    assert (p.wins_a, p.wins_b) == (10, 14)
+
+
+def test_rows_below_min_games_counts_what_the_filter_drops():
+    rows = [
+        _row("D.dck", "D v2.dck", 5, 3, 1),
+        dict(_row("D.dck", "D v2.dck", 17, 6, 5), timeouts=2),
+        _row("D.dck", "D v2.dck", 40, 10, 14),
+    ]
+    assert ma.rows_below_min_games(rows, 40) == {
+        "rows": 2, "games": 22, "rows_with_timeouts": 1}
+    assert ma.rows_below_min_games(rows, 0)["rows"] == 0
+
+
 def test_min_games_filters_low_confidence_rows():
     rows = [
         _row("D.dck", "D v2.dck", 5, 3, 1),    # dropped

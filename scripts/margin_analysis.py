@@ -64,7 +64,8 @@ from typing import Optional
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from commander_builder.sim_outcomes import (  # noqa: E402
-    gauntlet_scored, gauntlet_summary_lines, scoring_mode, sum_gauntlet_outcomes,
+    gauntlet_scored, gauntlet_summary_lines, scored_wins, scoring_mode,
+    sum_gauntlet_outcomes,
 )
 
 DEFAULT_INBOX = r"C:\Users\pilot\soak_inbox"
@@ -161,7 +162,12 @@ def aggregate_pairs(rows: list[dict], min_games: int = 0) -> dict[str, Pair]:
     """Group rows by original deck name, summing wins/games.
 
     `min_games` filters to high-confidence rows (e.g. 40) BEFORE aggregation,
-    so a pair's totals come only from trustworthy games."""
+    so a pair's totals come only from trustworthy games.
+
+    Wins are read through ``sim_outcomes.scored_wins`` (default
+    'played_only': a win credited for a timed-out or clock-stopped game is
+    nobody's win), the same rule the gauntlet scorer applies. A row
+    without the counters counts as stored."""
     pairs: dict[str, Pair] = {}
     for r in rows:
         if int(r.get("games", 0) or 0) < min_games:
@@ -172,8 +178,9 @@ def aggregate_pairs(rows: list[dict], min_games: int = 0) -> dict[str, Pair]:
         p = pairs.get(a)
         if p is None:
             p = pairs[a] = Pair(deck_a=a, deck_b=b)
-        p.wins_a += int(r.get("wins_a", 0) or 0)
-        p.wins_b += int(r.get("wins_b", 0) or 0)
+        wins_a, wins_b = scored_wins(r)
+        p.wins_a += wins_a
+        p.wins_b += wins_b
         p.games += int(r.get("games", 0) or 0)
         p.rows += 1
     return pairs
@@ -266,28 +273,53 @@ def aggregate_gauntlet(rows: list[dict], min_games: int = 0) -> dict[str, Gauntl
     return pairs
 
 
+def rows_below_min_games(rows: list[dict], min_games: int = 0) -> dict:
+    """How many rows the ``--min-games`` filter drops, and their games.
+
+    A row cut short by timeouts is short for that reason, so the count of
+    dropped rows that recorded a timeout is given too."""
+    dropped = [r for r in rows if int(r.get("games", 0) or 0) < min_games]
+    return {
+        "rows": len(dropped),
+        "games": sum(int(r.get("games", 0) or 0) for r in dropped),
+        "rows_with_timeouts": sum(
+            1 for r in dropped if int(r.get("timeouts", 0) or 0) > 0),
+    }
+
+
 def gauntlet_no_result_summary(rows: list[dict], min_games: int = 0) -> dict:
-    """Timeout / Forge-clock-draw totals of the gauntlet rows the analysis
-    used (same ``min_games`` filter as ``aggregate_gauntlet``), split by
+    """Timeout / Forge-clock-draw totals of the gauntlet rows, split by
     role, plus how the margins were scored (2026-12-26).
+
+    The totals cover EVERY valid row, before the ``min_games`` filter: a
+    row cut short by a timeout is exactly the row that filter drops, so
+    totals taken after it read zero. ``below_min_games`` says how many
+    rows the filter dropped; the added-card figures (``v2_rows...``) stay
+    on the rows the margins used.
 
     ``rows_tracked`` == 0 means no row carries the counters (all written
     before 2026-12-26): the caller then leaves the key out of the report,
     so a report over old rows is byte-identical to what it was.
     """
-    used = [r for r in rows
-            if int(r.get("games", 0) or 0) >= min_games
-            and r.get("pair_base") and r.get("role") in ("base", "v2")]
-    out = sum_gauntlet_outcomes(used)
+    valid = [r for r in rows
+             if r.get("pair_base") and r.get("role") in ("base", "v2")]
+    used = [r for r in valid if int(r.get("games", 0) or 0) >= min_games]
+    out = sum_gauntlet_outcomes(valid)
     out["scoring"] = scoring_mode()
     out["by_role"] = {role: sum_gauntlet_outcomes(
-        [r for r in used if r.get("role") == role]) for role in ("base", "v2")}
+        [r for r in valid if r.get("role") == role]) for role in ("base", "v2")}
+    out["below_min_games"] = rows_below_min_games(valid, min_games)
     use = [r.get("added_card_use") for r in used if r.get("role") == "v2"]
     out["v2_rows"] = len(use)
     out["v2_rows_card_use_tracked"] = sum(1 for u in use if isinstance(u, dict))
     out["v2_rows_not_tested"] = sum(
         1 for u in use if isinstance(u, dict) and u.get("not_tested"))
     out["lines"] = gauntlet_summary_lines(out)
+    if out["below_min_games"]["rows"]:
+        out["lines"].append(
+            "these totals cover every row, including the "
+            f"{out['below_min_games']['rows']} below min_games={min_games} "
+            "that the margins leave out")
     return out
 
 
@@ -1038,6 +1070,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     report["mode"] = args.mode
     report["skipped"] = skipped
     report["min_games"] = args.min_games
+    # Added only when the filter dropped something, so a report where it
+    # dropped nothing stays byte-identical.
+    below = rows_below_min_games(rows, args.min_games)
+    if below["rows"]:
+        report["rows_below_min_games"] = below
     report["missing_deck_files"] = missing            # {deck: rows dropped}
     report["missing_deck_rows_dropped"] = sum(missing.values())
     if args.features != "deck_health":
@@ -1087,6 +1124,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"  decks: {report['n_decks']}   games: {report['total_games']}")
     print(f"  mean curator margin: {report['mean_margin']:+.4f}  "
           f"(>0 = curation helps; {margin_desc})")
+    if below["rows"]:
+        print(f"  min_games={args.min_games} dropped {below['rows']} row(s) "
+              f"({below['games']} games), {below['rows_with_timeouts']} of "
+              f"them with a recorded timeout")
     for note in stamps["notes"]:
         print(f"  NOTE: {note}")
     if no_result is not None:
