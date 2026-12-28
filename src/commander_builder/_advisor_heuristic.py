@@ -471,7 +471,7 @@ def _heuristic_swap_recommendations(
             reason_text = (
                 f"EDHREC new printing: in {inclusion_phrase}"
                 + (f", synergy {c.synergy_pct:.0f}%" if c.synergy_pct else "")
-                + " — recently added to the meta for this commander"
+                + " - recently added to the meta for this commander"
             )
         elif bucket == "average_deck":
             # Average-deck cards don't carry inclusion%/synergy
@@ -508,7 +508,7 @@ def _heuristic_swap_recommendations(
             )
         is_trending = bool(trending) and c.name.lower() in trending
         if is_trending:
-            reason_text += " — trending now on EDHREC /top"
+            reason_text += " - trending now on EDHREC /top"
         add_recs.append(SwapRecommendation(
             card=c.name,
             action="add",

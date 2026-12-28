@@ -39,12 +39,12 @@ from commander_builder.knowledge_log import (  # noqa: E402
 # Four-iteration arc for "Omnath, Locus of Creation" — matches the UI mockup.
 _DEMO_ITERATIONS = [
     {
-        "label": "v1 — initial brew",
+        "label": "v1 - initial brew",
         "audit_version": "v1",
         "audit_manifest": {
             "added": [],
             "removed": [],
-            "rationale": "Baseline — initial Moxfield import.",
+            "rationale": "Baseline - initial Moxfield import.",
         },
         "win_rate_old": None,
         "win_rate_new": 0.41,
@@ -53,7 +53,7 @@ _DEMO_ITERATIONS = [
         "verdict_notes": "Baseline. No comparison possible yet.",
     },
     {
-        "label": "v2 — landfall package",
+        "label": "v2 - landfall package",
         "audit_version": "v3",
         "audit_manifest": {
             "added": ["Lotus Cobra", "Tireless Tracker", "Field of the Dead"],
@@ -70,7 +70,7 @@ _DEMO_ITERATIONS = [
         "verdict_notes": "+11pp absolute winrate vs v1. Keep.",
     },
     {
-        "label": "v3 — counterspell experiment",
+        "label": "v3 - counterspell experiment",
         "audit_version": "v3",
         "audit_manifest": {
             "added": ["Mana Drain", "Force of Will", "Counterspell"],
@@ -85,12 +85,12 @@ _DEMO_ITERATIONS = [
         "margin": -6,
         "verdict": "reverted",
         "verdict_notes": (
-            "Counterspells whiff in 3+ player games — too easy to play around. "
+            "Counterspells whiff in 3+ player games - too easy to play around. "
             "Reverted; v2 still champion."
         ),
     },
     {
-        "label": "v4 — tutor smoothing",
+        "label": "v4 - tutor smoothing",
         "audit_version": "v3",
         "audit_manifest": {
             "added": ["Worldly Tutor", "Sylvan Tutor"],
@@ -101,7 +101,7 @@ _DEMO_ITERATIONS = [
         "win_rate_new": 0.54,
         "margin": 2,
         "verdict": "neutral",
-        "verdict_notes": "+2pp — within noise. Keep but flag for re-test.",
+        "verdict_notes": "+2pp - within noise. Keep but flag for re-test.",
     },
 ]
 

@@ -261,13 +261,13 @@ def fence_free_text(text: str) -> str:
     OUTSIDE the fence carries instructions; it computes no hash, so a
     fence-shaped line inside the text with a WRONG id would still read
     as a delimiter. Therefore every in-band line that starts with
-    ``<<<FREE-TEXT`` or ``>>>END-FREE-TEXT`` is prefixed with ``· `` so
+    ``<<<FREE-TEXT`` or ``>>>END-FREE-TEXT`` is prefixed with ``| `` so
     no line inside the fence is fence-shaped, whatever id it carries.
     Both presentation orders receive the same text and therefore the
     same fence.
     """
     text = "\n".join(
-        _FENCE_SHAPED_LINE_RE.sub(r"\1· \2", ln) for ln in text.split("\n")
+        _FENCE_SHAPED_LINE_RE.sub(r"\1| \2", ln) for ln in text.split("\n")
     )
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
     return (
@@ -380,7 +380,7 @@ def store_primer_sidecar(
                 return SidecarWrite(
                     action="refused", path=out,
                     reason=(f"{out.name} records source {recorded!r}; this "
-                            f"import is {incoming!r}. Left untouched — "
+                            f"import is {incoming!r}. Left untouched - "
                             f"delete or rename it if it is stale."),
                 )
             if existing.get("sha256") == new_hash and recorded == incoming:
@@ -563,7 +563,7 @@ def sidecar_identity_warning(dck_path: Path,
         f"source {recorded!r} but this deck "
         + (f"is {deck_source!r}" if deck_source else
            "carries no Moxfield=/Archidekt= id")
-        + " — the primer may belong to another deck; it is not used."
+        + " - the primer may belong to another deck; it is not used."
     )
 
 
@@ -717,5 +717,5 @@ def clip_for_prompt(text: str, cap: int = FREE_TEXT_PROMPT_CHAR_CAP) -> str:
         return text
     return (
         text[:cap]
-        + f" …[TRUNCATED — {cap} of {len(text)} chars shown]"
+        + f" ...[TRUNCATED - {cap} of {len(text)} chars shown]"
     )

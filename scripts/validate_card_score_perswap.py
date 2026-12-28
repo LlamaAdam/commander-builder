@@ -132,7 +132,7 @@ GATE_POLICY = (
 
 MULTIPLE_TESTING_NOTE = (
     "one pre-registered test family: the gate is a single conjunction "
-    "(Spearman AND group direction), which needs no correction — "
+    "(Spearman AND group direction), which needs no correction - "
     "requiring both only makes it stricter. Per-deck rhos, the contrast "
     "interval and the noise reference are exploratory and NOT "
     "multiplicity-corrected; do not promote any of them to a claim.")
@@ -383,7 +383,7 @@ def run_deck(
     row["paired_cut"] = paired_cut
     if paired_cut is None:
         row["skipped"] = ("advisor proposed no cut matching the "
-                          "decklist — cannot stage a size-legal "
+                          "decklist - cannot stage a size-legal "
                           "single swap")
         return row
 
@@ -397,7 +397,7 @@ def run_deck(
             original_text, [swap["card"]], [paired_cut])
         if (not applied
                 or _t3._staged_signature(proposed) == base_signature):
-            swap["skipped"] = ("degenerate stage — staged text is "
+            swap["skipped"] = ("degenerate stage - staged text is "
                               "identical to the base deck")
             continue
         swap["_proposed"] = proposed
@@ -497,7 +497,7 @@ def gate_verdict(spearman: Optional[dict], contrast: Optional[dict],
     else:
         gate["spearman"] = (
             f"fail (rho {spearman['rho']:+.3f}, "
-            f"p {spearman['p_value']:.4f} — needs rho > 0 and p < .05)")
+            f"p {spearman['p_value']:.4f} - needs rho > 0 and p < .05)")
     if contrast is None:
         gate["group_contrast"] = ("not evaluated (need >= 1 measured "
                                   "swap in each of top and bottom)")
@@ -510,11 +510,11 @@ def gate_verdict(spearman: Optional[dict], contrast: Optional[dict],
             f"fail (top mean {contrast['top_mean']:+.3f} <= bottom "
             f"mean {contrast['bottom_mean']:+.3f})")
     if all(v.startswith("pass") for v in gate.values()):
-        gate["overall"] = "pass — CardScore is predictive per policy"
+        gate["overall"] = "pass - CardScore is predictive per policy"
     elif any(v.startswith("not evaluated") for v in gate.values()):
         gate["overall"] = "not evaluated (a criterion lacks data)"
     else:
-        gate["overall"] = "fail — CardScore is not shown predictive"
+        gate["overall"] = "fail - CardScore is not shown predictive"
     return gate
 
 
@@ -560,7 +560,7 @@ def build_summary(rows: list, null_rows: list,
             "mean_abs_margin": sum(abs_m) / len(abs_m),
             "max_abs_margin": max(abs_m),
             "sufficient": len(abs_m) >= GATE_MIN_NULL_REPLICATES,
-            "note": ("published context only — the per-swap gate has "
+            "note": ("published context only - the per-swap gate has "
                      "exactly two pre-registered criteria and this is "
                      "not one of them; it says how large a single "
                      "base-vs-self margin runs at this games/pod "
@@ -586,7 +586,7 @@ def build_summary(rows: list, null_rows: list,
         "failure_note": (
             (f"{len(failed_decks)} deck(s) failed mid-run; a failed "
              "deck contributes no swaps and is excluded from every "
-             "statistic — the gate below is over the surviving swaps "
+             "statistic - the gate below is over the surviving swaps "
              "only") if failed_decks else None),
         "measured_swaps": len(measured),
         "swaps_by_group": {"top": len(top), "bottom": len(bottom)},
@@ -619,7 +619,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                         help="games per pod per swap (default %(default)s)")
     parser.add_argument("--stage-dir", default=None,
                         help="where staged decks go (default: the first "
-                             "deck's own directory — Forge resolves decks "
+                             "deck's own directory - Forge resolves decks "
                              "from its userdata tree, a sibling subfolder "
                              "is invisible to it)")
     parser.add_argument("--null-replicates", type=int, default=0,
@@ -631,7 +631,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--out", default=None,
                         help="also write the summary JSON to this file "
-                             "(clean — compare()'s progress lines go to "
+                             "(clean - compare()'s progress lines go to "
                              "stdout, so redirecting stdout is NOT a "
                              "reliable way to capture the JSON)")
     args = parser.parse_args(argv)
@@ -722,7 +722,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                   f"mean |margin| {nf['mean_abs_margin']:.3f}, "
                   f"max {nf['max_abs_margin']:.3f}"
                   + ("" if nf["sufficient"] else
-                     f" — fewer than {GATE_MIN_NULL_REPLICATES}, "
+                     f" - fewer than {GATE_MIN_NULL_REPLICATES}, "
                      "treat as anecdote"))
         for name in ("spearman", "group_contrast", "overall"):
             print(f"gate[{name}]: {summary['gate'][name]}")
@@ -734,7 +734,7 @@ def main(argv: Optional[list[str]] = None) -> int:
               f"{summary['skipped_swaps']} skipped swaps / "
               f"{summary['skipped_decks']} skipped decks / "
               f"{summary['failed']} failed over {summary['decks']} decks"
-              + (" — DRY RUN: no games were simulated; this file is "
+              + (" - DRY RUN: no games were simulated; this file is "
                  "NOT arm data and must not be pooled"
                  if summary["dry_run"] else ""))
     return 0

@@ -210,12 +210,12 @@ def game_changer_floor(game_changers: Iterable[str]) -> tuple[int, list[str]]:
     if n >= 1:
         reasons.append(
             f"floor B3: {n} Game Changer(s) present "
-            f"(B1/B2 allow zero — bracket rules table)"
+            f"(B1/B2 allow zero - bracket rules table)"
         )
     if n_fast >= 1:
         reasons.append(
             f"floor B4: {n_fast} Permanent Fast Mana Game Changer(s) "
-            f"({', '.join(fast)}) — not allowed in Bracket 3 since "
+            f"({', '.join(fast)}) - not allowed in Bracket 3 since "
             f"{RULES_AS_OF}"
         )
     if n > 3:
@@ -265,7 +265,7 @@ def game_changer_violations(
         # Only Bracket 3 reaches here (B1/B2 already bar every Game
         # Changer, so the count line above covers them).
         out.extend(
-            f"{card} is {PERMANENT_FAST_MANA} — not allowed in Bracket "
+            f"{card} is {PERMANENT_FAST_MANA} - not allowed in Bracket "
             f"{rule.number} since {RULES_AS_OF}"
             for card in fast
         )

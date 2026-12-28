@@ -204,7 +204,7 @@ def test_deck_selection():
 
 def test_render_text_has_every_section(flow):
     text = flow_report.render_text(flow)
-    for heading in ("Flow report — " + DECK, "Where it stalls", "By turn",
+    for heading in ("Flow report - " + DECK, "Where it stalls", "By turn",
                     "First turn each mana value was cast", "Per game", "Cards (sorted",
                     "Drawn at least once but never cast or played (3)",
                     "In the list but never cast or played in any game (5"):

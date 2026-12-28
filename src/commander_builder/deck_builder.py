@@ -496,13 +496,13 @@ def _validate_partner_pair(
             raise ValueError(
                 f"cannot build: {nm!r} has no Partner-style pairing ability "
                 f"(Partner / Partner with / Friends forever / Doctor's "
-                f"companion / Background) — two commanders would be an "
+                f"companion / Background) - two commanders would be an "
                 f"illegal command zone"
             )
     if "unknown" in (status_a, status_b):
         print(
             "[build] WARNING: cannot verify Partner ability offline for "
-            f"{commander!r} + {partner!r} — proceeding, but Forge will "
+            f"{commander!r} + {partner!r} - proceeding, but Forge will "
             "reject an illegal pairing at load time.",
             flush=True,
         )
@@ -518,7 +518,7 @@ def _validate_partner_pair(
             if other_front and other_front not in text:
                 print(
                     f"[build] WARNING: a commander reads 'Partner with' but "
-                    f"its text does not name {other!r} — the pairing may be "
+                    f"its text does not name {other!r} - the pairing may be "
                     f"illegal (Forge will reject it if so).",
                     flush=True,
                 )
@@ -555,7 +555,7 @@ def _fetch_partner_seed(
             return avg
     print(
         f"[build] note: no combined EDHREC average deck for "
-        f"{commander!r} + {partner!r} (tried both slug orders) — seeding "
+        f"{commander!r} + {partner!r} (tried both slug orders) - seeding "
         f"from {commander!r}'s own page instead.",
         flush=True,
     )
@@ -758,7 +758,7 @@ def _assemble(
         who = " + ".join(repr(c) for c in commanders)
         print(
             f"[build] WARNING: could not resolve color identity for "
-            f"{who} — skipping the color-identity filter "
+            f"{who} - skipping the color-identity filter "
             f"(cards may be off-color).",
             flush=True,
         )
@@ -1453,7 +1453,7 @@ def main(argv=None) -> int:
         const=3, default=None, metavar="ROUNDS",
         help="After building, hand the deck to commander-improve for ROUNDS "
              "greedy Forge-sim tuning rounds (default 3). Costs Forge time + "
-             "Anthropic tokens — opt-in only.",
+             "Anthropic tokens - opt-in only.",
     )
     args = parser.parse_args(argv)
 
@@ -1514,7 +1514,7 @@ def main(argv=None) -> int:
         for note in result.lift_swaps:
             print(f"    - {note}")
     elif result.lift_skipped:
-        print(f"  lift swaps: skipped — {result.lift_skipped}")
+        print(f"  lift swaps: skipped - {result.lift_skipped}")
     if result.corpus_cluster:
         print(f"  corpus norms: cluster {result.corpus_cluster}")
         for note in result.corpus_notes:

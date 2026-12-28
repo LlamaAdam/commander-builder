@@ -186,7 +186,7 @@ def enforce_retention(
             total -= sizes[d]
         except OSError as exc:
             logger.warning(
-                "replay retention: failed to evict %s (%s) — replays dir "
+                "replay retention: failed to evict %s (%s) - replays dir "
                 "may exceed its %d-byte cap until a later write retries",
                 d, exc, cap_bytes,
             )

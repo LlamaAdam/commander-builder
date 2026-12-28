@@ -224,17 +224,17 @@ def canonical_content_hash(row: dict, exclude: frozenset = frozenset()) -> str:
 #: era -> what changed. The value stored in ``iterations.measurement_era``.
 MEASUREMENT_ERAS: dict[int, str] = {
     1: (
-        "pre-seat-attribution (…2026-05-21, local ids < 314). A/B wins "
+        "pre-seat-attribution (up to 2026-05-21, local ids < 314). A/B wins "
         "were credited by deck NAME, and A/B decks routinely share a "
         "Name=, so wins funnelled to one side (e8777b6). margin, "
-        "win_rate_* and verdict are all measurement artifacts — archive "
+        "win_rate_* and verdict are all measurement artifacts - archive "
         "only, never training data."
     ),
     2: (
-        "seat-attributed, mixed win-rate denominators (2026-05-23 … "
+        "seat-attributed, mixed win-rate denominators (2026-05-23 to "
         "2026-07-18; rows dated 2026-05-21/22 join this era only when "
         "id >= 314 breaks the tie, since the seat fix landed mid-session "
-        "— see _SEAT_FIX_START/_SETTLED). Wins are correctly attributed, but the three "
+        "- see _SEAT_FIX_START/_SETTLED). Wins are correctly attributed, but the three "
         "writers used three different denominators "
         "(all-games-including-draws / decisive-only / per-version-games), "
         "so win_rate_old and win_rate_new are not comparable across rows. "
@@ -242,7 +242,7 @@ MEASUREMENT_ERAS: dict[int, str] = {
     ),
     3: (
         "head-to-head decisive denominator, margin-threshold verdicts "
-        "(2026-07-20 … 2026-08-13). Every writer computes win rates over "
+        "(2026-07-20 to 2026-08-13). Every writer computes win rates over "
         "wins_old + wins_new (``decisive_win_rate``), so the rates pool "
         "cleanly. Verdicts do NOT: kept/reverted came from a "
         "game-count-invariant |margin| >= 4, which labels ~half of "

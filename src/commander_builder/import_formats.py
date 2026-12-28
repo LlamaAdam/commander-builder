@@ -211,7 +211,7 @@ def arena_to_dck(text: str) -> str:
         m = _ARENA_LINE_RE.match(s)
         if not m:
             raise ImportFormatError(
-                "unrecognized MTG Arena line — expected "
+                "unrecognized MTG Arena line - expected "
                 "'<count> <card name> [(SET) <number>]' or a section "
                 "header (Deck / Commander / Sideboard / About)",
                 line_no, s,

@@ -400,7 +400,7 @@ def main(argv=None) -> int:
         if res["skipped_gauntlet"]:
             print(f"skipped {res['skipped_gauntlet']} gauntlet-mode rows: "
                   f"separate schema (test deck vs fixed gauntlet, wins/losses"
-                  f") — not foldable into the AB iteration shape")
+                  f") - not foldable into the AB iteration shape")
     return 0
 
 

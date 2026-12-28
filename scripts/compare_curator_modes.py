@@ -237,11 +237,11 @@ def _render_report(
            f"({polish_count}). Either the deck is tight or the mode hint isn't "
            f"steering Claude.")
     else:
-        _p(f"  OK: Overhaul ({overhaul_count}) > polish ({polish_count}) — the "
+        _p(f"  OK: Overhaul ({overhaul_count}) > polish ({polish_count}) - the "
            f"mode hint is landing.")
 
     if all(len(results[m].adds) == 0 for m in ("polish", "overhaul", "free")):
-        _p("  OK: All three modes returned zero adds — Claude reads this deck "
+        _p("  OK: All three modes returned zero adds - Claude reads this deck "
            "as already well-tuned at this bracket. (Or the curator gave up; "
            "check the rationales.)")
     _p()
@@ -261,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Target bracket (1-5).")
     p.add_argument("--model", default="claude-sonnet-4-5",
                    help="Anthropic model id (default sonnet-4.5; use "
-                        "claude-haiku-4-5 for ~3× cheaper).")
+                        "claude-haiku-4-5 for ~3x cheaper).")
     p.add_argument("--out", type=Path, default=None,
                    help="Write the report to this file in addition to "
                         "stdout. Useful for archival comparison.")

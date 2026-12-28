@@ -1857,7 +1857,7 @@ def _format_summary(report: ComparisonReport) -> str:
     lines.append(f"=== Comparison: B{report.bracket} | mode={report.mode} ===")
     lines.append(f"Old: {report.old_deck}")
     lines.append(f"New: {report.new_deck}")
-    lines.append(f"Pods: {len(report.pods)} × {report.games_per_pod} games = {report.total_games} total ({report.draws} draws)")
+    lines.append(f"Pods: {len(report.pods)} x {report.games_per_pod} games = {report.total_games} total ({report.draws} draws)")
     rate = report.clock_draw_rate
     lines.append(
         f"Stopped by Forge's clock: {report.clock_draws} of {report.total_games} games"

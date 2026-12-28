@@ -585,7 +585,7 @@ class ManabaseSummary:
         # most-demanding-card rule made inspectable). "Wrath of God (cmc 4,
         # WW) → 26" reads straight back into the published table.
         demanding = "  ".join(
-            f"{c}: {name} (cmc {cmc}, {'C' * pips}) → {self.targets.get(c, 0)}"
+            f"{c}: {name} (cmc {cmc}, {'C' * pips}) -> {self.targets.get(c, 0)}"
             for c in _WUBRG
             if c in self.most_demanding
             for (name, cmc, pips) in [self.most_demanding[c]]
@@ -604,7 +604,7 @@ class ManabaseSummary:
             lines.append(scoring)
         if self.degraded:
             lines.append(
-                "  NOTE: land data unavailable — degraded to a basics-only "
+                "  NOTE: land data unavailable - degraded to a basics-only "
                 "manabase (FP-014.1 behavior)."
             )
         return lines

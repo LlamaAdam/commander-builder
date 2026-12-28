@@ -80,7 +80,7 @@ def _missing_manabase_recommendations(
             card=name,
             action="add",
             reason=(
-                "manabase essential — high-impact land for this "
+                "manabase essential - high-impact land for this "
                 "color identity (dual / fetch / shock / bond / "
                 "triome / surveil)"
             ),
@@ -96,7 +96,7 @@ def _missing_manabase_recommendations(
             card=name,
             action="add",
             reason=(
-                f"tribal essential — colorless utility land for "
+                f"tribal essential - colorless utility land for "
                 f"{tribe} decks (uncounterable / mana of any color)"
             ),
             evidence={

@@ -271,7 +271,7 @@ def save_collection(names: Iterable[str], path: Optional[Path] = None) -> Path:
     target = path or collection_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     body = (
-        "# commander-builder collection — one card name per line.\n"
+        "# commander-builder collection - one card name per line.\n"
         "# Managed via the web Settings panel or by editing directly.\n"
         + "\n".join(names)
     )

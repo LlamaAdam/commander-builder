@@ -1329,10 +1329,10 @@ def _f_synergy(name: str, ctx: DeckContext,
         why = (f"corpus under {MIN_CORPUS_DECKS} decks"
                if not corpus_ok else "no corpus lift row for this card")
         return edh, (f"EDHREC synergy {synergy_pct:.0f}% for this "
-                     f"commander — corpus lift not blended in ({why})")
+                     f"commander - corpus lift not blended in ({why})")
     if lift is not None:
         return lift, (f"lift {lift_score:.2f} against your harvested "
-                      f"corpus — no EDHREC synergy figure available")
+                      f"corpus - no EDHREC synergy figure available")
     return None, "deck fit unavailable (no EDHREC synergy, no corpus lift)"
 
 
@@ -1383,7 +1383,7 @@ def _f_role_fit(name: str, ctx: DeckContext,
         return None, "role unavailable (card text not resolvable)"
     numbers = _role_target_for(role, ctx)
     if numbers is None:
-        return None, (f"role '{role}' has no build target — deck need "
+        return None, (f"role '{role}' has no build target - deck need "
                       f"not scored")
     count, target, sat = numbers
     label = "finisher" if role == "win_condition" else role
@@ -1495,7 +1495,7 @@ def _f_mana_fit(name: str, ctx: DeckContext) -> tuple[Optional[float], str]:
     detail = "; ".join(worst) if worst else (
         f"{'/'.join(relevant)} already at target"
     )
-    return f, f"produces {'/'.join(relevant)} — {detail}"
+    return f, f"produces {'/'.join(relevant)} - {detail}"
 
 
 # ---------------------------------------------------------------------------
@@ -1626,7 +1626,7 @@ def _mod_salt(name: str, ctx: DeckContext) -> Optional[Modifier]:
     )
     return Modifier(
         "salt_penalty", points,
-        f"EDHREC salt {salt:.1f} — plays poorly at bracket {ctx.bracket}",
+        f"EDHREC salt {salt:.1f} - plays poorly at bracket {ctx.bracket}",
     )
 
 
@@ -1690,7 +1690,7 @@ def _mod_mdfc(name: str, ctx: DeckContext) -> Optional[Modifier]:
     if not ctx.is_mdfc_land(name):
         return None
     return Modifier("mdfc_bonus", CARD_SCORE_MODIFIERS["mdfc_bonus"],
-                    "modal double-faced land — counts as half a land "
+                    "modal double-faced land - counts as half a land "
                     "without costing a spell slot")
 
 
@@ -1793,7 +1793,7 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     """
     key = _key(card_name)
     if key in ctx.protected_keys:
-        return f"{card_name} is a Protect= line — the user locked it"
+        return f"{card_name} is a Protect= line - the user locked it"
     # Politics rail (decision C2, 2026-08-17). The one rail here that is
     # NOT about the deck's own arithmetic: it is about the MEASURING
     # INSTRUMENT. Every cut this module ranks is ultimately validated by
@@ -1806,7 +1806,7 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     if ctx.politics_guard:
         tags = ctx.politics_tags_of(card_name)
         if tags:
-            return (f"{card_name} is a politics card ({'/'.join(tags)}) — "
+            return (f"{card_name} is a politics card ({'/'.join(tags)}) - "
                     f"{POLITICS_SHIELD_REASON}")
     if key in ctx.combo_pieces:
         return (f"{card_name} is a piece of a combo the deck already "

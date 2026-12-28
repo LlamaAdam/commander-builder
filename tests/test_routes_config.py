@@ -37,7 +37,7 @@ def test_get_redacts_token(client):
     config_store.save_config({"anthropic_api_key": "sk-ant-abcd1234efgh5678"})
     data = client.get("/api/config").get_json()
     assert data["anthropic_api_key_set"] is True
-    assert data["anthropic_api_key_hint"] == "…5678"
+    assert data["anthropic_api_key_hint"] == "...5678"
     assert "anthropic_api_key" not in data  # raw token never leaves
 
 

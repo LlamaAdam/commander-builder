@@ -577,11 +577,12 @@ def run_premade_pull(
 # improvement_advisor's commander parse ("no commanders found") and the
 # tier-3 harness. `commander-import --premade-repair` fixes them in place.
 
-# DisplayName= written by the importer: "EDHREC Average — <commander>"
-# (the premade pull never passes bracket/budget, so no suffixes). The
-# commander name is everything after the em-dash.
+# DisplayName= written by the importer: "EDHREC Average - <commander>"
+# (the premade pull never passes bracket/budget, so no suffixes). Files
+# written before 2026-12-28 carry an em dash there instead, so both are
+# matched. The commander name is everything after the dash.
 _EDHREC_DISPLAY_RE = re.compile(
-    r"^DisplayName=EDHREC Average — (?P<name>.+)$", re.MULTILINE,
+    r"^DisplayName=EDHREC Average (?:—|-) (?P<name>.+)$", re.MULTILINE,
 )
 
 # Filename fallback: "[PREMADE] EDHREC <commander> [B<n>]" (stem). Less
@@ -745,7 +746,7 @@ def repair_premades(out_dir: Path = DECK_OUT_DIR) -> int:
             print(
                 f"  WARN: {path.name} still size-illegal after repair "
                 f"({n_main} main + {n_cmdr} commander(s) != "
-                f"{COMMANDER_DECK_SIZE}); no basics to rebalance — fix "
+                f"{COMMANDER_DECK_SIZE}); no basics to rebalance - fix "
                 f"manually."
             )
             failures += 1

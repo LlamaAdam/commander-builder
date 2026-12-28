@@ -1213,7 +1213,7 @@ def format_report(result: Optional[dict], *, title: str = "") -> str:
         return ("commander-goldfish: nothing to measure (empty deck, or most of its "
                 "cards have no oracle text available).")
     r = result
-    out = [f"Goldfish — {title or r['commander'] or 'deck'}",
+    out = [f"Goldfish - {title or r['commander'] or 'deck'}",
            f"{r['trials']} games, seed {r['seed']}, first {r['turns']} turns, no opponents, "
            f"policy: {r['policy']}. "
            f"What the list can do undisturbed; not a prediction of a real game.",
@@ -1238,7 +1238,7 @@ def format_report(result: Optional[dict], *, title: str = "") -> str:
     timing = r.get("commander_timing")
     if timing:
         first = timing["avg_first_cast_turn"]
-        out += ["", f"Commander — {r['commander']} (mana value {timing['curve_turn']})",
+        out += ["", f"Commander - {r['commander']} (mana value {timing['curve_turn']})",
                 f"  cast by turn {timing['curve_turn']}: {timing['p_cast_by_curve']}%   "
                 f"by turn {timing['curve_turn'] + 1}: {timing['p_cast_by_curve_plus_1']}%",
                 f"  cast by turn {timing['curve_turn']} AND a spell the turn after: "
@@ -1302,7 +1302,7 @@ def compare(before: Optional[dict], after: Optional[dict]) -> Optional[dict]:
 def format_comparison(diff: Optional[dict], *, before: str = "before", after: str = "after") -> str:
     if diff is None:
         return "commander-goldfish: one of the two decks could not be measured."
-    out = [f"Goldfish comparison — {before}  ->  {after}", "",
+    out = [f"Goldfish comparison - {before}  ->  {after}", "",
            "  turn  lands            land%            unused mana      hand             commander%"]
 
     def cell(c) -> str:

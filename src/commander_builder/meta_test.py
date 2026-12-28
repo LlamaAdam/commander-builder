@@ -746,7 +746,7 @@ def format_report_text(report: MetaTestReport) -> str:
     for r in report.references:
         bracket_note = ""
         if r.bracket and r.bracket != report.bracket:
-            bracket_note = f"  ⚠ BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
+            bracket_note = f"  ! BRACKET MISMATCH (ref is B{r.bracket}, user is B{report.bracket})"
         lines.append(f"  - [{r.source}] {r.name}  ({len(r.main_cards)} main cards){bracket_note}")
     lines.append("")
     rec = report.user_record

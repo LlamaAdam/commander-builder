@@ -90,7 +90,7 @@ def read_deck_text(path: Path, *, warn: bool = True) -> str:
             print(
                 f"[dck] WARN: {path.name} is not valid UTF-8 (byte "
                 f"{exc.start}: {exc.reason}); undecodable bytes were "
-                f"replaced with U+FFFD. Re-save the file as UTF-8 — card "
+                f"replaced with U+FFFD. Re-save the file as UTF-8 - card "
                 f"names with diacritics may not resolve until you do.",
                 file=sys.stderr, flush=True,
             )

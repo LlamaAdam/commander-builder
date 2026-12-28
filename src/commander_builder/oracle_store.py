@@ -250,7 +250,7 @@ def bulk_refresh(
             # loudly and move on — do NOT kill the run.
             print(
                 f"[oracle] giving up on {name!r}: HTTP {exc.code} "
-                f"persisted past {MAX_RETRIES} retries — continuing "
+                f"persisted past {MAX_RETRIES} retries - continuing "
                 f"with the next card",
                 file=sys.stderr, flush=True,
             )
@@ -265,7 +265,7 @@ def bulk_refresh(
             # the same "never raises" contract as the 429 path above.
             print(
                 f"[oracle] giving up on {name!r}: "
-                f"{type(exc).__name__}: {exc} — continuing with the "
+                f"{type(exc).__name__}: {exc} - continuing with the "
                 f"next card",
                 file=sys.stderr, flush=True,
             )
@@ -809,7 +809,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         description=(
             "Detect oracle-text drift (WotC errata) between cached "
             "snapshots and current Scryfall, and optionally rewrite stale "
-            "snapshots. Read-only by default — pass --write to persist."
+            "snapshots. Read-only by default - pass --write to persist."
         ),
     )
     src = p.add_mutually_exclusive_group(required=True)

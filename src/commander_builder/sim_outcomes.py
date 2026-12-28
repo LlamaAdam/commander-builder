@@ -381,7 +381,7 @@ def pod_outcome_line(*, clock_draws: int, games: int, timed_out_pods: int,
     """
     return (
         f"Stopped by Forge's clock: {clock_draws} of {games} games"
-        f" ({_pct(_rate(clock_draws, games))}) — counted as draws, not wins;"
+        f" ({_pct(_rate(clock_draws, games))}) - counted as draws, not wins;"
         f" timed-out pods: {timed_out_pods} of {pods}"
         f" ({_pct(_rate(timed_out_pods, pods))}) cut short,"
         f" {failed_pods} failed and excluded"

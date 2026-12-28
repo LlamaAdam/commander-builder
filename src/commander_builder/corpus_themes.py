@@ -921,13 +921,13 @@ def format_report(norms: dict) -> str:
     """Human-readable "how they are normally built" summary."""
     lines = [
         "-" * 72,
-        f" Corpus theme mining — {norms.get('n_decks', 0)} decks"
+        f" Corpus theme mining - {norms.get('n_decks', 0)} decks"
         + (f" from {norms['deck_dir']}" if norms.get("deck_dir") else ""),
         "-" * 72,
     ]
     clusters = norms.get("clusters", {})
     if not clusters:
-        lines.append("No decks profiled — nothing to report.")
+        lines.append("No decks profiled - nothing to report.")
         return "\n".join(lines)
     order = sorted(
         clusters, key=lambda k: (-clusters[k]["n_decks"], k),
@@ -996,7 +996,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     p.add_argument("--roles", default="pool,premade,ref", metavar="LIST",
                    help="Comma list of corpus roles to include: "
                         "pool,premade,ref,user,control "
-                        "(default pool,premade,ref — [USER]/[CONTROL] "
+                        "(default pool,premade,ref - [USER]/[CONTROL] "
                         "are skipped).")
     p.add_argument("--out", type=Path, default=None, metavar="PATH",
                    help=f"Artifact path (default {DEFAULT_NORMS_PATH}).")

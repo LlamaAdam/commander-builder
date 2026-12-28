@@ -24,7 +24,7 @@ const { test, expect } = require("@playwright/test");
 const { DECKS, gotoApp, selectDeck } = require("./fixtures");
 
 const BREACH =
-  "Gaea's Cradle is Permanent Fast Mana — not allowed in Bracket 3 " +
+  "Gaea's Cradle is Permanent Fast Mana - not allowed in Bracket 3 " +
   "since 2026-12-14";
 
 test("a [B3] deck holding fast mana is flagged by name in the banner", async ({

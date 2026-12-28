@@ -682,7 +682,7 @@ def interaction_report(
         if gap > 0:
             gaps.append(
                 f"{_CATEGORY_LABELS[category]}: {count} "
-                f"(bracket {effective_bracket} wants {minimum}) — "
+                f"(bracket {effective_bracket} wants {minimum}) - "
                 f"{_CATEGORY_CONSEQUENCE[category]}"
             )
 
@@ -692,7 +692,7 @@ def interaction_report(
         gaps.append(
             f"Instant-speed interaction: {share:.0%} of "
             f"{interaction_total} answers (bracket "
-            f"{effective_bracket} wants {share_min:.0%}) — "
+            f"{effective_bracket} wants {share_min:.0%}) - "
             f"sorcery-speed answers are dead against anything that "
             f"happens on someone else's turn"
         )

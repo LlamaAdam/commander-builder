@@ -381,7 +381,7 @@ def build_summary(rows: list, arms: tuple, null_rows: list) -> dict:
                 "replicate is |margin| of one base-vs-self sim, not "
                 "the sampling noise of the gated paired-mean statistic "
                 "(per-deck paired noise ~sqrt(2)x a single margin, "
-                "shrunk by sqrt(n_decks) in the mean) — gating the "
+                "shrunk by sqrt(n_decks) in the mean) - gating the "
                 "mean advantage on the raw reference is conservative"),
         }
     failed_decks = [{"deck": r.get("deck"), "error": r["failed"]}
@@ -408,7 +408,7 @@ def build_summary(rows: list, arms: tuple, null_rows: list) -> dict:
             gate[arm] = (
                 "insufficient-null-floor (floor criterion NOT evaluated: "
                 f"{have} null replicate(s), need >= "
-                f"{GATE_MIN_NULL_REPLICATES} — run --null-replicates)")
+                f"{GATE_MIN_NULL_REPLICATES} - run --null-replicates)")
         elif ci["mean"] <= noise_floor["mean_abs_margin"]:
             gate[arm] = "fail (advantage below the null-noise reference)"
         else:
@@ -430,7 +430,7 @@ def build_summary(rows: list, arms: tuple, null_rows: list) -> dict:
         "failure_note": (
             (f"{len(failed_decks)} deck(s) failed mid-run; a failed deck "
              "has no margins and is excluded from the paired CI and win "
-             "tallies — the gate below is over the surviving decks only")
+             "tallies - the gate below is over the surviving decks only")
             if failed_decks else None),
         "mean_margin_by_arm": {a: (sum(v) / len(v) if v else None)
                                for a, v in margins.items()},
@@ -492,7 +492,7 @@ def run_deck(
             row["skipped"] = "verdict allowed a 0-swap budget"
             return row
     if row["arms_identical"]:
-        row["skipped"] = ("arms stage identical decklists — "
+        row["skipped"] = ("arms stage identical decklists - "
                           "no signal to measure")
         return row
     if dry_run:
@@ -601,7 +601,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--out", default=None,
                         help="also write the summary JSON to this file "
-                             "(clean — compare()'s progress lines go to "
+                             "(clean - compare()'s progress lines go to "
                              "stdout, so redirecting stdout is NOT a "
                              "reliable way to capture the JSON)")
     args = parser.parse_args(argv)
@@ -694,7 +694,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                   f"mean |margin| {nf['mean_abs_margin']:.3f}, "
                   f"max {nf['max_abs_margin']:.3f}"
                   + ("" if nf["sufficient"] else
-                     f" — INSUFFICIENT (need >= "
+                     f" - INSUFFICIENT (need >= "
                      f"{GATE_MIN_NULL_REPLICATES}; floor criterion not "
                      "evaluated)"))
         for arm, verdict in (summary.get("gate") or {}).items():

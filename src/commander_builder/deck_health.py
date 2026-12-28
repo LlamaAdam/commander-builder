@@ -1312,7 +1312,7 @@ def compute_health_grade(
             candidates.append((
                 severity,
                 f"{role.capitalize()} {v.get('count', 0)}/{v.get('target', 0)}"
-                f" — {deficit} below target",
+                f" - {deficit} below target",
             ))
     # mana_health decomposes into its two halves, each charged the share
     # of the component it actually dragged down (same shape as the
@@ -1327,7 +1327,7 @@ def compute_health_grade(
         side = "below" if eff < lo else "above"
         candidates.append((
             eff_w["mana_health"] * (100.0 - land_score) / mana_halves,
-            f"{mana['lands']} lands ({eff:g} effective with MDFCs) — "
+            f"{mana['lands']} lands ({eff:g} effective with MDFCs) - "
             f"{side} the {lo}-{hi} healthy band",
         ))
     if manabase_score is not None and manabase_score < 100.0 and manabase:
@@ -1347,7 +1347,7 @@ def compute_health_grade(
         candidates.append((
             eff_w["mana_health"] * (100.0 - manabase_score) / mana_halves,
             f"{worst} sources {entry.get('sources', 0)}/"
-            f"{entry.get('target', 0)} — {entry.get('deficit', 0)} short of "
+            f"{entry.get('target', 0)} - {entry.get('deficit', 0)} short of "
             f"the Karsten target{driver}",
         ))
     if (commander_score is not None and commander_score < 100.0
@@ -1355,19 +1355,19 @@ def compute_health_grade(
         candidates.append((
             eff_w["commander_alignment"] * (100.0 - commander_score),
             f"{commander_detail['commander_mv']:g}-mana commander with "
-            f"{commander_detail['ramp']} ramp — an expensive commander "
+            f"{commander_detail['ramp']} ramp - an expensive commander "
             f"wants ~{commander_detail['expected_ramp']:g}",
         ))
     if construction_score is not None and subs:
         sub_reason = {
             "mana_sinks": lambda c: (
-                "No mana sinks — risks flooding out in long games"
-                if c == 0 else f"Only {c} mana sink(s) — 3+ recommended"
+                "No mana sinks - risks flooding out in long games"
+                if c == 0 else f"Only {c} mana sink(s) - 3+ recommended"
             ),
             "wincon_protection": lambda c: (
                 "No wincon protection (Silence / Veil of Summer class)"
                 if c == 0
-                else f"Only {c} wincon-protection card(s) — 3+ recommended"
+                else f"Only {c} wincon-protection card(s) - 3+ recommended"
             ),
         }
         for name, c, s in subs:

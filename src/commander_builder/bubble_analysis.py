@@ -454,7 +454,7 @@ def build_reference_corpus(
 
     if empty_sources:
         print(
-            f"[ref_corpus] PARTIAL corpus for {commander!r} — empty "
+            f"[ref_corpus] PARTIAL corpus for {commander!r} - empty "
             f"sources: {', '.join(empty_sources)} "
             f"({len(deck_sets)} reference decks); caching for "
             f"{PARTIAL_CACHE_TTL_HOURS}h instead of {ttl_hours}h",
@@ -636,30 +636,30 @@ def score_deck(
     else:
         total = 50.0  # nothing measurable: pure agnosticism, mid-band
         explanations.append(
-            "no component had usable inputs — score is uninformative")
+            "no component had usable inputs - score is uninformative")
     for name in raw:
         if name not in available:
             components[name] = {"value": None, "weight": 0.0,
-                                "detail": "unavailable — skipped"}
+                                "detail": "unavailable - skipped"}
 
     if not available:
         # Nothing measurable is agnosticism, not a structural indictment
         # — land in the middle band, never "overhaul".
         verdict, budget = "polish", (2, 5)
         explanations.append(
-            "score is uninformative — treating as mid-band by default")
+            "score is uninformative - treating as mid-band by default")
     elif total >= VERDICT_KEEP:
         verdict, budget = "keep", (0, 2)
         explanations.append(
-            "deck is already close to what good builds look like — "
+            "deck is already close to what good builds look like - "
             "recommend at most cosmetic bubble swaps")
     elif total >= VERDICT_POLISH:
         verdict, budget = "polish", (2, 5)
-        explanations.append("solid core — a few bubble swaps are worth it")
+        explanations.append("solid core - a few bubble swaps are worth it")
     else:
         verdict, budget = "overhaul", (0, 0)
         explanations.append(
-            "structural deficits dominate — fix roles/manabase before "
+            "structural deficits dominate - fix roles/manabase before "
             "swapping cards (FP-002: curation adds least to structurally "
             "deficient decks)")
 
@@ -756,7 +756,7 @@ def find_bubble_cards(
                 f"only {support:.0%} of {corpus.n_decks} reference "
                 f"decks run it")
         else:
-            reasons.append("no reference corpus — cut-score only")
+            reasons.append("no reference corpus - cut-score only")
         card_salt = salt.get(_key(card), 0.0)
         if card_salt >= _SALT_DECK_THRESHOLD:
             reasons.append(f"salt {card_salt:.1f}")
@@ -924,7 +924,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="commander-bubble",
         description="Whole-deck score + bubble-card (easy replacement) "
-                    "report. Heuristic prior only — Forge sims remain "
+                    "report. Heuristic prior only - Forge sims remain "
                     "the arbiter.",
     )
     parser.add_argument("deck", help="path to a .dck file")
@@ -973,7 +973,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             for r in b.reasons:
                 print(f"      {r}")
     else:
-        print("\nNo bubble cards — nothing is an easy replacement.")
+        print("\nNo bubble cards - nothing is an easy replacement.")
     return 0
 
 

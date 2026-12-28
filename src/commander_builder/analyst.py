@@ -394,9 +394,9 @@ won; draws and games won by the two filler seats are excluded).
 
 Verdict rules:
 - "kept": signed_margin > 0 AND the split is statistically meaningful at \
-the reported h2h_decisive count — judge it like an exact binomial test of \
+the reported h2h_decisive count - judge it like an exact binomial test of \
 new_wins/h2h_decisive against a 50/50 null (e.g. 16-4 over 20 decisive is \
-significant, p~0.01; 12-8 over 20 is NOT, p~0.5 — a coin would do that \
+significant, p~0.01; 12-8 over 20 is NOT, p~0.5 - a coin would do that \
 half the time). A meaningful qualitative gain (avg ending life much \
 higher, fewer eliminations) can also justify "kept".
 - "reverted": signed_margin < 0 under the same significance standard.
@@ -410,7 +410,7 @@ cases; below 0.5 when the sim itself doesn't carry signal (e.g. >50% \
 draws or very few h2h_decisive games).
 
 Lessons should be transferable observations another iteration could learn \
-from — patterns about cards, archetypes, or deck-tuning. Not just \
+from - patterns about cards, archetypes, or deck-tuning. Not just \
 restatements of the numbers.
 """
 
@@ -578,12 +578,12 @@ OLLAMA_VERDICT_RETIRED_NOTE = (
     "AnalystConfig.use_ollama is retired (decision A4): rendering an "
     "iteration verdict is open-ended synthesis over a sim summary, not "
     "the narrow supplied-evidence classification a small local model can "
-    "do — and a plausible-sounding wrong verdict is written straight into "
+    "do - and a plausible-sounding wrong verdict is written straight into "
     "the knowledge log as if it were a measurement. Verdict work stays on "
     "Claude (or on the deterministic heuristic_verdict, which is the "
     "default); local models now handle narrow, oracle-supplied "
     "classification (card role tagging, deck archetype tagging) via "
-    "commander_builder.local_model — opt in with "
+    "commander_builder.local_model - opt in with "
     "COMMANDER_BUILDER_LOCAL_MODEL=1. Continuing down the verdict ladder."
 )
 
