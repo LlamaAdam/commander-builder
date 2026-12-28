@@ -84,6 +84,7 @@ from .forge_runner import (
 from .forge_batch import (
     ProfileLockError,  # noqa: F401 — re-exported for callers/tests
     _all_locked_message,
+    _try_acquire_profile,
     acquire_profile_pool,
     is_profile_locked,
     release_profile_pool,
@@ -904,6 +905,55 @@ def _run_one_pod(
     }
 
 
+def _lock_runner_profile(runner) -> list:
+    """Take the profile lock behind ``runner`` for a run that uses that one
+    runner for every pod (the sequential path and the shared-profile
+    parallel path). Returns the held locks, for ``release_profile_pool``.
+
+    WHY: only the isolated parallel path used to lock, so a one-pod or
+    ``parallel=False`` compare() and a second sim job could both write the
+    same profile. A runner with no ``forge_dir`` (a test double) has no
+    profile to fence and gets no lock; a profile another run holds raises
+    ``ProfileLockError`` instead of being shared."""
+    forge_dir = getattr(runner, "forge_dir", None)
+    if forge_dir is None:
+        return []
+    lock = _try_acquire_profile(forge_dir)
+    if lock is None:
+        raise ProfileLockError(_all_locked_message([Path(forge_dir)]))
+    return [lock]
+
+
+def _checkout_sequential_runner(runner, is_default: bool) -> "tuple[object, list]":
+    """``(runner to use, held locks)`` for the sequential path.
+
+    The runner's own profile is locked when it is free. When another run
+    holds it and the runner is the default one (nothing was injected), a
+    free profile is taken instead; an injected runner is never swapped, so
+    a busy profile raises ``ProfileLockError`` for it."""
+    forge_dir = getattr(runner, "forge_dir", None)
+    if forge_dir is None:
+        return runner, []
+    lock = _try_acquire_profile(forge_dir)
+    if lock is not None:
+        return runner, [lock]
+    profiles = [Path(forge_dir)]
+    if is_default:
+        profiles += [p for p in _discover_profiles(skip_locked=False)
+                     if Path(p) != Path(forge_dir)]
+    if len(profiles) < 2:
+        raise ProfileLockError(_all_locked_message(profiles))
+    try:
+        locks = acquire_profile_pool(profiles[1:], 1)
+    except ProfileLockError:
+        raise ProfileLockError(_all_locked_message(profiles)) from None
+    try:
+        return _runner_for(locks[0].profile), locks
+    except BaseException:
+        release_profile_pool(locks)
+        raise
+
+
 def compare(
     old_deck: str,
     new_deck: str,
@@ -920,6 +970,7 @@ def compare(
     seat_parity: int = 0,
     suppress_seat_note: bool = False,
     progress_cb: Optional["Callable[[int, int], None]"] = None,
+    runner_profile_locked: bool = False,
 ) -> ComparisonReport:
     """Run the head-to-head comparison and persist the report.
 
@@ -991,6 +1042,13 @@ def compare(
     'running (pod 2/4)…'; it is best-effort telemetry (wrapped so an
     exception in the callback can never break or slow the sim) and has no
     effect on the report.
+
+    ``runner_profile_locked`` (default False): the caller already holds the
+    profile lock of the injected ``runner`` (a batch driver that checked
+    out one profile per worker, such as meta_test). compare() then does
+    not take that lock again where it would run every pod through that
+    runner (the locks are not re-entrant). Leave it False otherwise: those
+    paths then take the lock themselves and release it on every exit.
     """
     if mode not in {"pod", "1v1"}:
         raise ValueError(f"mode must be 'pod' or '1v1', got {mode!r}")
@@ -1375,6 +1433,11 @@ def compare(
             # unattributable interleaving. With one profile run_ab_parallel
             # likewise degenerates to a single serial chunk — we mirror that
             # "don't synthesize profiles you don't have" decision here.
+            #
+            # The one shared profile is still fenced against OTHER runs for
+            # the whole dispatch (released by the ``finally`` below).
+            if not runner_profile_locked:
+                profile_locks = _lock_runner_profile(runner)
             print(
                 f"\n--- Dispatching {len(pods)} pods in parallel "
                 f"(workers={workers}, shared Forge profile — real forge.log "
@@ -1467,24 +1530,33 @@ def compare(
             # the shared-profile fallback took no locks at all.
             release_profile_pool(profile_locks)
     else:
-        for i, pod in enumerate(pods):
-            _absorb(
-                _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
-                             pod_lead=pod_lead),
-            )
-            _fire_progress()
-            remaining = len(pods) - len(completed_pods)
-            # Only flag early-stop when there are still pods we can
-            # actually skip; otherwise the decisive check just
-            # confirms we ran the planned number.
-            if remaining > 0 and _check_early_stop():
-                report.stopped_early = True
-                print(
-                    f"--- Early stop: verdict locked in, "
-                    f"skipped {remaining} remaining pod(s) ---",
-                    flush=True,
+        # Same fence as the parallel paths: hold the profile lock while the
+        # pods run, release it on every exit.
+        seq_locks: list = []
+        if not runner_profile_locked:
+            runner, seq_locks = _checkout_sequential_runner(
+                runner, injected_runner is None)
+        try:
+            for i, pod in enumerate(pods):
+                _absorb(
+                    _run_one_pod(runner, pod, mode, games_per_pod, i, len(pods),
+                                 pod_lead=pod_lead),
                 )
-                break
+                _fire_progress()
+                remaining = len(pods) - len(completed_pods)
+                # Only flag early-stop when there are still pods we can
+                # actually skip; otherwise the decisive check just
+                # confirms we ran the planned number.
+                if remaining > 0 and _check_early_stop():
+                    report.stopped_early = True
+                    print(
+                        f"--- Early stop: verdict locked in, "
+                        f"skipped {remaining} remaining pod(s) ---",
+                        flush=True,
+                    )
+                    break
+        finally:
+            release_profile_pool(seq_locks)
 
     # Order completed pods by their original index so the report's
     # `pods` list lines up with `filler_pairs_used`.

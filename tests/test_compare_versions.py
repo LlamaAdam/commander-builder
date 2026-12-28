@@ -2907,3 +2907,156 @@ def test_compare_timed_out_pod_counts_the_winless_decks_games(
     assert report.total_games == 2 and report.timed_out_pods == 1
     assert (report.new_stats.wins, report.new_stats.games) == (1, 2)
     assert (report.old_stats.wins, report.old_stats.games) == (0, 2)
+
+
+# --- the sequential and shared-profile paths take the profile lock ----------
+
+def _lock_watching_runner(profile, stdout, *, explode=False):
+    """A caller-configured runner bound to ``profile`` (a real dir). Each
+    run() records whether the profile's lockfile exists at that moment."""
+    class Runner:
+        forge_dir = profile
+        forge_jar = Path("pinned-by-caller.jar")
+        java_path = Path("caller-java")
+
+        def __init__(self):
+            self.locked_during = []
+
+        def run(self, pod, *args, **kwargs):
+            self.locked_during.append(_lockfile(profile).exists())
+            if explode:
+                raise OSError("disk went away")
+            return _sim(stdout)
+
+    return Runner()
+
+
+def test_compare_sequential_holds_the_profile_lock_and_releases_it(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=False, early_stop=False)
+    assert len(report.pods) == 2
+    assert runner.locked_during == [True, True]
+    assert not _lockfile(p1).exists()
+
+
+def test_compare_sequential_refuses_a_profile_another_sim_holds(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    _hold_profile(p1)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=False, suppress_seat_note=True)
+    assert runner.locked_during == []          # no pod ran in the busy profile
+    assert _lockfile(p1).exists()              # the other sim keeps its lock
+
+
+def test_compare_sequential_releases_the_lock_when_a_pod_raises(
+        tmp_path, monkeypatch):
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    runner = _lock_watching_runner(p1, "", explode=True)
+    with pytest.raises(OSError):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=False, suppress_seat_note=True)
+    assert runner.locked_during == [True]
+    assert not _lockfile(p1).exists()
+
+
+def test_compare_shared_profile_path_holds_the_profile_lock(
+        tmp_path, monkeypatch):
+    """A caller-configured runner makes parallel compare() share that one
+    runner between its pods. The profile is still fenced against OTHER
+    runs for the whole dispatch."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    runner_for, tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+        parallel=True, early_stop=False)
+    assert len(report.pods) == 2 and tracker["profiles_used"] == []
+    assert runner.locked_during == [True, True]
+    assert not _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_shared_profile_path_refuses_a_busy_profile(
+        tmp_path, monkeypatch):
+    from commander_builder.forge_batch import ProfileLockError
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    runner_for, _tracker = _make_profile_tracking_runner_factory("t")
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+    with pytest.raises(ProfileLockError, match="all locked"):
+        cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=2, runner=runner, out_dir=tmp_path / "_compare",
+            parallel=True, early_stop=False)
+    assert runner.locked_during == []
+
+
+def test_compare_default_runner_sequential_takes_a_free_profile(
+        tmp_path, monkeypatch):
+    """No runner injected, one pod, and vendor/forge is busy: the run moves
+    to a free profile instead of sharing the busy one."""
+    cv = _fixture_world(tmp_path, monkeypatch)
+    p1, p2 = _real_profiles(tmp_path, 2)
+    _hold_profile(p1)
+    monkeypatch.setattr(cv, "_discover_profiles", lambda **_kw: [p1, p2])
+    used = []
+
+    def runner_for(profile):
+        r = _lock_watching_runner(profile, _fixture_text("replays/complete_game.log"))
+        used.append(r)
+        return r
+
+    monkeypatch.setattr(cv, "_runner_for", runner_for)
+    monkeypatch.setattr(cv.ForgeRunner, "locate", classmethod(lambda cls: runner_for(p1)))
+    report = cv.compare(
+        old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+        filler_pairs=1, out_dir=tmp_path / "_compare", suppress_seat_note=True)
+    assert report.total_games == 1
+    ran = [r for r in used if r.locked_during]
+    assert [r.forge_dir for r in ran] == [p2] and ran[0].locked_during == [True]
+    assert _lockfile(p1).exists() and not _lockfile(p2).exists()
+
+
+def test_compare_runner_profile_locked_skips_the_lock_the_caller_holds(
+        tmp_path, monkeypatch):
+    """A batch driver that already holds the runner's profile lock says so;
+    compare() must not try to take it a second time (not re-entrant)."""
+    from commander_builder.forge_batch import acquire_profile_pool, release_profile_pool
+
+    cv = _fixture_world(tmp_path, monkeypatch)
+    (p1,) = _real_profiles(tmp_path, 1)
+    held = acquire_profile_pool([p1], 1)
+    try:
+        runner = _lock_watching_runner(p1, _fixture_text("replays/complete_game.log"))
+        report = cv.compare(
+            old_deck=BETA, new_deck=ALPHA, bracket=3, games_per_pod=1,
+            filler_pairs=1, runner=runner, out_dir=tmp_path / "_compare",
+            suppress_seat_note=True, runner_profile_locked=True)
+        assert report.total_games == 1
+        assert _lockfile(p1).exists()          # still the caller's to release
+    finally:
+        release_profile_pool(held)
