@@ -273,6 +273,11 @@ commander-revert --to-deck <publicId> --version 3
 # Health-check Forge install + caches
 commander-doctor
 
+# Rewrite deck lines that name a double-faced card "Front // Back" (Forge
+# drops such a card) to the front face. Dry run; --apply writes, keeps .bak
+commander-repair-forge-names
+commander-repair-forge-names --apply
+
 # Status snapshot for cold pickup
 commander-status
 

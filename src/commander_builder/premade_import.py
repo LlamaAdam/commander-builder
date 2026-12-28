@@ -385,7 +385,8 @@ def _commander_card_names(commander_name: str) -> list[str]:
 
     - no ``//``                       → single commander, as-is;
     - the full string names one card  → single DFC commander, full name
-      (Forge accepts the full "Front // Back" form on a card line);
+      (the deck writer turns it into the name Forge accepts: the front
+      face, see ``forge_names``; Forge drops a "Front // Back" line);
     - every half names its own card   → partner pair, one line each;
     - lookups inconclusive/offline    → treat as a single commander (the
       conservative shape: still yields a valid 99+1 deck).
@@ -689,7 +690,10 @@ def repair_premade_text(text: str, commander_names: list[str]) -> str:
              if ln.strip().lower() == "[main]"), main_header_at,
         )
 
-    block = ["[Commander]"] + [f"1 {n}" for n in commander_names]
+    from .forge_names import forge_card_name
+    block = ["[Commander]"] + [
+        f"1 {forge_card_name(n)}" for n in commander_names
+    ]
     insert_at = main_header_at if main_header_at is not None else len(out)
     out[insert_at:insert_at] = block
     return "\n".join(out) + "\n"

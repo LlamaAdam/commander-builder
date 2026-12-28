@@ -2,3 +2,6 @@
 # CSV with this file byte for byte, and the ledger writes LF line ends. Without
 # this rule a Windows checkout with core.autocrlf=true rewrites it to CRLF.
 tests/fixtures/swap_ledger_miku_2026-12-19.csv text eol=lf
+# Byte-exact fixture: the owner's deck file with its CRLF line ends, which
+# the Forge-name repair must keep.
+tests/fixtures/green_gobby_b4_2026-12-28.dck -text

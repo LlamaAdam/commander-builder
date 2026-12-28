@@ -255,10 +255,16 @@ def changed_cards(
     """
     a_names = dck_utils.main_card_names(deck_a_text)
     b_names = dck_utils.main_card_names(deck_b_text)
-    a_set, b_set = set(a_names), set(b_names)
-    only_a = [n for n in dict.fromkeys(a_names) if n not in b_set]
-    only_b = [n for n in dict.fromkeys(b_names) if n not in a_set]
-    shared = [n for n in dict.fromkeys(a_names) if n in b_set]
+
+    def key(name: str) -> str:
+        # "Front // Back" in one deck and the front face in the other is
+        # one card (2026-12-28, forge_names).
+        return name.split(" // ", 1)[0].strip()
+
+    a_set, b_set = {key(n) for n in a_names}, {key(n) for n in b_names}
+    only_a = [n for n in dict.fromkeys(a_names) if key(n) not in b_set]
+    only_b = [n for n in dict.fromkeys(b_names) if key(n) not in a_set]
+    shared = [n for n in dict.fromkeys(a_names) if key(n) in b_set]
     return only_a, only_b, shared
 
 

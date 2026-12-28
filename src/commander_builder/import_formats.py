@@ -237,7 +237,10 @@ def arena_to_dck(text: str) -> str:
     if sections["sideboard"]:
         out.append("[Sideboard]")
         out.extend(f"{q} {n}" for n, q in sections["sideboard"].items())
-    return "\n".join(out) + "\n"
+    # Arena exports name a double-faced card "Front // Back"; Forge
+    # wants the front face (2026-12-28).
+    from .forge_names import forge_deck_text
+    return forge_deck_text("\n".join(out) + "\n")
 
 
 # ---------------------------------------------------------------------------

@@ -221,6 +221,11 @@ def revert_to_iteration(
     # choice as the other splice-existing-.dck writers (snapshot_deck,
     # proposer, meta_test, routes_sim staging).
     restored_text = rewrite_name(target.deck_snapshot, out_path.stem)
+    # A snapshot taken before 2026-12-28 can name a double-faced card
+    # "Front // Back", which Forge drops; restore it under the name
+    # Forge accepts.
+    from .forge_names import forge_deck_text
+    restored_text = forge_deck_text(restored_text)
     # Save the current file BEFORE overwriting — see _backup_current_file for
     # why (un-logged on-disk state is otherwise gone forever). Compare
     # against restored_text (what will actually be written), not the raw

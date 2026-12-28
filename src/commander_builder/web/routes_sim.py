@@ -398,6 +398,8 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
     # correlate_with_forge.py conversion pattern.
     if mode == "1v1":
         new_text_staged = _to_constructed_format(new_text_staged)
+    from ..forge_names import forge_deck_text as _forge_deck_text
+    new_text_staged = _forge_deck_text(new_text_staged)
 
     try:
         new_path.write_text(new_text_staged, encoding="utf-8")
@@ -420,6 +422,8 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
         old_staged_name = f"{bare_stem}_converted_{ts}_{uid}"
         old_text = rewrite_name(old_text, old_staged_name)
         old_text = _to_constructed_format(old_text)
+        from ..forge_names import forge_deck_text
+        old_text = forge_deck_text(old_text)
         old_converted_path = stage_dir / f"{old_staged_name}.dck"
         try:
             old_converted_path.write_text(old_text, encoding="utf-8")

@@ -53,10 +53,10 @@ import shutil
 import sys
 import tempfile
 from collections import OrderedDict
-from datetime import datetime, timezone
 from pathlib import Path
 
-from commander_builder.dck_utils import parse_card_line, read_deck_text
+from commander_builder.dck_utils import backup_path, parse_card_line, read_deck_text
+from commander_builder.forge_names import forge_names_text
 
 CARD_SECTIONS = ("[commander]", "[main]")
 
@@ -245,21 +245,6 @@ def incoming_findings(text: str, swaps: list[tuple[str, str]], *,
     return refusals, notes
 
 
-def backup_path(path: Path, *, now: datetime | None = None) -> Path:
-    """Where the original of ``path`` is kept: ``<name>.bak`` when that
-    is free, else ``<name>.bak.<UTC time>``. Never an existing file."""
-    first = path.with_name(path.name + ".bak")
-    if not first.exists():
-        return first
-    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
-    candidate = path.with_name(f"{path.name}.bak.{stamp}")
-    n = 1
-    while candidate.exists():
-        n += 1
-        candidate = path.with_name(f"{path.name}.bak.{stamp}-{n}")
-    return candidate
-
-
 def owner_rule_findings(text: str, swaps: list[tuple[str, str]], bracket: int,
                         *, card_lookup=None) -> tuple[list[str], list[str]]:
     """``(refusals, not_checked)`` from the owner's guards, one swap at a
@@ -406,6 +391,14 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
             continue
         text = read_deck_text(path, warn=False)
         new_text, problems = apply_to_text(text, swaps)
+        # Names as Forge accepts them (2026-12-28): a swap list names a
+        # double-faced card "Front // Back", and Forge drops that line.
+        name_fix = forge_names_text(new_text, card_lookup)
+        new_text = name_fix.text
+        for old_line, new_line in name_fix.changes:
+            print(f"    Forge name: {old_line}  ->  {new_line}")
+        for name in name_fix.unresolved:
+            print(f"    Forge name not checked (no card data): {name}")
         if problems:
             for p in problems:
                 print(f"    REFUSED: {p}")

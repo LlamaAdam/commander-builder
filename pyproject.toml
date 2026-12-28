@@ -122,6 +122,10 @@ commander-reading     = "commander_builder.commander_reading:main"
 # opening turns played offline (lands, ramp, commander timing, mana left
 # unused, cards in hand). No Forge; about a second.
 commander-goldfish    = "commander_builder.goldfish:main"
+# `commander-repair-forge-names` (2026-12-28): rewrite deck files whose
+# card lines name a double-faced card "Front // Back". Forge drops such a
+# card; it wants the front face. Dry run by default, --apply keeps a .bak.
+commander-repair-forge-names = "commander_builder.repair_forge_names:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

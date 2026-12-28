@@ -315,7 +315,13 @@ def _entry_name(entry: dict) -> str:
     oracle = ((entry.get("card") or {}).get("oracleCard") or {})
     name = (oracle.get("name") or "").strip()
     if oracle.get("layout") not in _TWO_FACED_LAYOUTS:
-        return name
+        # Any other two-part name (adventure, flip, ...) goes by what
+        # the local card cache says about it, never by this entry's
+        # unverified ``layout`` string: a split card keeps both halves,
+        # the rest go by the front face, and a name with no card data
+        # is left as it came (2026-12-28, ``forge_names``).
+        from .forge_names import forge_card_name
+        return forge_card_name(name)
     faces = oracle.get("faces") or []
     if faces and isinstance(faces[0], dict):
         front = (faces[0].get("name") or "").strip()
