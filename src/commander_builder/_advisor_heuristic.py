@@ -351,7 +351,14 @@ def _heuristic_swap_recommendations(
     elif tag_page is not None and tag_page not in tag_pages:
         tag_pages = list(tag_pages) + [tag_page]
     recs: list[SwapRecommendation] = []
-    deck_cards_lc = {c.lower() for c in deck_cards}
+    # FRONT-FACE KEYS (2026-12-28). EDHREC names a double-faced card
+    # ``A // B``; a .dck names it ``A``. Compared by lowercase name the two
+    # never matched, so a DFC already in the deck was suggested as an add
+    # AND, being "absent from EDHREC", as a cut: the same card on both
+    # lists. ``collection.match_key`` (case-folded front face) is used on
+    # both sides of every deck-versus-EDHREC comparison below.
+    from .collection import match_key
+    deck_card_keys = {match_key(c) for c in deck_cards}
 
     # Adds — pull from high-synergy first (commander-specific signal),
     # then top cards (color staples), then new cards (recent
@@ -427,7 +434,7 @@ def _heuristic_swap_recommendations(
     # Build the full add-recommendation list first, then re-rank.
     add_recs: list[SwapRecommendation] = []
     for c in candidates_for_add:
-        if c.name.lower() in deck_cards_lc:
+        if match_key(c.name) in deck_card_keys:
             continue
         # Skip universal staples — they're noise in the must-add
         # list. Every deck already has Sol Ring; if it doesn't,
@@ -624,6 +631,8 @@ def _heuristic_swap_recommendations(
     # cuts rather than recommend cutting on weak signal.
     if len(edhrec_known) < MIN_EDHREC_SIGNAL_FOR_CUTS:
         return recs
+    # Front-face keys of everything EDHREC knows (see ``deck_card_keys``).
+    edhrec_known_keys = {match_key(n) for n in edhrec_known}
 
     # Tribal-theme bypass. When the commander has a creature subtype its
     # oracle text references (Giada -> Angel, Krenko -> Goblin, Edgar ->
@@ -687,7 +696,7 @@ def _heuristic_swap_recommendations(
         # mean the user should pull a $200 ABU dual.
         if is_land(card) or is_universal_staple(card):
             continue
-        if card.lower() not in edhrec_known:
+        if match_key(card) not in edhrec_known_keys:
             if commander_tribal and _card_has_subtype(card, commander_tribal):
                 # In-tribe card -- preserve it even though EDHREC's
                 # commander page didn't list it.

@@ -167,6 +167,14 @@ def _bracket_peers_recommendations(
     freq, case_map = _peer_card_frequency(decks)
     total_refs = len(decks)
     deck_cards_lc = {c.lower() for c in deck_cards}
+    # Front-face keys (2026-12-28): a reference list may name a
+    # double-faced card ``A // B`` where the .dck says ``A`` (or the other
+    # way round). Compared by lowercase name the card was offered as an
+    # add although the deck holds it, and as a cut although every
+    # reference plays it. Membership is decided on ``match_key``.
+    from .collection import match_key
+    deck_card_keys = {match_key(c) for c in deck_cards}
+    ref_card_keys = {match_key(case_map[lc]) for lc in freq}
     # Extend case_map with the user's own cards so cuts can render
     # the user's casing (the peer-cardlists may not include cards
     # that are in the user's deck and absent from every reference).
@@ -187,7 +195,7 @@ def _bracket_peers_recommendations(
     # desc, then alphabetical.
     add_candidates_lc = [
         lc for lc in freq
-        if lc not in deck_cards_lc
+        if match_key(case_map[lc]) not in deck_card_keys
         and freq[lc] >= effective_min_refs
         and not is_universal_staple(case_map[lc])
         and not is_basic_land(case_map[lc])
@@ -236,10 +244,10 @@ def _bracket_peers_recommendations(
     # Cuts: user cards absent from every reference, with the
     # universal-staples filter applied so we don't recommend cutting
     # Sol Ring.
-    any_ref_lc = set(freq.keys())
     cut_candidates = [
-        case_map[lc] for lc in (deck_cards_lc - any_ref_lc)
+        case_map[lc] for lc in deck_cards_lc
         if lc in case_map
+        and match_key(case_map[lc]) not in ref_card_keys
         and not is_universal_staple(case_map[lc])
         # Skip ALL lands (basic + nonbasic + fetch + shock + MDFC).
         # Regression caught 2026-05-13: bracket_peers recommended

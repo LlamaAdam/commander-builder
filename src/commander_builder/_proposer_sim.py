@@ -359,6 +359,9 @@ def _pick_filler_decks(
         p.name for p in deck_dir.glob("*.dck")
         if not p.name.startswith(_FILLER_EXCLUDED_PREFIXES)
         and p.name not in exclude_set
+        # A search / bandit probe of another run on this folder is a
+        # throwaway file, never an opponent (``proposer.PROBE_TAG``).
+        and " TMP-PROBE-" not in p.name
     ]
     if not candidates:
         return []
@@ -535,6 +538,14 @@ def _run_sim_and_record(
     )
 
     sim_payload = ab_result.to_dict()
+    # The pair the verdict is computed from, beside the stored wins, so
+    # every reader of this payload reports the same numbers as the
+    # verdict (additive keys; ``wins_a`` / ``wins_b`` are untouched).
+    if isinstance(sim_payload, dict):
+        from .sim_outcomes import scored_wins as _scored_pair
+
+        sim_payload["scored_wins_a"], sim_payload["scored_wins_b"] = (
+            _scored_pair(ab_result))
     verdict = _verdict_from_ab(ab_result, margin=args.sim_margin)
     sim_fields = _ab_to_iteration_fields(
         ab_result, old_deck=args.deck_path, new_deck=out_path)
@@ -616,11 +627,23 @@ def _run_sim_and_record(
     # the dashboard tooltip use this to explain "why kept?"
     status = ab_result.status
     if status == "done":
+        # SCORED wins (2026-12-28): the verdict is computed from
+        # ``sim_outcomes.scored_wins`` (finished games only by default),
+        # and this note printed the stored wins, so a row could read
+        # "old won 8, new won 12" beside a verdict worked out from 8 and
+        # 7. The note now carries the pair the verdict used; when the
+        # stored pair differs it is given too.
+        from .sim_outcomes import scored_wins as _scored
+
+        note_a, note_b = _scored(ab_result)
         note = (
-            f"A/B sim: old won {ab_result.wins_a}, new won "
-            f"{ab_result.wins_b}, neutral={max(0, ab_result.games - ab_result.wins_a - ab_result.wins_b)} "
+            f"A/B sim: old won {note_a}, new won "
+            f"{note_b}, neutral={max(0, ab_result.games - note_a - note_b)} "
             f"({ab_result.games} games, margin={args.sim_margin})"
         )
+        if (note_a, note_b) != (ab_result.wins_a, ab_result.wins_b):
+            note += (f"; scored wins shown, stored wins were old="
+                     f"{ab_result.wins_a} new={ab_result.wins_b}")
         from .sim_outcomes import outcome_lines as _outcome_lines
 
         extra = _outcome_lines(ab_result)

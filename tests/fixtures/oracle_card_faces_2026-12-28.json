@@ -1,0 +1,916 @@
+{
+ "_provenance": {
+  "source": "local Scryfall card snapshots, C:\\dev\\mtg_cards\\oracle_snapshots (the tool's own cache of Scryfall /cards/named replies)",
+  "copied": "2026-12-28, each card object whole and unchanged (json.loads of the snapshot file)",
+  "why": "cards whose oracle text is only in card_faces (modal double-faced, adventure, split)",
+  "files": {
+   "Bonecrusher Giant // Stomp": {
+    "file": "bonecrusher_giant_stomp.json",
+    "sha256": "8a66d235704693ca35defac8fd08c1abcdc0b190cf16b66b41109c34e835b2f1"
+   },
+   "Valakut Awakening // Valakut Stoneforge": {
+    "file": "valakut_awakening_valakut_stoneforge.json",
+    "sha256": "2e12d416e37eaa6c53843db89fa33da089c4e1d4737a0ac12b02bccedfff497a"
+   },
+   "Esika, God of the Tree // The Prismatic Bridge": {
+    "file": "esika_god_of_the_tree_the_prismatic_bridge.json",
+    "sha256": "56d62850045f8e5ebd42707f53e0ab0c467e782027b09f5217eb94c611f2db4c"
+   },
+   "Fire // Ice": {
+    "file": "fire_ice.json",
+    "sha256": "8205a86a0cea04f15294da6b122ad0a51d86269e8673578ba9146f85c3297203"
+   },
+   "Agadeem's Awakening // Agadeem, the Undercrypt": {
+    "file": "agadeem_s_awakening_agadeem_the_undercrypt.json",
+    "sha256": "3791dd65f6f210c4862d9a98b5eb9293f6832b7ceeb4d01911fbdce9a3d076c1"
+   }
+  }
+ },
+ "cards": {
+  "Bonecrusher Giant // Stomp": {
+   "object": "card",
+   "id": "b5b71cd2-de35-451f-b16e-2e3936169407",
+   "oracle_id": "d6d72f5f-8f5d-4180-b514-f22ff5482902",
+   "multiverse_ids": [
+    567598
+   ],
+   "resource_id": "91E0118567C6C4F9735BF2DD3DD5961DFDA2ED64FE174DD277BF483123DADC85",
+   "mtgo_id": 101104,
+   "tcgplayer_id": 273681,
+   "cardmarket_id": 661922,
+   "name": "Bonecrusher Giant // Stomp",
+   "lang": "en",
+   "released_at": "2022-06-10",
+   "uri": "https://api.scryfall.com/cards/b5b71cd2-de35-451f-b16e-2e3936169407",
+   "scryfall_uri": "https://scryfall.com/card/clb/781/bonecrusher-giant-stomp?utm_source=api",
+   "layout": "adventure",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T06:00:35Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "normal": "https://cards.scryfall.io/normal/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "large": "https://cards.scryfall.io/large/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "png": "https://cards.scryfall.io/png/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.png?1783922435",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435",
+    "thumb": "https://cards.scryfall.io/thumb/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.webp?1783922435",
+    "grid": "https://cards.scryfall.io/grid/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.webp?1783922435",
+    "display": "https://cards.scryfall.io/display/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.webp?1783922435",
+    "art": "https://cards.scryfall.io/art/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.webp?1783922435",
+    "crop": "https://cards.scryfall.io/crop/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.webp?1783922435",
+    "jpeg": "https://cards.scryfall.io/normal/front/b/5/b5b71cd2-de35-451f-b16e-2e3936169407.jpg?1783922435"
+   },
+   "mana_cost": "{2}{R} // {1}{R}",
+   "cmc": 3.0,
+   "type_line": "Creature — Giant // Instant — Adventure",
+   "power": "4",
+   "toughness": "3",
+   "colors": [
+    "R"
+   ],
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Bonecrusher Giant",
+     "mana_cost": "{2}{R}",
+     "type_line": "Creature — Giant",
+     "oracle_text": "Whenever this creature becomes the target of a spell, this creature deals 2 damage to that spell's controller.",
+     "power": "4",
+     "toughness": "3",
+     "flavor_text": "Not every tale ends in glory.",
+     "artist": "Victor Adame Minguez",
+     "artist_id": "bd8f7368-5b10-4554-b6b8-d052c6aca89f",
+     "illustration_id": "c7f49422-def6-4502-bc02-38aee9924371"
+    },
+    {
+     "object": "card_face",
+     "name": "Stomp",
+     "mana_cost": "{1}{R}",
+     "type_line": "Instant — Adventure",
+     "oracle_text": "Damage can't be prevented this turn. Stomp deals 2 damage to any target.",
+     "artist": "Victor Adame Minguez",
+     "artist_id": "bd8f7368-5b10-4554-b6b8-d052c6aca89f"
+    }
+   ],
+   "all_parts": [
+    {
+     "object": "related_card",
+     "id": "5e289bb3-f6de-450d-9f7e-77e2e70cb7cc",
+     "component": "combo_piece",
+     "name": "On an Adventure",
+     "type_line": "Card",
+     "uri": "https://api.scryfall.com/cards/5e289bb3-f6de-450d-9f7e-77e2e70cb7cc"
+    },
+    {
+     "object": "related_card",
+     "id": "b5b71cd2-de35-451f-b16e-2e3936169407",
+     "component": "combo_piece",
+     "name": "Bonecrusher Giant // Stomp",
+     "type_line": "Creature — Giant // Instant — Adventure",
+     "uri": "https://api.scryfall.com/cards/b5b71cd2-de35-451f-b16e-2e3936169407"
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": false,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "5e4c3fe8-fd57-4b20-ad56-c03790a16cea",
+   "set": "clb",
+   "set_name": "Commander Legends: Battle for Baldur's Gate",
+   "set_type": "draft_innovation",
+   "set_uri": "https://api.scryfall.com/sets/5e4c3fe8-fd57-4b20-ad56-c03790a16cea",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aclb&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/clb?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/b5b71cd2-de35-451f-b16e-2e3936169407/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ad6d72f5f-8f5d-4180-b514-f22ff5482902&unique=prints",
+   "collector_number": "781",
+   "digital": false,
+   "rarity": "rare",
+   "flavor_text": "Not every tale ends in glory.",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "Victor Adame Minguez",
+   "artist_ids": [
+    "bd8f7368-5b10-4554-b6b8-d052c6aca89f"
+   ],
+   "illustration_id": "c7f49422-def6-4502-bc02-38aee9924371",
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": false,
+   "story_spotlight": false,
+   "edhrec_rank": 6186,
+   "penny_rank": 89,
+   "prices": {
+    "usd": "0.35",
+    "usd_foil": null,
+    "usd_etched": null,
+    "eur": "0.24",
+    "eur_foil": null,
+    "tix": "0.41"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=567598&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DBonecrusher%2BGiant%2B%252F%252F%2BStomp",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DBonecrusher%2BGiant%2B%252F%252F%2BStomp",
+    "edhrec": "https://edhrec.com/route/?cc=Bonecrusher+Giant"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F273681%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=661922&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/101104?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Valakut Awakening // Valakut Stoneforge": {
+   "object": "card",
+   "id": "228e551e-023a-4c9a-8f32-58dae6ffdf7f",
+   "oracle_id": "ff0ab867-b710-4b1a-baed-95fc3cf68f79",
+   "multiverse_ids": [
+    491818,
+    491819
+   ],
+   "mtgo_id": 83329,
+   "arena_id": 73379,
+   "tcgplayer_id": 221774,
+   "cardmarket_id": 494569,
+   "name": "Valakut Awakening // Valakut Stoneforge",
+   "lang": "en",
+   "released_at": "2020-09-25",
+   "uri": "https://api.scryfall.com/cards/228e551e-023a-4c9a-8f32-58dae6ffdf7f",
+   "scryfall_uri": "https://scryfall.com/card/znr/174/valakut-awakening-valakut-stoneforge?utm_source=api",
+   "layout": "modal_dfc",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T07:55:50Z",
+   "cmc": 3.0,
+   "type_line": "Instant // Land",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "R"
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Valakut Awakening",
+     "mana_cost": "{2}{R}",
+     "type_line": "Instant",
+     "oracle_text": "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one.",
+     "colors": [
+      "R"
+     ],
+     "flavor_text": "\"My ancestors reshaped the world to their vision. I have a few ideas of my own.\"\n—Tars Olan, stoneforge mystic",
+     "artist": "Campbell White",
+     "artist_id": "d281eab4-463a-4ba8-9039-8943737960a0",
+     "illustration_id": "80241297-0f88-4877-a9b2-8000490e471f",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "normal": "https://cards.scryfall.io/normal/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "large": "https://cards.scryfall.io/large/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "png": "https://cards.scryfall.io/png/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.png?1783929350",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "thumb": "https://cards.scryfall.io/thumb/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "grid": "https://cards.scryfall.io/grid/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "display": "https://cards.scryfall.io/display/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "art": "https://cards.scryfall.io/art/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "crop": "https://cards.scryfall.io/crop/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "jpeg": "https://cards.scryfall.io/normal/front/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "Valakut Stoneforge",
+     "mana_cost": "",
+     "type_line": "Land",
+     "oracle_text": "This land enters tapped.\n{T}: Add {R}.",
+     "colors": [],
+     "flavor_text": "\"I can hear the echo of their hammers, long stilled.\"\n—Tars Olan, stoneforge mystic",
+     "artist": "Campbell White",
+     "artist_id": "d281eab4-463a-4ba8-9039-8943737960a0",
+     "illustration_id": "6ba5d698-299e-4644-bb34-d20709bd56f4",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "normal": "https://cards.scryfall.io/normal/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "large": "https://cards.scryfall.io/large/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "png": "https://cards.scryfall.io/png/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.png?1783929350",
+      "art_crop": "https://cards.scryfall.io/art_crop/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "border_crop": "https://cards.scryfall.io/border_crop/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350",
+      "thumb": "https://cards.scryfall.io/thumb/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "grid": "https://cards.scryfall.io/grid/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "display": "https://cards.scryfall.io/display/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "art": "https://cards.scryfall.io/art/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "crop": "https://cards.scryfall.io/crop/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.webp?1783929350",
+      "jpeg": "https://cards.scryfall.io/normal/back/2/2/228e551e-023a-4c9a-8f32-58dae6ffdf7f.jpg?1783929350"
+     }
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "arena",
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "f4e01fa7-b254-42dd-849f-69b58027a8c4",
+   "set": "znr",
+   "set_name": "Zendikar Rising",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/f4e01fa7-b254-42dd-849f-69b58027a8c4",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aznr&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/znr?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/228e551e-023a-4c9a-8f32-58dae6ffdf7f/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aff0ab867-b710-4b1a-baed-95fc3cf68f79&unique=prints",
+   "collector_number": "174",
+   "digital": false,
+   "rarity": "rare",
+   "artist": "Campbell White",
+   "artist_ids": [
+    "d281eab4-463a-4ba8-9039-8943737960a0"
+   ],
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 522,
+   "penny_rank": 845,
+   "preview": {
+    "source": "Wizards of the Coast",
+    "source_uri": "http://twitch.tv/videos/728086792",
+    "previewed_at": "2020-09-01"
+   },
+   "prices": {
+    "usd": "13.80",
+    "usd_foil": "15.94",
+    "usd_etched": null,
+    "eur": "14.56",
+    "eur_foil": "16.31",
+    "tix": "0.39"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=491818&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DValakut%2BAwakening%2B%252F%252F%2BValakut%2BStoneforge",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DValakut%2BAwakening%2B%252F%252F%2BValakut%2BStoneforge",
+    "edhrec": "https://edhrec.com/route/?cc=Valakut+Awakening"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F221774%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=494569&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/83329?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Esika, God of the Tree // The Prismatic Bridge": {
+   "object": "card",
+   "id": "f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6",
+   "oracle_id": "92023a5d-a143-4950-a71b-d736e6b8e959",
+   "multiverse_ids": [
+    503781,
+    503782
+   ],
+   "resource_id": "E8A0697CD3DA2C88A60089259A91136CC6BC7F3ACFEA23FC02B00B43E867599A",
+   "mtgo_id": 87673,
+   "arena_id": 75212,
+   "tcgplayer_id": 230163,
+   "cardmarket_id": 530332,
+   "name": "Esika, God of the Tree // The Prismatic Bridge",
+   "lang": "en",
+   "released_at": "2021-02-05",
+   "uri": "https://api.scryfall.com/cards/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6",
+   "scryfall_uri": "https://scryfall.com/card/khm/168/esika-god-of-the-tree-the-prismatic-bridge?utm_source=api",
+   "layout": "modal_dfc",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T07:37:01Z",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature — God // Legendary Enchantment",
+   "color_identity": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "keywords": [
+    "Vigilance"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Esika, God of the Tree",
+     "mana_cost": "{1}{G}{G}",
+     "type_line": "Legendary Creature — God",
+     "oracle_text": "Vigilance\n{T}: Add one mana of any color.\nOther legendary creatures you control have vigilance and \"{T}: Add one mana of any color.\"",
+     "colors": [
+      "G"
+     ],
+     "power": "1",
+     "toughness": "4",
+     "flavor_text": "\"I know this world, from canopy to roots.\"",
+     "artist": "Johannes Voss",
+     "artist_id": "3593dd7e-c547-4a32-81cd-7da725f60118",
+     "illustration_id": "b02e8c7b-b733-4d3b-9d71-7a48c4d2e713",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "normal": "https://cards.scryfall.io/normal/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "large": "https://cards.scryfall.io/large/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "png": "https://cards.scryfall.io/png/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.png?1783928221",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "thumb": "https://cards.scryfall.io/thumb/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "grid": "https://cards.scryfall.io/grid/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "display": "https://cards.scryfall.io/display/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "art": "https://cards.scryfall.io/art/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "crop": "https://cards.scryfall.io/crop/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "jpeg": "https://cards.scryfall.io/normal/front/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "The Prismatic Bridge",
+     "mana_cost": "{W}{U}{B}{R}{G}",
+     "type_line": "Legendary Enchantment",
+     "oracle_text": "At the beginning of your upkeep, reveal cards from the top of your library until you reveal a creature or planeswalker card. Put that card onto the battlefield and the rest on the bottom of your library in a random order.",
+     "colors": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+     ],
+     "flavor_text": "Starnheim awaits.",
+     "artist": "Johannes Voss",
+     "artist_id": "3593dd7e-c547-4a32-81cd-7da725f60118",
+     "illustration_id": "959283a3-5d90-4e9b-95ce-abc0ab93f75c",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "normal": "https://cards.scryfall.io/normal/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "large": "https://cards.scryfall.io/large/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "png": "https://cards.scryfall.io/png/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.png?1783928221",
+      "art_crop": "https://cards.scryfall.io/art_crop/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "border_crop": "https://cards.scryfall.io/border_crop/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221",
+      "thumb": "https://cards.scryfall.io/thumb/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "grid": "https://cards.scryfall.io/grid/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "display": "https://cards.scryfall.io/display/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "art": "https://cards.scryfall.io/art/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "crop": "https://cards.scryfall.io/crop/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.webp?1783928221",
+      "jpeg": "https://cards.scryfall.io/normal/back/f/6/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6.jpg?1783928221"
+     }
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "not_legal"
+   },
+   "games": [
+    "arena",
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "43057fad-b1c1-437f-bc48-0045bce6d8c9",
+   "set": "khm",
+   "set_name": "Kaldheim",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/43057fad-b1c1-437f-bc48-0045bce6d8c9",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Akhm&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/khm?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/f6cd7465-9dd0-473c-ac5e-dd9e2f22f5f6/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A92023a5d-a143-4950-a71b-d736e6b8e959&unique=prints",
+   "collector_number": "168",
+   "digital": false,
+   "rarity": "mythic",
+   "artist": "Johannes Voss",
+   "artist_ids": [
+    "3593dd7e-c547-4a32-81cd-7da725f60118"
+   ],
+   "border_color": "black",
+   "frame": "2015",
+   "frame_effects": [
+    "legendary"
+   ],
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 2517,
+   "penny_rank": 6996,
+   "preview": {
+    "source": "ChannelFireball",
+    "source_uri": "https://strategy.channelfireball.com/all-strategy/mtg/kaldheim-card-preview-esika-god-of-the-tree-the-prismatic-bridge/",
+    "previewed_at": "2021-01-08"
+   },
+   "prices": {
+    "usd": "22.14",
+    "usd_foil": "23.89",
+    "usd_etched": null,
+    "eur": "15.51",
+    "eur_foil": "18.40",
+    "tix": "0.02"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=503781&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DEsika%252C%2BGod%2Bof%2Bthe%2BTree%2B%252F%252F%2BThe%2BPrismatic%2BBridge",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DEsika%252C%2BGod%2Bof%2Bthe%2BTree%2B%252F%252F%2BThe%2BPrismatic%2BBridge",
+    "edhrec": "https://edhrec.com/route/?cc=Esika%2C+God+of+the+Tree"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F230163%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=530332&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/87673?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Fire // Ice": {
+   "object": "card",
+   "id": "18303862-4726-4136-814f-157aa7006579",
+   "oracle_id": "ae92942b-919c-4ea9-b693-85fcef765d5a",
+   "multiverse_ids": [
+    599089
+   ],
+   "mtgo_id": 107951,
+   "tcgplayer_id": 457193,
+   "cardmarket_id": 688401,
+   "name": "Fire // Ice",
+   "lang": "en",
+   "released_at": "2023-01-13",
+   "uri": "https://api.scryfall.com/cards/18303862-4726-4136-814f-157aa7006579",
+   "scryfall_uri": "https://scryfall.com/card/dmr/215/fire-ice?utm_source=api",
+   "layout": "split",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T04:53:40Z",
+   "image_uris": {
+    "small": "https://cards.scryfall.io/small/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "normal": "https://cards.scryfall.io/normal/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "large": "https://cards.scryfall.io/large/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "png": "https://cards.scryfall.io/png/front/1/8/18303862-4726-4136-814f-157aa7006579.png?1783918420",
+    "art_crop": "https://cards.scryfall.io/art_crop/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "border_crop": "https://cards.scryfall.io/border_crop/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420",
+    "thumb": "https://cards.scryfall.io/thumb/front/1/8/18303862-4726-4136-814f-157aa7006579.webp?1783918420",
+    "grid": "https://cards.scryfall.io/grid/front/1/8/18303862-4726-4136-814f-157aa7006579.webp?1783918420",
+    "display": "https://cards.scryfall.io/display/front/1/8/18303862-4726-4136-814f-157aa7006579.webp?1783918420",
+    "art": "https://cards.scryfall.io/art/front/1/8/18303862-4726-4136-814f-157aa7006579.webp?1783918420",
+    "crop": "https://cards.scryfall.io/crop/front/1/8/18303862-4726-4136-814f-157aa7006579.webp?1783918420",
+    "jpeg": "https://cards.scryfall.io/normal/front/1/8/18303862-4726-4136-814f-157aa7006579.jpg?1783918420"
+   },
+   "mana_cost": "{1}{R} // {1}{U}",
+   "cmc": 4.0,
+   "type_line": "Instant // Instant",
+   "colors": [
+    "R",
+    "U"
+   ],
+   "color_identity": [
+    "R",
+    "U"
+   ],
+   "keywords": [],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Fire",
+     "mana_cost": "{1}{R}",
+     "type_line": "Instant",
+     "oracle_text": "Fire deals 2 damage divided as you choose among one or two targets.",
+     "artist": "David Martin",
+     "artist_id": "996ad764-4ae0-4952-8bb5-5a75c9d68275",
+     "illustration_id": "c890cb20-7e04-4ad0-96a6-8854cd409c14"
+    },
+    {
+     "object": "card_face",
+     "name": "Ice",
+     "mana_cost": "{1}{U}",
+     "type_line": "Instant",
+     "oracle_text": "Tap target permanent.\nDraw a card.",
+     "artist": "Franz Vohwinkel",
+     "artist_id": "3a243c17-3baa-4b53-9599-645311cd7d3d"
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "not_legal",
+    "timeless": "not_legal",
+    "gladiator": "not_legal",
+    "pioneer": "not_legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "not_legal",
+    "competitivebrawl": "not_legal",
+    "alchemy": "not_legal",
+    "paupercommander": "legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "legal",
+    "predh": "legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": true,
+   "variation": false,
+   "set_id": "ca4c2884-e539-4b7f-980d-5d6a50220f2a",
+   "set": "dmr",
+   "set_name": "Dominaria Remastered",
+   "set_type": "masters",
+   "set_uri": "https://api.scryfall.com/sets/ca4c2884-e539-4b7f-980d-5d6a50220f2a",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Admr&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/dmr?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/18303862-4726-4136-814f-157aa7006579/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aae92942b-919c-4ea9-b693-85fcef765d5a&unique=prints",
+   "collector_number": "215",
+   "digital": false,
+   "rarity": "uncommon",
+   "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+   "artist": "David Martin & Franz Vohwinkel",
+   "artist_ids": [
+    "996ad764-4ae0-4952-8bb5-5a75c9d68275",
+    "3a243c17-3baa-4b53-9599-645311cd7d3d"
+   ],
+   "illustration_id": "c890cb20-7e04-4ad0-96a6-8854cd409c14",
+   "border_color": "black",
+   "frame": "2015",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 13381,
+   "penny_rank": 402,
+   "prices": {
+    "usd": "0.27",
+    "usd_foil": "0.33",
+    "usd_etched": null,
+    "eur": "0.23",
+    "eur_foil": "0.28",
+    "tix": "0.66"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=599089&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DFire%2B%252F%252F%2BIce",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DFire%2B%252F%252F%2BIce",
+    "edhrec": "https://edhrec.com/route/?cc=Fire+%2F%2F+Ice"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F457193%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=688401&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/107951?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  },
+  "Agadeem's Awakening // Agadeem, the Undercrypt": {
+   "object": "card",
+   "id": "67f4c93b-080c-4196-b095-6a120a221988",
+   "oracle_id": "562d71b9-1646-474e-9293-55da6947a758",
+   "multiverse_ids": [
+    491723,
+    491724
+   ],
+   "mtgo_id": 83139,
+   "arena_id": 73284,
+   "tcgplayer_id": 222163,
+   "cardmarket_id": 496690,
+   "name": "Agadeem's Awakening // Agadeem, the Undercrypt",
+   "lang": "en",
+   "released_at": "2020-09-25",
+   "uri": "https://api.scryfall.com/cards/67f4c93b-080c-4196-b095-6a120a221988",
+   "scryfall_uri": "https://scryfall.com/card/znr/90/agadeems-awakening-agadeem-the-undercrypt?utm_source=api",
+   "layout": "modal_dfc",
+   "highres_image": true,
+   "image_status": "highres_scan",
+   "image_updated_at": "2026-07-13T07:56:28Z",
+   "cmc": 3.0,
+   "type_line": "Sorcery // Land",
+   "color_identity": [
+    "B"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "B"
+   ],
+   "card_faces": [
+    {
+     "object": "card_face",
+     "name": "Agadeem's Awakening",
+     "mana_cost": "{X}{B}{B}{B}",
+     "type_line": "Sorcery",
+     "oracle_text": "Return from your graveyard to the battlefield any number of target creature cards that each have a different mana value X or less.",
+     "colors": [
+      "B"
+     ],
+     "flavor_text": "\"Now is the death-hour, just before dawn. Wake, sleepers, and haunt the living!\"\n—Vivias, Witch Vessel",
+     "artist": "Dmitry Burmak",
+     "artist_id": "9872f5c0-274a-48ce-a9ad-6f0d5654e29c",
+     "illustration_id": "9c4fd66b-b125-4e63-a0ee-d49ec58fc381",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "normal": "https://cards.scryfall.io/normal/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "large": "https://cards.scryfall.io/large/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "png": "https://cards.scryfall.io/png/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.png?1783929388",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "thumb": "https://cards.scryfall.io/thumb/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "grid": "https://cards.scryfall.io/grid/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "display": "https://cards.scryfall.io/display/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "art": "https://cards.scryfall.io/art/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "crop": "https://cards.scryfall.io/crop/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "jpeg": "https://cards.scryfall.io/normal/front/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388"
+     }
+    },
+    {
+     "object": "card_face",
+     "name": "Agadeem, the Undercrypt",
+     "mana_cost": "",
+     "type_line": "Land",
+     "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}.",
+     "colors": [],
+     "flavor_text": "\"Here below the hedron fields, souls and secrets lie entombed.\"\n—Vivias, Witch Vessel",
+     "artist": "Dmitry Burmak",
+     "artist_id": "9872f5c0-274a-48ce-a9ad-6f0d5654e29c",
+     "illustration_id": "259cbafd-c75a-45b1-9b1e-a428796aa977",
+     "image_uris": {
+      "small": "https://cards.scryfall.io/small/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "normal": "https://cards.scryfall.io/normal/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "large": "https://cards.scryfall.io/large/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "png": "https://cards.scryfall.io/png/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.png?1783929388",
+      "art_crop": "https://cards.scryfall.io/art_crop/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "border_crop": "https://cards.scryfall.io/border_crop/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388",
+      "thumb": "https://cards.scryfall.io/thumb/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "grid": "https://cards.scryfall.io/grid/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "display": "https://cards.scryfall.io/display/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "art": "https://cards.scryfall.io/art/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "crop": "https://cards.scryfall.io/crop/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.webp?1783929388",
+      "jpeg": "https://cards.scryfall.io/normal/back/6/7/67f4c93b-080c-4196-b095-6a120a221988.jpg?1783929388"
+     }
+    }
+   ],
+   "legalities": {
+    "standard": "not_legal",
+    "future": "not_legal",
+    "historic": "legal",
+    "timeless": "legal",
+    "gladiator": "legal",
+    "pioneer": "legal",
+    "modern": "legal",
+    "legacy": "legal",
+    "pauper": "not_legal",
+    "vintage": "legal",
+    "penny": "not_legal",
+    "commander": "legal",
+    "oathbreaker": "legal",
+    "standardbrawl": "not_legal",
+    "brawl": "legal",
+    "competitivebrawl": "legal",
+    "alchemy": "not_legal",
+    "paupercommander": "not_legal",
+    "duel": "legal",
+    "oldschool": "not_legal",
+    "premodern": "not_legal",
+    "predh": "not_legal",
+    "tlr": "legal"
+   },
+   "games": [
+    "arena",
+    "paper",
+    "mtgo"
+   ],
+   "reserved": false,
+   "game_changer": false,
+   "foil": true,
+   "nonfoil": true,
+   "finishes": [
+    "nonfoil",
+    "foil"
+   ],
+   "oversized": false,
+   "promo": false,
+   "reprint": false,
+   "variation": false,
+   "set_id": "f4e01fa7-b254-42dd-849f-69b58027a8c4",
+   "set": "znr",
+   "set_name": "Zendikar Rising",
+   "set_type": "expansion",
+   "set_uri": "https://api.scryfall.com/sets/f4e01fa7-b254-42dd-849f-69b58027a8c4",
+   "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Aznr&unique=prints",
+   "scryfall_set_uri": "https://scryfall.com/sets/znr?utm_source=api",
+   "rulings_uri": "https://api.scryfall.com/cards/67f4c93b-080c-4196-b095-6a120a221988/rulings",
+   "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A562d71b9-1646-474e-9293-55da6947a758&unique=prints",
+   "collector_number": "90",
+   "digital": false,
+   "rarity": "mythic",
+   "artist": "Dmitry Burmak",
+   "artist_ids": [
+    "9872f5c0-274a-48ce-a9ad-6f0d5654e29c"
+   ],
+   "border_color": "black",
+   "frame": "2015",
+   "security_stamp": "oval",
+   "full_art": false,
+   "textless": false,
+   "booster": true,
+   "story_spotlight": false,
+   "edhrec_rank": 964,
+   "preview": {
+    "source": "Star City Games",
+    "source_uri": "https://articles.starcitygames.com/news/black-gets-modal-double-faced-mythic-in-agadeems-awakening/",
+    "previewed_at": "2020-09-08"
+   },
+   "prices": {
+    "usd": "27.04",
+    "usd_foil": "30.46",
+    "usd_etched": null,
+    "eur": "24.99",
+    "eur_foil": "28.95",
+    "tix": "1.06"
+   },
+   "related_uris": {
+    "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=491723&printed=false",
+    "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DAgadeem%2527s%2BAwakening%2B%252F%252F%2BAgadeem%252C%2Bthe%2BUndercrypt",
+    "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DAgadeem%2527s%2BAwakening%2B%252F%252F%2BAgadeem%252C%2Bthe%2BUndercrypt",
+    "edhrec": "https://edhrec.com/route/?cc=Agadeem%27s+Awakening"
+   },
+   "purchase_uris": {
+    "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F222163%3Fpage%3D1",
+    "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=496690&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+    "cardhoarder": "https://www.cardhoarder.com/cards/83139?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+   }
+  }
+ }
+}

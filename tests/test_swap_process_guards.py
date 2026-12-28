@@ -173,11 +173,35 @@ def test_filter_swaps_runs_the_spec_guards_and_files_them():
     proposal = Proposal(adds=out.adds, cuts=out.cuts, rationale="", source="test")
     user_guards.record_refusals(proposal, out.refusals)
     assert proposal.dropped_for_user_guard[0]["guard"] == "fixing_rock"
-    # The four original guards alone do not refuse it.
+    # The four original guards alone do not refuse it; the standing "never
+    # cut Sol Ring" rule (2026-12-28) does, whatever guards are selected.
     plain = user_guards.filter_swaps(
         deck_text(ATRAXA), ["Rhystic Study"], ["Sol Ring"], bracket=5,
         guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
-    assert plain.refusals == []
+    assert [r.guard for r in plain.refusals] == ["sol_ring"]
+    other = user_guards.filter_swaps(
+        deck_text(ATRAXA), ["Mind Stone"], ["Arcane Signet"], bracket=5,
+        guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
+    assert other.refusals == []
+
+
+def test_sol_ring_is_never_cut_in_a_mono_colour_deck():
+    """Krenko (mono red, real Archidekt list, corpus key below) holds Sol
+    Ring. The fixing-rock guard only speaks for three or more colours;
+    the standing rule refuses the cut in one colour too, even rock for
+    rock, and as an unpaired surplus cut."""
+    key = next(k for k, e in CORPUS.items()
+               if e["commanders"] == ["Krenko, Mob Boss"] and "Sol Ring" in e["cards"])
+    text = deck_text(key)
+    out = user_guards.filter_swaps(text, ["Mind Stone"], ["Sol Ring"], bracket=5,
+                                   card_lookup=lookup)
+    assert [r.guard for r in out.refusals] == ["sol_ring"]
+    assert (out.adds, out.cuts) == ([], [])
+    assert swap_process.breaks_style(out.refusals[0].reason) == []
+    assert [r.guard for r in user_guards.check_swap(
+        text, "Mind Stone", "sol ring", bracket=5, card_lookup=lookup)] == ["sol_ring"]
+    surplus = user_guards.filter_swaps(text, [], ["Sol Ring"], bracket=5, card_lookup=lookup)
+    assert surplus.cuts == [] and [r.guard for r in surplus.refusals] == ["sol_ring"]
 
 
 def test_bracket_forced_cut_is_not_blocked_by_card_protections():
@@ -210,3 +234,89 @@ def test_coverage_names_every_code_guard():
     assert set(user_guards.SPEC_GUARDS) == set(spg.CODE_ENFORCED)
     for reused in spg.REUSED.values():
         assert reused in user_guards.CODE_ENFORCED
+
+
+# --- 2026-12-28: text that lives in card_faces --------------------------------
+# Real Scryfall card objects, copied whole from the local snapshot cache
+# (see the fixture's _provenance). None of them has a top-level oracle_text.
+
+FACES = json.loads((FIX / "oracle_card_faces_2026-12-28.json").read_text("utf-8"))["cards"]
+
+
+def test_face_only_cards_have_roles():
+    assert all("oracle_text" not in c and c["card_faces"] for c in FACES.values())
+    tags = {name: role_tags(card) for name, card in FACES.items()}
+    assert "removal" in tags["Bonecrusher Giant // Stomp"]          # adventure
+    assert "draw" in tags["Valakut Awakening // Valakut Stoneforge"]  # spell // land
+    assert "fixing" in tags["Esika, God of the Tree // The Prismatic Bridge"]
+    assert tags["Fire // Ice"]                                       # split
+    # A spell-front MDFC is not a land, and its land back gives it no role.
+    agadeem = FACES["Agadeem's Awakening // Agadeem, the Undercrypt"]
+    assert not spg.is_land_card(agadeem)
+    assert tags[agadeem["name"]] is not None and "land" not in tags[agadeem["name"]]
+    assert not spg.is_fixing(agadeem) and not spg.is_mana_rock(agadeem)
+    assert spg.is_fixing(FACES["Esika, God of the Tree // The Prismatic Bridge"])
+    # The same rows stored with an EMPTY top-level text (set here, in
+    # code) still read from their faces.
+    for name, card in FACES.items():
+        assert role_tags({**card, "oracle_text": ""}) == tags[name], name
+
+
+def test_a_card_with_no_readable_text_is_not_checked_not_roleless():
+    """The same real row with its text fields taken away (done here, in
+    code): roles are None, and the swap files "not checked" notes."""
+    real = FACES["Bonecrusher Giant // Stomp"]
+    blind = {k: v for k, v in real.items() if k not in ("oracle_text", "card_faces")}
+    assert role_tags(blind) is None and not spg.text_readable(blind)
+    assert role_tags(real) is not None and spg.text_readable(real)
+
+    def blind_lookup(name):
+        return blind if name == "Bonecrusher Giant" else lookup(name)
+
+    cmd, names = deck(ATRAXA)
+    checker = SpecChecker(SPEC, cmd, bracket=5, lookup=blind_lookup)
+    assert checker.tags("Bonecrusher Giant") is None
+    refused, notes = checker.check(names + ["Bonecrusher Giant"], "Mind Stone",
+                                   "Bonecrusher Giant")
+    assert refused == []
+    noted = {n.guard for n in notes}
+    assert {"category_floor", "fixing_rock", "multi_role_cut", "engine_cut"} <= noted
+
+
+def test_cutting_a_face_only_removal_card_counts_against_the_floor():
+    """Before: Bonecrusher Giant read as roleless, so the removal floor
+    never saw it leave. Now the count of removal drops by one."""
+    def face_lookup(name):
+        return next((c for n, c in FACES.items() if n.split(" // ")[0] == name), None) \
+            or lookup(name)
+
+    cmd, names = deck(ATRAXA)
+    checker = SpecChecker(SPEC, cmd, bracket=5, lookup=face_lookup)
+    with_giant = names + ["Bonecrusher Giant"]
+    assert "removal" in checker.tags("Bonecrusher Giant")
+    assert checker.count("removal", with_giant)[0] == checker.count("removal", names)[0] + 1
+
+
+def test_a_pair_the_writer_will_drop_is_not_counted_as_applied():
+    """2026-12-28. Szarel (real list) holds three wipes; the floor is two.
+    Pair 1 adds Blasphemous Act, which is already in the deck: the deck
+    writer drops that pair as a duplicate. The guards used to count it as
+    a fourth wipe, so cutting two real wipes afterwards still read as
+    "two left" and both cuts passed, leaving one wipe. Now the dropped
+    pair is handed on untouched and the second wipe cut is refused."""
+    text = deck_text(SZAREL)
+    adds = ["Blasphemous Act", "Evolution Sage", "Flux Channeler"]
+    cuts = ["Groundskeeper", "Gaze of Granite", "Planetary Annihilation"]
+    out = user_guards.filter_swaps(text, adds, cuts, bracket=5, card_lookup=lookup,
+                                   guards=("category_floor",))
+    assert [(r.guard, r.cut) for r in out.refusals] == [
+        ("category_floor", "Planetary Annihilation")]
+    assert "leaves wipes at 1, below the floor of 2" in out.refusals[0].reason
+    # The duplicate pair still reaches the writer, which reports it itself.
+    assert (out.adds, out.cuts) == (["Blasphemous Act", "Evolution Sage"],
+                                    ["Groundskeeper", "Gaze of Granite"])
+    # A cut that is not in the deck is handed on the same way and is not
+    # counted as having removed anything.
+    out = user_guards.filter_swaps(text, ["Evolution Sage"], ["Wrath of God"], bracket=5,
+                                   card_lookup=lookup, guards=("category_floor",))
+    assert (out.adds, out.cuts, out.refusals) == (["Evolution Sage"], ["Wrath of God"], [])
