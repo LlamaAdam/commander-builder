@@ -832,7 +832,12 @@ def is_game_changer(card_name: str) -> bool:
     cards = frozenset(load_game_changers())
     if _FOLDED is None or _FOLDED[0] != cards:
         _FOLDED = (cards, frozenset(c.casefold() for c in cards))
-    return card_name.casefold() in _FOLDED[1]
+    key = card_name.casefold()
+    if key in _FOLDED[1]:
+        return True
+    # The list names a double-faced card by its front face ("Tergrid, God
+    # of Fright"); card data and older deck files say "Front // Back".
+    return " // " in key and key.split(" // ", 1)[0].strip() in _FOLDED[1]
 
 
 if __name__ == "__main__":

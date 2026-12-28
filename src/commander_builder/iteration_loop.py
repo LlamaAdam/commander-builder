@@ -38,6 +38,7 @@ from .compare_versions import ComparisonReport, compare
 # exported under its old name — ``improve``, ``_proposer_sim``, the web
 # dashboard and the tests all import ``iteration_loop.resolve_deck_id``.
 from .deck_identity import resolve_deck_id, stable_deck_stem  # noqa: F401
+from .forge_names import ForgeNameError, check_sim_decks
 from .forge_runner import VENDOR_FORGE
 # ``db_path=None`` defaults below defer to knowledge_log's call-time
 # resolver — a ``= DEFAULT_DB_PATH`` def-time default would freeze the
@@ -116,8 +117,10 @@ def _materialize_proposed_deck(
         tmp_out = apply_proposal_to_deck(tmp_src, proposal, bracket=bracket)
         proposed_text = tmp_out.read_text(encoding="utf-8")
 
+    from .forge_names import forge_deck_text
     new_path.write_text(
-        rewrite_name(proposed_text, new_path.stem), encoding="utf-8",
+        forge_deck_text(rewrite_name(proposed_text, new_path.stem)),
+        encoding="utf-8",
     )
 
     manifest["added"] = list(proposal.applied_adds)
@@ -193,6 +196,10 @@ def propose_then_iterate(
             f"old deck not found: {old_path} - auto-propose needs the "
             f"baseline deck to audit and apply the proposal to."
         )
+    # Before the (paid) proposal and before --new is written: the sim
+    # would refuse a baseline holding a card line Forge drops, and the
+    # written --new would then block the re-run (2026-12-28).
+    check_sim_decks([old_path])
     if new_path.exists():
         raise FileExistsError(
             f"new deck already exists: {new_path}. Auto-propose "
@@ -472,7 +479,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                 filler_pairs=args.filler_pairs,
                 proposer_config=ProposerConfig(use_claude=True),
             )
-        except (FileExistsError, FileNotFoundError, RuntimeError) as exc:
+        except (FileExistsError, FileNotFoundError, RuntimeError,
+                ForgeNameError) as exc:
             # Pre-flight guards: --new already on disk (simming it would
             # record a manifest unrelated to the tested diff), --old
             # missing, or every proposed pair dropped at apply time (the
@@ -485,15 +493,19 @@ def main(argv: Optional[list[str]] = None) -> int:
             p.error("Either --manifest <path> or --auto-propose is required.")
         manifest_text = Path(args.manifest).read_text(encoding="utf-8")
         manifest = json.loads(manifest_text)
-        result = run_one_iteration(
-            deck_filename=args.old,
-            new_deck_filename=args.new,
-            bracket=args.bracket,
-            audit_manifest=manifest,
-            parent_iteration_id=args.parent_id,
-            games_per_pod=args.games,
-            filler_pairs=args.filler_pairs,
-        )
+        try:
+            result = run_one_iteration(
+                deck_filename=args.old,
+                new_deck_filename=args.new,
+                bracket=args.bracket,
+                audit_manifest=manifest,
+                parent_iteration_id=args.parent_id,
+                games_per_pod=args.games,
+                filler_pairs=args.filler_pairs,
+            )
+        except ForgeNameError as exc:
+            print(f"ERROR: {exc}", flush=True)
+            return 2
 
     print(f"\nIteration #{result.iteration_id} - verdict: {result.verdict.label} "
           f"(confidence {result.verdict.confidence:.2f}, source {result.verdict.source})")

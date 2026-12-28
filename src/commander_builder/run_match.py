@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from . import forge_names
 from .forge_runner import ForgeRunner, VENDOR_FORGE
 from .game_analyzer import MatchAnalysis, analyze
 from .log_parser import _normalize, parse
@@ -84,6 +85,14 @@ class MatchupReport:
     # many of the draws were the clock rather than a played-out game.
     # Additive: a report saved before this field has no such key.
     clock_draws: int = 0
+    # Which deck each refused card belongs to (2026-12-28, forge_names).
+    # ADDITIVE beside ``unsupported_cards`` (Forge's raw text): one dict
+    # per card, {"card", "decks": [file names], "compared": True when the
+    # deck under test lists it}. Forge played those decks WITHOUT the card.
+    unsupported_detail: list[dict] = field(default_factory=list)
+    # Pre-run name check of the opponent decks: {"filler_dropped": {file:
+    # [names]}, "unresolved": {file: [names]}}.
+    forge_name_check: dict = field(default_factory=dict)
 
     @property
     def win_rate(self) -> float:
@@ -229,6 +238,10 @@ def run_matchup(
     # Verify the user deck exists on disk before booting the JVM.
     if not (DECK_DIR / user_deck).exists():
         raise FileNotFoundError(f"user deck not found: {user_deck}")
+    # Fail before any game when the deck holds a card line Forge would
+    # drop (a double-faced card written "Front // Back"), 2026-12-28.
+    from . import forge_names
+    user_name_check = forge_names.check_sim_decks([DECK_DIR / user_deck])
 
     pool = _load_pool(bracket)
     if not pool:
@@ -250,6 +263,11 @@ def run_matchup(
     for pod in pods:
         assert_no_name_collision(pod, [user_deck])
     user_norm = _normalize(user_deck)
+    opponent_paths = [DECK_DIR / name for pod in pods for name in pod
+                      if name != user_deck]
+    name_check = forge_names.check_sim_decks([], opponent_paths)
+    name_check["unresolved"] = {
+        **user_name_check["unresolved"], **name_check["unresolved"]}
 
     report = MatchupReport(
         user_deck=user_deck,
@@ -453,6 +471,14 @@ def run_matchup(
         sum(lost_turns) / len(lost_turns), 1
     ) if lost_turns else 0.0
 
+    report.forge_name_check = name_check
+    report.unsupported_detail = forge_names.unsupported_report(
+        report.unsupported_cards, [DECK_DIR / user_deck, *opponent_paths],
+        compared=[user_deck],
+    )
+    for line in forge_names.unsupported_lines(report.unsupported_detail):
+        print(line, flush=True)
+
     # Persist.
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r"[^\w-]+", "_", Path(user_deck).stem).strip("_") or "deck"
@@ -494,6 +520,9 @@ def _format_summary(report: MatchupReport) -> str:
         lines.append(f"Fastest elimination: turn {report.fastest_loss_turn}")
     if report.unsupported_cards:
         lines.append(f"Unsupported cards encountered: {sorted(set(report.unsupported_cards))}")
+    from .forge_names import unsupported_lines
+    lines.extend("!! " + ln for ln in unsupported_lines(
+        getattr(report, "unsupported_detail", None)))
     if report.per_opponent_record:
         lines.append("\nPer-opponent record:")
         for name, row in sorted(
@@ -525,12 +554,16 @@ def main(argv: Optional[list[str]] = None) -> int:
         import os
         os.environ["COMMANDER_BUILDER_KEEP_GAME_LOGS"] = "1"
 
-    report = run_matchup(
-        user_deck=args.user,
-        bracket=args.bracket,
-        games_per_pod=args.games,
-        num_pods=args.pods,
-    )
+    try:
+        report = run_matchup(
+            user_deck=args.user,
+            bracket=args.bracket,
+            games_per_pod=args.games,
+            num_pods=args.pods,
+        )
+    except forge_names.ForgeNameError as exc:
+        print(f"ERROR: {exc}", flush=True)
+        return 2
     summary = _format_summary(report)
     # Windows console default cp1252 chokes on emoji in opponent names. Re-encode
     # via the underlying buffer so the summary survives — JSON file already wrote

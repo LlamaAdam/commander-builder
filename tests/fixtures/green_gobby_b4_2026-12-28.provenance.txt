@@ -1,0 +1,19 @@
+green_gobby_b4_2026-12-28.dck
+    The owner's file "[USER] Green Gobby [B4].dck", copied byte for byte on
+    2026-12-28 from vendor\forge\userdata\decks\commander (2547 bytes, CRLF
+    line ends, sha256
+    aaa11a96d9a73e10c83cff3fe86c0ff9778d4592fb5c90bda336078ac50b87ce).
+    Two of its lines name a double-faced card as "Front // Back": the
+    commander (Norman Osborn // Green Goblin) and Birgi, God of
+    Storytelling // Harnfel, Horn of Bounty. Forge dropped both.
+
+Card rows for those two and for the other two-part names the tests use:
+oracle_forge_names_2026-12-28.json (whole Scryfall objects copied from the
+local snapshot cache; its _provenance block lists file and sha256 per card).
+
+forge_unsupported_dfc_2026-12-28.txt
+    Lines 28 to 48 of the owner's vendor\forge\userdata\forge0.log as it
+    stood on 2026-12-28 (Forge 2.0.16, one Commander pod): what Forge
+    prints when a deck line names a double-faced card "Front // Back".
+    Each refused card is printed twice, once with the set of the deck
+    line and once with "[N.A.]".

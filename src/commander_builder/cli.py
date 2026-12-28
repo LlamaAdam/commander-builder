@@ -178,6 +178,10 @@ COMMANDS: tuple[Command, ...] = (
             "Roll back a deck to a logged iteration (live deck is backed up first)."),
     Command("local-model", "commander-local-model", "local_model:main", "maintenance",
             "Preflight the local-model daemon, or measure its agreement rate."),
+    Command("repair-forge-names", "commander-repair-forge-names",
+            "repair_forge_names:main", "maintenance",
+            "Rewrite deck lines that name a double-faced card 'Front // Back' "
+            "(Forge drops them) to the front face; dry run unless --apply."),
 )
 
 #: Name → Command. Built once; ``COMMANDS`` is the editable source of truth.

@@ -409,6 +409,15 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             # was copied from; the file's identity is its filename.
             new_text = rewrite_name(new_text, path.stem)
 
+            # Card names as Forge accepts them (2026-12-28). A pasted or
+            # hand-typed "Front // Back" line makes Forge drop the card,
+            # so the save writes the front face (a split card keeps both
+            # halves) and the response says which lines changed and
+            # which two-part names had no card data to decide by.
+            from ..forge_names import forge_names_text
+            name_fix = forge_names_text(new_text)
+            new_text = name_fix.text
+
             # Bonus hint (additive, never blocks the save): a
             # bracket-tagged filename whose mainboard just changed may
             # no longer match its declared bracket. Comparing two
@@ -432,8 +441,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                     old_text = read_deck_text(path)
                 except OSError:
                     old_text = None
+                # The pre-image goes through the same name fix, so a
+                # save that only renames "Front // Back" lines is not
+                # a mainboard change.
                 changed = old_text is not None and (
-                    dck_utils.main_card_quantities(old_text)
+                    dck_utils.main_card_quantities(
+                        forge_names_text(old_text).text)
                     != dck_utils.main_card_quantities(new_text)
                 )
                 still_marked = (
@@ -455,6 +468,14 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "path": str(path),
                 "saved": True,
                 "bracket_tag_unverified": bracket_tag_unverified,
+                # Additive (2026-12-28): what the Forge-name fix did.
+                "forge_names": {
+                    "changed": [
+                        {"old": old, "new": new}
+                        for old, new in name_fix.changes
+                    ],
+                    "unresolved": list(name_fix.unresolved),
+                },
             })
 
         # DELETE

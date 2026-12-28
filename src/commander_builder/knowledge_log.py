@@ -1470,6 +1470,15 @@ def audit_card_diff(from_snapshot: Optional[str], to_snapshot: Optional[str]) ->
     so it's safe to unit-test without the DB or web layer."""
     a = _parse_main_cards(from_snapshot)
     b = _parse_main_cards(to_snapshot)
+    # A double-faced card named "Front // Back" in one snapshot and by
+    # its front face in the other is the same card (2026-12-28: deck
+    # files now carry the front face, the name Forge accepts). The side
+    # that says "Front // Back" is re-keyed to the other side's name.
+    for long_side, short_side in ((a, b), (b, a)):
+        for name in [n for n in long_side if " // " in n]:
+            front = name.split(" // ", 1)[0].strip()
+            if name not in short_side and front in short_side:
+                long_side[front] = long_side.get(front, 0) + long_side.pop(name)
     added, removed, unchanged = [], [], 0
     for name in set(a) | set(b):
         delta = b.get(name, 0) - a.get(name, 0)

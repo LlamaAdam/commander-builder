@@ -1337,7 +1337,10 @@ def _render_dck(
     lines.extend(f"1 {nm}" for nm in nonlands)
     lines.extend(f"1 {nm}" for nm in lands)  # singleton nonbasic lands.
     lines.extend(f"{qty} {basic}" for basic, qty in basics.items() if qty > 0)
-    return "\n".join(lines) + "\n"
+    # EDHREC and Scryfall name a double-faced card "Front // Back";
+    # Forge drops such a line and wants the front face (2026-12-28).
+    from .forge_names import forge_deck_text
+    return forge_deck_text("\n".join(lines) + "\n")
 
 
 def build_deck(
