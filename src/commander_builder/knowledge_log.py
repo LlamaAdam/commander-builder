@@ -94,9 +94,15 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from . import dck_utils, knowledge_stamps
-from .forge_runner import VENDOR_FORGE
 
-DEFAULT_DB_PATH = VENDOR_FORGE.parent.parent / "knowledge_log.sqlite"
+# The repo root, worked out the way ``forge_runner.REPO_ROOT`` is (this
+# file sits beside it), and not imported from there: this was the one
+# name taken from ``forge_runner``, and importing it loaded the whole
+# sim runner (forge_batch, concurrent.futures, subprocess; about 65 ms)
+# into every command that only reads the log, such as commander-history
+# and commander-export. ``tests/test_knowledge_log.py`` pins that the
+# two roots agree.
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "knowledge_log.sqlite"
 
 
 def _resolve_db_path(db_path: Optional[Path]) -> Path:
