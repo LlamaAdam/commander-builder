@@ -19,3 +19,5 @@ Consumed 2026-12-27 (three-card loops, second swap list): an `oracle-names:` lis
 Consumed 2026-12-27 (possible basic padding): an `oracle-names:` list of 96 cards (96 found), the two copies of one Hakbal of the Surging Soul list, request commit ca97c22, capture-out commit a452569, kept whole as `tests/fixtures/oracle_hakbal_pair_2026-12-27.json`.
 
 Consumed 2026-12-27 (second swap list, two replacements changed after the owner's dry run): an `oracle-names:` list of 2 cards (2 found), capture-out commit 13b9eec, kept whole as `tests/fixtures/oracle_swap_fix_2026-12-27.json`.
+
+Consumed 2026-12-28 (third swap list): an `oracle-names:` list of 55 cards (55 found), the replacement cards and the five decks' commanders, capture-out commit e7b41b5, kept whole as `tests/fixtures/oracle_third_list_2026-12-28.json`.

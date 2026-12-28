@@ -1,0 +1,116 @@
+deck,card_out,card_in,confidence,why,target_bracket
+[USER] Green Gobby [B4].dck,Ancient Tomb,Xander's Lounge,Medium,fast mana land out; land for land,
+[USER] Green Gobby [B4].dck,Gemstone Caverns,Shivan Reef,Medium,fast mana land out; land for land,
+[USER] Green Gobby [B4].dck,Chrome Mox,Mind Stone,Medium,fast mana out; rock for rock,
+[USER] Green Gobby [B4].dck,Mox Diamond,Thought Vessel,Medium,fast mana out; rock for rock,
+[USER] Green Gobby [B4].dck,Mox Opal,Dimir Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby [B4].dck,Mox Amber,Rakdos Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby [B4].dck,Lion's Eye Diamond,Izzet Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby [B4].dck,Cyclonic Rift,Reality Shift,Medium,Game Changer out; removal for removal,
+[USER] Green Gobby [B4].dck,Fierce Guardianship,Counterspell,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby [B4].dck,Force of Will,Negate,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby [B4].dck,Mana Drain,Arcane Denial,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby [B4].dck,Gamble,Scheming Symmetry,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby [B4].dck,Imperial Seal,Grim Tutor,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby [B4].dck,Vampiric Tutor,Profane Tutor,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby [B4].dck,Mystical Tutor,Solve the Equation,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby [B4].dck,Jeska's Will,Seething Song,Medium,Game Changer out; ritual for ritual,
+[USER] Green Gobby [B4].dck,Notion Thief,Night's Whisper,Medium,Game Changer out; draw for draw,
+[USER] Green Gobby [B4].dck,Orcish Bowmasters,Bloodchief's Thirst,Medium,Game Changer out; removal for removal,
+[USER] Green Gobby [B4].dck,The One Ring,Painful Truths,Medium,Game Changer out; draw for draw; keeps Underworld Breach; Demonic Tutor; Entomb; Necropotence; Rhystic Study; Mana Vault,
+[USER] Green Gobby v2 [B4].dck,Ancient Tomb,Xander's Lounge,Medium,fast mana land out; land for land,
+[USER] Green Gobby v2 [B4].dck,Gemstone Caverns,Shivan Reef,Medium,fast mana land out; land for land,
+[USER] Green Gobby v2 [B4].dck,Chrome Mox,Mind Stone,Medium,fast mana out; rock for rock,
+[USER] Green Gobby v2 [B4].dck,Mox Diamond,Thought Vessel,Medium,fast mana out; rock for rock,
+[USER] Green Gobby v2 [B4].dck,Mox Opal,Dimir Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby v2 [B4].dck,Mox Amber,Rakdos Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby v2 [B4].dck,Lion's Eye Diamond,Izzet Signet,Medium,fast mana out; rock for rock,
+[USER] Green Gobby v2 [B4].dck,Cyclonic Rift,Reality Shift,Medium,Game Changer out; removal for removal,
+[USER] Green Gobby v2 [B4].dck,Fierce Guardianship,Counterspell,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby v2 [B4].dck,Force of Will,Negate,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby v2 [B4].dck,Mana Drain,Arcane Denial,Medium,Game Changer out; counter for counter,
+[USER] Green Gobby v2 [B4].dck,Gamble,Scheming Symmetry,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby v2 [B4].dck,Imperial Seal,Grim Tutor,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby v2 [B4].dck,Vampiric Tutor,Profane Tutor,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby v2 [B4].dck,Mystical Tutor,Solve the Equation,Medium,Game Changer out; tutor for tutor,
+[USER] Green Gobby v2 [B4].dck,Jeska's Will,Seething Song,Medium,Game Changer out; ritual for ritual,
+[USER] Green Gobby v2 [B4].dck,Notion Thief,Night's Whisper,Medium,Game Changer out; draw for draw,
+[USER] Green Gobby v2 [B4].dck,Orcish Bowmasters,Bloodchief's Thirst,Medium,Game Changer out; removal for removal,
+[USER] Green Gobby v2 [B4].dck,The One Ring,Painful Truths,Medium,Game Changer out; draw for draw; keeps Underworld Breach; Demonic Tutor; Entomb; Necropotence; Rhystic Study; Mana Vault,
+[USER] Black Mage Blitz [B4].dck,Ancient Tomb,Shivan Reef,Medium,fast mana land out; land for land,
+[USER] Black Mage Blitz [B4].dck,Gemstone Caverns,Sulfur Falls,Medium,fast mana land out; land for land,
+[USER] Black Mage Blitz [B4].dck,Chrome Mox,Izzet Signet,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz [B4].dck,Mox Diamond,Mind Stone,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz [B4].dck,Mox Opal,Thought Vessel,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz [B4].dck,Mox Amber,Sapphire Medallion,Medium,fast mana out; cost reducer beside Ruby Medallion,
+[USER] Black Mage Blitz [B4].dck,Lion's Eye Diamond,Fellwar Stone,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz [B4].dck,Cyclonic Rift,Into the Roil,Medium,Game Changer out; bounce for bounce,
+[USER] Black Mage Blitz [B4].dck,Fierce Guardianship,Counterspell,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz [B4].dck,Force of Will,Negate,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz [B4].dck,Mana Drain,Arcane Denial,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz [B4].dck,Gamble,Solve the Equation,Medium,Game Changer out; tutor for tutor,
+[USER] Black Mage Blitz [B4].dck,Intuition,Fact or Fiction,Medium,Game Changer out; card selection for card selection,
+[USER] Black Mage Blitz [B4].dck,"Narset, Parter of Veils",Consider,Medium,Game Changer out; cheap cantrip for the storm count,
+[USER] Black Mage Blitz [B4].dck,The One Ring,Opt,Medium,Game Changer out; cheap cantrip for the storm count; keeps Underworld Breach; Thassa's Oracle; Rhystic Study; Jeska's Will; Mystical Tutor; Mana Vault,
+[USER] Black Mage Blitz v2 [B4].dck,Ancient Tomb,Shivan Reef,Medium,fast mana land out; land for land,
+[USER] Black Mage Blitz v2 [B4].dck,Gemstone Caverns,Sulfur Falls,Medium,fast mana land out; land for land,
+[USER] Black Mage Blitz v2 [B4].dck,Chrome Mox,Izzet Signet,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz v2 [B4].dck,Mox Diamond,Mind Stone,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz v2 [B4].dck,Mox Opal,Thought Vessel,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz v2 [B4].dck,Mox Amber,Sapphire Medallion,Medium,fast mana out; cost reducer beside Ruby Medallion,
+[USER] Black Mage Blitz v2 [B4].dck,Lion's Eye Diamond,Fellwar Stone,Medium,fast mana out; rock for rock,
+[USER] Black Mage Blitz v2 [B4].dck,Cyclonic Rift,Into the Roil,Medium,Game Changer out; bounce for bounce,
+[USER] Black Mage Blitz v2 [B4].dck,Fierce Guardianship,Counterspell,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz v2 [B4].dck,Force of Will,Negate,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz v2 [B4].dck,Mana Drain,Arcane Denial,Medium,Game Changer out; counter for counter,
+[USER] Black Mage Blitz v2 [B4].dck,Gamble,Solve the Equation,Medium,Game Changer out; tutor for tutor,
+[USER] Black Mage Blitz v2 [B4].dck,Intuition,Fact or Fiction,Medium,Game Changer out; card selection for card selection,
+[USER] Black Mage Blitz v2 [B4].dck,"Narset, Parter of Veils",Consider,Medium,Game Changer out; cheap cantrip for the storm count,
+[USER] Black Mage Blitz v2 [B4].dck,The One Ring,Opt,Medium,Game Changer out; cheap cantrip for the storm count; keeps Underworld Breach; Thassa's Oracle; Rhystic Study; Jeska's Will; Mystical Tutor; Mana Vault,
+[USER] Wyrm Sovereign [B4].dck,Chrome Mox,Dragon's Hoard,Medium,fast mana out; dragon rock,
+[USER] Wyrm Sovereign [B4].dck,Mox Diamond,Orb of Dragonkind,Medium,fast mana out; dragon rock,
+[USER] Wyrm Sovereign [B4].dck,Mana Vault,Farseek,Medium,fast mana out; ramp for ramp,
+[USER] Wyrm Sovereign [B4].dck,Gaea's Cradle,Path of Ancestry,Medium,fast mana land out; land for land,
+[USER] Wyrm Sovereign [B4].dck,Fierce Guardianship,Heroic Intervention,Medium,Game Changer out; protection for protection,
+[USER] Wyrm Sovereign [B4].dck,Vampiric Tutor,Sarkhan's Triumph,Medium,Game Changer out; dragon tutor,
+[USER] Wyrm Sovereign [B4].dck,Worldly Tutor,Eladamri's Call,Medium,Game Changer out; creature tutor; keeps Cyclonic Rift; Demonic Tutor; Rhystic Study; Smothering Tithe; Teferi's Protection; The One Ring,
+[USER] Goblin [B4].dck,Blood Moon,Goblin Bushwhacker,Medium,mass land denial out (only Bracket 5 allows it),
+[USER] Goblin v2 [B4].dck,Blood Moon,Goblin Bushwhacker,Medium,mass land denial out (only Bracket 5 allows it),
+[USER] Dog Moves [B4].dck,Ancient Tomb,Yavimaya Coast,Medium,Game Changer out; land for land,2
+[USER] Dog Moves [B4].dck,Gemstone Caverns,Hinterland Harbor,Medium,Game Changer out; land for land,2
+[USER] Dog Moves [B4].dck,Chrome Mox,Rampant Growth,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves [B4].dck,Mox Diamond,Farseek,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves [B4].dck,Mana Vault,Cultivate,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves [B4].dck,Jeska's Will,Kodama's Reach,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves [B4].dck,Seedborn Muse,Kiora's Follower,Medium,Game Changer out; untapper for untapper,2
+[USER] Dog Moves [B4].dck,Cyclonic Rift,Beast Within,Medium,Game Changer out; removal for removal,2
+[USER] Dog Moves [B4].dck,Fierce Guardianship,Negate,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves [B4].dck,Force of Will,Arcane Denial,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves [B4].dck,Mana Drain,Mana Leak,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves [B4].dck,Mystical Tutor,Solve the Equation,Medium,Game Changer out; tutor for tutor,2
+[USER] Dog Moves [B4].dck,Rhystic Study,Harmonize,Medium,Game Changer out; draw for draw,2
+[USER] Dog Moves [B4].dck,The One Ring,Return of the Wildspeaker,Medium,Game Changer out; draw for draw,2
+[USER] Dog Moves [B4].dck,Underworld Breach,Eternal Witness,Medium,Game Changer out; recursion for recursion,2
+[USER] Dog Moves [B4].dck,Jokulhaups,Blasphemous Act,Medium,mass land denial out; wipe for wipe,2
+[USER] Dog Moves [B4].dck,Aggravated Assault,Relentless Assault,Medium,breaks the three Aggravated Assault two-card combos,2
+[USER] Dog Moves [B4].dck,Temporal Manipulation,Garruk's Uprising,Medium,extra turns down to one card (Time Warp stays),2
+[USER] Dog Moves [B4].dck,Capture of Jingzhou,Rishkar's Expertise,Medium,extra turns down to one card (Time Warp stays),2
+[USER] Dog Moves v2 [B4].dck,Ancient Tomb,Yavimaya Coast,Medium,Game Changer out; land for land,2
+[USER] Dog Moves v2 [B4].dck,Gemstone Caverns,Hinterland Harbor,Medium,Game Changer out; land for land,2
+[USER] Dog Moves v2 [B4].dck,Chrome Mox,Rampant Growth,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves v2 [B4].dck,Mox Diamond,Farseek,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves v2 [B4].dck,Mana Vault,Cultivate,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves v2 [B4].dck,Jeska's Will,Kodama's Reach,Medium,Game Changer out; ramp for ramp,2
+[USER] Dog Moves v2 [B4].dck,Seedborn Muse,Kiora's Follower,Medium,Game Changer out; untapper for untapper,2
+[USER] Dog Moves v2 [B4].dck,Cyclonic Rift,Beast Within,Medium,Game Changer out; removal for removal,2
+[USER] Dog Moves v2 [B4].dck,Fierce Guardianship,Negate,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves v2 [B4].dck,Force of Will,Arcane Denial,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves v2 [B4].dck,Mana Drain,Mana Leak,Medium,Game Changer out; counter for counter,2
+[USER] Dog Moves v2 [B4].dck,Mystical Tutor,Solve the Equation,Medium,Game Changer out; tutor for tutor,2
+[USER] Dog Moves v2 [B4].dck,Rhystic Study,Harmonize,Medium,Game Changer out; draw for draw,2
+[USER] Dog Moves v2 [B4].dck,The One Ring,Return of the Wildspeaker,Medium,Game Changer out; draw for draw,2
+[USER] Dog Moves v2 [B4].dck,Underworld Breach,Eternal Witness,Medium,Game Changer out; recursion for recursion,2
+[USER] Dog Moves v2 [B4].dck,Jokulhaups,Blasphemous Act,Medium,mass land denial out; wipe for wipe,2
+[USER] Dog Moves v2 [B4].dck,Aggravated Assault,Relentless Assault,Medium,breaks the three Aggravated Assault two-card combos,2
+[USER] Dog Moves v2 [B4].dck,Temporal Manipulation,Garruk's Uprising,Medium,extra turns down to one card (Time Warp stays),2
+[USER] Dog Moves v2 [B4].dck,Capture of Jingzhou,Rishkar's Expertise,Medium,extra turns down to one card (Time Warp stays),2
