@@ -753,7 +753,13 @@ def _merge_pod_segments(segments: list):
     gets). The sum is Forge's raw tally, so a clock-stopped game's named
     winner is taken back out by ``log_parser.parse`` exactly as it is for
     a single call. Returns ``(result, salvaged)``; ``salvaged`` is True
-    when the rebuilt line names at least one seat."""
+    when the rebuilt line names at least one seat.
+
+    A timed-out call was killed inside a game. Whatever that game had
+    printed (a "Stopping slow match as draw" line, turn lines) is cut off
+    after the call's last ``Game Result:`` line: left in, it would be read
+    as the start of the NEXT call's first game and turn that game into a
+    clock draw."""
     import copy
 
     tallies: dict = {}
@@ -761,7 +767,12 @@ def _merge_pod_segments(segments: list):
     for seg in segments:
         payload = None
         kept: list[str] = []
-        for line in (seg.stdout or "").splitlines():
+        seg_lines = (seg.stdout or "").splitlines()
+        if seg.timed_out:
+            last_end = max((i for i, line in enumerate(seg_lines)
+                            if _PER_GAME_END_RE.match(line.strip())), default=-1)
+            seg_lines = seg_lines[:last_end + 1]
+        for line in seg_lines:
             m = _MATCH_RESULT_LINE_RE.match(line.strip())
             if m:
                 payload = m.group(1).strip()
@@ -773,7 +784,8 @@ def _merge_pod_segments(segments: list):
             wins = {(d.seat, d.name): d.wins
                     for d in _parse_match_payload(payload)}
         else:
-            wins = _salvage_wins_from_stdout(seg.stdout or "")["wins_by_seat_name"]
+            wins = _salvage_wins_from_stdout(
+                "\n".join(seg_lines))["wins_by_seat_name"]
         for key, n in wins.items():
             tallies[key] = tallies.get(key, 0) + n
     merged = copy.copy(segments[-1])
@@ -833,6 +845,9 @@ def _run_pod_games(runner, pod: list[str], games: int, run_kwargs: dict,
         remaining -= finished + 1
         if abort_state is not None:
             abort_state["games_dropped"] = abort_state.get("games_dropped", 0) + 1
+            # A stop line of the dropped game must not mark the next
+            # call's first game as clock-stopped.
+            abort_state["clock_stop_pending"] = False
         if remaining <= 0:
             break
         if streak >= _AB_MAX_CONSECUTIVE_TIMEOUTS:

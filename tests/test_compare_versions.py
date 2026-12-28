@@ -3234,3 +3234,46 @@ def test_pod_abort_check_counts_a_dropped_game_as_no_longer_to_play():
     check2, state2 = _make_pod_abort_check([old, new], old, new, games_per_pod=5)
     state2["games_dropped"] = 2
     assert [check2(win), check2(win)] == [False, True]     # 2-0, 1 left
+
+
+def test_pod_merge_drops_the_unfinished_game_of_a_killed_call():
+    """A call killed inside a game leaves that game's start in its output:
+    here the captured clock-stopped game cut off before its result lines,
+    'Stopping slow match as draw' included. None of it may be read as part
+    of the first game of the follow-up call (the captured stock game)."""
+    from commander_builder.compare_versions import _run_pod_games
+    from commander_builder.game_analyzer import analyze
+    from commander_builder.log_parser import parse
+
+    cut_off = _fixture_lines("forge_cut_off_game_2026-12-20.txt")
+    first_result = min(i for i, l in enumerate(cut_off)
+                       if l.startswith(("Match Result:", "Game Result:")))
+    hung = "\n".join(cut_off[:first_result]) + "\n"
+    assert "Stopping slow match as draw" in hung and "Game Result:" not in hung
+    stock = _fixture_text("forge_stock_game_2026-12-19.txt")
+
+    state = {"aborted": False, "games_dropped": 0, "clock_stop_pending": False}
+
+    class Runner:
+        calls = 0
+
+        def run(self, pod, num_games, **kwargs):
+            Runner.calls += 1
+            if Runner.calls == 1:
+                state["clock_stop_pending"] = True    # the check saw the stop line
+                return _sim(hung, timed_out=True, returncode=None,
+                            error="Timed out after 600s")
+            assert state["clock_stop_pending"] is False
+            return _sim(stock)
+
+    result, info = _run_pod_games(Runner(), ["a", "b", "c", "d"], 2, {}, state)
+    assert (info["forge_calls"], info["timeouts"]) == (2, 1)
+    parsed = parse(result.stdout)
+    assert (parsed.games_completed, parsed.clock_draws) == (1, 0)
+    assert {d.name: d.wins for d in parsed.deck_results}[
+        "[USER] Miku Current [B3]"] == 1
+    merged_game, = analyze(result.stdout).games
+    stock_game, = analyze(stock).games
+    assert merged_game.is_draw is False
+    assert merged_game.end_turn == stock_game.end_turn
+    assert "Stopping slow match as draw" not in result.stdout
