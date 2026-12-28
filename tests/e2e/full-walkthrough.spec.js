@@ -96,6 +96,7 @@ const ARCHIDEKT_DECK_B_URL = "https://archidekt.com/decks/60036";
 const DECK_A_NAME = "Muxus Goblins E2E";
 const DECK_B_FALLBACK_NAME = "Ezuri Elves E2E";
 const THROWAWAY_NAME = "Throwaway Paste E2E";
+const BUILD_NAME = "Krenko Build E2E";
 
 // ---------------------------------------------------------------------------
 // Checklist recorder
@@ -272,10 +273,15 @@ async function recoverUi(page) {
 }
 
 async function api(request, method, url, data, timeout) {
+  // The app answers 415 to any mutating request that is not declared as
+  // JSON, body or no body. A bare DELETE used to go out without the
+  // header, so every "delete the leftover first" call in this spec (and
+  // the cleanup row) was refused and the leftovers stayed.
+  const mutating = !/^(GET|HEAD|OPTIONS)$/i.test(method);
   const resp = await request.fetch(url, {
     method,
     data,
-    headers: data !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers: data !== undefined || mutating ? { "Content-Type": "application/json" } : undefined,
     timeout: timeout || 30_000,
   });
   let body = null;
@@ -347,6 +353,33 @@ async function importPaste(request, name, text, bracket = 3) {
   await api(request, "DELETE", `/api/deck_text?deck=${encodeURIComponent(stem)}`);
   const res = await api(request, "POST", "/api/import_deck", { name, paste_text: text, bracket });
   return { ...res, stem };
+}
+
+/**
+ * Delete every deck an earlier run built under ``BUILD_NAME``.
+ *
+ * The build route answers 409 when the file it would write is already
+ * there (it only replaces a deck when the body carries
+ * ``overwrite: true``, which the UI never sends on a first build). A run
+ * that died before its cleanup row, or one kept with E2E_KEEP_DECKS=1,
+ * leaves that file behind, so the build row removes its own leftovers
+ * first. Only this spec's own build name is matched, at any bracket.
+ */
+async function removeLeftoverBuilds(request) {
+  const listed = await api(request, "GET", "/api/decks");
+  const own = new RegExp(`^\\[USER\\] ${BUILD_NAME}( v\\d+)? \\[B\\d\\]$`);
+  const ids = ((listed.body && listed.body.decks) || [])
+    .map((d) => d.id)
+    .filter((id) => typeof id === "string" && own.test(id));
+  // The name the route predicts, in case the list call failed.
+  const predicted = `[USER] ${BUILD_NAME} [B3]`;
+  if (!ids.includes(predicted)) ids.push(predicted);
+  const removed = [];
+  for (const id of ids) {
+    const r = await api(request, "DELETE", `/api/deck_text?deck=${encodeURIComponent(id)}`);
+    if (r.status === 200) removed.push(id);
+  }
+  return removed;
 }
 
 /** Store a primer sidecar beside a deck through the project's own writer. */
@@ -1186,10 +1219,14 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
   });
 
   await row(page, "global", "new deck: build from scratch (Krenko, Mob Boss, B3) job completes and loads", { network: true }, async () => {
+    // Re-runnable: a build left over from an earlier run would make the
+    // route refuse this one with 409 (see removeLeftoverBuilds).
+    const leftovers = await removeLeftoverBuilds(request);
+    if (leftovers.length) await gotoApp(page);
     await page.locator("#btn-new-deck").click();
     await page.locator('.tab[data-tab="build"]').click();
     await page.locator("#new-build-commander").fill("Krenko, Mob Boss");
-    await page.locator("#new-build-name").fill("Krenko Build E2E");
+    await page.locator("#new-build-name").fill(BUILD_NAME);
     await page.locator("#new-build-bracket").selectOption("3");
     const start = page.waitForResponse((r) => r.url().includes("/api/build_deck"), { timeout: 30_000 });
     await page.locator("#new-build-run").click();
@@ -1204,7 +1241,8 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
     await expect(page.locator("#dashboard .commander-hero")).toBeVisible({ timeout: 30_000 });
     decks.build = await page.locator('#deck-list li[aria-current="true"]').getAttribute("data-id");
     if (decks.build) decks.created.push(decks.build);
-    return `${short(status, 60)}; ${summary}`;
+    const swept = leftovers.length ? `; removed leftover ${leftovers.join(", ")}` : "";
+    return `${short(status, 60)}; ${summary}${swept}`;
   });
 
   await row(page, "global", "mobile: drawer toggle at phone width", {}, async () => {
