@@ -25,7 +25,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 # Resolves a card name to its Scryfall dict (or None when unknown) — the
 # injectable seam the mana-value/speed rule reads through.
@@ -147,8 +147,11 @@ def load_combos(force_fallback: bool = False) -> list[dict]:
             if not path.exists():
                 continue
             key = (_stat_key(path), _stat_key(SUPPLEMENT_COMBO_PATH))
-            if _COMBOS_CACHE is not None and _COMBOS_CACHE[0] == key:
-                return list(_COMBOS_CACHE[1])
+            # One read of the global: another thread may swap the tuple
+            # between a check and a use.
+            cached = _COMBOS_CACHE
+            if cached is not None and cached[0] == key:
+                return list(cached[1])
             data = json.loads(path.read_text(encoding="utf-8"))
             combos = data.get("combos") if isinstance(data, dict) else data
             if combos:
@@ -160,6 +163,31 @@ def load_combos(force_fallback: bool = False) -> list[dict]:
     # Same zero-copy contract as above: fresh list, shared inner dicts
     # (here the module-level _FALLBACK entries).
     return list(_FALLBACK)
+
+
+def front_face(name: str) -> str:
+    """Front-face name of ``"A // B"``; any other name unchanged."""
+    return str(name).split(" // ", 1)[0].strip()
+
+
+def deck_name_keys(names: Iterable[str]) -> set[str]:
+    """Lower-cased names a deck answers to: each name as written plus its
+    front face.
+
+    Commander Spellbook names a double-faced card ``"A // B"`` and a deck
+    file usually holds only ``"A"`` (120 combos of the two shipped lists
+    carry such a name). Compared whole, those combos were never found.
+    Test membership with :func:`in_deck_keys`."""
+    out: set[str] = set()
+    for n in names:
+        out.add(str(n).lower())
+        out.add(front_face(n).lower())
+    return out
+
+
+def in_deck_keys(card: str, keys: set[str]) -> bool:
+    """Is ``card`` (a combo's name for it) among :func:`deck_name_keys`?"""
+    return str(card).lower() in keys or front_face(card).lower() in keys
 
 
 def _split_by_requirements(deck_text: str, combos: list[dict] | None,
@@ -177,7 +205,7 @@ def _split_by_requirements(deck_text: str, combos: list[dict] | None,
     from .combo_requires import check_requirements
     from .deck_library_analyzer import iter_deck_cards
     names = [name for _qty, name in iter_deck_cards(deck_text)]
-    have = {n.lower() for n in names}
+    have = deck_name_keys(names)
     pool = combos if combos is not None else load_combos()
     resolver = lookup or _cached_scryfall
     counted: list[dict] = []
@@ -185,7 +213,7 @@ def _split_by_requirements(deck_text: str, combos: list[dict] | None,
     seen_rows: set[tuple] = set()
     for combo in pool:
         cards = combo.get("cards") or []
-        if len(cards) < 2 or not all(c.lower() in have for c in cards):
+        if len(cards) < 2 or not all(in_deck_keys(c, have) for c in cards):
             continue
         # 2026-12-26: Spellbook lists some combos as two variants that are
         # identical in every field kept here (four card sets in the
@@ -747,7 +775,7 @@ def one_piece_away(deck_text: str, combos: list[dict] | None = None,
     never raises on a weird decklist beyond what the deck parser does.
     """
     from .deck_library_analyzer import iter_deck_cards
-    have = {name.lower() for _qty, name in iter_deck_cards(deck_text)}
+    have = deck_name_keys(name for _qty, name in iter_deck_cards(deck_text))
     pool = combos if combos is not None else load_combos()
     resolver = lookup or _cached_scryfall
     out: list[dict] = []
@@ -758,12 +786,12 @@ def one_piece_away(deck_text: str, combos: list[dict] | None = None,
         # own a card", which is not a combo suggestion.
         if len(cards) < 2:
             continue
-        missing = [c for c in cards if c.lower() not in have]
+        missing = [c for c in cards if not in_deck_keys(c, have)]
         if len(missing) != 1:
             continue
         out.append({
             "missing": missing[0],
-            "have": [c for c in cards if c.lower() in have],
+            "have": [c for c in cards if in_deck_keys(c, have)],
             "cards": list(cards),
             "produces": combo.get("produces", "combo"),
             "popularity": combo.get("popularity", 0) or 0,

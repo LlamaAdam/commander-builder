@@ -178,3 +178,70 @@ def test_no_shipped_template_is_filled_by_a_card_without_a_mana_cost():
         checked += 1
         assert [n for n in costless if pred(rows[n])] == [], name
     assert checked >= 3
+
+
+# --------------------------------------------------------------------------- #
+# Slim snapshots and double-faced names (2026-12-28).
+# Card data: tests/fixtures/oracle_local_snapshots_2026-12-28.json, copied
+# whole from the local snapshot cache. Kitchen Finks there is a slim
+# snapshot: no keywords, power or toughness.
+# --------------------------------------------------------------------------- #
+
+LOCAL = json.loads((REPO / "tests/fixtures/oracle_local_snapshots_2026-12-28.json")
+                   .read_text(encoding="utf-8"))["cards"]
+
+
+def test_the_slim_fixture_snapshot_really_is_slim():
+    assert sorted(LOCAL["Kitchen Finks"]) == [
+        "cmc", "color_identity", "colors", "mana_cost", "name", "oracle_text",
+        "type_line"]
+
+
+def test_a_slim_snapshot_leaves_the_requirement_unchecked_not_missing():
+    combo = _combo("Mikaeus, the Unhallowed", "Goblin Bombardment")
+    assert combo["requires"][0]["query"] == "keyword:persist t:creature"
+    names = ["Mikaeus, the Unhallowed", "Goblin Bombardment", "Kitchen Finks"]
+    check = check_requirements(combo, names, LOCAL.get)
+    assert check["state"] == "unchecked"
+    assert check["details"][0]["why"] == "1 card(s) not readable in the oracle cache"
+    # The combo is kept (and said to be unchecked), not dropped.
+    deck = _deck("Goblin Bombardment", "Kitchen Finks", commander="Mikaeus, the Unhallowed")
+    found = combo_detection.detect_combos_in_deck(deck, [combo], lookup=LOCAL.get)
+    assert [c["requires_state"] for c in found] == ["unchecked"]
+    assert combo_detection.combos_missing_a_piece(deck, [combo], lookup=LOCAL.get) == []
+    # The full snapshot of the same card (capture lane) still reads "met".
+    full = {**LOCAL, "Kitchen Finks": ORACLE["Kitchen Finks"]}
+    assert check_requirements(combo, names, full.get)["state"] == "met"
+
+
+def test_a_term_is_unknown_only_when_the_answer_depends_on_it():
+    from commander_builder.combo_requires import Unknown
+    finks = LOCAL["Kitchen Finks"]
+    for query in ("keyword:persist t:creature", "tou=0 t:creature", "-keyword:flying",
+                  "t:land or pow>=3"):
+        with pytest.raises(Unknown):
+            compile_query(query)(finks)
+    # Another term settles these without the missing field.
+    assert compile_query("keyword:persist t:land")(finks) is False
+    assert compile_query("mv=0 tou=0 t:creature")(finks) is False
+    assert compile_query("t:creature or keyword:persist")(finks) is True
+    # A full snapshot of a card with no power has the key: it is known.
+    assert compile_query("pow>=1")(ORACLE["Sol Ring"]) is False
+    assert compile_query("keyword:persist")(ORACLE["Sol Ring"]) is False
+
+
+def test_a_double_faced_named_card_never_fills_its_own_combo():
+    combo = _combo("Mikaeus, the Unhallowed", "Warren Soultrader",
+                   "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel")
+    asked = []
+
+    def recording(name):
+        asked.append(name)
+        return None
+
+    # The deck writes the front face. All three names are the combo's own.
+    check = check_requirements(
+        combo, ["Mikaeus, the Unhallowed", "Warren Soultrader",
+                "Sephiroth, Fabled SOLDIER"], recording)
+    assert asked == []
+    assert check["state"] == "missing"
