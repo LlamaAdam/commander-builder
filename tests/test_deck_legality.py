@@ -1128,3 +1128,105 @@ def test_validate_deck_staleness_fields_default_none_when_nothing_on_disk(
 def test_stale_snapshot_days_constant_is_about_a_bnr_window():
     """Pin the documented default so a silent retune shows up here."""
     assert STALE_SNAPSHOT_DAYS == 45.0
+
+
+# ---------------------------------------------------------------------------
+# Real snapshots (2026-12-28): partner variants, front faces, a token stored
+# under a card's name. Card data: tests/fixtures/
+# oracle_local_snapshots_2026-12-28.json, copied whole from the local
+# snapshot cache; nothing below is a hand-written card.
+# ---------------------------------------------------------------------------
+
+def _local_cards() -> dict:
+    import json
+    from pathlib import Path
+    path = Path(__file__).parent / "fixtures" / "oracle_local_snapshots_2026-12-28.json"
+    return json.loads(path.read_text(encoding="utf-8"))["cards"]
+
+
+def _local_lookup():
+    cards = _local_cards()
+    by_front = {k.split(" // ")[0].lower(): v for k, v in cards.items()}
+    by_full = {k.lower(): v for k, v in cards.items()}
+
+    def _fn(name: str):
+        key = name.strip().lower()
+        return by_full.get(key) or by_front.get(key)
+    return _fn
+
+
+def _local_pair_codes(name_a: str, name_b: str) -> set:
+    deck = _deck([name_a, name_b], [(98, "Wastes")])
+    report = validate_deck(deck, lookup=_local_lookup())
+    return set(report.codes()) | {v.code for v in report.unverified}
+
+
+@pytest.mark.parametrize("pair", [
+    ("Joel, Resolute Survivor", "Abby, Merciless Soldier"),
+    ("Ellie, Brick Master", "Joel, Resolute Survivor"),
+    ("Atreus, Impulsive Son", "Kratos, Stoic Father"),
+])
+def test_partner_variant_pairs_with_the_same_variant(pair):
+    codes = _local_pair_codes(*pair)
+    assert deck_legality.CODE_COMMANDER_PAIR not in codes
+    assert deck_legality.CODE_UNVERIFIED_PAIR not in codes
+    assert deck_legality.CODE_COMMANDER_INELIGIBLE not in codes
+
+
+def test_partner_variants_of_different_groups_do_not_pair():
+    # Partner-Survivors with Partner-Father & son.
+    codes = _local_pair_codes("Joel, Resolute Survivor", "Kratos, Stoic Father")
+    assert deck_legality.CODE_COMMANDER_PAIR in codes
+
+
+def test_partner_with_reads_the_real_wording():
+    codes = _local_pair_codes("Alisaie Leveilleur", "Alphinaud Leveilleur")
+    assert deck_legality.CODE_COMMANDER_PAIR not in codes
+    # "Partner with <name>" names one card: it is not a variant group.
+    codes = _local_pair_codes("Alisaie Leveilleur", "Joel, Resolute Survivor")
+    assert deck_legality.CODE_COMMANDER_PAIR in codes
+
+
+@pytest.mark.parametrize("name", [
+    "The Legend of Kyoshi // Avatar Kyoshi",             # Saga front, card_faces
+    "Elbrus, the Binding Blade // Withengar Unbound",    # Equipment front, card_faces
+    "Invasion of Fiora // Marchesa, Resolute Monarch",   # Battle front, slim snapshot
+])
+def test_a_legendary_creature_on_the_back_face_is_not_a_commander(name):
+    cards = _local_cards()
+    assert "legendary creature" in cards[name]["type_line"].lower().split(" // ")[1]
+    assert deck_legality.is_eligible_commander(cards[name]) is False
+    report = validate_deck(_deck([name], [(99, "Wastes")]), lookup=_local_lookup())
+    assert deck_legality.CODE_COMMANDER_INELIGIBLE in report.codes()
+
+
+def test_a_front_face_legend_is_still_a_commander():
+    cards = _local_cards()
+    assert deck_legality.is_eligible_commander(cards["Mikaeus, the Unhallowed"]) is True
+    assert deck_legality.is_eligible_commander(cards["Joel, Resolute Survivor"]) is True
+
+
+def test_a_token_stored_under_a_card_name_is_unverified_not_illegal():
+    cards = _local_cards()
+    token = cards["Ornithopter"]
+    assert token["layout"] == "token"
+    assert token["legalities"]["commander"] == "not_legal"
+    assert deck_legality.is_corrupt_snapshot(token)
+    assert not deck_legality.is_corrupt_snapshot(cards["Mana Crypt"])
+
+    deck = _deck(["Mikaeus, the Unhallowed"],
+                 [(1, "Ornithopter"), (1, "Isochron Scepter"), (1, "Mana Crypt")])
+    report = validate_deck(deck, lookup=_local_lookup())
+    assert deck_legality.CODE_NOT_IN_FORMAT not in report.codes()
+    unverified = {v.code: v.cards for v in report.unverified}
+    assert unverified[deck_legality.CODE_UNVERIFIED_BANNED] == ("Ornithopter",)
+    # A real ban in the same deck is still found.
+    banned = next(v for v in report.violations
+                  if v.code == deck_legality.CODE_BANNED_CARD)
+    assert banned.cards == ("Mana Crypt",)
+
+    scan = scan_banned(["Ornithopter", "Isochron Scepter", "Mana Crypt"],
+                       lookup=_local_lookup())
+    assert scan.not_in_format == ()
+    assert scan.unverified == ("Ornithopter",)
+    assert scan.banned == ("Mana Crypt",)
