@@ -548,6 +548,10 @@ def _log_divergence(names: set[str]) -> None:
     )
 
 
+#: True only while ``load_game_changers(force_refresh=True)`` is fetching.
+_SAVE_ON_REFRESH = False
+
+
 def fetch_game_changers(use_cache: bool = True) -> set[str]:
     """Fetch the Game Changers list from WotC. Caches to
     ``.cache/game_changers.v2.json``.
@@ -626,7 +630,11 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
     _LAST_FETCH_DEGRADED = False
     merged = set(scraped)
 
-    if use_cache:
+    # ``_SAVE_ON_REFRESH`` (2026-12-28): ``--refresh`` reads no cache but
+    # must still save what it fetched. It used to pass ``use_cache=False``
+    # alone, so the refresh command the warning names never wrote the file
+    # and the warning never went away.
+    if use_cache or _SAVE_ON_REFRESH:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         CACHE_PATH.write_text(
             json.dumps({
@@ -695,13 +703,17 @@ def load_game_changers(force_refresh: bool = False) -> set[str]:
     when the fetch degraded to the bundled fallback — degradation is also
     logged loudly once per pin, house style); ``force_refresh=True``
     bypasses and repopulates the memo."""
-    global _MEMO
+    global _MEMO, _SAVE_ON_REFRESH
     if not force_refresh and _MEMO is not None:
         stamp, cards, ttl = _MEMO
         if time.monotonic() - stamp < ttl:
             return set(cards)
     try:
-        result = fetch_game_changers(use_cache=not force_refresh)
+        _SAVE_ON_REFRESH = force_refresh
+        try:
+            result = fetch_game_changers(use_cache=not force_refresh)
+        finally:
+            _SAVE_ON_REFRESH = False
         degraded = _LAST_FETCH_DEGRADED
     except Exception:  # noqa: BLE001
         result = set(_FALLBACK)
@@ -796,6 +808,14 @@ def is_game_changer(card_name: str) -> bool:
 if __name__ == "__main__":
     import sys
     cards = load_game_changers(force_refresh="--refresh" in sys.argv)
+    if "--refresh" in sys.argv:
+        if _LAST_FETCH_DEGRADED:
+            print(f"refresh FAILED: {WOTC_URL} could not be read or its list "
+                  f"was rejected; nothing saved, the bundled list "
+                  f"({len(_FALLBACK)} cards) stays in use.", file=sys.stderr)
+        else:
+            print(f"refresh ok: {len(cards)} cards saved to {CACHE_PATH}",
+                  file=sys.stderr)
     print(json.dumps({
         "total": len(cards),
         "fallback_count": len(_FALLBACK),
