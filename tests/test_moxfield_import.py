@@ -393,8 +393,109 @@ def test_find_top_liked_decks_passes_bracket_to_search(monkeypatch):
     find_top_liked_decks_for_commander("Hakbal", bracket=4, n=3)
     assert "bracket=4" in seen_search_url["url"]
     # Sort by likes desc so the highest-engagement decks come first.
-    assert "sortColumn=likes" in seen_search_url["url"]
+    assert "sortType=likes" in seen_search_url["url"]
+    assert "sortColumn" not in seen_search_url["url"]
     assert "sortDirection=descending" in seen_search_url["url"]
+
+
+def _stub_top_liked(monkeypatch, rows, brackets=None, seen=None):
+    """Route card-search, deck-search and fetch_deck through one stub.
+    ``brackets`` maps a deck id to the bracket its fetched JSON carries."""
+    def fake_get(url):
+        if "/cards/search" in url:
+            return {"data": [{"id": "c1", "name": "Hakbal"}]}
+        if "/decks/search" in url:
+            if seen is not None:
+                seen["url"] = url
+            return {"data": rows}
+        pid = url.rstrip("/").rsplit("/", 1)[-1]
+        deck = {"publicId": pid, "name": pid}
+        if brackets and pid in brackets:
+            deck["bracket"] = brackets[pid]
+        return deck
+
+    monkeypatch.setattr(
+        "commander_builder.moxfield_import._http_get_json", fake_get,
+    )
+
+
+def test_find_top_liked_deck_search_uses_sort_type_likes(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    seen = {}
+    _stub_top_liked(monkeypatch, [], seen=seen)
+
+    find_top_liked_deck_for_commander("Hakbal", bracket=3)
+
+    assert "sortType=likes" in seen["url"]
+    assert "sortDirection=descending" in seen["url"]
+    assert "sortColumn" not in seen["url"]
+    assert "bracket=3" in seen["url"]
+
+
+def test_find_top_liked_decks_resorts_by_like_count(monkeypatch):
+    """The server order is not trusted: rows are sorted by likeCount here."""
+    from commander_builder.moxfield_import import find_top_liked_decks_for_commander
+    rows = [
+        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "some", "likeCount": 15, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    out = find_top_liked_decks_for_commander("Hakbal", n=2)
+
+    assert [d["publicId"] for d in out] == ["most", "some"]
+
+
+def test_find_top_liked_deck_picks_the_most_liked_match(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "few", "likeCount": 2, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "most", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    result = find_top_liked_deck_for_commander("Hakbal")
+
+    assert result["publicId"] == "most"
+
+
+def test_find_top_liked_deck_does_not_fall_back_to_another_commander(
+        monkeypatch):
+    """No row names the commander: return None, not the first row."""
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "other", "likeCount": 500,
+         "commanders": [{"name": "Some Other Commander"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows)
+
+    assert find_top_liked_deck_for_commander("Hakbal") is None
+
+
+def test_find_top_liked_deck_rechecks_the_bracket(monkeypatch):
+    """The search-side bracket filter is loose; the fetched deck's own
+    bracket decides. The most-liked row is a B3 deck, so the B4 one wins."""
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "b3", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+        {"publicId": "b4", "likeCount": 10, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows, brackets={"b3": 3, "b4": 4})
+
+    result = find_top_liked_deck_for_commander("Hakbal", bracket=4)
+
+    assert result["publicId"] == "b4"
+
+
+def test_find_top_liked_deck_none_when_no_deck_is_in_the_bracket(monkeypatch):
+    from commander_builder.moxfield_import import find_top_liked_deck_for_commander
+    rows = [
+        {"publicId": "b3", "likeCount": 90, "commanders": [{"name": "Hakbal"}]},
+    ]
+    _stub_top_liked(monkeypatch, rows, brackets={"b3": 3})
+
+    assert find_top_liked_deck_for_commander("Hakbal", bracket=4) is None
 
 
 def test_find_top_liked_decks_filters_out_wrong_bracket(monkeypatch):
