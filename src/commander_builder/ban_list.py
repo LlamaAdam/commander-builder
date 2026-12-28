@@ -58,15 +58,33 @@ def _front(name: str) -> str:
     return str(name).split(" // ")[0].strip().lower()
 
 
+# path -> ((mtime_ns, size), (as_of, names)). ``check_banned`` runs once per
+# deck and an audit reads hundreds of decks; the file is parsed again only
+# when its stamp changes.
+_BUNDLED_CACHE: dict[str, tuple[tuple[int, int], tuple[Optional[date], dict[str, str]]]] = {}
+
+
 def load_bundled(path: Optional[Path] = None) -> tuple[Optional[date], dict[str, str]]:
     """``(as_of, {lowercase front-face name: display name})`` from the
-    bundled list; ``(None, {})`` when the file cannot be read."""
+    bundled list; ``(None, {})`` when the file cannot be read. The dict is
+    a fresh copy on every call."""
+    target = path or BUNDLED_PATH
     try:
-        data = json.loads((path or BUNDLED_PATH).read_text(encoding="utf-8"))
+        stat = target.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None, {}
+    cached = _BUNDLED_CACHE.get(str(target))
+    if cached is not None and cached[0] == stamp:
+        return cached[1][0], dict(cached[1][1])
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
         as_of = date.fromisoformat(str(data["as_of"]))
-        return as_of, {_front(n): str(n) for n in data["banned"]}
+        listed = {_front(n): str(n) for n in data["banned"]}
     except (OSError, ValueError, KeyError, TypeError):
         return None, {}
+    _BUNDLED_CACHE[str(target)] = (stamp, (as_of, listed))
+    return as_of, dict(listed)
 
 
 def card_legality(card: Optional[dict]) -> Optional[str]:
