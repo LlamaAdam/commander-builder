@@ -435,6 +435,11 @@ def _build_audit_payload(
         "bracket_peer_ref_count": int(
             getattr(report, "bracket_peer_ref_count", 0) or 0,
         ),
+        # Cards in 60%+ of this commander's decks that the deck lacks
+        # (owner rule, 2026-12-29). Never filtered; additive key.
+        "popular_missing": list(
+            getattr(report, "popular_missing", []) or []
+        ),
         **pricing_fields,
         "average_deck_preview": project_average_deck_preview(
             getattr(report, "average_deck", None),

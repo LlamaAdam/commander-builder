@@ -2318,6 +2318,35 @@ function renderAuditResult(container, body) {
     container.appendChild(block);
   }
 
+  // Popular cards missing: in 60%+ of decks for this commander and not
+  // in this deck. Always listed, whether or not the advisor also
+  // recommends them (owner rule, 2026-12-29).
+  const popularMissing = body.popular_missing || [];
+  if (popularMissing.length > 0) {
+    const block = el("div", { class: "popular-missing", style: "margin-top: 8px;" });
+    block.appendChild(el(
+      "p", { class: "pill warn", style: "display: inline-block;" },
+      `${popularMissing.length} popular card`
+      + (popularMissing.length === 1 ? "" : "s")
+      + ` missing (in 60%+ of decks for this commander)`,
+    ));
+    const list = el("ul", { style: "margin: 4px 0 0 18px; font-size: 13px;" });
+    for (const p of popularMissing) {
+      const notes = [];
+      if (p.game_changer) notes.push("Game Changer");
+      if (!p.in_recommendations) {
+        notes.push(p.why_not_recommended || "not in the suggested adds");
+      }
+      list.appendChild(el(
+        "li", {},
+        `${p.card}: ${Math.round(p.inclusion_pct)}% of decks, ${p.role || "unknown"}`
+        + (notes.length ? ` (${notes.join("; ")})` : ""),
+      ));
+    }
+    block.appendChild(list);
+    container.appendChild(block);
+  }
+
   // Sub-100 padding warning. When the source deck was short of legal
   // size, we top up with basic lands mirroring its color distribution
   // so Forge will load it. Tell the user that synthetic basics landed.

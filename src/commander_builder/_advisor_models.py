@@ -139,6 +139,11 @@ class AdviceReport:
     # note as ``deck_score`` above: serialized surfaces always carry
     # the key; flag off means [].
     bubble_cards: list[dict] = field(default_factory=list)
+    # Owner rule (2026-12-29): cards in 60%+ of this commander's EDHREC
+    # decks that the deck does not run. A disclosure, never filtered: see
+    # ``popular_missing.find_popular_missing`` for the entry shape. Empty
+    # when EDHREC has no page for the commander.
+    popular_missing: list[dict] = field(default_factory=list)
 
     def to_manifest(self) -> dict:
         """Render as an audit_manifest.json-compatible dict so this feeds

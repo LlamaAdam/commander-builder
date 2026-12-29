@@ -6,6 +6,30 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2026-12-29 - popular cards missing from the deck
+
+Owner rule: a card that 60% or more of the decks for a commander run
+should be highly considered, and at least mentioned when the deck lacks
+it.
+
+- New `popular_missing.py`. Every audit now carries `popular_missing`:
+  each card at 60%+ inclusion on the EDHREC commander page that is not in
+  the deck, most played first, with its share, role, a Game Changer flag
+  and whether the advisor also recommends it (with the reason when it
+  does not: role already full, not owned, universal staple). Basic lands
+  are left out.
+  Nothing shortens the list: not the add limit, the role-saturation
+  guard, the universal-staple skip (a deck without Sol Ring is told so)
+  or owned-only mode. It is filled for every advice source.
+- Shown in the `commander-advise` text report ("Popular cards missing"),
+  in its JSON (`popular_missing`, additive) and in the web audit panel.
+- The EDHREC heuristic now reads the page's per-type sections (Creatures,
+  Enchantments, ...) for 60%+ cards; before, only the short Top Cards
+  list fed its adds. It lists 60%+ cards first, marks them `popular` in
+  the evidence, and the add limit no longer trims them.
+  They are extra to the limit, so synergy and trending picks keep their
+  slots.
+
 ### 2026-12-28 - double-faced cards were missing from every sim
 
 Sims run before this date played WITHOUT the double-faced cards of the
