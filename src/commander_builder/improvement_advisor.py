@@ -1071,7 +1071,26 @@ def _advise_steps(
         edhrec_categories, average_deck,
     )
 
+    # Popular cards the deck lacks (owner rule, 2026-12-29). Read from
+    # the commander page whatever source produced the recommendations, so
+    # a Claude or bracket-peers audit reports them too.
+    from .popular_missing import explain_passed_over, find_popular_missing
+    try:
+        popular_missing = explain_passed_over(
+            find_popular_missing(
+                main_cards, _fetch_edhrec_lazy(),
+                recommended_adds=[r.card for r in recs if r.action == "add"],
+            ),
+            skipped_for_saturation=skipped_for_saturation,
+            skipped_for_ownership=skipped_for_ownership,
+        )
+    except Exception as exc:  # noqa: BLE001 - disclosure, not a gate
+        print(f"WARN: popular-cards check skipped "
+              f"({type(exc).__name__}: {exc}).", flush=True)
+        popular_missing = []
+
     report = AdviceReport(
+        popular_missing=popular_missing,
         deck_filename=deck_path.name,
         deck_id=deck_id,
         bracket=bracket,
@@ -1210,6 +1229,12 @@ def _format_report_text(
             f"  (skipped {len(skipped_own)} unowned adds - "
             f"owned-only mode: {dropped})"
         )
+    from .popular_missing import format_popular_missing
+    popular_lines = format_popular_missing(
+        getattr(report, "popular_missing", []) or [])
+    if popular_lines:
+        lines.append("")
+        lines.extend(popular_lines)
     lines.append("")
     lines.append(f"Recommended cuts ({len(cuts)}):")
     for r in cuts:

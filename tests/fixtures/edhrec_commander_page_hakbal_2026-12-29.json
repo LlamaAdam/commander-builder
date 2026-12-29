@@ -1,0 +1,2236 @@
+{
+ "_provenance": {
+  "source": "https://json.edhrec.com/pages/commanders/hakbal-of-the-surging-soul.json",
+  "captured": "2026-12-29, HTTP 200, 99132 bytes, UA commander-builder/0.2",
+  "sha256_of_response": "35f6a549f2ef5b313e3a10b11ef1fdd1d988648409454ea746424f7b610a91f0",
+  "trimmed": "container.json_dict only; every cardlist and every cardview kept; per-cardview keys limited to name/sanitized/slug/num_decks/potential_decks/synergy/lift/trend_zscore (ids, urls, prices, images dropped); card limited to name/num_decks/sanitized; values unrounded as served",
+  "why": "a whole commander page, so cards at 60%+ inclusion that sit only in the per-type sections are present"
+ },
+ "container": {
+  "json_dict": {
+   "cardlists": [
+    {
+     "header": "New Cards",
+     "tag": "newcards",
+     "cardviews": [
+      {
+       "name": "Dr. Joseph M'Benga",
+       "sanitized": "dr-joseph-mbenga",
+       "slug": "dr-joseph-mbenga",
+       "num_decks": 93,
+       "potential_decks": 4171,
+       "synergy": 0.006504482761407408,
+       "lift": 1.4118761042000127,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Captain Kathryn Janeway",
+       "sanitized": "captain-kathryn-janeway",
+       "slug": "captain-kathryn-janeway",
+       "num_decks": 96,
+       "potential_decks": 8683,
+       "synergy": 0.005974974250378388,
+       "lift": 2.1759185454251995,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Shore Leave Planet",
+       "sanitized": "shore-leave-planet",
+       "slug": "shore-leave-planet",
+       "num_decks": 36,
+       "potential_decks": 3892,
+       "synergy": -0.0006191698615957888,
+       "lift": 0.9372605811454733,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Q Continuum",
+       "sanitized": "q-continuum",
+       "slug": "q-continuum",
+       "num_decks": 21,
+       "potential_decks": 3742,
+       "synergy": -0.0034959090761027068,
+       "lift": 0.6161665960178649,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Ni'Var Science Academy",
+       "sanitized": "nivar-science-academy",
+       "slug": "nivar-science-academy",
+       "num_decks": 21,
+       "potential_decks": 3777,
+       "synergy": -0.003901960005365114,
+       "lift": 0.5876147114184068,
+       "trend_zscore": 0.0
+      }
+     ]
+    },
+    {
+     "header": "Top Cards",
+     "tag": "topcards",
+     "cardviews": [
+      {
+       "name": "Nicanzil, Current Conductor",
+       "sanitized": "nicanzil-current-conductor",
+       "slug": "nicanzil-current-conductor",
+       "num_decks": 25741,
+       "potential_decks": 26548,
+       "synergy": 0.9009301322950423,
+       "lift": 14.11930410476034,
+       "trend_zscore": 0.24967289684996868
+      },
+      {
+       "name": "Master of the Pearl Trident",
+       "sanitized": "master-of-the-pearl-trident",
+       "slug": "master-of-the-pearl-trident",
+       "num_decks": 24793,
+       "potential_decks": 26548,
+       "synergy": 0.844809160301686,
+       "lift": 10.483269673579795,
+       "trend_zscore": 0.21747074304318412
+      },
+      {
+       "name": "Svyelun of Sea and Sky",
+       "sanitized": "svyelun-of-sea-and-sky",
+       "slug": "svyelun-of-sea-and-sky",
+       "num_decks": 24487,
+       "potential_decks": 26548,
+       "synergy": 0.8433125075383765,
+       "lift": 11.667479178873327,
+       "trend_zscore": -0.16204516826406226
+      },
+      {
+       "name": "Herald of Secret Streams",
+       "sanitized": "herald-of-secret-streams",
+       "slug": "herald-of-secret-streams",
+       "num_decks": 24372,
+       "potential_decks": 26548,
+       "synergy": 0.7770861553868654,
+       "lift": 6.5132395104489635,
+       "trend_zscore": -0.214421725586587
+      },
+      {
+       "name": "Emperor Mihail II",
+       "sanitized": "emperor-mihail-ii",
+       "slug": "emperor-mihail-ii",
+       "num_decks": 24121,
+       "potential_decks": 26548,
+       "synergy": 0.8335211198625033,
+       "lift": 12.104795624006904,
+       "trend_zscore": -0.49739883692652404
+      },
+      {
+       "name": "Kopala, Warden of Waves",
+       "sanitized": "kopala-warden-of-waves",
+       "slug": "kopala-warden-of-waves",
+       "num_decks": 23477,
+       "potential_decks": 26548,
+       "synergy": 0.8096830404688277,
+       "lift": 11.847887746562808,
+       "trend_zscore": -0.6011713702523366
+      },
+      {
+       "name": "Merrow Reejerey",
+       "sanitized": "merrow-reejerey",
+       "slug": "merrow-reejerey",
+       "num_decks": 23430,
+       "potential_decks": 26548,
+       "synergy": 0.8077536588400109,
+       "lift": 11.799033512429544,
+       "trend_zscore": -0.3753606013527566
+      },
+      {
+       "name": "Stonybrook Banneret",
+       "sanitized": "stonybrook-banneret",
+       "slug": "stonybrook-banneret",
+       "num_decks": 23398,
+       "potential_decks": 26548,
+       "synergy": 0.8081234228567675,
+       "lift": 12.036383624463372,
+       "trend_zscore": -0.00014455584703340236
+      },
+      {
+       "name": "Deeproot Waters",
+       "sanitized": "deeproot-waters",
+       "slug": "deeproot-waters",
+       "num_decks": 22954,
+       "potential_decks": 26548,
+       "synergy": 0.7919256980859206,
+       "lift": 11.893531901147249,
+       "trend_zscore": -0.7839257554268974
+      },
+      {
+       "name": "Merfolk Sovereign",
+       "sanitized": "merfolk-sovereign",
+       "slug": "merfolk-sovereign",
+       "num_decks": 22901,
+       "potential_decks": 26548,
+       "synergy": 0.7897007467240429,
+       "lift": 11.828878767473661,
+       "trend_zscore": -0.631717230565552
+      }
+     ]
+    },
+    {
+     "header": "High Lift Cards",
+     "tag": "highliftcards",
+     "cardviews": [
+      {
+       "name": "Kumena, Tyrant of Orazca",
+       "sanitized": "kumena-tyrant-of-orazca",
+       "slug": "kumena-tyrant-of-orazca",
+       "num_decks": 22020,
+       "potential_decks": 26548,
+       "synergy": 0.7705724710889792,
+       "lift": 14.089715704604842,
+       "trend_zscore": -0.15897452648206006
+      },
+      {
+       "name": "Topography Tracker",
+       "sanitized": "topography-tracker",
+       "slug": "topography-tracker",
+       "num_decks": 22618,
+       "potential_decks": 26548,
+       "synergy": 0.7914728919321716,
+       "lift": 14.083632975191696,
+       "trend_zscore": -0.12727366518691927
+      },
+      {
+       "name": "Merfolk Cave-Diver",
+       "sanitized": "merfolk-cave-diver",
+       "slug": "merfolk-cave-diver",
+       "num_decks": 11761,
+       "potential_decks": 26548,
+       "synergy": 0.41149639412367345,
+       "lift": 14.058197659219287,
+       "trend_zscore": -1.3131809549395144
+      },
+      {
+       "name": "Bygone Marvels",
+       "sanitized": "bygone-marvels",
+       "slug": "bygone-marvels",
+       "num_decks": 6680,
+       "potential_decks": 26548,
+       "synergy": 0.2331628858303253,
+       "lift": 13.632883791480245,
+       "trend_zscore": -0.5630702592208495
+      },
+      {
+       "name": "Tributary Instructor",
+       "sanitized": "tributary-instructor",
+       "slug": "tributary-instructor",
+       "num_decks": 11187,
+       "potential_decks": 26548,
+       "synergy": 0.39014598246337845,
+       "lift": 13.487991170050663,
+       "trend_zscore": -0.7014398781778957
+      },
+      {
+       "name": "Deeproot Historian",
+       "sanitized": "deeproot-historian",
+       "slug": "deeproot-historian",
+       "num_decks": 16258,
+       "potential_decks": 26548,
+       "synergy": 0.5665972506692039,
+       "lift": 13.370327596827362,
+       "trend_zscore": -1.2148205129489433
+      },
+      {
+       "name": "Namor, Scourge of the Seas",
+       "sanitized": "namor-scourge-of-the-seas",
+       "slug": "namor-scourge-of-the-seas",
+       "num_decks": 1992,
+       "potential_decks": 10219,
+       "synergy": 0.18021286463555436,
+       "lift": 13.244263772178224,
+       "trend_zscore": 1.3733030591551285
+      },
+      {
+       "name": "Wildgrowth Walker",
+       "sanitized": "wildgrowth-walker",
+       "slug": "wildgrowth-walker",
+       "num_decks": 6022,
+       "potential_decks": 26548,
+       "synergy": 0.20967197869633225,
+       "lift": 13.216913597151796,
+       "trend_zscore": 2.5671137785612745
+      },
+      {
+       "name": "Mist Dancer",
+       "sanitized": "mist-dancer",
+       "slug": "mist-dancer",
+       "num_decks": 20293,
+       "potential_decks": 26548,
+       "synergy": 0.7060596108308833,
+       "lift": 13.104691020389572,
+       "trend_zscore": -0.02986133794476936
+      },
+      {
+       "name": "Singer of Swift Rivers",
+       "sanitized": "singer-of-swift-rivers",
+       "slug": "singer-of-swift-rivers",
+       "num_decks": 20184,
+       "potential_decks": 26548,
+       "synergy": 0.6986917850815096,
+       "lift": 12.343968953967295,
+       "trend_zscore": -0.789769093441904
+      }
+     ]
+    },
+    {
+     "header": "Creatures",
+     "tag": "creatures",
+     "cardviews": [
+      {
+       "name": "Cold-Eyed Selkie",
+       "sanitized": "cold-eyed-selkie",
+       "slug": "cold-eyed-selkie",
+       "num_decks": 21178,
+       "potential_decks": 26548,
+       "synergy": 0.693908047666531,
+       "lift": 7.6839650260155645,
+       "trend_zscore": 0.9450706401572155
+      },
+      {
+       "name": "Seafloor Oracle",
+       "sanitized": "seafloor-oracle",
+       "slug": "seafloor-oracle",
+       "num_decks": 20997,
+       "potential_decks": 26548,
+       "synergy": 0.7244883156433746,
+       "lift": 11.907893261938646,
+       "trend_zscore": -0.1921814794569867
+      },
+      {
+       "name": "Deeproot Elite",
+       "sanitized": "deeproot-elite",
+       "slug": "deeproot-elite",
+       "num_decks": 20557,
+       "potential_decks": 26548,
+       "synergy": 0.70941018860465,
+       "lift": 11.926931225497164,
+       "trend_zscore": -0.9768092390234538
+      },
+      {
+       "name": "Tatyova, Benthic Druid",
+       "sanitized": "tatyova-benthic-druid",
+       "slug": "tatyova-benthic-druid",
+       "num_decks": 19532,
+       "potential_decks": 26548,
+       "synergy": 0.4556915747218464,
+       "lift": 2.6272816277032,
+       "trend_zscore": -1.4308108803129533
+      },
+      {
+       "name": "Zegana, Utopian Speaker",
+       "sanitized": "zegana-utopian-speaker",
+       "slug": "zegana-utopian-speaker",
+       "num_decks": 19293,
+       "potential_decks": 26548,
+       "synergy": 0.661075346977449,
+       "lift": 11.070296888538472,
+       "trend_zscore": -2.0739263212457417
+      },
+      {
+       "name": "Merfolk Mistbinder",
+       "sanitized": "merfolk-mistbinder",
+       "slug": "merfolk-mistbinder",
+       "num_decks": 18233,
+       "potential_decks": 26548,
+       "synergy": 0.6274208516362361,
+       "lift": 11.567465257743178,
+       "trend_zscore": -0.4361358965198601
+      },
+      {
+       "name": "Vodalian Hexcatcher",
+       "sanitized": "vodalian-hexcatcher",
+       "slug": "vodalian-hexcatcher",
+       "num_decks": 17599,
+       "potential_decks": 26548,
+       "synergy": 0.6040712477495915,
+       "lift": 11.266125051424796,
+       "trend_zscore": 1.0684144648350007
+      },
+      {
+       "name": "Thieving Skydiver",
+       "sanitized": "thieving-skydiver",
+       "slug": "thieving-skydiver",
+       "num_decks": 17047,
+       "potential_decks": 26548,
+       "synergy": 0.5834625687399059,
+       "lift": 10.94696180244783,
+       "trend_zscore": -1.1935605137681309
+      },
+      {
+       "name": "Kiora's Follower",
+       "sanitized": "kioras-follower",
+       "slug": "kioras-follower",
+       "num_decks": 16952,
+       "potential_decks": 26548,
+       "synergy": 0.5081015422145755,
+       "lift": 4.89529031583266,
+       "trend_zscore": 0.30427699603920305
+      },
+      {
+       "name": "Benthic Biomancer",
+       "sanitized": "benthic-biomancer",
+       "slug": "benthic-biomancer",
+       "num_decks": 16031,
+       "potential_decks": 26548,
+       "synergy": 0.5521834486542726,
+       "lift": 11.68752180070616,
+       "trend_zscore": 1.2725267516898253
+      },
+      {
+       "name": "Lord of Atlantis",
+       "sanitized": "lord-of-atlantis",
+       "slug": "lord-of-atlantis",
+       "num_decks": 15983,
+       "potential_decks": 26548,
+       "synergy": 0.5467108703081545,
+       "lift": 10.880784530336506,
+       "trend_zscore": 1.8909981672241705
+      },
+      {
+       "name": "Realmwalker",
+       "sanitized": "realmwalker",
+       "slug": "realmwalker",
+       "num_decks": 15630,
+       "potential_decks": 26548,
+       "synergy": 0.5259112250223046,
+       "lift": 9.369892430115565,
+       "trend_zscore": -1.3877891768890624
+      },
+      {
+       "name": "Metallic Mimic",
+       "sanitized": "metallic-mimic",
+       "slug": "metallic-mimic",
+       "num_decks": 14006,
+       "potential_decks": 26548,
+       "synergy": 0.48233870257785666,
+       "lift": 11.66319021027656,
+       "trend_zscore": -1.7254534005879953
+      },
+      {
+       "name": "Tishana's Tidebinder",
+       "sanitized": "tishanas-tidebinder",
+       "slug": "tishanas-tidebinder",
+       "num_decks": 12730,
+       "potential_decks": 26548,
+       "synergy": 0.4318947354619305,
+       "lift": 10.070735939816085,
+       "trend_zscore": 0.9974571827812578
+      },
+      {
+       "name": "Merfolk Skydiver",
+       "sanitized": "merfolk-skydiver",
+       "slug": "merfolk-skydiver",
+       "num_decks": 12269,
+       "potential_decks": 26548,
+       "synergy": 0.4146566680919622,
+       "lift": 9.731935309390574,
+       "trend_zscore": -0.5327335263234757
+      },
+      {
+       "name": "Tishana, Voice of Thunder",
+       "sanitized": "tishana-voice-of-thunder",
+       "slug": "tishana-voice-of-thunder",
+       "num_decks": 11368,
+       "potential_decks": 26548,
+       "synergy": 0.3802485845981106,
+       "lift": 8.928960111942791,
+       "trend_zscore": -1.7656435850950114
+      },
+      {
+       "name": "Evolution Sage",
+       "sanitized": "evolution-sage",
+       "slug": "evolution-sage",
+       "num_decks": 11094,
+       "potential_decks": 26548,
+       "synergy": 0.32052727336900383,
+       "lift": 4.292277317016807,
+       "trend_zscore": -1.0631973309879197
+      },
+      {
+       "name": "Prime Speaker Zegana",
+       "sanitized": "prime-speaker-zegana",
+       "slug": "prime-speaker-zegana",
+       "num_decks": 10777,
+       "potential_decks": 26548,
+       "synergy": 0.3134312737819139,
+       "lift": 4.387981892100244,
+       "trend_zscore": -2.6978932708662007
+      },
+      {
+       "name": "Vorel of the Hull Clade",
+       "sanitized": "vorel-of-the-hull-clade",
+       "slug": "vorel-of-the-hull-clade",
+       "num_decks": 10772,
+       "potential_decks": 26548,
+       "synergy": 0.32731474063974675,
+       "lift": 5.1727575558446315,
+       "trend_zscore": -1.7576584424478725
+      },
+      {
+       "name": "Roaming Throne",
+       "sanitized": "roaming-throne",
+       "slug": "roaming-throne",
+       "num_decks": 9539,
+       "potential_decks": 26548,
+       "synergy": 0.2929026529368661,
+       "lift": 5.41060112703551,
+       "trend_zscore": 0.46411960800009977
+      },
+      {
+       "name": "Forerunner of the Heralds",
+       "sanitized": "forerunner-of-the-heralds",
+       "slug": "forerunner-of-the-heralds",
+       "num_decks": 8696,
+       "potential_decks": 26548,
+       "synergy": 0.2955383125413198,
+       "lift": 10.229999966330618,
+       "trend_zscore": -0.21696670810512203
+      },
+      {
+       "name": "Harbinger of the Seas",
+       "sanitized": "harbinger-of-the-seas",
+       "slug": "harbinger-of-the-seas",
+       "num_decks": 8404,
+       "potential_decks": 26548,
+       "synergy": 0.2866411940352331,
+       "lift": 10.581056891508018,
+       "trend_zscore": -2.104799254361264
+      },
+      {
+       "name": "Surgespanner",
+       "sanitized": "surgespanner",
+       "slug": "surgespanner",
+       "num_decks": 8149,
+       "potential_decks": 26548,
+       "synergy": 0.2806035905198462,
+       "lift": 11.649152310896824,
+       "trend_zscore": -0.9857609611982063
+      },
+      {
+       "name": "Deepfathom Echo",
+       "sanitized": "deepfathom-echo",
+       "slug": "deepfathom-echo",
+       "num_decks": 7689,
+       "potential_decks": 26548,
+       "synergy": 0.2620789901978816,
+       "lift": 10.513765161217417,
+       "trend_zscore": -0.12609380455055302
+      },
+      {
+       "name": "Thassa, God of the Sea",
+       "sanitized": "thassa-god-of-the-sea",
+       "slug": "thassa-god-of-the-sea",
+       "num_decks": 6557,
+       "potential_decks": 26548,
+       "synergy": 0.1969924287347342,
+       "lift": 4.940308677271364,
+       "trend_zscore": -0.7363052931172818
+      },
+      {
+       "name": "Sage of Fables",
+       "sanitized": "sage-of-fables",
+       "slug": "sage-of-fables",
+       "num_decks": 5975,
+       "potential_decks": 26548,
+       "synergy": 0.20650783593292651,
+       "lift": 12.128778888452866,
+       "trend_zscore": -1.036892452298895
+      },
+      {
+       "name": "Attuma, Atlantean Warlord",
+       "sanitized": "attuma-atlantean-warlord",
+       "slug": "attuma-atlantean-warlord",
+       "num_decks": 3796,
+       "potential_decks": 16957,
+       "synergy": 0.20441211676155208,
+       "lift": 11.510573702591737,
+       "trend_zscore": 0.7690498547611633
+      },
+      {
+       "name": "Jadelight Spelunker",
+       "sanitized": "jadelight-spelunker",
+       "slug": "jadelight-spelunker",
+       "num_decks": 5512,
+       "potential_decks": 26548,
+       "synergy": 0.18651870345804894,
+       "lift": 9.837561362305934,
+       "trend_zscore": 1.0421930016669227
+      },
+      {
+       "name": "Wanderwine Prophets",
+       "sanitized": "wanderwine-prophets",
+       "slug": "wanderwine-prophets",
+       "num_decks": 5509,
+       "potential_decks": 26548,
+       "synergy": 0.1892553404773491,
+       "lift": 11.366984122144304,
+       "trend_zscore": 0.3131416359351402
+      },
+      {
+       "name": "Xolatoyac, the Smiling Flood",
+       "sanitized": "xolatoyac-the-smiling-flood",
+       "slug": "xolatoyac-the-smiling-flood",
+       "num_decks": 5128,
+       "potential_decks": 26548,
+       "synergy": 0.1318214963563388,
+       "lift": 3.149097777710756,
+       "trend_zscore": -1.156795828279654
+      },
+      {
+       "name": "Merrow Harbinger",
+       "sanitized": "merrow-harbinger",
+       "slug": "merrow-harbinger",
+       "num_decks": 4986,
+       "potential_decks": 26548,
+       "synergy": 0.1684794170511309,
+       "lift": 9.715350818532265,
+       "trend_zscore": -0.4899929613958809
+      },
+      {
+       "name": "Summon: Leviathan",
+       "sanitized": "summon-leviathan",
+       "slug": "summon-leviathan",
+       "num_decks": 4174,
+       "potential_decks": 22553,
+       "synergy": 0.11756198183664016,
+       "lift": 2.741319124359346,
+       "trend_zscore": 1.1489510156692768
+      },
+      {
+       "name": "Mindspring Merfolk",
+       "sanitized": "mindspring-merfolk",
+       "slug": "mindspring-merfolk",
+       "num_decks": 4751,
+       "potential_decks": 26050,
+       "synergy": 0.16467572919225257,
+       "lift": 10.301449007366514,
+       "trend_zscore": 0.6442845819532
+      },
+      {
+       "name": "Coralhelm Commander",
+       "sanitized": "coralhelm-commander",
+       "slug": "coralhelm-commander",
+       "num_decks": 4760,
+       "potential_decks": 26548,
+       "synergy": 0.1636608804131766,
+       "lift": 11.466261517709958,
+       "trend_zscore": -1.2610476221839966
+      },
+      {
+       "name": "Daughter of the Deep",
+       "sanitized": "daughter-of-the-deep",
+       "slug": "daughter-of-the-deep",
+       "num_decks": 1758,
+       "potential_decks": 10219,
+       "synergy": 0.15592019261105058,
+       "lift": 10.677093424064354,
+       "trend_zscore": 1.6500693740999985
+      },
+      {
+       "name": "Cenote Scout",
+       "sanitized": "cenote-scout",
+       "slug": "cenote-scout",
+       "num_decks": 4425,
+       "potential_decks": 26548,
+       "synergy": 0.14860003385538706,
+       "lift": 9.219397255329158,
+       "trend_zscore": 1.621975252095836
+      },
+      {
+       "name": "Namor the Sub-Mariner",
+       "sanitized": "namor-the-sub-mariner",
+       "slug": "namor-the-sub-mariner",
+       "num_decks": 2775,
+       "potential_decks": 16957,
+       "synergy": 0.14939761194403262,
+       "lift": 11.482852339848192,
+       "trend_zscore": -0.34132146709278915
+      },
+      {
+       "name": "Mist-Cloaked Herald",
+       "sanitized": "mist-cloaked-herald",
+       "slug": "mist-cloaked-herald",
+       "num_decks": 4252,
+       "potential_decks": 26548,
+       "synergy": 0.13675195114199876,
+       "lift": 6.841411185218348,
+       "trend_zscore": 1.6761062086316478
+      },
+      {
+       "name": "Tide Shaper",
+       "sanitized": "tide-shaper",
+       "slug": "tide-shaper",
+       "num_decks": 4131,
+       "potential_decks": 26548,
+       "synergy": 0.14049713020225515,
+       "lift": 10.299634663101319,
+       "trend_zscore": 1.4888798016922924
+      },
+      {
+       "name": "Kiora, the Rising Tide",
+       "sanitized": "kiora-the-rising-tide",
+       "slug": "kiora-the-rising-tide",
+       "num_decks": 4119,
+       "potential_decks": 26548,
+       "synergy": 0.13254959693428653,
+       "lift": 6.8641614215463695,
+       "trend_zscore": 0.03672385180586836
+      },
+      {
+       "name": "Seahunter",
+       "sanitized": "seahunter",
+       "slug": "seahunter",
+       "num_decks": 4024,
+       "potential_decks": 26548,
+       "synergy": 0.13633502003591916,
+       "lift": 9.946168879947459,
+       "trend_zscore": -0.3373142069951902
+      },
+      {
+       "name": "Thada Adel, Acquisitor",
+       "sanitized": "thada-adel-acquisitor",
+       "slug": "thada-adel-acquisitor",
+       "num_decks": 3918,
+       "potential_decks": 26548,
+       "synergy": 0.13272236983199584,
+       "lift": 9.931898163177923,
+       "trend_zscore": 0.7927964910373232
+      },
+      {
+       "name": "Harmonized Trio",
+       "sanitized": "harmonized-trio",
+       "slug": "harmonized-trio",
+       "num_decks": 1664,
+       "potential_decks": 12440,
+       "synergy": 0.09876332594781097,
+       "lift": 3.821911552262454,
+       "trend_zscore": -0.9091004984645665
+      },
+      {
+       "name": "Tempest Caller",
+       "sanitized": "tempest-caller",
+       "slug": "tempest-caller",
+       "num_decks": 3443,
+       "potential_decks": 26548,
+       "synergy": 0.11697431198913648,
+       "lift": 10.199487963230043,
+       "trend_zscore": 0.49904439762071506
+      },
+      {
+       "name": "Deepchannel Mentor",
+       "sanitized": "deepchannel-mentor",
+       "slug": "deepchannel-mentor",
+       "num_decks": 3438,
+       "potential_decks": 26548,
+       "synergy": 0.11675119188077994,
+       "lift": 10.156892437715722,
+       "trend_zscore": -0.07737868871707836
+      },
+      {
+       "name": "Lullmage Mentor",
+       "sanitized": "lullmage-mentor",
+       "slug": "lullmage-mentor",
+       "num_decks": 3274,
+       "potential_decks": 26548,
+       "synergy": 0.10606197927354552,
+       "lift": 7.144313340739347,
+       "trend_zscore": 0.5036826691309261
+      },
+      {
+       "name": "Silvergill Adept",
+       "sanitized": "silvergill-adept",
+       "slug": "silvergill-adept",
+       "num_decks": 3041,
+       "potential_decks": 26548,
+       "synergy": 0.10173752008608032,
+       "lift": 8.942215670536838,
+       "trend_zscore": 1.0254889187712344
+      },
+      {
+       "name": "Sentinel of the Nameless City",
+       "sanitized": "sentinel-of-the-nameless-city",
+       "slug": "sentinel-of-the-nameless-city",
+       "num_decks": 3029,
+       "potential_decks": 26548,
+       "synergy": 0.10182959855157221,
+       "lift": 9.302030833339614,
+       "trend_zscore": -0.6757738456467242
+      },
+      {
+       "name": "Murkfiend Liege",
+       "sanitized": "murkfiend-liege",
+       "slug": "murkfiend-liege",
+       "num_decks": 3013,
+       "potential_decks": 26548,
+       "synergy": -0.014105239097098918,
+       "lift": 0.8894554513667324,
+       "trend_zscore": 0.2768698855984622
+      },
+      {
+       "name": "Wonder",
+       "sanitized": "wonder",
+       "slug": "wonder",
+       "num_decks": 2867,
+       "potential_decks": 26548,
+       "synergy": 0.08306182572596076,
+       "lift": 4.331635903087124,
+       "trend_zscore": 1.5035406546653585
+      }
+     ]
+    },
+    {
+     "header": "Instants",
+     "tag": "instants",
+     "cardviews": [
+      {
+       "name": "Inspiring Call",
+       "sanitized": "inspiring-call",
+       "slug": "inspiring-call",
+       "num_decks": 20766,
+       "potential_decks": 26548,
+       "synergy": 0.6441510739755593,
+       "lift": 5.665910530029521,
+       "trend_zscore": -0.9178147089484558
+      },
+      {
+       "name": "Ripples of Potential",
+       "sanitized": "ripples-of-potential",
+       "slug": "ripples-of-potential",
+       "num_decks": 19810,
+       "potential_decks": 26548,
+       "synergy": 0.6437650535514257,
+       "lift": 7.284895108050734,
+       "trend_zscore": -0.08804196919950857
+      },
+      {
+       "name": "Beast Within",
+       "sanitized": "beast-within",
+       "slug": "beast-within",
+       "num_decks": 17757,
+       "potential_decks": 26548,
+       "synergy": 0.19509330205511916,
+       "lift": 1.4117884996554717,
+       "trend_zscore": -0.32518177571017365
+      },
+      {
+       "name": "Rapid Hybridization",
+       "sanitized": "rapid-hybridization",
+       "slug": "rapid-hybridization",
+       "num_decks": 17568,
+       "potential_decks": 26548,
+       "synergy": 0.3831756958366646,
+       "lift": 2.3755141519730336,
+       "trend_zscore": -0.6272375469865019
+      },
+      {
+       "name": "Growth Spiral",
+       "sanitized": "growth-spiral",
+       "slug": "growth-spiral",
+       "num_decks": 14661,
+       "potential_decks": 26548,
+       "synergy": 0.1203717557036646,
+       "lift": 1.2787201106413946,
+       "trend_zscore": -0.9904351079400872
+      },
+      {
+       "name": "Counterspell",
+       "sanitized": "counterspell",
+       "slug": "counterspell",
+       "num_decks": 13993,
+       "potential_decks": 26548,
+       "synergy": 0.045712509109963884,
+       "lift": 1.0949632520674266,
+       "trend_zscore": 0.48109477588181015
+      },
+      {
+       "name": "Aetherize",
+       "sanitized": "aetherize",
+       "slug": "aetherize",
+       "num_decks": 12797,
+       "potential_decks": 26548,
+       "synergy": 0.3529962796166588,
+       "lift": 3.7356362108603047,
+       "trend_zscore": -1.4922306520561386
+      },
+      {
+       "name": "Heroic Intervention",
+       "sanitized": "heroic-intervention",
+       "slug": "heroic-intervention",
+       "num_decks": 9935,
+       "potential_decks": 26548,
+       "synergy": 0.06220839547545137,
+       "lift": 1.1993734743023925,
+       "trend_zscore": 1.4277525428665858
+      },
+      {
+       "name": "Quandrix Command",
+       "sanitized": "quandrix-command",
+       "slug": "quandrix-command",
+       "num_decks": 8449,
+       "potential_decks": 26548,
+       "synergy": 0.25540761710138704,
+       "lift": 5.064016197684535,
+       "trend_zscore": -1.7817247003074281
+      },
+      {
+       "name": "Ruinous Intrusion",
+       "sanitized": "ruinous-intrusion",
+       "slug": "ruinous-intrusion",
+       "num_decks": 7009,
+       "potential_decks": 26548,
+       "synergy": 0.2417767168416892,
+       "lift": 11.873387817407576,
+       "trend_zscore": -1.6193752734409266
+      },
+      {
+       "name": "Cyclonic Rift",
+       "sanitized": "cyclonic-rift",
+       "slug": "cyclonic-rift",
+       "num_decks": 6558,
+       "potential_decks": 26548,
+       "synergy": 0.025455440511152616,
+       "lift": 1.1148872878667742,
+       "trend_zscore": 1.2542246710474065
+      },
+      {
+       "name": "An Offer You Can't Refuse",
+       "sanitized": "an-offer-you-cant-refuse",
+       "slug": "an-offer-you-cant-refuse",
+       "num_decks": 6241,
+       "potential_decks": 26548,
+       "synergy": -0.012174189546960174,
+       "lift": 0.9507631752260453,
+       "trend_zscore": 2.2171833265330627
+      },
+      {
+       "name": "Negate",
+       "sanitized": "negate",
+       "slug": "negate",
+       "num_decks": 6237,
+       "potential_decks": 26548,
+       "synergy": -0.007420597496047843,
+       "lift": 0.9693811065583274,
+       "trend_zscore": 0.6359221212465604
+      },
+      {
+       "name": "Pongify",
+       "sanitized": "pongify",
+       "slug": "pongify",
+       "num_decks": 5559,
+       "potential_decks": 26548,
+       "synergy": -0.03937403974574588,
+       "lift": 0.841724075301945,
+       "trend_zscore": 1.7862411096942246
+      },
+      {
+       "name": "Swan Song",
+       "sanitized": "swan-song",
+       "slug": "swan-song",
+       "num_decks": 4629,
+       "potential_decks": 26548,
+       "synergy": -0.024177229291504093,
+       "lift": 0.8782252918082509,
+       "trend_zscore": 1.0693894718037638
+      },
+      {
+       "name": "Fierce Guardianship",
+       "sanitized": "fierce-guardianship",
+       "slug": "fierce-guardianship",
+       "num_decks": 4235,
+       "potential_decks": 26548,
+       "synergy": 0.0010655030093090767,
+       "lift": 1.0067242461550323,
+       "trend_zscore": 1.7220890311249148
+      },
+      {
+       "name": "Arcane Denial",
+       "sanitized": "arcane-denial",
+       "slug": "arcane-denial",
+       "num_decks": 4207,
+       "potential_decks": 26548,
+       "synergy": -0.062037800710983804,
+       "lift": 0.7186564244180502,
+       "trend_zscore": 0.240292477467052
+      },
+      {
+       "name": "Mutational Advantage",
+       "sanitized": "mutational-advantage",
+       "slug": "mutational-advantage",
+       "num_decks": 3776,
+       "potential_decks": 26548,
+       "synergy": 0.09341639424672327,
+       "lift": 2.9136216906237387,
+       "trend_zscore": -0.3484546450070797
+      },
+      {
+       "name": "Flare of Denial",
+       "sanitized": "flare-of-denial",
+       "slug": "flare-of-denial",
+       "num_decks": 3256,
+       "potential_decks": 26548,
+       "synergy": 0.09515556855364406,
+       "lift": 4.461435375672988,
+       "trend_zscore": 1.0321976752814719
+      },
+      {
+       "name": "Mana Drain",
+       "sanitized": "mana-drain",
+       "slug": "mana-drain",
+       "num_decks": 3199,
+       "potential_decks": 26548,
+       "synergy": -0.024189447612978393,
+       "lift": 0.8328166834307996,
+       "trend_zscore": 0.031198833984775083
+      },
+      {
+       "name": "Harmonized Crescendo",
+       "sanitized": "harmonized-crescendo",
+       "slug": "harmonized-crescendo",
+       "num_decks": 1732,
+       "potential_decks": 16072,
+       "synergy": 0.07771425927432789,
+       "lift": 3.586096361130669,
+       "trend_zscore": 0.11764828094793926
+      },
+      {
+       "name": "Commit // Memory",
+       "sanitized": "commit-memory",
+       "slug": "commit-memory",
+       "num_decks": 2592,
+       "potential_decks": 26548,
+       "synergy": 0.08513779633023612,
+       "lift": 7.812834788766272,
+       "trend_zscore": -0.712665183417101
+      },
+      {
+       "name": "Worldly Tutor",
+       "sanitized": "worldly-tutor",
+       "slug": "worldly-tutor",
+       "num_decks": 2389,
+       "potential_decks": 26548,
+       "synergy": -0.044986103779435085,
+       "lift": 0.6667055353786432,
+       "trend_zscore": -0.15953617597791786
+      },
+      {
+       "name": "Sink into Stupor",
+       "sanitized": "sink-into-stupor",
+       "slug": "sink-into-stupor",
+       "num_decks": 2225,
+       "potential_decks": 26548,
+       "synergy": -0.043295407465830854,
+       "lift": 0.6593752160268724,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Nature's Claim",
+       "sanitized": "natures-claim",
+       "slug": "natures-claim",
+       "num_decks": 2179,
+       "potential_decks": 26548,
+       "synergy": -0.004020135557961671,
+       "lift": 0.9533073812428661,
+       "trend_zscore": 1.0495126681233673
+      },
+      {
+       "name": "Reality Shift",
+       "sanitized": "reality-shift",
+       "slug": "reality-shift",
+       "num_decks": 2031,
+       "potential_decks": 26548,
+       "synergy": -0.05819534046482401,
+       "lift": 0.5679578009761714,
+       "trend_zscore": -0.0888229380618633
+      },
+      {
+       "name": "Stubborn Denial",
+       "sanitized": "stubborn-denial",
+       "slug": "stubborn-denial",
+       "num_decks": 1905,
+       "potential_decks": 26548,
+       "synergy": 0.0429125989810797,
+       "lift": 2.4877365614192457,
+       "trend_zscore": 1.1658146523487363
+      },
+      {
+       "name": "Force of Will",
+       "sanitized": "force-of-will",
+       "slug": "force-of-will",
+       "num_decks": 1771,
+       "potential_decks": 26548,
+       "synergy": -0.02438968014990306,
+       "lift": 0.7322729085824962,
+       "trend_zscore": 0.8582996951704166
+      },
+      {
+       "name": "Repulsive Mutation",
+       "sanitized": "repulsive-mutation",
+       "slug": "repulsive-mutation",
+       "num_decks": 1446,
+       "potential_decks": 26548,
+       "synergy": -0.009906655890766329,
+       "lift": 0.8461078946152337,
+       "trend_zscore": -0.17846242549680755
+      },
+      {
+       "name": "Filter Out",
+       "sanitized": "filter-out",
+       "slug": "filter-out",
+       "num_decks": 1379,
+       "potential_decks": 26548,
+       "synergy": 0.036242058956212145,
+       "lift": 3.3081775987797597,
+       "trend_zscore": 0.48962860008450787
+      }
+     ]
+    },
+    {
+     "header": "Sorceries",
+     "tag": "sorceries",
+     "cardviews": [
+      {
+       "name": "Wave Goodbye",
+       "sanitized": "wave-goodbye",
+       "slug": "wave-goodbye",
+       "num_decks": 20044,
+       "potential_decks": 26548,
+       "synergy": 0.6447384194190005,
+       "lift": 6.84683399763622,
+       "trend_zscore": -1.0677349766484372
+      },
+      {
+       "name": "Kodama's Reach",
+       "sanitized": "kodamas-reach",
+       "slug": "kodamas-reach",
+       "num_decks": 13484,
+       "potential_decks": 26548,
+       "synergy": 0.18337422958875105,
+       "lift": 1.5650351458269238,
+       "trend_zscore": -3.127421828433656
+      },
+      {
+       "name": "Explore",
+       "sanitized": "explore",
+       "slug": "explore",
+       "num_decks": 11698,
+       "potential_decks": 26548,
+       "synergy": 0.24322808249499664,
+       "lift": 2.2321101185634373,
+       "trend_zscore": -1.6627208443068533
+      },
+      {
+       "name": "Raise the Palisade",
+       "sanitized": "raise-the-palisade",
+       "slug": "raise-the-palisade",
+       "num_decks": 8776,
+       "potential_decks": 26548,
+       "synergy": 0.26773735128416987,
+       "lift": 5.261047726595917,
+       "trend_zscore": 1.2759314127221217
+      },
+      {
+       "name": "Ravenform",
+       "sanitized": "ravenform",
+       "slug": "ravenform",
+       "num_decks": 7322,
+       "potential_decks": 26548,
+       "synergy": 0.2428712160216722,
+       "lift": 8.37513123706037,
+       "trend_zscore": -1.4599498387547178
+      },
+      {
+       "name": "Curse of the Swine",
+       "sanitized": "curse-of-the-swine",
+       "slug": "curse-of-the-swine",
+       "num_decks": 7158,
+       "potential_decks": 26548,
+       "synergy": 0.15057100037598126,
+       "lift": 2.2647304183709327,
+       "trend_zscore": -2.14535677738786
+      },
+      {
+       "name": "Nature's Lore",
+       "sanitized": "natures-lore",
+       "slug": "natures-lore",
+       "num_decks": 6384,
+       "potential_decks": 26548,
+       "synergy": -0.09608057677502788,
+       "lift": 0.7145137843560936,
+       "trend_zscore": 2.2364137571951037
+      },
+      {
+       "name": "Rampant Growth",
+       "sanitized": "rampant-growth",
+       "slug": "rampant-growth",
+       "num_decks": 6103,
+       "potential_decks": 26548,
+       "synergy": -0.15009050998495976,
+       "lift": 0.6050000267909208,
+       "trend_zscore": 0.33470017466556184
+      },
+      {
+       "name": "Cultivate",
+       "sanitized": "cultivate",
+       "slug": "cultivate",
+       "num_decks": 6090,
+       "potential_decks": 26548,
+       "synergy": -0.21193067488688966,
+       "lift": 0.5197870930228652,
+       "trend_zscore": -0.6554715275391984
+      },
+      {
+       "name": "Farseek",
+       "sanitized": "farseek",
+       "slug": "farseek",
+       "num_decks": 5105,
+       "potential_decks": 26548,
+       "synergy": -0.07697416201752716,
+       "lift": 0.7141348283738186,
+       "trend_zscore": 0.29019945248508844
+      },
+      {
+       "name": "Three Visits",
+       "sanitized": "three-visits",
+       "slug": "three-visits",
+       "num_decks": 4766,
+       "potential_decks": 26548,
+       "synergy": -0.08776339571979716,
+       "lift": 0.6716514279779858,
+       "trend_zscore": 1.091637350412701
+      },
+      {
+       "name": "Overwhelming Stampede",
+       "sanitized": "overwhelming-stampede",
+       "slug": "overwhelming-stampede",
+       "num_decks": 3964,
+       "potential_decks": 26548,
+       "synergy": 0.023945201062705618,
+       "lift": 1.190997404862004,
+       "trend_zscore": 2.248096954276617
+      },
+      {
+       "name": "Aquitect's Will",
+       "sanitized": "aquitects-will",
+       "slug": "aquitects-will",
+       "num_decks": 2514,
+       "potential_decks": 26548,
+       "synergy": 0.08249785336008496,
+       "lift": 7.762925348759208,
+       "trend_zscore": 0.022926774320276424
+      },
+      {
+       "name": "Distant Melody",
+       "sanitized": "distant-melody",
+       "slug": "distant-melody",
+       "num_decks": 2299,
+       "potential_decks": 26548,
+       "synergy": 0.0547574204370956,
+       "lift": 2.7197444622248783,
+       "trend_zscore": -0.1066190914401619
+      },
+      {
+       "name": "Over the Edge",
+       "sanitized": "over-the-edge",
+       "slug": "over-the-edge",
+       "num_decks": 2046,
+       "potential_decks": 26548,
+       "synergy": 0.06492654863614272,
+       "lift": 6.347532292180868,
+       "trend_zscore": -0.12784411194044704
+      },
+      {
+       "name": "Triumph of the Hordes",
+       "sanitized": "triumph-of-the-hordes",
+       "slug": "triumph-of-the-hordes",
+       "num_decks": 1785,
+       "potential_decks": 26548,
+       "synergy": 0.0365664292724721,
+       "lift": 2.192243316903599,
+       "trend_zscore": 0.41829541289655664
+      },
+      {
+       "name": "Bala Ged Recovery",
+       "sanitized": "bala-ged-recovery",
+       "slug": "bala-ged-recovery",
+       "num_decks": 1710,
+       "potential_decks": 26548,
+       "synergy": -0.0322550100610403,
+       "lift": 0.6663273963700135,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "River's Rebuke",
+       "sanitized": "rivers-rebuke",
+       "slug": "rivers-rebuke",
+       "num_decks": 1603,
+       "potential_decks": 26548,
+       "synergy": 0.0344387903530608,
+       "lift": 2.3275094990078,
+       "trend_zscore": -0.5375091681436441
+      }
+     ]
+    },
+    {
+     "header": "Utility Artifacts",
+     "tag": "utilityartifacts",
+     "cardviews": [
+      {
+       "name": "Swiftfoot Boots",
+       "sanitized": "swiftfoot-boots",
+       "slug": "swiftfoot-boots",
+       "num_decks": 13720,
+       "potential_decks": 26548,
+       "synergy": 0.2729431303468537,
+       "lift": 2.1192770601964366,
+       "trend_zscore": -1.161995824407519
+      },
+      {
+       "name": "Ozolith, the Shattered Spire",
+       "sanitized": "ozolith-the-shattered-spire",
+       "slug": "ozolith-the-shattered-spire",
+       "num_decks": 6730,
+       "potential_decks": 26548,
+       "synergy": 0.15792711118427621,
+       "lift": 2.652372439341031,
+       "trend_zscore": 0.6035869697799126
+      },
+      {
+       "name": "Bident of Thassa",
+       "sanitized": "bident-of-thassa",
+       "slug": "bident-of-thassa",
+       "num_decks": 5935,
+       "potential_decks": 26548,
+       "synergy": 0.158226789283715,
+       "lift": 3.4219421309028095,
+       "trend_zscore": -0.15892034314935702
+      },
+      {
+       "name": "Herald's Horn",
+       "sanitized": "heralds-horn",
+       "slug": "heralds-horn",
+       "num_decks": 4997,
+       "potential_decks": 26548,
+       "synergy": 0.15368657193787671,
+       "lift": 5.4497137829807905,
+       "trend_zscore": -0.153276233887552
+      },
+      {
+       "name": "The Ozolith",
+       "sanitized": "the-ozolith",
+       "slug": "the-ozolith",
+       "num_decks": 4427,
+       "potential_decks": 26548,
+       "synergy": 0.09500425281849008,
+       "lift": 2.324095456690166,
+       "trend_zscore": -0.11429669854695165
+      },
+      {
+       "name": "Lightning Greaves",
+       "sanitized": "lightning-greaves",
+       "slug": "lightning-greaves",
+       "num_decks": 3971,
+       "potential_decks": 26548,
+       "synergy": -0.04774018486192183,
+       "lift": 0.7580549647677273,
+       "trend_zscore": 1.14230313443782
+      },
+      {
+       "name": "The Great Henge",
+       "sanitized": "the-great-henge",
+       "slug": "the-great-henge",
+       "num_decks": 3047,
+       "potential_decks": 26548,
+       "synergy": 0.020521463934373957,
+       "lift": 1.217730260269211,
+       "trend_zscore": 0.42224149147179785
+      },
+      {
+       "name": "The Earth Crystal",
+       "sanitized": "the-earth-crystal",
+       "slug": "the-earth-crystal",
+       "num_decks": 1819,
+       "potential_decks": 22265,
+       "synergy": 0.022190955361149935,
+       "lift": 1.372914761384907,
+       "trend_zscore": -0.5617036477788031
+      },
+      {
+       "name": "Chronicle of Victory",
+       "sanitized": "chronicle-of-victory",
+       "slug": "chronicle-of-victory",
+       "num_decks": 1085,
+       "potential_decks": 16072,
+       "synergy": 0.05449323142056896,
+       "lift": 5.186801717104009,
+       "trend_zscore": -0.0648000692428443
+      },
+      {
+       "name": "Banner of Kinship",
+       "sanitized": "banner-of-kinship",
+       "slug": "banner-of-kinship",
+       "num_decks": 1746,
+       "potential_decks": 26548,
+       "synergy": 0.04778288572529574,
+       "lift": 3.6568512204215513,
+       "trend_zscore": -0.8547496527786554
+      },
+      {
+       "name": "Vanquisher's Banner",
+       "sanitized": "vanquishers-banner",
+       "slug": "vanquishers-banner",
+       "num_decks": 1739,
+       "potential_decks": 26548,
+       "synergy": 0.0475043058058509,
+       "lift": 3.639173998205056,
+       "trend_zscore": -0.40742980131206125
+      }
+     ]
+    },
+    {
+     "header": "Enchantments",
+     "tag": "enchantments",
+     "cardviews": [
+      {
+       "name": "Hardened Scales",
+       "sanitized": "hardened-scales",
+       "slug": "hardened-scales",
+       "num_decks": 22447,
+       "potential_decks": 26548,
+       "synergy": 0.6605792347621444,
+       "lift": 4.5717439892319724,
+       "trend_zscore": -0.800717309792617
+      },
+      {
+       "name": "Deeproot Pilgrimage",
+       "sanitized": "deeproot-pilgrimage",
+       "slug": "deeproot-pilgrimage",
+       "num_decks": 18794,
+       "potential_decks": 26548,
+       "synergy": 0.6441971832080331,
+       "lift": 11.108528931484766,
+       "trend_zscore": 1.1109982098211684
+      },
+      {
+       "name": "Kindred Discovery",
+       "sanitized": "kindred-discovery",
+       "slug": "kindred-discovery",
+       "num_decks": 18174,
+       "potential_decks": 26548,
+       "synergy": 0.5917505964994051,
+       "lift": 7.375197594956936,
+       "trend_zscore": -0.7209160888561276
+      },
+      {
+       "name": "Branching Evolution",
+       "sanitized": "branching-evolution",
+       "slug": "branching-evolution",
+       "num_decks": 17926,
+       "potential_decks": 26548,
+       "synergy": 0.5471351058109652,
+       "lift": 5.271334006374333,
+       "trend_zscore": -1.6266855355994718
+      },
+      {
+       "name": "Reflections of Littjara",
+       "sanitized": "reflections-of-littjara",
+       "slug": "reflections-of-littjara",
+       "num_decks": 13596,
+       "potential_decks": 26548,
+       "synergy": 0.4453375889394597,
+       "lift": 7.667590273443501,
+       "trend_zscore": -3.218889114382675
+      },
+      {
+       "name": "Simic Ascendancy",
+       "sanitized": "simic-ascendancy",
+       "slug": "simic-ascendancy",
+       "num_decks": 13516,
+       "potential_decks": 26548,
+       "synergy": 0.37464585317519133,
+       "lift": 3.7860984466325496,
+       "trend_zscore": -0.9747800256428566
+      },
+      {
+       "name": "Merrow Commerce",
+       "sanitized": "merrow-commerce",
+       "slug": "merrow-commerce",
+       "num_decks": 10213,
+       "potential_decks": 26548,
+       "synergy": 0.34701808013499136,
+       "lift": 10.209283733163776,
+       "trend_zscore": 0.006161419172343563
+      },
+      {
+       "name": "Exploration",
+       "sanitized": "exploration",
+       "slug": "exploration",
+       "num_decks": 5033,
+       "potential_decks": 26548,
+       "synergy": 0.065488884243677,
+       "lift": 1.5277435398868764,
+       "trend_zscore": 0.3079720125360969
+      },
+      {
+       "name": "Rhystic Study",
+       "sanitized": "rhystic-study",
+       "slug": "rhystic-study",
+       "num_decks": 4763,
+       "potential_decks": 26548,
+       "synergy": -0.012262806769226281,
+       "lift": 0.9360224813446408,
+       "trend_zscore": 0.5027321937354403
+      },
+      {
+       "name": "Twists and Turns",
+       "sanitized": "twists-and-turns",
+       "slug": "twists-and-turns",
+       "num_decks": 4635,
+       "potential_decks": 26548,
+       "synergy": 0.15916360425063336,
+       "lift": 11.318000459995119,
+       "trend_zscore": -0.38600240566387795
+      },
+      {
+       "name": "Bred for the Hunt",
+       "sanitized": "bred-for-the-hunt",
+       "slug": "bred-for-the-hunt",
+       "num_decks": 4159,
+       "potential_decks": 26548,
+       "synergy": 0.10650895476814823,
+       "lift": 3.1237788495424077,
+       "trend_zscore": 0.7963060770432426
+      },
+      {
+       "name": "Sphere Grid",
+       "sanitized": "sphere-grid",
+       "slug": "sphere-grid",
+       "num_decks": 3490,
+       "potential_decks": 22519,
+       "synergy": 0.11169673861659753,
+       "lift": 3.5805846999684667,
+       "trend_zscore": 0.5398570815828356
+      },
+      {
+       "name": "Burgeoning",
+       "sanitized": "burgeoning",
+       "slug": "burgeoning",
+       "num_decks": 3570,
+       "potential_decks": 26548,
+       "synergy": 0.06453425032198161,
+       "lift": 1.9227198854161436,
+       "trend_zscore": -0.4673565998961934
+      },
+      {
+       "name": "Path of Discovery",
+       "sanitized": "path-of-discovery",
+       "slug": "path-of-discovery",
+       "num_decks": 3439,
+       "potential_decks": 26548,
+       "synergy": 0.11095542058013387,
+       "lift": 6.970632817038495,
+       "trend_zscore": -0.13885862539929275
+      },
+      {
+       "name": "Growing Rites of Itlimoc",
+       "sanitized": "growing-rites-of-itlimoc",
+       "slug": "growing-rites-of-itlimoc",
+       "num_decks": 3344,
+       "potential_decks": 26548,
+       "synergy": 0.07421980926497374,
+       "lift": 2.434456581571919,
+       "trend_zscore": -0.7737010616952165
+      },
+      {
+       "name": "Doubling Season",
+       "sanitized": "doubling-season",
+       "slug": "doubling-season",
+       "num_decks": 3202,
+       "potential_decks": 26548,
+       "synergy": 0.006921773914280921,
+       "lift": 1.0608829014426142,
+       "trend_zscore": 0.06878295017364301
+      },
+      {
+       "name": "Innkeeper's Talent",
+       "sanitized": "innkeepers-talent",
+       "slug": "innkeepers-talent",
+       "num_decks": 2274,
+       "potential_decks": 26548,
+       "synergy": 0.029162742512807677,
+       "lift": 1.5162147851973562,
+       "trend_zscore": -0.31799057387835705
+      },
+      {
+       "name": "Mystic Remora",
+       "sanitized": "mystic-remora",
+       "slug": "mystic-remora",
+       "num_decks": 2192,
+       "potential_decks": 26548,
+       "synergy": -0.05797919899243334,
+       "lift": 0.5874735562594373,
+       "trend_zscore": 0.6971761219330163
+      },
+      {
+       "name": "Intruder Alarm",
+       "sanitized": "intruder-alarm",
+       "slug": "intruder-alarm",
+       "num_decks": 2103,
+       "potential_decks": 26548,
+       "synergy": 0.04173491326627014,
+       "lift": 2.1135221221043747,
+       "trend_zscore": 0.5774642089074653
+      },
+      {
+       "name": "Court of Garenbrig",
+       "sanitized": "court-of-garenbrig",
+       "slug": "court-of-garenbrig",
+       "num_decks": 1975,
+       "potential_decks": 26548,
+       "synergy": 0.05454296485387147,
+       "lift": 3.7476752383525964,
+       "trend_zscore": 0.33904891714364815
+      },
+      {
+       "name": "Terrasymbiosis",
+       "sanitized": "terrasymbiosis",
+       "slug": "terrasymbiosis",
+       "num_decks": 1272,
+       "potential_decks": 20995,
+       "synergy": -0.015583590977727949,
+       "lift": 0.7954088935743552,
+       "trend_zscore": 0.10688041020553887
+      },
+      {
+       "name": "Hadana's Climb",
+       "sanitized": "hadanas-climb",
+       "slug": "hadanas-climb",
+       "num_decks": 1483,
+       "potential_decks": 26548,
+       "synergy": 0.023943624477926917,
+       "lift": 1.7501733056539994,
+       "trend_zscore": 0.6285973678183777
+      },
+      {
+       "name": "Spreading Seas",
+       "sanitized": "spreading-seas",
+       "slug": "spreading-seas",
+       "num_decks": 1334,
+       "potential_decks": 26548,
+       "synergy": 0.04397045461370768,
+       "lift": 8.003726068539628,
+       "trend_zscore": 0.5320540034608963
+      }
+     ]
+    },
+    {
+     "header": "Utility Lands",
+     "tag": "utilitylands",
+     "cardviews": [
+      {
+       "name": "Reliquary Tower",
+       "sanitized": "reliquary-tower",
+       "slug": "reliquary-tower",
+       "num_decks": 20399,
+       "potential_decks": 26548,
+       "synergy": 0.2725320373865222,
+       "lift": 1.5496262345607437,
+       "trend_zscore": -3.1992599714185874
+      },
+      {
+       "name": "Karn's Bastion",
+       "sanitized": "karns-bastion",
+       "slug": "karns-bastion",
+       "num_decks": 15836,
+       "potential_decks": 26548,
+       "synergy": 0.4885808558727395,
+       "lift": 5.527099782568341,
+       "trend_zscore": -1.917330457561328
+      },
+      {
+       "name": "Rogue's Passage",
+       "sanitized": "rogues-passage",
+       "slug": "rogues-passage",
+       "num_decks": 14886,
+       "potential_decks": 26548,
+       "synergy": 0.3241677971276454,
+       "lift": 2.3703846862694262,
+       "trend_zscore": -3.328669743967106
+      },
+      {
+       "name": "Alchemist's Refuge",
+       "sanitized": "alchemists-refuge",
+       "slug": "alchemists-refuge",
+       "num_decks": 13258,
+       "potential_decks": 26548,
+       "synergy": 0.30224298286128276,
+       "lift": 2.5330273237379193,
+       "trend_zscore": -3.0811107783832474
+      },
+      {
+       "name": "Mosswort Bridge",
+       "sanitized": "mosswort-bridge",
+       "slug": "mosswort-bridge",
+       "num_decks": 12051,
+       "potential_decks": 26548,
+       "synergy": 0.2900968396223797,
+       "lift": 2.7706574967910407,
+       "trend_zscore": -2.2186079351467107
+      },
+      {
+       "name": "Llanowar Reborn",
+       "sanitized": "llanowar-reborn",
+       "slug": "llanowar-reborn",
+       "num_decks": 8745,
+       "potential_decks": 26548,
+       "synergy": 0.2837942001990546,
+       "lift": 7.222309191606976,
+       "trend_zscore": -2.342083738475628
+      },
+      {
+       "name": "Temple of the False God",
+       "sanitized": "temple-of-the-false-god",
+       "slug": "temple-of-the-false-god",
+       "num_decks": 7246,
+       "potential_decks": 26548,
+       "synergy": 0.11975466758175699,
+       "lift": 1.7817654154259022,
+       "trend_zscore": -1.355884523808297
+      },
+      {
+       "name": "Three Tree City",
+       "sanitized": "three-tree-city",
+       "slug": "three-tree-city",
+       "num_decks": 5004,
+       "potential_decks": 26548,
+       "synergy": 0.14084985199918243,
+       "lift": 3.9566128489509738,
+       "trend_zscore": 0.9619162300539068
+      },
+      {
+       "name": "Boseiju, Who Endures",
+       "sanitized": "boseiju-who-endures",
+       "slug": "boseiju-who-endures",
+       "num_decks": 4306,
+       "potential_decks": 26548,
+       "synergy": -0.06597565364771638,
+       "lift": 0.7108517718363109,
+       "trend_zscore": 1.6326204970230687
+      },
+      {
+       "name": "Otawara, Soaring City",
+       "sanitized": "otawara-soaring-city",
+       "slug": "otawara-soaring-city",
+       "num_decks": 3870,
+       "potential_decks": 26548,
+       "synergy": -0.04592980539069841,
+       "lift": 0.7604122731604436,
+       "trend_zscore": 1.9093483777692946
+      },
+      {
+       "name": "Yavimaya, Cradle of Growth",
+       "sanitized": "yavimaya-cradle-of-growth",
+       "slug": "yavimaya-cradle-of-growth",
+       "num_decks": 3427,
+       "potential_decks": 26548,
+       "synergy": -0.07419896871766779,
+       "lift": 0.635001902844614,
+       "trend_zscore": 1.1170959296310203
+      },
+      {
+       "name": "Mistrise Village",
+       "sanitized": "mistrise-village",
+       "slug": "mistrise-village",
+       "num_decks": 1895,
+       "potential_decks": 24162,
+       "synergy": -0.026460737246260843,
+       "lift": 0.7477279133177148,
+       "trend_zscore": 0.1999475931442744
+      },
+      {
+       "name": "Mystic Sanctuary",
+       "sanitized": "mystic-sanctuary",
+       "slug": "mystic-sanctuary",
+       "num_decks": 2010,
+       "potential_decks": 26548,
+       "synergy": -0.04289968375055056,
+       "lift": 0.6383179798210621,
+       "trend_zscore": 0.18823845460947702
+      }
+     ]
+    },
+    {
+     "header": "Mana Artifacts",
+     "tag": "manaartifacts",
+     "cardviews": [
+      {
+       "name": "Sol Ring",
+       "sanitized": "sol-ring",
+       "slug": "sol-ring",
+       "num_decks": 24173,
+       "potential_decks": 26548,
+       "synergy": 0.1113060950721877,
+       "lift": 1.139266087060871,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Arcane Signet",
+       "sanitized": "arcane-signet",
+       "slug": "arcane-signet",
+       "num_decks": 21344,
+       "potential_decks": 26548,
+       "synergy": 0.17609296832898358,
+       "lift": 1.2804542923743876,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Simic Signet",
+       "sanitized": "simic-signet",
+       "slug": "simic-signet",
+       "num_decks": 11602,
+       "potential_decks": 26548,
+       "synergy": 0.1631934441291496,
+       "lift": 1.5959743380430569,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Thought Vessel",
+       "sanitized": "thought-vessel",
+       "slug": "thought-vessel",
+       "num_decks": 4787,
+       "potential_decks": 26548,
+       "synergy": -0.015572375183737053,
+       "lift": 0.9205033861187574,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Commander's Sphere",
+       "sanitized": "commanders-sphere",
+       "slug": "commanders-sphere",
+       "num_decks": 4720,
+       "potential_decks": 26548,
+       "synergy": 0.11589411053430698,
+       "lift": 2.8723685778611343,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Talisman of Curiosity",
+       "sanitized": "talisman-of-curiosity",
+       "slug": "talisman-of-curiosity",
+       "num_decks": 3766,
+       "potential_decks": 26548,
+       "synergy": -0.07295242619840822,
+       "lift": 0.6603841894492066,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Patchwork Banner",
+       "sanitized": "patchwork-banner",
+       "slug": "patchwork-banner",
+       "num_decks": 2892,
+       "potential_decks": 26548,
+       "synergy": 0.07814771746764812,
+       "lift": 3.5383314488985347,
+       "trend_zscore": 0.0
+      }
+     ]
+    },
+    {
+     "header": "Lands",
+     "tag": "lands",
+     "cardviews": [
+      {
+       "name": "Island",
+       "sanitized": "island",
+       "slug": "island",
+       "num_decks": 26390,
+       "potential_decks": 26548,
+       "synergy": 0.034753398046853956,
+       "lift": 1.036228056830712,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Forest",
+       "sanitized": "forest",
+       "slug": "forest",
+       "num_decks": 26328,
+       "potential_decks": 26548,
+       "synergy": 0.03334718193723851,
+       "lift": 1.034795875452722,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Command Tower",
+       "sanitized": "command-tower",
+       "slug": "command-tower",
+       "num_decks": 24951,
+       "potential_decks": 26548,
+       "synergy": 0.09124093418973012,
+       "lift": 1.107518875243086,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Hinterland Harbor",
+       "sanitized": "hinterland-harbor",
+       "slug": "hinterland-harbor",
+       "num_decks": 23174,
+       "potential_decks": 26548,
+       "synergy": 0.24391914376509627,
+       "lift": 1.387794760102608,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Path of Ancestry",
+       "sanitized": "path-of-ancestry",
+       "slug": "path-of-ancestry",
+       "num_decks": 19707,
+       "potential_decks": 26548,
+       "synergy": 0.5632953162490733,
+       "lift": 4.146541041917728,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Vineglimmer Snarl",
+       "sanitized": "vineglimmer-snarl",
+       "slug": "vineglimmer-snarl",
+       "num_decks": 18584,
+       "potential_decks": 26548,
+       "synergy": 0.305934964093634,
+       "lift": 1.7763268477646976,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Secluded Courtyard",
+       "sanitized": "secluded-courtyard",
+       "slug": "secluded-courtyard",
+       "num_decks": 17616,
+       "potential_decks": 26548,
+       "synergy": 0.6006495561480655,
+       "lift": 10.548783557663786,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Unclaimed Territory",
+       "sanitized": "unclaimed-territory",
+       "slug": "unclaimed-territory",
+       "num_decks": 17272,
+       "potential_decks": 26548,
+       "synergy": 0.590680662451176,
+       "lift": 10.858728702987042,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Simic Growth Chamber",
+       "sanitized": "simic-growth-chamber",
+       "slug": "simic-growth-chamber",
+       "num_decks": 14853,
+       "potential_decks": 26548,
+       "synergy": 0.12425989769732931,
+       "lift": 1.2855123282744347,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Temple of Mystery",
+       "sanitized": "temple-of-mystery",
+       "slug": "temple-of-mystery",
+       "num_decks": 14360,
+       "potential_decks": 26548,
+       "synergy": 0.18752933107913095,
+       "lift": 1.530676747011451,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Dreamroot Cascade",
+       "sanitized": "dreamroot-cascade",
+       "slug": "dreamroot-cascade",
+       "num_decks": 12425,
+       "potential_decks": 26548,
+       "synergy": -0.007519365989002158,
+       "lift": 0.9841877170957573,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Yavimaya Coast",
+       "sanitized": "yavimaya-coast",
+       "slug": "yavimaya-coast",
+       "num_decks": 11767,
+       "potential_decks": 26548,
+       "synergy": -0.08602794983420764,
+       "lift": 0.8374570392996478,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Breeding Pool",
+       "sanitized": "breeding-pool",
+       "slug": "breeding-pool",
+       "num_decks": 11683,
+       "potential_decks": 26548,
+       "synergy": -0.05483983238937262,
+       "lift": 0.8891924579425757,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Rejuvenating Springs",
+       "sanitized": "rejuvenating-springs",
+       "slug": "rejuvenating-springs",
+       "num_decks": 10535,
+       "potential_decks": 26548,
+       "synergy": -0.034510695982554185,
+       "lift": 0.9199917248434777,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Flooded Grove",
+       "sanitized": "flooded-grove",
+       "slug": "flooded-grove",
+       "num_decks": 9461,
+       "potential_decks": 26548,
+       "synergy": -0.08521647424623036,
+       "lift": 0.8070234698445089,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Myriad Landscape",
+       "sanitized": "myriad-landscape",
+       "slug": "myriad-landscape",
+       "num_decks": 9344,
+       "potential_decks": 26548,
+       "synergy": 0.16889365728532077,
+       "lift": 1.9225502023795271,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Misty Rainforest",
+       "sanitized": "misty-rainforest",
+       "slug": "misty-rainforest",
+       "num_decks": 6383,
+       "potential_decks": 26548,
+       "synergy": -0.07287889700570924,
+       "lift": 0.7673914344851559,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Cavern of Souls",
+       "sanitized": "cavern-of-souls",
+       "slug": "cavern-of-souls",
+       "num_decks": 6375,
+       "potential_decks": 26548,
+       "synergy": 0.19237042325772266,
+       "lift": 5.0278007674883565,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Willowrush Verge",
+       "sanitized": "willowrush-verge",
+       "slug": "willowrush-verge",
+       "num_decks": 5485,
+       "potential_decks": 26079,
+       "synergy": 0.017106382243572582,
+       "lift": 1.0885349734963137,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Barkchannel Pathway",
+       "sanitized": "barkchannel-pathway",
+       "slug": "barkchannel-pathway",
+       "num_decks": 5451,
+       "potential_decks": 26548,
+       "synergy": 0.00955072440043725,
+       "lift": 1.0487840690631691,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Waterlogged Grove",
+       "sanitized": "waterlogged-grove",
+       "slug": "waterlogged-grove",
+       "num_decks": 4598,
+       "potential_decks": 26548,
+       "synergy": -0.02225926491775776,
+       "lift": 0.8861156454106681,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Hedge Maze",
+       "sanitized": "hedge-maze",
+       "slug": "hedge-maze",
+       "num_decks": 4009,
+       "potential_decks": 26548,
+       "synergy": -0.04330762522581,
+       "lift": 0.7771291289696844,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Botanical Sanctum",
+       "sanitized": "botanical-sanctum",
+       "slug": "botanical-sanctum",
+       "num_decks": 4007,
+       "potential_decks": 26548,
+       "synergy": 0.015170058486071503,
+       "lift": 1.1117383656819015,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Sodden Verdure",
+       "sanitized": "sodden-verdure",
+       "slug": "sodden-verdure",
+       "num_decks": 2362,
+       "potential_decks": 16032,
+       "synergy": -0.09825606299034592,
+       "lift": 0.5999124460252594,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Eclipsed Realms",
+       "sanitized": "eclipsed-realms",
+       "slug": "eclipsed-realms",
+       "num_decks": 2298,
+       "potential_decks": 15998,
+       "synergy": 0.1295315256735759,
+       "lift": 10.1791922197446,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Exotic Orchard",
+       "sanitized": "exotic-orchard",
+       "slug": "exotic-orchard",
+       "num_decks": 3634,
+       "potential_decks": 26548,
+       "synergy": -0.1245398905257187,
+       "lift": 0.5236096201868808,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Overflowing Basin",
+       "sanitized": "overflowing-basin",
+       "slug": "overflowing-basin",
+       "num_decks": 3526,
+       "potential_decks": 26548,
+       "synergy": -0.08545594902361384,
+       "lift": 0.6084886897463152,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Thornwood Falls",
+       "sanitized": "thornwood-falls",
+       "slug": "thornwood-falls",
+       "num_decks": 2526,
+       "potential_decks": 26548,
+       "synergy": -0.059276233120174396,
+       "lift": 0.6161478391089976,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Tropical Island",
+       "sanitized": "tropical-island",
+       "slug": "tropical-island",
+       "num_decks": 2509,
+       "potential_decks": 26548,
+       "synergy": -0.05752159327178548,
+       "lift": 0.621642280276395,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Evolving Wilds",
+       "sanitized": "evolving-wilds",
+       "slug": "evolving-wilds",
+       "num_decks": 2311,
+       "potential_decks": 26548,
+       "synergy": -0.14618333892090252,
+       "lift": 0.3732310317749024,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Fabled Passage",
+       "sanitized": "fabled-passage",
+       "slug": "fabled-passage",
+       "num_decks": 2258,
+       "potential_decks": 26548,
+       "synergy": -0.10590219722104458,
+       "lift": 0.445409561457033,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Sink into Stupor",
+       "sanitized": "sink-into-stupor",
+       "slug": "sink-into-stupor",
+       "num_decks": 2225,
+       "potential_decks": 26548,
+       "synergy": -0.043295407465830854,
+       "lift": 0.6593752160268724,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Turbulent Wilderness",
+       "sanitized": "turbulent-wilderness",
+       "slug": "turbulent-wilderness",
+       "num_decks": 1047,
+       "potential_decks": 12654,
+       "synergy": -0.07518810069872661,
+       "lift": 0.5239112110353847,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Tangled Islet",
+       "sanitized": "tangled-islet",
+       "slug": "tangled-islet",
+       "num_decks": 1861,
+       "potential_decks": 26548,
+       "synergy": -0.07664086261833991,
+       "lift": 0.47771089513205767,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Bala Ged Recovery",
+       "sanitized": "bala-ged-recovery",
+       "slug": "bala-ged-recovery",
+       "num_decks": 1710,
+       "potential_decks": 26548,
+       "synergy": -0.0322550100610403,
+       "lift": 0.6663273963700135,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Glasspool Mimic",
+       "sanitized": "glasspool-mimic",
+       "slug": "glasspool-mimic",
+       "num_decks": 1472,
+       "potential_decks": 26548,
+       "synergy": 0.011149371727044582,
+       "lift": 1.2516937838327276,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Prismatic Vista",
+       "sanitized": "prismatic-vista",
+       "slug": "prismatic-vista",
+       "num_decks": 1390,
+       "potential_decks": 26548,
+       "synergy": -0.017558803408915913,
+       "lift": 0.7488614425516125,
+       "trend_zscore": 0.0
+      },
+      {
+       "name": "Terramorphic Expanse",
+       "sanitized": "terramorphic-expanse",
+       "slug": "terramorphic-expanse",
+       "num_decks": 1389,
+       "potential_decks": 26548,
+       "synergy": -0.14659546980500557,
+       "lift": 0.2630275055916646,
+       "trend_zscore": 0.0
+      }
+     ]
+    }
+   ],
+   "card": {
+    "name": "Hakbal of the Surging Soul",
+    "num_decks": 26548,
+    "sanitized": "hakbal-of-the-surging-soul"
+   }
+  }
+ }
+}

@@ -119,7 +119,7 @@ def test_heuristic_recommends_high_synergy_first():
     """Cards in EDHREC's high-synergy bucket should rank above pure top-cards."""
     deck = {"Sol Ring", "Old Card"}
     page = _fake_edhrec_page(
-        top=[("Common Staple", 80.0), ("Some Other", 60.0)],
+        top=[("Common Staple", 55.0), ("Some Other", 45.0)],
         synergy=[("Synergy Card", 50.0, 40.0)],
     )
     recs = _heuristic_swap_recommendations(deck, page, add_limit=3)
@@ -133,7 +133,7 @@ def test_heuristic_floats_trending_card_up_and_annotates():
     equally-ranked non-trending candidate, and say so in its reason."""
     deck = {"Sol Ring"}
     page = _fake_edhrec_page(
-        top=[("Stale Staple", 80.0), ("Hot New Pick", 70.0)],
+        top=[("Stale Staple", 55.0), ("Hot New Pick", 50.0)],
         synergy=[],
     )
     # Default order would be Stale Staple first (higher inclusion / earlier).
@@ -668,9 +668,9 @@ def test_heuristic_reranks_by_diagnosis_priority(monkeypatch):
     deck = {"X"}
     page = _fake_edhrec_page(
         top=[
-            ("Cultivate", 60.0),       # ramp
-            ("Craterhoof Behemoth", 50.0),  # finisher
-            ("Brainstorm", 70.0),      # draw
+            ("Cultivate", 50.0),       # ramp
+            ("Craterhoof Behemoth", 40.0),  # finisher
+            ("Brainstorm", 55.0),      # draw
         ],
         synergy=[],
     )
@@ -749,7 +749,7 @@ def test_heuristic_respects_add_and_cut_limits():
     # limit applies as before.
     deck = {f"Off-{i}" for i in range(20)}
     page = _fake_edhrec_page(
-        top=[(f"Top-{i}", 80.0) for i in range(55)],
+        top=[(f"Top-{i}", 50.0) for i in range(55)],
         synergy=[],
     )
     recs = _heuristic_swap_recommendations(deck, page, add_limit=3, cut_limit=4)
@@ -801,7 +801,7 @@ def test_heuristic_add_limit_does_not_trim_supplemental_buckets():
     # cap by themselves).
     page = CommanderPage(
         commander_name="Test", slug="test", fetched_at="2026-05-15",
-        top_cards=[CardEntry(name=f"Top {i}", inclusion_pct=70.0)
+        top_cards=[CardEntry(name=f"Top {i}", inclusion_pct=50.0)
                    for i in range(5)],
         high_synergy_cards=[], new_cards=[],
     )

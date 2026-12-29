@@ -383,6 +383,19 @@ def _heuristic_swap_recommendations(
             candidates_for_add.append(c)
             candidate_bucket[c.name.lower()] = "top_cards"
             seen.add(c.name.lower())
+    # Owner rule (2026-12-29): a card in 60%+ of this commander's decks
+    # is always a candidate, wherever EDHREC lists it. ``top_cards`` holds
+    # only the first handful; the rest sit in the per-type sections
+    # (Creatures, Enchantments, ...), which were never read for adds.
+    from .popular_missing import is_popular
+    from .staples import is_basic_land
+    for section_entries in (edhrec_page.category_lists or {}).values():
+        for c in section_entries:
+            if (is_popular(c.inclusion_pct) and c.name.lower() not in seen
+                    and not is_basic_land(c.name)):
+                candidates_for_add.append(c)
+                candidate_bucket[c.name.lower()] = "popular_cards"
+                seen.add(c.name.lower())
     # Average-deck candidates BEFORE new_cards: average_deck is a
     # coherent sample build for this commander at this bracket —
     # every card was deliberately included, the strongest possible
@@ -579,7 +592,7 @@ def _heuristic_swap_recommendations(
     #
     # This split lets users browse the full archetype pool while
     # keeping the "Cards to add" header sensibly short.
-    _CORE_BUCKETS = {"high_synergy", "top_cards", "new_cards"}
+    _CORE_BUCKETS = {"high_synergy", "top_cards", "new_cards", "popular_cards"}
     core_recs = [
         r for r in add_recs
         if candidate_bucket.get(r.card.lower(), "") in _CORE_BUCKETS
@@ -588,7 +601,22 @@ def _heuristic_swap_recommendations(
         r for r in add_recs
         if candidate_bucket.get(r.card.lower(), "") not in _CORE_BUCKETS
     ]
-    recs.extend(core_recs[:add_limit])
+    # Owner rule (2026-12-29): a card in 60%+ of this commander's decks
+    # is "highly considered". Those lead the core list, most played
+    # first, and ``add_limit`` never trims one (see ``popular_missing``).
+    # They are extra to the limit, so they cannot crowd out the synergy
+    # and trending picks the limit was sized for.
+    popular_recs = sorted(
+        (r for r in core_recs if is_popular(r.evidence.get("inclusion_pct"))),
+        key=lambda r: (-r.evidence["inclusion_pct"], r.card),
+    )
+    for r in popular_recs:
+        r.evidence["popular"] = True
+        r.reason += " - popular: most decks for this commander run it"
+    popular_ids = {id(r) for r in popular_recs}
+    other_core = [r for r in core_recs if id(r) not in popular_ids]
+    recs.extend(popular_recs)
+    recs.extend(other_core[:add_limit])
     recs.extend(supplemental_recs)
 
     # Cuts — cards in deck not present anywhere on EDHREC's page
