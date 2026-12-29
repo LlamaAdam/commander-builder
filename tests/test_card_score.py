@@ -1120,7 +1120,9 @@ def _advisor_page() -> CommanderPage:
         fetched_at="2026-07-24T00:00:00",
         top_cards=[
             CardEntry(name="Worn Powerstone", inclusion_pct=35.0),
-            CardEntry(name="Sol Ring", inclusion_pct=71.0),
+            # Below the 60% popular line on purpose: these tests are about
+            # score ordering, and a 60%+ Sol Ring is now a leading add.
+            CardEntry(name="Sol Ring", inclusion_pct=55.0),
             CardEntry(name="Divination", inclusion_pct=40.0),
         ],
         high_synergy_cards=[

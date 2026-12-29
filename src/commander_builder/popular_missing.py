@@ -117,6 +117,43 @@ def find_popular_missing(
     ]
 
 
+def popular_add_recommendations(
+    deck_cards: Iterable[str],
+    edhrec_page: Optional[CommanderPage],
+    existing_adds: Iterable[str] = (),
+) -> list:
+    """Add recommendations for every popular missing card that
+    ``existing_adds`` does not already cover.
+
+    The backstop that makes the owner rule hold for every advice source:
+    the Claude analyst and the bracket-peers source build their own add
+    lists and can leave a 60%+ card out (bracket-peers skips universal
+    staples outright). Returned in most-played-first order, shaped like
+    the heuristic's own popular adds.
+    """
+    from ._advisor_models import SwapRecommendation
+    return [
+        SwapRecommendation(
+            card=entry["card"],
+            action="add",
+            reason=(f"EDHREC popular_cards: in {entry['inclusion_pct']:.0f}% "
+                    f"of decks - popular: most decks for this commander "
+                    f"run it"),
+            evidence={
+                "inclusion_pct": entry["inclusion_pct"],
+                "synergy_pct": entry["synergy_pct"],
+                "source": "edhrec.popular_cards",
+                "role": entry["role"],
+                "trending": False,
+                "popular": True,
+            },
+        )
+        for entry in find_popular_missing(
+            deck_cards, edhrec_page, recommended_adds=existing_adds)
+        if not entry["in_recommendations"]
+    ]
+
+
 def explain_passed_over(
     entries: list[dict],
     skipped_for_saturation: Iterable[dict] = (),
@@ -124,9 +161,10 @@ def explain_passed_over(
 ) -> list[dict]:
     """Copies of ``entries`` with ``why_not_recommended`` filled in for
     each card the advisor did not also recommend, where the reason is
-    known: the role-saturation guard, owned-only mode, or the standing
-    rule that universal staples are never auto-added."""
-    from .staples import is_universal_staple
+    known: the role-saturation guard or owned-only mode. (Since
+    2026-12-29 neither the saturation guard nor the universal-staple skip
+    drops a popular card, so the usual reason left is owned-only mode or
+    the card being outside the commander's colours.)"""
     saturated = {match_key(s.get("card", "")): s for s in skipped_for_saturation}
     unowned = {match_key(s.get("card", "")) for s in skipped_for_ownership}
     out: list[dict] = []
@@ -140,8 +178,6 @@ def explain_passed_over(
                        f"{skip.get('role')} cards")
             elif key in unowned:
                 why = "not owned (owned-only mode)"
-            elif is_universal_staple(entry["card"]):
-                why = "universal staple, left to you"
         out.append({**entry, "why_not_recommended": why})
     return out
 

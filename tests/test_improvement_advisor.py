@@ -512,10 +512,11 @@ def test_heuristic_protects_universal_staples_from_cuts():
 
 
 def test_heuristic_skips_universal_staples_from_adds(monkeypatch):
-    """Sol Ring etc. should never appear as adds even if they're top of EDHREC."""
+    """Sol Ring etc. are not offered as adds below the 60% popular line
+    (at 60%+ they are: see test_popular_missing)."""
     deck = {"Some Card"}  # deck does NOT include Sol Ring
     page = _fake_edhrec_page(
-        top=[("Sol Ring", 99.0), ("Arcane Signet", 95.0), ("Cyclonic Rift", 80.0)],
+        top=[("Sol Ring", 55.0), ("Arcane Signet", 50.0), ("Cyclonic Rift", 45.0)],
         synergy=[],
     )
     # Avoid network calls in role lookup
@@ -2152,9 +2153,9 @@ def test_advise_heuristic_drops_redundant_ramp_adds(tmp_path, monkeypatch):
     # EDHREC offers two more ramp candidates and one wipe.
     fake_page = _fake_edhrec_page(
         top=[
-            ("Cultivate", 90.0),
-            ("Rampant Growth", 85.0),
-            ("Cyclonic Rift", 70.0),
+            ("Cultivate", 55.0),
+            ("Rampant Growth", 50.0),
+            ("Cyclonic Rift", 45.0),
         ],
         synergy=[],
     )

@@ -449,10 +449,11 @@ def _heuristic_swap_recommendations(
     for c in candidates_for_add:
         if match_key(c.name) in deck_card_keys:
             continue
-        # Skip universal staples — they're noise in the must-add
-        # list. Every deck already has Sol Ring; if it doesn't,
-        # that's an intentional choice.
-        if is_universal_staple(c.name):
+        # Skip universal staples - they're noise in the must-add list.
+        # NOT when 60%+ of this commander's decks run the card (owner,
+        # 2026-12-29: leaving Arcane Signet at 80% unrecommended was a
+        # grading error, not a judgement call the tool should make).
+        if is_universal_staple(c.name) and not is_popular(c.inclusion_pct):
             continue
         # Pull the bucket we recorded when this candidate was
         # added — preserves the new_cards distinction (which the
