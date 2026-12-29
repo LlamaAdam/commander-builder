@@ -18,6 +18,7 @@ from commander_builder.improvement_advisor import _format_report_text
 from commander_builder.popular_missing import (
     POPULAR_INCLUSION_PCT,
     explain_passed_over,
+    popular_add_recommendations,
     find_popular_missing,
     format_popular_missing,
     is_popular,
@@ -73,7 +74,6 @@ def test_lists_every_card_at_sixty_percent_or_more_most_played_first(krenko):
 
 
 def test_a_missing_universal_staple_is_still_mentioned(krenko):
-    # The add list skips Sol Ring as noise; the popular list must not.
     assert heuristic.is_universal_staple("Sol Ring")
     assert "Sol Ring" in [e["card"] for e in find_popular_missing(set(), krenko)]
 
@@ -114,9 +114,10 @@ def test_heuristic_puts_popular_cards_first_and_never_trims_them(krenko):
         deck_cards=set(), edhrec_page=krenko, add_limit=2, cut_limit=0)
     adds = [r for r in recs if r.action == "add"]
     popular = [r.card for r in adds if r.evidence.get("popular")]
-    # Eight of the nine: Sol Ring is a universal staple the add list skips.
+    # All nine, Sol Ring included: a popular universal staple is no
+    # longer skipped.
     assert popular == [
-        "Goblin Warchief", "Skirk Prospector", "Impact Tremors",
+        "Goblin Warchief", "Skirk Prospector", "Sol Ring", "Impact Tremors",
         "Goblin Matron", "Goblin Chieftain", "Goblin Bombardment",
         "Brightstone Ritual", "Pashalik Mons",
     ]
@@ -189,6 +190,42 @@ def test_passed_over_cards_say_why(krenko):
     assert explained["Goblin Warchief"] is None            # it is recommended
     assert explained["Skirk Prospector"] == "deck already has 13 ramp cards"
     assert explained["Goblin Matron"] == "not owned (owned-only mode)"
-    assert explained["Sol Ring"] == "universal staple, left to you"
+    assert explained["Sol Ring"] is None                   # reason unknown
     assert explained["Impact Tremors"] is None             # reason unknown
     assert "why_not_recommended" not in entries[0]         # input untouched
+
+
+def test_popular_universal_staple_is_recommended_not_just_mentioned(hakbal):
+    # The owner's example: Arcane Signet, in 80% of Hakbal decks.
+    assert heuristic.is_universal_staple("Arcane Signet")
+    recs = heuristic._heuristic_swap_recommendations(
+        deck_cards={"Sol Ring"}, edhrec_page=hakbal, cut_limit=0)
+    signet = next(r for r in recs if r.card == "Arcane Signet")
+    assert signet.action == "add" and signet.evidence["popular"] is True
+    assert "80% of decks" in signet.reason
+
+
+def test_saturation_guard_keeps_a_popular_add(hakbal):
+    from commander_builder._advisor_filters import _filter_for_saturation
+    from commander_builder.staples import ROLE_SATURATION_THRESHOLDS
+    recs = heuristic._heuristic_swap_recommendations(
+        deck_cards=set(), edhrec_page=hakbal, cut_limit=0)
+    full = {role: limit + 5 for role, limit in ROLE_SATURATION_THRESHOLDS.items()}
+    kept, skipped = _filter_for_saturation(recs, full)
+    kept_names = {r.card for r in kept}
+    popular = {r.card for r in recs if r.evidence.get("popular")}
+    assert popular and popular <= kept_names
+    assert not any(s["card"] in popular for s in skipped)
+
+
+def test_backstop_adds_cover_what_another_source_left_out(hakbal):
+    extra = popular_add_recommendations(
+        {"Sol Ring"}, hakbal, existing_adds=["Kindred Discovery"])
+    names = [r.card for r in extra]
+    assert "Arcane Signet" in names and "Seafloor Oracle" in names
+    assert "Kindred Discovery" not in names and "Sol Ring" not in names
+    assert "Island" not in names
+    assert all(r.action == "add" and r.evidence["popular"] for r in extra)
+    shares = [r.evidence["inclusion_pct"] for r in extra]
+    assert shares == sorted(shares, reverse=True)
+    assert popular_add_recommendations({"Sol Ring"}, None) == []

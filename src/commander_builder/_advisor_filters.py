@@ -80,6 +80,13 @@ def _filter_for_saturation(
             continue
         role = (rec.evidence or {}).get("role", "other") or "other"
         deck_count = int(role_counts.get(role, 0))
+        # A card in 60%+ of this commander's decks is never dropped as
+        # "one too many" of its role (owner rule, 2026-12-29): the role
+        # count says the deck has enough draw, not that it has the draw
+        # most decks for this commander chose.
+        if (rec.evidence or {}).get("popular"):
+            kept.append(rec)
+            continue
         if is_role_saturated(role, deck_count):
             threshold = ROLE_SATURATION_THRESHOLDS.get(role, 0)
             skipped.append({

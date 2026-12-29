@@ -16,7 +16,7 @@ it.
   each card at 60%+ inclusion on the EDHREC commander page that is not in
   the deck, most played first, with its share, role, a Game Changer flag
   and whether the advisor also recommends it (with the reason when it
-  does not: role already full, not owned, universal staple). Basic lands
+  does not: role already full, not owned). Basic lands
   are left out.
   Nothing shortens the list: not the add limit, the role-saturation
   guard, the universal-staple skip (a deck without Sol Ring is told so)
@@ -29,6 +29,16 @@ it.
   the evidence, and the add limit no longer trims them.
   They are extra to the limit, so synergy and trending picks keep their
   slots.
+
+Follow-up the same day (owner: Arcane Signet at 80% going unrecommended
+is a grading error). A 60%+ card is now always RECOMMENDED, not only
+listed:
+
+- the universal-staple skip no longer applies to a 60%+ card;
+- the role-saturation guard no longer drops one;
+- every advice source (heuristic, Claude, bracket peers) gets the 60%+
+  cards it left out, placed first. Owned-only mode and the colour
+  identity check still apply.
 
 ### 2026-12-28 - double-faced cards were missing from every sim
 

@@ -871,6 +871,20 @@ def _advise_steps(
             deck_text=deck_text,
         )
 
+    # Owner rule (2026-12-29): every card in 60%+ of this commander's
+    # decks that the deck lacks IS recommended, whichever source built
+    # the list above. Placed first; the later ownership and colour
+    # filters still apply to them.
+    try:
+        from .popular_missing import popular_add_recommendations
+        recs = popular_add_recommendations(
+            main_cards, _fetch_edhrec_lazy(),
+            existing_adds=[r.card for r in recs if r.action == "add"],
+        ) + list(recs)
+    except Exception as exc:  # noqa: BLE001 - never fail the audit on this
+        print(f"WARN: popular-card adds skipped "
+              f"({type(exc).__name__}: {exc}).", flush=True)
+
     yield AdvicePhase("primary", {
         "recommendations": [asdict(r) for r in recs],
         "requested_source": source,
