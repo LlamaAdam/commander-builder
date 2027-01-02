@@ -317,7 +317,7 @@ def test_premade_destination_strips_role_tags(tmp_path):
     assert path.name == "[PREMADE] Sneaky [B2].dck"
 
 
-# --- paste blob warning (the blob itself is unchanged) --------------------
+# --- paste blob: commander and main deck only (2027-01-01) ----------------
 
 def _dck_with_extras(tmp_path) -> Path:
     deck = next(d for d in _decks()
@@ -332,20 +332,26 @@ def _dck_with_extras(tmp_path) -> Path:
     return path
 
 
-def test_push_warns_when_the_deck_has_sideboard_or_considering_cards(
+def test_push_leaves_out_sideboard_and_considering_cards_and_says_so(
         tmp_path, capsys):
     path = _dck_with_extras(tmp_path)
+    sections = moxfield_push.parse_dck_lines(path)
+    deck_lines = len(sections["commander"]) + len(sections["main"])
 
     blob = moxfield_push.prepare_push(
         path, copy_to_clipboard=False, print_to_stdout=True)
 
     captured = capsys.readouterr()
-    assert "WARNING" in captured.err
+    assert "Left out of the paste text" in captured.err
     assert "2 sideboard line(s)" in captured.err
     assert "1 considering line(s)" in captured.err
     assert captured.err.isascii()
-    assert "WARNING" not in captured.out  # the blob stays paste-clean
+    assert "Left out" not in captured.out  # the blob stays paste-clean
     assert blob == moxfield_push.dck_to_textarea(path)
+    # Only the commander(s) and the main deck are in the blob.
+    assert len(blob.splitlines()) == deck_lines
+    assert moxfield_push.non_deck_section_counts(path) == {
+        "sideboard": 2, "considering": 1}
 
 
 def test_push_prints_no_warning_for_a_plain_deck(tmp_path, capsys):

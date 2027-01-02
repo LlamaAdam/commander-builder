@@ -1135,3 +1135,84 @@ def test_single_feature_ols_drops_unavailable_values():
     res = ma.single_feature_ols(samples, "f")
     assert res["n"] == 7
     assert abs(res["slope"] - 2.0) < 1e-6 and res["r2"] > 0.99
+
+
+# --------------------------------------------------------------------------- #
+# 2027-01-01: measurement era 6. A soak row is classified by when its sim
+# ran; pooling comparable rows with older ones is named, and can be
+# filtered out on request.
+# --------------------------------------------------------------------------- #
+def _dated(ts, a="D.dck", b="D v2.dck"):
+    row = _row(a, b, 40, 10, 14)
+    return row if ts is None else {**row, "ts": ts}
+
+
+def test_row_era_follows_the_sim_timestamp():
+    assert ma.row_era(_dated("2026-12-30T10:00:00")) == 5
+    assert ma.row_era(_dated("2027-01-01T00:00:00")) == 6
+    assert ma.row_era(_dated(None)) is None
+    assert ma.is_comparable_era_row(_dated("2027-03-01T00:00:00"))
+    assert not ma.is_comparable_era_row(_dated("2026-12-30T10:00:00"))
+    assert not ma.is_comparable_era_row(_dated(None))
+
+
+def test_era_summary_is_silent_when_the_rows_are_on_one_side():
+    old = ma.row_era_summary([_dated("2026-12-01T00:00:00"), _dated(None)])
+    assert old["notes"] == [] and old["comparable_rows"] == 0
+    assert old["by_era"] == {"4": 1, "undated": 1}
+    new = ma.row_era_summary([_dated("2027-01-05T00:00:00")])
+    assert new["notes"] == [] and new["comparable_rows"] == 1
+    assert new["comparable_era"] == 6
+
+
+def test_era_summary_names_a_pool_that_mixes_eras():
+    summary = ma.row_era_summary([
+        _dated("2026-12-30T00:00:00"), _dated("2027-01-05T00:00:00"),
+        _dated("2027-01-06T00:00:00")])
+    assert summary["comparable_rows"] == 2 and summary["other_rows"] == 1
+    (note,) = summary["notes"]
+    assert "2 row(s) of measurement era 6" in note
+    assert "1 older or undated row(s)" in note
+    assert "--comparable-era-only" in note
+    assert note.isascii()
+
+
+def _era_inbox(tmp_path):
+    import json
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    rows = [
+        _dated("2026-12-30T10:00:00", "[USER] Gone [B3].dck",
+               "[USER] Gone v2 [B3].dck"),
+        _dated("2027-01-05T10:00:00", "[USER] Gone [B3].dck",
+               "[USER] Gone v2 [B3].dck"),
+    ]
+    (inbox / "x_throughput.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    decks = tmp_path / "decks"
+    decks.mkdir()
+    return inbox, decks
+
+
+def test_main_reports_mixed_eras_and_pools_by_default(tmp_path, capsys):
+    import json
+    inbox, decks = _era_inbox(tmp_path)
+    rc = ma.main(["--inbox", str(inbox), "--decks", str(decks), "--json"])
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["measurement_eras"]["by_era"] == {"5": 1, "6": 1}
+    assert report["measurement_eras"]["notes"]
+    assert "era_filter" not in report
+    assert report["missing_deck_rows_dropped"] == 2      # both rows pooled
+
+
+def test_main_comparable_era_only_leaves_the_older_rows_out(tmp_path, capsys):
+    import json
+    inbox, decks = _era_inbox(tmp_path)
+    rc = ma.main(["--inbox", str(inbox), "--decks", str(decks), "--json",
+                  "--comparable-era-only"])
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["era_filter"] == {"comparable_era": 6, "dropped_rows": 1}
+    assert "measurement_eras" not in report              # nothing mixed now
+    assert report["missing_deck_rows_dropped"] == 1      # only the era-6 row

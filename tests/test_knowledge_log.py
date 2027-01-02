@@ -943,12 +943,117 @@ def test_played_only_rows_get_their_own_era_and_stored_stamps_stay(db):
     assert eras == [4, 5, 4]
 
 
+# --- Era 6 (owner decision 2027-01-01): seat-position results -------------
+
+def test_era_6_starts_on_2027_01_01_and_is_the_comparable_era():
+    from commander_builder import knowledge_log as kl
+    assert kl.measurement_era_for("2026-12-31T23:59:59+00:00") == 5
+    assert kl.measurement_era_for("2027-01-01T00:00:00+00:00") == 6
+    assert kl.measurement_era_for("2027-06-01T00:00:00+00:00") == 6
+    assert kl.CURRENT_MEASUREMENT_ERA == 6
+    assert kl.MIN_COMPARABLE_VERDICT_ERA == 6
+    text = kl.MEASUREMENT_ERAS[6]
+    assert "2027-01-01" in text
+    for changed in ("SEAT POSITION", "40 life", "crashes inside Forge",
+                    "true draws"):
+        assert changed in text
+    assert text.isascii()
+
+
+def test_era_6_bump_never_rewrites_a_stored_stamp(db):
+    """Old rows stay stored with the stamp they were written under: a row
+    stamped 5 on a date that now reads as era 6 keeps 5, and no row is
+    lost by re-running the migration."""
+    from commander_builder.knowledge_log import (
+        Iteration, all_iterations, get_iteration, init_db, record_iteration,
+    )
+    old = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-12-30T10:00:00+00:00"), db_path=db)
+    new = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2027-01-02T10:00:00+00:00"), db_path=db)
+    stored = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3, measurement_era=5,
+        created_at="2027-01-01T08:00:00+00:00"), db_path=db)
+    init_db(db)
+    eras = [get_iteration(i, db_path=db).measurement_era
+            for i in (old, new, stored)]
+    assert eras == [5, 6, 5]
+    assert len(all_iterations(db_path=db)) == 3
+
+
+@pytest.mark.parametrize("mode", ["credit", "no_timeout_wins"])
+def test_credit_scored_row_is_not_stamped_the_comparable_era(
+    db, monkeypatch, mode,
+):
+    """A run scored with credited wins is stamped CREDIT_SCORED_ERA (4),
+    never the comparable era; the default mode stamps the comparable
+    era."""
+    from commander_builder import knowledge_log as kl
+    plain = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", mode)
+    credited = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    assert kl.get_iteration(plain, db_path=db).measurement_era == 6
+    row = kl.get_iteration(credited, db_path=db)
+    assert row.measurement_era == kl.CREDIT_SCORED_ERA == 4
+    assert row.measurement_era < kl.MIN_COMPARABLE_VERDICT_ERA
+
+
+def test_unreadable_scoring_mode_never_reaches_the_comparable_era(
+    db, monkeypatch,
+):
+    from commander_builder import knowledge_log as kl
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "bogus")
+    iid = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    assert kl.get_iteration(iid, db_path=db).measurement_era == 4
+
+
+def test_credit_scoring_leaves_an_older_dated_row_on_its_own_era(
+    db, monkeypatch,
+):
+    """Only the comparable era is withheld; a backdated row keeps the
+    era of its date."""
+    from commander_builder import knowledge_log as kl
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "credit")
+    iid = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-08-01T00:00:00+00:00"), db_path=db)
+    assert kl.get_iteration(iid, db_path=db).measurement_era == 3
+
+
+def test_folding_a_credit_scored_sim_moves_the_stamp_off_the_comparable_era(
+    db, monkeypatch,
+):
+    """A pending row is stamped before anything is measured. When the sim
+    folded into it is credit-scored the stamp drops to CREDIT_SCORED_ERA;
+    a played-only fold leaves it alone, and so does any older stamp."""
+    from commander_builder import knowledge_log as kl
+    a = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    b = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    c = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3, measurement_era=3),
+        db_path=db)
+    kl.update_iteration_sim(a, "kept", sim_report={"games": 40}, db_path=db)
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "credit")
+    kl.update_iteration_sim(b, "kept", sim_report={"games": 40}, db_path=db)
+    kl.update_iteration_sim(c, "kept", sim_report={"games": 40}, db_path=db)
+    eras = [kl.get_iteration(i, db_path=db).measurement_era
+            for i in (a, b, c)]
+    assert eras == [6, 4, 3]
+
+
 def test_measurement_eras_mapping_documents_every_stamped_value():
     from commander_builder.knowledge_log import (
         CURRENT_MEASUREMENT_ERA,
         MEASUREMENT_ERAS,
     )
-    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4, 5}
+    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4, 5, 6}
     assert CURRENT_MEASUREMENT_ERA in MEASUREMENT_ERAS
     assert all(v.strip() for v in MEASUREMENT_ERAS.values())
 
@@ -1224,12 +1329,31 @@ def test_fp013_gate_reports_era_3_as_relabelable_not_counted(db):
 
 
 def test_fp013_gate_counts_current_era(db):
-    _era_row(db, 4)
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+    _era_row(db, MIN_COMPARABLE_VERDICT_ERA)
     progress = _gate_progress(db_path=db)
     assert progress["count"] == 1
-    assert progress["min_era"] == 4
+    assert progress["min_era"] == MIN_COMPARABLE_VERDICT_ERA == 6
     assert progress["relabelable"] == 0
     assert progress["excluded_by_era"] == 0
+
+
+def test_fp013_training_floor_is_the_comparable_era():
+    """Owner decision 2027-01-01: the training floor is derived from the
+    comparable verdict era, so it cannot lag behind it again."""
+    from commander_builder import knowledge_log as kl
+    assert kl.FP013_MIN_TRAINING_ERA == kl.MIN_COMPARABLE_VERDICT_ERA
+
+
+@pytest.mark.parametrize("era", [4, 5])
+def test_fp013_gate_excludes_eras_below_the_comparable_one(db, era):
+    """Eras 4 and 5 counted game results differently from era 6 (see
+    MEASUREMENT_ERAS[6]); they stay stored and leave the gate count."""
+    _era_row(db, era)
+    progress = _gate_progress(db_path=db)
+    assert progress["count"] == 0
+    assert progress["excluded_by_era"] == 1
+    assert progress["relabelable"] == 0
 
 
 def test_fp013_gate_unstamped_row_fails_closed(db):

@@ -13,11 +13,17 @@ Usage
 -----
 
     python scripts/install_git_hooks.py
+    python scripts/install_git_hooks.py --force
 
-Idempotent: re-running with the hook already installed changes nothing.
-An existing ``pre-commit`` hook that is not this one is never lost: if it
-already runs the scanner it is left alone, otherwise it is copied to
-``pre-commit.bak-<timestamp>`` before being replaced. ``--uninstall``
+Idempotent: re-running with the hook already installed changes nothing,
+and an older hook this installer wrote is updated in place (the old text
+is kept as ``pre-commit.bak-<timestamp>``).
+
+A DIFFERENT ``pre-commit`` hook is never replaced silently (owner
+decision, 2027-01-01). If it already runs the scanner it is left alone
+and the installer exits 0. Otherwise the installer REFUSES: it prints
+what it found, changes nothing and exits 1. ``--force`` replaces such a
+hook after copying it to ``pre-commit.bak-<timestamp>``. ``--uninstall``
 removes only a hook this installer wrote.
 
 The framework alternative
@@ -120,7 +126,11 @@ def _backup_path(target: Path) -> Path:
     return candidate
 
 
-def install() -> int:
+#: Exit code when a different hook is in the way and --force was not given.
+EXIT_REFUSED = 1
+
+
+def install(force: bool = False) -> int:
     hooks = _hooks_dir()
     hooks.mkdir(parents=True, exist_ok=True)
     target = hooks / "pre-commit"
@@ -129,7 +139,8 @@ def install() -> int:
         if existing == HOOK_BODY:
             print(f"Pre-commit hook already installed at: {target}")
             return 0
-        if _OURS_MARKER not in existing and _SCANNER_CALL in existing:
+        ours = _OURS_MARKER in existing
+        if not ours and _SCANNER_CALL in existing and not force:
             # Someone else's hook (for example the tracked
             # setup/hooks/pre-commit reached through core.hooksPath)
             # that already runs the scanner: nothing to add.
@@ -138,10 +149,25 @@ def install() -> int:
                 f"left unchanged: {target}"
             )
             return 0
+        if not ours and not force:
+            # A different hook: refuse (owner decision, 2027-01-01).
+            # Replacing it would stop whatever it checks from running.
+            print(
+                f"REFUSED: a different pre-commit hook already exists at: "
+                f"{target}\n"
+                "  It was not written by this installer and does not run "
+                "the secret scan. Nothing was changed.\n"
+                "  Either add this line to that hook yourself:\n"
+                "      python scripts/pre_commit_secret_scan.py --staged\n"
+                "  or re-run with --force to replace it (the old hook is "
+                "kept beside it as pre-commit.bak-<timestamp>).",
+                file=sys.stderr,
+            )
+            return EXIT_REFUSED
         backup = _backup_path(target)
         shutil.copy2(target, backup)
         print(f"Existing pre-commit hook backed up to: {backup}")
-        if _OURS_MARKER not in existing:
+        if not ours:
             print(
                 "  It was not written by this installer and is no longer "
                 "run. To keep its checks, merge its commands into the new "
@@ -181,11 +207,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Remove the pre-commit hook instead of installing it.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace a different pre-commit hook that is already there "
+             "(it is backed up as pre-commit.bak-<timestamp> first). "
+             "Without this the installer refuses and exits 1.",
+    )
     args = parser.parse_args(argv)
 
     if args.uninstall:
         return uninstall()
-    return install()
+    return install(force=args.force)
 
 
 if __name__ == "__main__":

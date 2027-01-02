@@ -110,17 +110,51 @@ def test_validate_bracket_range():
 
 
 def test_validate_string_key():
-    norm, errors = config_store.validate_update({"moxfield_user": "Alice"})
-    assert not errors and norm["moxfield_user"] == "Alice"
+    norm, errors = config_store.validate_update({"model": "claude"})
+    assert not errors and norm["model"] == "claude"
+
+
+# --- the removed "Moxfield user" setting (owner decision 2027-01-01) ------
+
+def test_moxfield_user_is_no_longer_a_setting():
+    assert "moxfield_user" not in config_store.ALLOWED_KEYS
+    assert "moxfield_user" in config_store.RETIRED_KEYS
+
+
+def test_an_update_that_still_sends_moxfield_user_is_accepted_and_ignored():
+    """A page cached from before the removal still sends the key: the
+    save must go through, with nothing stored under it."""
+    norm, errors = config_store.validate_update(
+        {"moxfield_user": "Alice", "model": "claude"})
+    assert not errors
+    assert norm == {"model": "claude"}
+
+
+def test_a_config_file_that_still_has_moxfield_user_loads_untouched(cfg_file):
+    """The old key is ignored on load and the file is not rewritten just
+    to drop it."""
+    import json
+    cfg_file.write_text(
+        json.dumps({"moxfield_user": "Bob", "model": "claude",
+                    "default_bracket": 4}),
+        encoding="utf-8",
+    )
+    before = cfg_file.read_bytes()
+    assert config_store.config_problem() is None
+    assert config_store.load_config() == {
+        "model": "claude", "default_bracket": 4}
+    assert "moxfield_user" not in config_store.redact_config(
+        config_store.load_config())
+    assert cfg_file.read_bytes() == before
 
 
 # --- apply_update merge semantics -----------------------------------------
 
 def test_apply_update_sets_and_clears(cfg_file):
-    config_store.apply_update({"model": "claude", "moxfield_user": "Bob"})
-    assert config_store.load_config() == {"model": "claude", "moxfield_user": "Bob"}
+    config_store.apply_update({"model": "claude", "default_bracket": 4})
+    assert config_store.load_config() == {"model": "claude", "default_bracket": 4}
     # None clears just that key, leaves the rest.
-    config_store.apply_update({"moxfield_user": None})
+    config_store.apply_update({"default_bracket": None})
     assert config_store.load_config() == {"model": "claude"}
 
 

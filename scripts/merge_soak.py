@@ -259,10 +259,24 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
     from commander_builder.deck_identity import stable_deck_stem
     from commander_builder.knowledge_stamps import carried_stamps
     from commander_builder.knowledge_log import (
-        SIM_REPORT_VERDICT_PARAMS_KEY, Iteration, _resolve_db_path,
-        all_iterations, decisive_margin, decisive_win_rate, record_iteration,
-        verdict_provenance,
+        MIN_COMPARABLE_VERDICT_ERA, SIM_REPORT_VERDICT_PARAMS_KEY, Iteration,
+        _resolve_db_path, all_iterations, decisive_margin, decisive_win_rate,
+        era_for_new_row, record_iteration, verdict_provenance,
     )
+
+    def _fold_era(ts) -> int:
+        """Measurement era of a folded row: the era of the moment the sim
+        RAN (the soak row's own ``ts``), not of the moment it is folded
+        (2027-01-01). The log stamps a row by its ``created_at``, which
+        for a fold is now, so a soak run from before 2027-01-01 (wins
+        still mapped by the deck's Name= line) folded today would carry
+        era 6 and join the comparable figures. A row whose ``ts`` is
+        missing or cannot be classified cannot be shown to be era 6, so
+        it gets the era before the comparable one: stored, and out of
+        every comparable figure. A fold under credit scoring is never
+        stamped the comparable era (``era_for_new_row``)."""
+        era = era_for_new_row(ts if isinstance(ts, str) else None)
+        return era if era is not None else MIN_COMPARABLE_VERDICT_ERA - 1
     from commander_builder.sim_card_use import REPORT_KEY as USE_KEY, stamp_verdict
     from commander_builder.sim_outcomes import scored_wins
     from commander_builder.web._helpers import _bracket_from_filename
@@ -377,6 +391,7 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
             # NULL when neither version won a scored game (one convention
             # for the column, knowledge_log.decisive_margin).
             margin=decisive_margin(scored_a, scored_b),
+            measurement_era=_fold_era(r.get("ts")),
             # 2026-12-20: the stamps the soak row itself carries (soak
             # writers stamp new rows); a row from before that stays
             # unstamped — this fold did not run the games.

@@ -688,9 +688,15 @@ def _execute_swap(
         # both the sync response and the async job report carry it, and
         # so the rule lives in one place (analyst.binomial_two_sided_p)
         # rather than being re-implemented in JavaScript.
+        # 2027-01-01: a PARTIAL run (a pod failed or timed out, or games
+        # were left out of the counts) suggests "pending" with the reason,
+        # never a verdict the page would pre-select as if it were whole.
         "suggested_verdict": suggested_verdict(
             report.old_stats.wins, report.new_stats.wins,
             added_card_use=getattr(report, "added_card_use", None),
+            failed_pods=getattr(report, "failed_pods", 0),
+            timed_out_pods=getattr(report, "timed_out_pods", 0),
+            excluded_games=getattr(report, "excluded_games", 0),
         ),
         # Sprint 1B telemetry: tell the UI when adaptive early-stop cut the
         # run short so the user knows the verdict is robust despite fewer
@@ -1134,9 +1140,16 @@ def make_sim_blueprint(
             # "reverted" for a swap whose added card was never cast and
             # flagged the accepted "inconclusive" as an override.
             card_use = sim_report.get("added_card_use")
+            # Same for the partial-run rule (2027-01-01): the pod
+            # counts ride in the report body, so the stored suggestion
+            # of a partial run is "pending" here too, and keeping a
+            # verdict on it is recorded as an override.
             suggestion = suggested_verdict(
                 sim_report.get("old_wins"), sim_report.get("new_wins"),
                 added_card_use=card_use if isinstance(card_use, dict) else None,
+                failed_pods=sim_report.get("failed_pods"),
+                timed_out_pods=sim_report.get("timed_out_pods"),
+                excluded_games=sim_report.get("excluded_games"),
             )
             sim_report["suggested_verdict"] = suggestion
             if isinstance(client_copy, dict) and client_copy != suggestion:

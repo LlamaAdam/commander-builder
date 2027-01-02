@@ -79,12 +79,48 @@ def test_put_rejects_non_object_body(client):
 
 
 def test_put_clears_key_with_empty_string(client):
-    config_store.save_config({"moxfield_user": "Bob", "model": "claude"})
-    resp = client.put("/api/config", json={"moxfield_user": ""})
+    config_store.save_config({"default_bracket": 4, "model": "claude"})
+    resp = client.put("/api/config", json={"model": ""})
     assert resp.status_code == 200
     stored = config_store.load_config()
-    assert "moxfield_user" not in stored
-    assert stored["model"] == "claude"  # untouched
+    assert "model" not in stored
+    assert stored["default_bracket"] == 4  # untouched
+
+
+def test_get_config_with_a_leftover_moxfield_user_key(client):
+    """Owner decision 2027-01-01: the setting is gone. A config.json that
+    still has the key loads without error and the key is not served."""
+    import json
+    path = config_store.config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"moxfield_user": "Bob", "model": "claude"}),
+        encoding="utf-8",
+    )
+    before = path.read_bytes()
+    resp = client.get("/api/config")
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert "moxfield_user" not in body
+    assert "config_error" not in body
+    assert body["model"] == "claude"
+    assert path.read_bytes() == before      # not rewritten to drop it
+
+
+def test_put_that_still_sends_moxfield_user_is_not_refused(client):
+    resp = client.put(
+        "/api/config", json={"moxfield_user": "Bob", "default_bracket": 2})
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    assert body["updated"] == ["default_bracket"]
+    assert "moxfield_user" not in body["config"]
+    assert "moxfield_user" not in config_store.load_config()
+
+
+def test_settings_page_has_no_moxfield_user_field(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "settings-moxfield" not in html
+    assert "Moxfield user" not in html
 
 
 def test_put_partial_failure_persists_nothing(client):

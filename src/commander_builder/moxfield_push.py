@@ -123,50 +123,53 @@ def dck_to_textarea(deck_path: Path) -> str:
     before joining. That converter rewrites pipe form into Moxfield's
     parenthesized form and passes bare names through unchanged.
 
-    Includes commanders, mainboard, and any other sections found. Moxfield's
-    parser is permissive about the order; commanders auto-route by card type.
-    Output is newline-joined ready to paste."""
+    Holds ONLY the commander(s) and the main deck (owner decision,
+    2027-01-01). The bulk editor takes no section headers, so a sideboard
+    or "considering" line pasted there lands in the deck itself; those
+    lines, and any other section, are left out. ``non_deck_section_counts``
+    says how many. Commanders come first; Moxfield routes them by card
+    type. Output is newline-joined ready to paste."""
     sections = parse_dck_lines(deck_path)
     lines: list[str] = []
-    # Order matters for human readability of the resulting textarea, not for
-    # Moxfield's parser. Commanders first → mainboard → sideboard → considering.
-    for key in ("commander", "main", "sideboard", "considering"):
-        if key in sections:
-            lines.extend(to_moxfield_line(s) for s in sections[key])
-    # Anything Moxfield-recognized but not in the canonical order goes last.
-    for key, val in sections.items():
-        if key in {"commander", "main", "sideboard", "considering", "metadata"}:
-            continue
-        lines.extend(to_moxfield_line(s) for s in val)
+    for key in _DECK_SECTIONS:
+        lines.extend(to_moxfield_line(s) for s in sections.get(key, []))
     return "\n".join(lines)
+
+
+#: The sections that ARE the deck, in paste order.
+_DECK_SECTIONS = ("commander", "main")
 
 
 def non_deck_section_counts(deck_path: Path) -> dict[str, int]:
     """Card-line counts of the sections that are NOT the deck itself
     (sideboard, considering, anything else that is not the commander or
     the main deck). Empty when the file has none. ``dck_to_textarea``
-    puts those lines into the paste blob with no headers, so they arrive
-    in Moxfield as ordinary deck lines."""
+    leaves those lines out of the paste blob."""
     return {
         key: len(lines)
         for key, lines in parse_dck_lines(deck_path).items()
-        if key not in {"commander", "main", "metadata"} and lines
+        if key not in {*_DECK_SECTIONS, "metadata"} and lines
     }
 
 
-def non_deck_warning(deck_path: Path) -> Optional[str]:
-    """The warning to show before the blob of ``deck_path`` is pasted,
-    or ``None`` when the deck has only commander and main cards."""
-    counts = non_deck_section_counts(deck_path)
+def non_deck_note(counts: dict[str, int]) -> Optional[str]:
+    """One plain sentence naming what the paste text left out, or
+    ``None`` when nothing was. Shared by the CLI and the web route."""
     if not counts:
         return None
     parts = ", ".join(f"{n} {key} line(s)" for key, n in counts.items())
     return (
-        f"WARNING: this deck file also has {parts}. They are IN the text "
-        f"below with no section headers, so pasting it into Moxfield's "
-        f"bulk editor and saving adds them to the deck list. Delete "
-        f"those lines from the text first if they should stay out of "
-        f"the deck.")
+        f"Left out of the paste text: {parts}. The text holds only the "
+        f"commander(s) and the main deck, so pasting it does not add "
+        f"those cards to the Moxfield deck.")
+
+
+def non_deck_warning(deck_path: Path) -> Optional[str]:
+    """The note to print beside the blob of ``deck_path``: how many
+    sideboard / considering lines were left out of it, or ``None`` when
+    the deck has only commander and main cards."""
+    note = non_deck_note(non_deck_section_counts(deck_path))
+    return f"NOTE: {note}" if note else None
 
 
 def _copy_to_clipboard(text: str) -> bool:

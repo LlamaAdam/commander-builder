@@ -116,17 +116,17 @@ function renderAverageDeckCard(card) {
     ? el(
         "span",
         {
-          style: "color: var(--good, #4ade80); font-weight: bold; width: 14px;",
+          style: "color: var(--good, #4ade80); font-weight: bold; width: 20px; font-size: 11px;",
           title: "Already in your deck",
         },
-        "✓",
+        "OK",
       )
     : el(
         "span",
         {
           class: "add-from-avg-deck",
           style: "color: var(--accent); cursor: pointer; "
-               + "width: 14px; font-weight: bold;",
+               + "width: 20px; font-weight: bold;",
           title: "Add this card (click to copy name)",
           // Keyboard access (WCAG 2.1.1): the copy affordance was a
           // mouse-only span.

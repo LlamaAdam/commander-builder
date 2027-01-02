@@ -44,8 +44,17 @@ _FILE_NAME = "config.json"
 #   str     — stored as-is; None / "" clears the key.
 SECRET_KEYS = frozenset({"anthropic_api_key"})
 _INT_KEYS = frozenset({"default_bracket"})
-_STR_KEYS = frozenset({"model", "moxfield_user", "deck_dir"})
+_STR_KEYS = frozenset({"model", "deck_dir"})
 ALLOWED_KEYS = SECRET_KEYS | _INT_KEYS | _STR_KEYS
+
+# Settings that no longer exist. A config.json that still holds one keeps
+# loading (the key is not surfaced), and an update that still sends one
+# (a page cached from before the removal) is accepted with the key
+# ignored, not refused. Nothing is stored under these names any more,
+# and the file is not rewritten just to drop them: the key goes the next
+# time a real settings save writes the file.
+#   moxfield_user  removed 2027-01-01 (owner decision): nothing read it.
+RETIRED_KEYS = frozenset({"moxfield_user"})
 
 # Default deck-dir used when no deck_dir is configured.
 # Uses %USERPROFILE%\Documents\CommanderBuilder\decks on Windows;
@@ -213,6 +222,7 @@ def validate_update(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
 
     Rules:
       * Unknown keys → error (no silent drop, so the client learns).
+      * Retired keys (``RETIRED_KEYS``) → ignored without an error.
       * Secret keys: ``None`` / ``""`` clears; any other value must match
         the credential-shape pattern, else error.
       * ``default_bracket``: int in 1..5 (accepts a numeric string).
@@ -222,6 +232,8 @@ def validate_update(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
     errors: list[str] = []
 
     for key, value in updates.items():
+        if key in RETIRED_KEYS:
+            continue  # a removed setting: ignored, never stored
         if key not in ALLOWED_KEYS:
             errors.append(f"unknown config key: {key!r}")
             continue

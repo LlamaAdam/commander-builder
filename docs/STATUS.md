@@ -194,7 +194,9 @@ See [CHANGELOG.md](CHANGELOG.md) for the full breakdown. Highlights:
   (2026-08-17) prefer the `measurement_era` column over the old
   `--min-id 314` heuristic: era 1 is exactly this pre-attribution
   set, era 2 mixed win-rate denominators, era 3 head-to-head margin
-  verdicts, era 4 significance-based verdicts. Rows whose era can't
+  verdicts, era 4 significance-based verdicts, era 5 finished games
+  only (2026-12-26), era 6 seat-position results (2027-01-01, the only
+  era whose verdicts are compared or used for training). Rows whose era can't
   be established are NULL rather than guessed.
 - **FP-002 concluded NOT VIABLE** via this pipeline — with correct
   attribution the curator's swaps almost never make a deck worse

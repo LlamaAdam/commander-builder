@@ -323,3 +323,48 @@ def test_fold_verdict_needs_significance_and_a_minimum_sample(
     assert it.verdict == verdict
     assert it.margin == margin
     assert it.sim_report["verdict_params"]["min_decisive"] == 20
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: a folded row is stamped with the era its sim RAN in, not the
+# era of the day it is folded. Era 6 changed what counts as a game result,
+# so a soak run from before that date must not join the comparable rows.
+# ---------------------------------------------------------------------------
+
+def _folded_eras(tmp_path, rows) -> dict:
+    db = tmp_path / "kl.sqlite"
+    jsonl = _write_jsonl(tmp_path / "eras.jsonl", rows)
+    _merge(tmp_path, [str(jsonl)], db)
+    return {it.audit_manifest["deck_b"]: it.measurement_era
+            for it in all_iterations(db_path=db)}
+
+
+def test_fold_stamps_the_era_of_the_sim_not_of_the_fold(tmp_path):
+    eras = _folded_eras(tmp_path, [
+        _ab_row(ts="2026-12-30T10:00:00+00:00", deck_b="old v2 [B3].dck"),
+        _ab_row(ts="2027-01-02T10:00:00+00:00", deck_b="new v2 [B3].dck"),
+        _ab_row(ts="2026-09-01T10:00:00+00:00", deck_b="older v2 [B3].dck"),
+    ])
+    assert eras == {"old v2 [B3].dck": 5, "new v2 [B3].dck": 6,
+                    "older v2 [B3].dck": 4}
+
+
+def test_fold_of_an_undated_row_is_never_the_comparable_era(tmp_path):
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+    eras = _folded_eras(tmp_path, [
+        _ab_row(ts=None, deck_b="undated v2 [B3].dck"),
+        _ab_row(ts="not a date", deck_b="garbage v2 [B3].dck"),
+        # The 2026-07-19 mixed window has no single era either.
+        _ab_row(ts="2026-07-19T01:00:00+00:00", deck_b="mixed v2 [B3].dck"),
+    ])
+    assert set(eras.values()) == {MIN_COMPARABLE_VERDICT_ERA - 1}
+
+
+def test_fold_under_credit_scoring_is_not_the_comparable_era(
+    tmp_path, monkeypatch,
+):
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "credit")
+    eras = _folded_eras(tmp_path, [
+        _ab_row(ts="2027-01-02T10:00:00+00:00", deck_b="new v2 [B3].dck"),
+    ])
+    assert eras == {"new v2 [B3].dck": 4}

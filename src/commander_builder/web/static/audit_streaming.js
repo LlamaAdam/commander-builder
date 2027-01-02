@@ -156,7 +156,7 @@ function updateAuditProgress(sug, phase, data, sourceFinal) {
   }
   if (phase === "diagnosis") {
     const commander = (data.commander_names || [])[0] || "this deck";
-    prog.textContent = `Analyzing ${commander}…`;
+    prog.textContent = `Analyzing ${commander}...`;
   } else if (phase === "manabase") {
     const n = (data.recommendations || []).length;
     const tribe = data.tribe ? ` (${data.tribe} tribal lands included)` : "";
@@ -167,7 +167,7 @@ function updateAuditProgress(sug, phase, data, sourceFinal) {
           sourceFinal === "claude" ? "Claude analyst" :
           sourceFinal === "bracket_peers" ? "bracket-peer references"
           : "EDHREC heuristic"
-        }…`;
+        }...`;
       renderManabasePreview(sug, data.recommendations);
     } else {
       prog.textContent =
@@ -175,7 +175,7 @@ function updateAuditProgress(sug, phase, data, sourceFinal) {
           sourceFinal === "claude" ? "Claude analyst" :
           sourceFinal === "bracket_peers" ? "bracket-peer references"
           : "EDHREC heuristic"
-        }…`;
+        }...`;
     }
   } else if (phase === "primary") {
     const n = (data.recommendations || []).length;
@@ -185,7 +185,7 @@ function updateAuditProgress(sug, phase, data, sourceFinal) {
       : "";
     prog.textContent =
       `Source returned ${n} candidate${n === 1 ? "" : "s"} from ${eff}${
-        fallback}. Finalizing…`;
+        fallback}. Finalizing...`;
   }
 }
 
@@ -217,7 +217,7 @@ function renderManabasePreview(sug, recs) {
   const note = el(
     "p", { class: "muted", style: "font-size: 12px; margin: 0 0 6px;" },
     "Curated color-fixing essentials - surfaced early; "
-    + "rest of audit loading…",
+    + "rest of audit loading...",
   );
   wrap.appendChild(note);
   const ul = el("ul", { class: "iteration-list" });

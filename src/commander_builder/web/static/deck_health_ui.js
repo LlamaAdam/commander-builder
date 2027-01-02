@@ -181,7 +181,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       const outlets = (r.outlets || []).length
         ? `\n   outlets: ${r.outlets.slice(0, 6).join(", ")}` : "";
       const note = r.note ? `\n   ${r.note}` : "";
-      return `${r.status === "present" ? "✓" : "~"} ${r.label}: ${pieces}`
+      return `${r.status === "present" ? "OK" : "~"} ${r.label}: ${pieces}`
         + outlets + note;
     });
     const wrCands = (wr.candidates || []).slice(0, 5).map((c) => `- ${c.text}`);
@@ -232,7 +232,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   const under = rt.under_built || [];
   const roleLines = Object.entries(rt.roles || {})
     .map(([role, v]) => {
-      const flag = (v.deficit || 0) > 0 ? "  ⚠ -" + v.deficit : "  ✓";
+      const flag = (v.deficit || 0) > 0 ? "  ! -" + v.deficit : "  OK";
       return `${role}: ${v.count}/${v.target}${flag}`;
     });
   row.appendChild(renderHealthTile({
@@ -482,7 +482,7 @@ function renderSaltWarningBanner(warning) {
     { style: "font-weight: 600; margin-bottom: 4px;" },
     `Salt warning: ${warning.count} `
     + (warning.count === 1 ? "card scores" : "cards score")
-    + ` ≥ ${warning.threshold} on EDHREC's salt list - `
+    + ` >= ${warning.threshold} on EDHREC's salt list - `
     + `consider cutting at B${warning.bracket}.`,
   );
   wrap.appendChild(headline);

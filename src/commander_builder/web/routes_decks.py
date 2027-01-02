@@ -1408,12 +1408,23 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         path = _resolve_deck_path(deck_dir, deck_id, explicit)
         if path is None:
             return jsonify({"error": "deck not found"}), 404
-        from ..moxfield_push import dck_to_textarea
+        from ..moxfield_push import (
+            dck_to_textarea, non_deck_note, non_deck_section_counts,
+        )
         try:
             text = dck_to_textarea(path)
+            left_out = non_deck_section_counts(path)
         except Exception as exc:  # pragma: no cover
             return jsonify({"error": str(exc)}), 500
-        return jsonify({"deck": deck_id, "text": text})
+        # 2027-01-01 (additive): the text holds only the commander(s) and
+        # the main deck. ``left_out`` counts the sideboard / considering
+        # lines that stayed behind ({} when none); ``left_out_note`` is
+        # the sentence the page shows, or null.
+        return jsonify({
+            "deck": deck_id, "text": text,
+            "left_out": left_out,
+            "left_out_note": non_deck_note(left_out),
+        })
 
     @bp.route("/api/game_changers")
     def game_changers_route():

@@ -40,13 +40,12 @@
     $("settings-api-key").value = ""; // never prefill a secret
     var keyState = $("settings-key-state");
     if (cfg.anthropic_api_key_set) {
-      keyState.textContent = "(set · " + (cfg.anthropic_api_key_hint || "…") + ")";
+      keyState.textContent = "(set - " + (cfg.anthropic_api_key_hint || "...") + ")";
     } else {
       keyState.textContent = "(not set)";
     }
     $("settings-bracket").value = cfg.default_bracket != null ? cfg.default_bracket : "";
     $("settings-model").value = cfg.model || "";
-    $("settings-moxfield").value = cfg.moxfield_user || "";
   }
 
   // Reflect the server-side collection registration: only the
@@ -136,7 +135,6 @@
     // field after a failed load is not the user asking to clear it.
     if (configLoaded) {
       update.model = $("settings-model").value.trim();
-      update.moxfield_user = $("settings-moxfield").value.trim();
     }
     return update;
   }

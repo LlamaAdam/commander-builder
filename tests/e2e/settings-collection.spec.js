@@ -109,3 +109,22 @@ test("a config_error from the server is shown in the Settings status line", asyn
   );
   await page.locator("#settings-cancel").click();
 });
+
+// 2027-01-01: the "Moxfield user" setting was removed. Saving the
+// dialog must not send the key any more.
+test("the settings dialog has no Moxfield user field and does not send the key", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator("#btn-settings").click();
+  await expect(page.locator("#settings-dialog")).toBeVisible();
+  await expect(page.locator("#settings-moxfield")).toHaveCount(0);
+  await expect(page.locator("#settings-dialog")).not.toContainText("Moxfield user");
+  await expect(page.locator("#settings-status")).not.toHaveText(/loading/);
+
+  const put = page.waitForRequest(
+    (r) => r.url().includes("/api/config") && r.method() === "PUT",
+  );
+  await page.locator("#settings-save").click();
+  const sent = (await put).postDataJSON();
+  expect(Object.keys(sent)).not.toContain("moxfield_user");
+  await expect(page.locator("#settings-dialog")).toBeHidden({ timeout: 5_000 });
+});

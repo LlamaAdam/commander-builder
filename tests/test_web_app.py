@@ -1509,13 +1509,17 @@ def test_patch_milestone_rejects_missing_field(seeded_client):
     assert resp.status_code == 400
 
 
-def test_patch_milestone_unknown_id_succeeds_silently(seeded_client):
-    """Same fail-quiet contract as the verdict endpoint."""
+def test_patch_milestone_unknown_id_is_404(seeded_client):
+    """Same contract as the verdict PATCH: an id that names no iteration
+    is a 404, not a 200 that changed nothing."""
     resp = seeded_client.patch(
         "/api/iterations/9999999/milestone",
         json={"milestone": "foo"},
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 404
+    body = resp.get_json()
+    assert body["error"] == "iteration not found"
+    assert body["iteration_id"] == 9999999
 
 
 # ---------------------------------------------------------------------------
@@ -3164,6 +3168,33 @@ def test_moxfield_format_returns_paste_ready_text(client):
     assert "[metadata]" not in body["text"]
     # Card lines preserved.
     assert "1 Forest" in body["text"]
+
+
+def test_moxfield_format_leaves_out_sideboard_and_considering(
+    client, deck_dir,
+):
+    """Owner decision 2027-01-01: only the commander(s) and the main deck
+    are in the paste text; the route says what stayed behind."""
+    path = deck_dir / "Alpha.dck"
+    path.write_text(
+        path.read_text(encoding="utf-8").rstrip("\n")
+        + "\n[Sideboard]\n1 Plains\n1 Island\n[Considering]\n1 Swamp\n",
+        encoding="utf-8",
+    )
+    body = client.get("/api/moxfield_format?deck=Alpha").get_json()
+    assert "1 Forest" in body["text"]
+    for left in ("Plains", "Island", "Swamp"):
+        assert left not in body["text"]
+    assert body["left_out"] == {"sideboard": 2, "considering": 1}
+    assert "2 sideboard line(s)" in body["left_out_note"]
+    assert "1 considering line(s)" in body["left_out_note"]
+    assert body["left_out_note"].isascii()
+
+
+def test_moxfield_format_reports_nothing_left_out_for_a_plain_deck(client):
+    body = client.get("/api/moxfield_format?deck=Alpha").get_json()
+    assert body["left_out"] == {}
+    assert body["left_out_note"] is None
 
 
 def test_moxfield_format_404_on_missing(client):
@@ -6303,7 +6334,7 @@ def test_verdict_breakdown_route_reports_the_era_split(save_client):
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
 
     assert body["breakdown"]["v3"]["kept"] == 2      # unchanged shape
-    assert body["comparable_era"] == 5       # owner decision 2026-12-28
+    assert body["comparable_era"] == 6       # owner decision 2027-01-01
     assert body["spans_multiple_eras"] is True
     assert body["eras_present"] == ["3", "4"]
     by_era = body["breakdown"]["v3"]["by_era"]
@@ -6319,7 +6350,7 @@ def test_verdict_breakdown_route_single_era_is_not_flagged(save_client):
     })
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
     assert body["spans_multiple_eras"] is False
-    assert body["eras_present"] == ["5"]
+    assert body["eras_present"] == ["6"]
 
 
 # --- R2-P06: web-saved rows record the rule their verdict was offered
@@ -9047,3 +9078,196 @@ def test_static_js_has_the_stale_load_and_unverified_guards(client):
     assert "if (seq !== loadGameSeq) return;" in replays_js
     nav_js = client.get("/static/nav.js").get_data(as_text=True)
     assert 'if (li && typeof selectDeck === "function")' not in nav_js
+
+
+# ---------------------------------------------------------------------------
+# Owner decision 2027-01-01: an explicit bracket in the request wins over
+# the [Bn] tag in the deck's filename (the page sends the Override pick).
+# With no bracket in the request the tag still decides.
+# ---------------------------------------------------------------------------
+
+_TAGGED = "[USER] Tagged [B3]"
+
+
+def _fake_advise_recording(seen):
+    from types import SimpleNamespace
+
+    def fake_advise(deck_path, bracket, **kwargs):
+        seen["bracket"] = bracket
+        return SimpleNamespace(
+            recommendations=[],
+            diagnosis=SimpleNamespace(pattern_summary="", weakness_signals=[]),
+            source="heuristic", fallback_reason=None,
+        )
+    return fake_advise
+
+
+@pytest.mark.parametrize("query, expected", [("&bracket=4", 4), ("", 3)])
+def test_audit_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, monkeypatch, query, expected,
+):
+    _write_deck(deck_dir, _TAGGED)
+    seen = {}
+    monkeypatch.setattr(
+        "commander_builder.improvement_advisor.advise",
+        _fake_advise_recording(seen),
+    )
+    resp = client.get(f"/api/audit?deck={_TAGGED}{query}")
+    assert resp.status_code == 200, resp.get_json()
+    assert seen["bracket"] == expected
+    assert resp.get_json()["bracket"] == expected
+
+
+@pytest.mark.parametrize("extra, expected", [({"bracket": 4}, 4), ({}, 3)])
+def test_propose_swap_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, monkeypatch, extra, expected,
+):
+    """The sim runs at the bracket it is sent. With none sent the route's
+    own default (3) applies; the page always sends one."""
+    _write_deck(deck_dir, _TAGGED)
+    _stub_compare(monkeypatch)
+    new_text = (
+        "[metadata]\nName=Tagged v2\n\n"
+        "[Commander]\n1 Test Cmdr\n\n"
+        "[Main]\n" + "1 Forest\n" * 35 + "1 Lotus Cobra\n" * 5
+    )
+    resp = client.post("/api/propose_swap", json={
+        "deck": _TAGGED, "new_text": new_text, "games": 10, **extra,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json()["bracket"] == expected
+
+
+@pytest.mark.parametrize("query, expected", [("&bracket=4", 4), ("", 3)])
+def test_dashboard_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, query, expected,
+):
+    _write_deck(deck_dir, _TAGGED)
+    for route in ("/api/dashboard", "/api/dashboard/core"):
+        resp = client.get(f"{route}?deck={_TAGGED}{query}")
+        assert resp.status_code == 200, resp.get_json()
+        assert resp.get_json()["stat_tiles"]["bracket"] == expected
+
+
+# ---------------------------------------------------------------------------
+# "Refused by the deck rules" reaches the page (owner decision 2027-01-01)
+# ---------------------------------------------------------------------------
+
+def test_audit_payload_carries_the_refused_by_rules_entries(
+    client, monkeypatch,
+):
+    from types import SimpleNamespace
+    refused = [
+        {"card": "Sol Ring", "action": "cut",
+         "reason": "Sol Ring is never cut", "source": "heuristic"},
+        {"card": "Forest", "action": "cut",
+         "reason": "a land is never cut by the advisor", "source": "claude"},
+    ]
+
+    def fake_advise(deck_path, bracket, **kwargs):
+        return SimpleNamespace(
+            recommendations=[],
+            diagnosis=SimpleNamespace(pattern_summary="", weakness_signals=[]),
+            source="heuristic", fallback_reason=None,
+            skipped_for_rules=list(refused),
+        )
+    monkeypatch.setattr(
+        "commander_builder.improvement_advisor.advise", fake_advise,
+    )
+    body = client.get("/api/audit?deck=Alpha&bracket=3").get_json()
+    assert body["skipped_for_rules"] == refused
+
+
+def test_page_script_renders_the_refused_by_rules_section():
+    """The audit panel lists ``skipped_for_rules`` under the same heading
+    the text report prints, beside the other skip notes."""
+    js = (Path(__file__).resolve().parents[1] / "src" / "commander_builder"
+          / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function renderSkippedForRules(" in js
+    assert "renderSkippedForRules(body.skipped_for_rules)" in js
+    assert "Refused by the deck rules (" in js
+    assert '"data-audit-note": "skipped-rules"' in js
+    # Rendered after the ownership note and before the Mode disclosure.
+    assert (js.index('"data-audit-note": "skipped-ownership"')
+            < js.index("renderSkippedForRules(body.skipped_for_rules)")
+            < js.index('"data-audit-note": "curation-mode"'))
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: a partial sim run does not pre-select a verdict
+# ---------------------------------------------------------------------------
+
+def _stub_partial_compare(monkeypatch, **partial):
+    """``_stub_compare`` with a significant 4-26 split, plus the
+    pod-failure counters of a partial run on the report."""
+    _stub_compare(monkeypatch, winner="new", old_wins=4, new_wins=26)
+    import commander_builder.compare_versions as cv
+    whole = cv.compare
+
+    def partial_compare(*args, **kwargs):
+        report = whole(*args, **kwargs)
+        for key, value in partial.items():
+            setattr(report, key, value)
+        return report
+    monkeypatch.setattr(cv, "compare", partial_compare)
+
+
+_PARTIAL_NEW_TEXT = (
+    "[metadata]\nName=Alpha v2\n\n"
+    "[Commander]\n1 Test Cmdr\n\n"
+    "[Main]\n" + "1 Forest\n" * 35 + "1 Lotus Cobra\n" * 5
+)
+
+
+def test_propose_swap_complete_run_still_suggests_the_verdict(
+    client, monkeypatch,
+):
+    _stub_partial_compare(monkeypatch)
+    sv = client.post("/api/propose_swap", json={
+        "deck": "Alpha", "new_text": _PARTIAL_NEW_TEXT, "games": 10,
+    }).get_json()["suggested_verdict"]
+    assert sv["verdict"] == "kept"
+    assert "partial_run" not in sv
+
+
+@pytest.mark.parametrize("partial", [
+    {"failed_pods": 1, "excluded_games": 3},
+    {"timed_out_pods": 1},
+    {"excluded_games": 2},
+])
+def test_propose_swap_partial_run_suggests_pending_with_a_reason(
+    client, monkeypatch, partial,
+):
+    _stub_partial_compare(monkeypatch, **partial)
+    resp = client.post("/api/propose_swap", json={
+        "deck": "Alpha", "new_text": _PARTIAL_NEW_TEXT, "games": 10,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    sv = body["suggested_verdict"]
+    assert sv["verdict"] == "pending"
+    assert sv["partial_run"] is True
+    assert sv["verdict_on_counted_games"] == "kept"
+    assert sv["partial_reason"].startswith("The run is partial (")
+    assert sv["basis"].startswith(sv["partial_reason"])
+    # The counters the reason was built from are unchanged in the body.
+    for key, value in partial.items():
+        assert body[key] == value
+
+
+def test_save_iteration_recomputes_pending_for_a_partial_run(save_client):
+    """The stored suggestion follows the same rule, so keeping a verdict
+    on a partial run is recorded as the user's override."""
+    client, _ = save_client
+    resp = client.post("/api/save_iteration", json={
+        "deck_id": "Alpha", "deck_name": "Alpha", "bracket": 3,
+        "verdict": "kept",
+        "sim_report": {"old_wins": 4, "new_wins": 26, "failed_pods": 1},
+    })
+    assert resp.status_code == 200, resp.get_json()
+    detail = client.get(
+        f"/api/iteration/{resp.get_json()['id']}").get_json()
+    report = detail["sim_report"]
+    assert report["suggested_verdict"]["verdict"] == "pending"
+    assert report["suggested_verdict"]["partial_run"] is True
+    assert report["verdict_overrides_suggestion"] is True
