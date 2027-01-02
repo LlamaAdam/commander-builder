@@ -420,7 +420,7 @@ def test_verdict_breakdown_route_reports_the_stamps(db, monkeypatch, tmp_path):
 @pytest.mark.parametrize("env, pilot", [
     ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
       "COMMANDER_BUILDER_FORGE_AI": "engines, commander"},
-     "patched+ai(engines,commander)"),
+     "patched+ai(commander,engines)"),   # fix names are stored sorted
     ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
       "COMMANDER_BUILDER_FORGE_AI": "1",
       "COMMANDER_BUILDER_FORGE_AI_ONLY": "[USER]"},

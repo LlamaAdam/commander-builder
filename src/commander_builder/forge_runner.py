@@ -7,9 +7,14 @@ the caller (curator, run_match) owns selection.
 Hard requirements pinned by Phase 1A discovery:
   - cwd MUST be the install dir (where forge.profile.properties lives) or
     Forge crashes during init with ExceptionInInitializerError.
-  - Decks must be passed as filenames (with .dck), and must already live in
-    `<userDir>/decks/commander/`. Forge ignores `-D <directory>` in 2.0.12.
+  - Decks are passed as filenames (with .dck). Without a deck folder Forge
+    looks in its own `<userDir>/decks/commander/`. `run(deck_dir=...)`
+    adds `-D <directory>` when the decks live elsewhere; stock 2.0.12
+    ignores `-D` outside tournament mode (its deckFromCommandLineParameter
+    takes no directory), 2.0.16 honours it (SimulateMatch.java:428-443).
   - All decks go after a single `-d` flag. Multiple `-d` flags break it.
+  - Forge reads every argument that starts with "-" as a new option, so a
+    deck file named "-Foo.dck" is passed as "./-Foo.dck".
 
 Usage:
 
@@ -152,6 +157,11 @@ FLOW_JVM_FLAG = "-Dcb.flow=1"
 FORGE_AI_ENV = "COMMANDER_BUILDER_FORGE_AI"
 FORGE_AI_ONLY_ENV = "COMMANDER_BUILDER_FORGE_AI_ONLY"
 _AI_FIX_NAMES_RE = re.compile(r"^[a-z][a-z0-9]*(,[a-z][a-z0-9]*)*$")
+#: The fix names the patched jar knows: every ``CbAi.fix("<name>", ...)``
+#: call of forge-patches/0004-0008 (CbAi.FIXES is just the split of the
+#: property value, so Java accepts ANY word and silently does nothing for
+#: an unknown one). Add a name here when a patch adds a fix.
+AI_FIX_NAMES = ("engines", "commander", "paylife", "plan", "combo")
 _TRUTHY = ("1", "true", "yes", "on")
 
 
@@ -174,7 +184,17 @@ def ai_fixes_flag() -> Optional[str]:
     names = raw.replace(" ", "")
     if not _AI_FIX_NAMES_RE.match(names):
         raise ValueError(
-            f"{FORGE_AI_ENV}={raw!r}: expected 1/0 or a comma list of fix names."
+            f"{FORGE_AI_ENV}={raw!r}: expected 1/0 or a comma list of fix names "
+            f"({', '.join(AI_FIX_NAMES)})."
+        )
+    unknown = [n for n in names.split(",") if n not in AI_FIX_NAMES]
+    if unknown:
+        # Java would take the word and switch nothing on, and the rows
+        # would still be stamped as AI-fix games.
+        raise ValueError(
+            f"{FORGE_AI_ENV}={raw!r}: unknown AI fix name(s) "
+            f"{', '.join(unknown)}. Known: {', '.join(AI_FIX_NAMES)}; "
+            f"1 = the default set."
         )
     return f"-Dcb.ai={names}"
 
@@ -197,6 +217,188 @@ def ai_fixes_jvm_flags() -> list[str]:
 # a deck: the header tells log_parser to count them without attributing.
 AI_MARKER_HEADER = "== AI markers from Forge stderr (not tied to a turn or deck) =="
 _STDERR_AI_MARKER_RE = re.compile(r"implementation of \w+ is used by ")
+
+
+# Forge prints "An unsupported card was requested" to STDERR too
+# (CardPool.java:127, System.err; both the 2.0.12 and the 2.0.16 jar), once
+# per deck load, before any game. Every parser reads stdout, so until
+# 2026-12-30 the line was never seen and a deck played without the card
+# with nothing said. The lines are copied to the TOP of stdout under a
+# header (where they sit in a combined console capture, ahead of the
+# first game, so the per-game split is untouched).
+UNSUPPORTED_HEADER = "== Unsupported cards from Forge stderr (deck load) =="
+_STDERR_UNSUPPORTED_RE = re.compile(r"An unsupported card was requested:")
+
+
+def unsupported_lines_from_stderr(stderr: str) -> list[str]:
+    """Forge's "An unsupported card was requested" lines in ``stderr``."""
+    if not stderr or "unsupported card" not in stderr:
+        return []
+    return [ln.rstrip() for ln in stderr.splitlines()
+            if _STDERR_UNSUPPORTED_RE.search(ln)]
+
+
+def merge_forge_stderr(stdout: str, stderr: str) -> str:
+    """``stdout`` with the stderr lines the parsers need copied in: the
+    unsupported-card lines at the top, the AI markers before the last
+    Game Result line (``merge_ai_markers``). Byte-identical to ``stdout``
+    when stderr carries neither."""
+    merged = merge_ai_markers(stdout, stderr)
+    unsupported = unsupported_lines_from_stderr(stderr)
+    if not unsupported:
+        return merged
+    return "\n".join([UNSUPPORTED_HEADER, *unsupported]) + "\n" + merged
+
+
+# Lines Forge prints (stdout) when it ends without playing: kept in the
+# error of a run that played no game.
+_NO_GAME_REASON_RE = re.compile(
+    r"^(Could not load deck|No deck found in|Unknown AI profile|"
+    r"Unknown value for|Illegal parameter|Error at argument|Syntax: forge)")
+_GAME_RESULT_LINE_RE = re.compile(r"^Game Result:", re.MULTILINE)
+
+
+def no_game_error(stdout: str, stderr: str, deck_dir_arg: Optional[str] = None,
+                  own_deck_dir: Optional[Path] = None) -> Optional[str]:
+    """The error text for a Forge call that ended by itself without
+    printing one ``Game Result:`` line, or None when it printed one.
+
+    WHY (2026-12-30): SimulateMatch prints "Could not load deck - X,
+    match cannot start", returns, and Main exits 0. Every consumer read
+    that as a finished run with zero games (A/B: "done, 0-0")."""
+    if _GAME_RESULT_LINE_RE.search(stdout or ""):
+        return None
+    reasons = [ln.strip() for ln in (stdout or "").splitlines()
+               if _NO_GAME_REASON_RE.match(ln.strip())]
+    if not reasons:
+        tail = [ln.strip() for ln in (stderr or "").splitlines() if ln.strip()]
+        reasons = tail[-1:] if tail else ["no output from Forge"]
+    text = "Forge played no game: " + "; ".join(dict.fromkeys(reasons))
+    if any(r.startswith(("Could not load deck", "No deck found")) for r in reasons):
+        if deck_dir_arg:
+            text += (f". The decks were requested from {deck_dir_arg} (-D); a "
+                     f"Forge build that ignores -D (stock 2.0.12 does) only "
+                     f"reads {own_deck_dir}.")
+        elif own_deck_dir is not None:
+            text += f". Forge looked in {own_deck_dir}."
+    return text
+
+
+def own_deck_dir(forge_dir: "Path | str", game_format: str = "commander") -> Path:
+    """Where the Forge profile at ``forge_dir`` looks for decks by itself
+    (our profiles set ``userDir=./userdata``)."""
+    sub = "commander" if game_format == "commander" else "constructed"
+    return Path(forge_dir) / "userdata" / "decks" / sub
+
+
+def _same_dir(a: "Path | str", b: "Path | str") -> bool:
+    try:
+        return (os.path.normcase(str(Path(a).resolve()))
+                == os.path.normcase(str(Path(b).resolve())))
+    except OSError:
+        return os.path.normcase(str(a)) == os.path.normcase(str(b))
+
+
+def _deck_dir_list(deck_dir) -> list[Path]:
+    if deck_dir is None:
+        return []
+    if isinstance(deck_dir, (list, tuple)):
+        return [Path(d) for d in deck_dir if d is not None]
+    return [Path(deck_dir)]
+
+
+def resolve_deck_args(deck_filenames: list[str], deck_dir,
+                      own_dir: Path) -> "tuple[list[str], Optional[str], list[Path]]":
+    """How to name the decks on Forge's command line:
+    ``(deck arguments, -D value or None, deck file paths)``.
+
+    ``deck_dir`` is one folder or a search list of folders (the first
+    that holds a file wins; a file found nowhere is taken to be in the
+    first). Forge builds each file path as ``<-D folder> + <argument>``
+    (SimulateMatch.java:438), so:
+
+    * every deck in the profile's own folder (or no ``deck_dir``): bare
+      names and no ``-D``, the command line it always was;
+    * every deck in one other folder: bare names and ``-D <that folder>``;
+    * decks in different folders (a staged pair in the app's deck folder,
+      its fillers in Forge's): ``-D <their common parent>`` and each deck
+      as a path relative to it. Folders on different drives have no
+      common parent and raise ValueError.
+
+    An argument that would start with "-" gets "./" in front
+    (``forge_deck_arg``)."""
+    dirs = _deck_dir_list(deck_dir)
+    if not dirs:
+        return ([forge_deck_arg(n) for n in deck_filenames], None,
+                [Path(own_dir) / n for n in deck_filenames])
+    files: list[Path] = []
+    for name in deck_filenames:
+        home = next((d for d in dirs if (d / name).is_file()), dirs[0])
+        files.append(home / name)
+    homes = [f.parent for f in files]
+    if all(_same_dir(h, homes[0]) for h in homes):
+        arg = None if _same_dir(homes[0], own_dir) else str(homes[0].resolve())
+        return [forge_deck_arg(n) for n in deck_filenames], arg, files
+    resolved = [f.parent.resolve() / f.name for f in files]
+    try:
+        common = os.path.commonpath([str(r.parent) for r in resolved])
+    except ValueError as exc:
+        raise ValueError(
+            "the decks of this pod are in folders on different drives "
+            f"({sorted({str(r.parent) for r in resolved})}); Forge takes one "
+            "deck folder. Put the decks on one drive."
+        ) from exc
+    args = [forge_deck_arg(os.path.relpath(str(r), common)) for r in resolved]
+    return args, common, files
+
+
+def deck_dir_kwargs(runner, deck_dir, game_format: str = "commander") -> dict:
+    """``{"deck_dir": <dir or list of dirs>}`` for ``runner.run`` when the
+    decks are NOT (all) in the runner's own Forge deck folder, else ``{}``.
+
+    WHY (2026-12-30): every harness passed bare file names, so Forge only
+    ever looked in its own ``userdata/decks/commander``; a deck folder
+    elsewhere (the desktop app's Documents folder, ``--deck-dir``,
+    ``COMMANDER_BUILDER_DECK_DIR``) made every pod play zero games. Empty
+    for a runner with no ``forge_dir`` (a test double) and for the
+    default layout, so those calls are exactly what they were."""
+    forge_dir = getattr(runner, "forge_dir", None)
+    dirs = _deck_dir_list(deck_dir)
+    if not dirs or forge_dir is None:
+        return {}
+    own = own_deck_dir(forge_dir, game_format)
+    # One entry per distinct folder, in the order given.
+    distinct: list[Path] = []
+    for d in dirs:
+        if not any(_same_dir(d, seen) for seen in distinct):
+            distinct.append(d)
+    if len(distinct) == 1:
+        return {} if _same_dir(distinct[0], own) else {"deck_dir": distinct[0]}
+    return {"deck_dir": distinct}
+
+
+def forge_deck_arg(name: str) -> str:
+    """A deck file name as it is passed to Forge. SimulateMatch treats
+    every argument whose first character is "-" as a new option, which
+    took a deck called "-Foo.dck" and every deck after it out of the pod;
+    "./-Foo.dck" names the same file (Forge appends it to the deck folder,
+    SimulateMatch.java:438)."""
+    return "./" + name if str(name).startswith("-") else str(name)
+
+
+_AI_WITHOUT_PATCH_WARNED: set[str] = set()
+
+
+def _read_player_name(deck_file: Path, fallback: str) -> str:
+    """The name Forge gives the deck's player: ``[metadata] Name=``, else
+    the file name without extension."""
+    try:
+        from .dck_meta import read_name
+        from .dck_utils import read_deck_text
+
+        return read_name(read_deck_text(deck_file, warn=False)) or fallback
+    except Exception:  # noqa: BLE001 - only used for a stamp
+        return fallback
 
 
 def merge_ai_markers(stdout: str, stderr: str) -> str:
@@ -602,6 +804,7 @@ class ForgeRunner:
         keep_partial_output: bool = False,
         seed: Optional[int] = None,
         stall_timeout_sec: Optional[int] = None,
+        deck_dir: "Optional[Path | str | list]" = None,
     ) -> SimResult:
         """Run one Forge sim. Returns a SimResult with full stdout captured.
 
@@ -640,6 +843,15 @@ class ForgeRunner:
         budget for a run of several games, none for a one-game run); 0 =
         off. The blocking path has no watchdog.
 
+        `deck_dir` (2026-12-30) is the folder the deck files are in, or a
+        search list of folders. It is passed to Forge as ``-D <dir>``
+        unless every deck is in this profile's own deck folder (then, and
+        with None, the command is what it always was); see
+        ``resolve_deck_args`` and, for the caller side, ``deck_dir_kwargs``.
+
+        A call that ends by itself without one ``Game Result:`` line (a
+        deck Forge could not load) comes back with ``error`` set.
+
         When none of `stream` / `on_line` / `abort_check` /
         `keep_partial_output` is set, falls back to the battle-tested
         `subprocess.run` path."""
@@ -657,6 +869,10 @@ class ForgeRunner:
 
         ai_flags = ai_fixes_jvm_flags()
         clock = forge_game_clock_sec()
+        own_dir = own_deck_dir(self.forge_dir, game_format)
+        deck_args, deck_dir_arg, deck_files = resolve_deck_args(
+            list(deck_filenames), deck_dir, own_dir)
+        self._note_launch(deck_files, bool(ai_flags))
         cmd = [
             str(self.java_path),
             # JVM properties must precede -jar; empty unless opted in.
@@ -670,7 +886,9 @@ class ForgeRunner:
             "-n",
             str(num_games),
             "-d",
-            *deck_filenames,
+            # Never a bare argument that starts with "-" (forge_deck_arg).
+            *deck_args,
+            *(["-D", deck_dir_arg] if deck_dir_arg else []),
             *(["-s", str(int(seed))] if seed is not None else []),
             "-c",
             str(clock),
@@ -698,11 +916,14 @@ class ForgeRunner:
             )
 
         duration = (time.monotonic() - started)
+        if error is None and not timed_out and returncode in (0, None):
+            # Forge ended by itself: it must have played at least one game.
+            error = no_game_error(stdout, stderr, deck_dir_arg, own_dir)
         result = SimResult(
             cmd=cmd,
             returncode=returncode,
             duration_sec=duration,
-            stdout=merge_ai_markers(stdout, stderr),
+            stdout=merge_forge_stderr(stdout, stderr),
             stderr=stderr,
             timed_out=timed_out,
             error=error,
@@ -726,6 +947,38 @@ class ForgeRunner:
         except Exception:  # noqa: BLE001 — replay capture is best-effort
             pass
         return result
+
+    def _note_launch(self, deck_files: list[Path], ai_on: bool) -> None:
+        """Tell ``knowledge_stamps`` what this launch really is: whether
+        the jar holds the patch, and whether the ``..._AI_ONLY`` text
+        matches a seated player (``Ai(N)-<Name=>``). Warns once when the AI
+        switch is set for a jar without the patch. Never raises."""
+        try:
+            from . import knowledge_stamps as _ks
+
+            patched = _ks.jar_is_patched(self.forge_jar)
+            only = os.environ.get(FORGE_AI_ONLY_ENV, "").strip()
+            matched = False
+            if ai_on and only:
+                for seat, deck_file in enumerate(deck_files, start=1):
+                    player = f"Ai({seat})-" + _read_player_name(
+                        deck_file, deck_file.stem)
+                    if only in player:
+                        matched = True
+                        break
+            _ks.note_forge_launch(jar_patched=patched, only_matched=matched)
+            key = str(self.forge_jar)
+            if ai_on and patched is False and key not in _AI_WITHOUT_PATCH_WARNED:
+                _AI_WITHOUT_PATCH_WARNED.add(key)
+                print(
+                    f"[forge_runner] WARNING: {FORGE_AI_ENV} is set but {self.forge_jar} "
+                    f"is a stock Forge jar (no {_ks.PATCH_MARKER_CLASS}): it ignores "
+                    f"the switch, the games use stock AI decisions and rows are "
+                    f"stamped 'stock'. Point {FORGE_JAR_ENV} at the patched jar.",
+                    file=sys.stderr,
+                )
+        except Exception:  # noqa: BLE001 - bookkeeping must never sink a sim
+            pass
 
     @staticmethod
     def _find_forge_log(forge_dir: Path) -> Optional[Path]:

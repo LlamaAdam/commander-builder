@@ -174,6 +174,11 @@ def _reset_process_memos():
     _sc.reset_network_breaker()
     _et.clear_negative_cache()
     _cd._COMBOS_CACHE = None
+    # Forge launches noted for the sim-pilot stamp (knowledge_stamps) are
+    # process state too: a fake-runner test must not decide a later
+    # test's stamp.
+    from commander_builder import knowledge_stamps as _ks
+    _ks.reset_forge_launches()
     yield
     _gc.clear_memo()
     _sc.clear_lookup_memo()
