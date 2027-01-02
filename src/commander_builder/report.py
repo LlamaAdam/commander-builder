@@ -203,7 +203,14 @@ def render_deck_history(
         lines.append(f"**Note**: {note}")
     lines.append("")
 
-    # Win-rate trajectory (era-gated, 2026-08-20).
+    # New share vs previous version (era-gated, 2026-08-20; no longer a
+    # "trajectory" since 2027-01-01).
+    #
+    # WHY there is no first-to-last delta: win_rate_new is the share of
+    # decisive games an iteration's NEW deck won against THAT iteration's
+    # predecessor. v2's 62% is against v1 and v3's 55% is against v2, so
+    # "62% -> 55% (-7%)" reported a decline for a deck that improved
+    # twice. The figures are listed, one per iteration, and not subtracted.
     #
     # WHY the era filter: this used to baseline on the FIRST row with a
     # win_rate_new anywhere in the history, which on a long-lived deck is
@@ -226,10 +233,12 @@ def render_deck_history(
     measured = [it for it in with_rates if _rate_is_comparable(it)]
     excluded = [it for it in with_rates if not _rate_is_comparable(it)]
     if measured:
-        first_wr = measured[0].win_rate_new
-        last_wr = measured[-1].win_rate_new
-        delta = (last_wr or 0) - (first_wr or 0)
-        sign = "+" if delta >= 0 else ""
+        position = {id(it): i for i, it in enumerate(history, 1)}
+        shares = ", ".join(
+            f"iteration {position[id(it)]}/{len(history)} "
+            f"{it.win_rate_new:.0%}"
+            for it in measured
+        )
         note = ""
         if excluded:
             note = (
@@ -239,8 +248,12 @@ def render_deck_history(
                 f"(incomparable win-rate denominators)"
             )
         lines.append(
-            f"**Win-rate trajectory**: {first_wr:.0%} -> {last_wr:.0%} "
-            f"({sign}{delta:.0%} over {len(measured)} measured iterations "
+            f"**New share vs previous version**: {shares} "
+            f"(share of decisive games each new version won against the "
+            f"version before it; every figure has a different opponent, so "
+            f"they are not a trend and are not subtracted; "
+            f"{len(measured)} measured iteration"
+            f"{'' if len(measured) == 1 else 's'} "
             f"in era {MIN_COMPARABLE_RATE_ERA}+{note})"
         )
         lines.append("")
