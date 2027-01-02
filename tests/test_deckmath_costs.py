@@ -255,3 +255,20 @@ def test_search_shuffle_is_seeded_and_leaves_other_decks_alone():
                   shuffle_rng=Spy(1))
     assert calls
     assert gf.goldfish(plain, lookup=lookup, trials=50)["by_turn"]
+
+
+# --- deck health: channel lands are not modal double-faced cards ------------
+
+def test_channel_lands_are_not_counted_as_mdfc_lands():
+    from commander_builder import deck_health
+    names = ["Boseiju, Who Endures", "Eiganjo, Seat of the Empire",
+             "Otawara, Soaring City", "Sokenzan, Crucible of Defiance",
+             "Takenuma, Abandoned Mire", "Argoth, Sanctum of Nature"]
+    for name in names:
+        record = card(name)
+        assert "card_faces" not in record or name.startswith("Argoth")
+        assert "Land" in record["type_line"].split("//")[0]
+    deck = "[Main]\n" + "".join(f"1 {n}\n" for n in names)
+    assert deck_health.count_mdfc_lands(deck) == {"count": 0, "cards": []}
+    both = deck + "1 Bala Ged Recovery\n1 Valakut Awakening\n"
+    assert deck_health.count_mdfc_lands(both)["count"] == 2

@@ -4445,7 +4445,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
         "[metadata]\nName=Healthy\nMoxfield=abc\n"
         "[Commander]\n1 Test Commander\n"
         "[Main]\n"
-        "1 Boseiju, Who Endures\n"      # MDFC
+        "1 Emeria's Call\n"             # MDFC
         "1 Silence\n"                    # wincon protection
         "1 Stitcher's Supplier\n"        # self-mill enabler
         + "1 Forest\n" * 32,
@@ -4485,7 +4485,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
     }
     # Named-card signals picked up correctly.
     assert health["mdfc"]["count"] == 1
-    assert "Boseiju, Who Endures" in health["mdfc"]["cards"]
+    assert "Emeria's Call" in health["mdfc"]["cards"]
     assert health["wincon_protection"]["count"] == 1
     assert "Silence" in health["wincon_protection"]["cards"]
     assert health["self_mill"]["count"] == 1
