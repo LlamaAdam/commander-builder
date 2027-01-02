@@ -897,7 +897,8 @@ def make_dashboard_blueprint(
         outright when the pooled number mixes label conventions —
         an era-3 'kept' means |margin| >= 4, an era-4 'kept' means a
         significant binomial test. ``comparable_era`` is the era whose
-        verdicts mean what the current pipeline writes.
+        verdicts mean what the current pipeline writes (6 since
+        2027-01-01: see ``knowledge_log.MEASUREMENT_ERAS``).
         """
         deck_id = request.args.get("deck")
         if not deck_id:

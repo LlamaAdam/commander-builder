@@ -4132,7 +4132,9 @@ async function loadVerdictBreakdown(deckId, dashContainer) {
       // Era split (2026-08-20). The counts above pool every measurement
       // era, and a 'kept' does not mean the same thing in each: era 1's
       // wins were credited to the wrong deck, era 3's kept/reverted came
-      // from |margin| >= 4, era 4's require a significant binomial test.
+      // from |margin| >= 4, era 4's require a significant binomial test,
+      // era 5 scores finished games only, era 6 (2027-01-01) maps wins by
+      // seat position and counts crashes and true draws as draws.
       // Show the per-era breakdown whenever a version's rows span more
       // than one era (or sit entirely in a pre-comparable one), so the
       // pooled ratio is never the only number on screen.
@@ -4146,9 +4148,10 @@ async function loadVerdictBreakdown(deckId, dashContainer) {
         });
         const note = el("li", { class: "muted", style: "font-size: 12px;" });
         note.textContent =
-          `${parts.join(" · ")} - only era ${comparable} verdicts are `
-          + "comparable (significance-tested, finished games only); earlier "
-          + "eras used a different rule and do not pool with them.";
+          `${parts.join("; ")} - only era ${comparable} verdicts are `
+          + "comparable (significance-tested, finished games only, wins "
+          + "mapped by seat position); earlier eras counted results "
+          + "differently and do not pool with them.";
         ul.appendChild(note);
       }
     }

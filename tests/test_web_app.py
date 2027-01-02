@@ -6303,7 +6303,7 @@ def test_verdict_breakdown_route_reports_the_era_split(save_client):
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
 
     assert body["breakdown"]["v3"]["kept"] == 2      # unchanged shape
-    assert body["comparable_era"] == 5       # owner decision 2026-12-28
+    assert body["comparable_era"] == 6       # owner decision 2027-01-01
     assert body["spans_multiple_eras"] is True
     assert body["eras_present"] == ["3", "4"]
     by_era = body["breakdown"]["v3"]["by_era"]
@@ -6319,7 +6319,7 @@ def test_verdict_breakdown_route_single_era_is_not_flagged(save_client):
     })
     body = client.get("/api/verdict_breakdown?deck=Alpha").get_json()
     assert body["spans_multiple_eras"] is False
-    assert body["eras_present"] == ["5"]
+    assert body["eras_present"] == ["6"]
 
 
 # --- R2-P06: web-saved rows record the rule their verdict was offered

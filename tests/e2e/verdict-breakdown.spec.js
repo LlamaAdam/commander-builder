@@ -39,7 +39,8 @@ test("a deck whose rows span eras renders the era sub-line", async ({
   // Seeded: 2 kept / 3 total in era 3, 1 kept / 2 total in era 4.
   expect(text).toContain("era 3: 2/3 kept");
   expect(text).toContain("era 4: 1/2 kept");
-  expect(text).toContain("only era 5 verdicts are comparable");
+  expect(text).toContain("only era 6 verdicts are comparable");
+  expect(text).toContain("wins mapped by seat position");
 
   // The pooled pill is still there — the sub-line sits beside it, so
   // the pooled number is never the only number on screen.

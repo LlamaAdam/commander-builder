@@ -340,7 +340,8 @@ def _seed_knowledge_log(db_path: Path) -> None:
     """Write the iteration rows the verdict-breakdown smokes read.
 
     ``Era Mix`` gets rows in measurement era 3 AND era 4; ``Era Pure``
-    gets era-4 rows only. ``measurement_era`` is passed explicitly —
+    gets rows in the comparable era only (era 6 since 2027-01-01).
+    ``measurement_era`` is passed explicitly —
     ``Iteration.to_row`` documents that a caller-set era wins over the
     created_at-derived default — so the seeding needs no raw SQL and no
     clock games.

@@ -198,7 +198,9 @@ def render_deck_history(
     lines.append(f"**Verdict tally**: {', '.join(parts)}")
     # The tally above pools every era, and a 'kept' does not mean the
     # same thing in each (era 3: |margin| >= 4; era 4: a significant
-    # binomial test). Name the split rather than silently pooling.
+    # binomial test; era 5: finished games only; era 6: results counted
+    # by seat position, see MEASUREMENT_ERAS). Name the split rather
+    # than silently pooling.
     era_counts = Counter(
         it.measurement_era if it.measurement_era is not None else "unknown"
         for it in history
@@ -211,7 +213,9 @@ def render_deck_history(
             f"**Measurement eras**: {', '.join(era_parts)} "
             f"- verdicts are only comparable within an era "
             f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested, "
-            f"finished games only)"
+            f"finished games only, wins mapped by seat position; in "
+            f"force since 2027-01-01, older rows stay stored but are "
+            f"not compared)"
         )
     # 2026-12-20 (BR-D1): same idea for the two provenance stamps — the
     # tally and the trajectory below pool rows across the 2026-12-14

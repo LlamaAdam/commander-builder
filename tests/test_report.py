@@ -296,6 +296,9 @@ def test_history_names_the_eras_its_verdict_tally_pooled(tmp_path):
     assert "**Verdict tally**: kept: 2" in md
     assert "**Measurement eras**:" in md
     assert "era 3: 1" in md and "era 4: 1" in md
+    # Owner decision 2027-01-01: era 6 is the comparable era.
+    assert "era 6 = significance-tested" in md
+    assert "wins mapped by seat position" in md
 
 
 def test_history_omits_the_era_line_when_every_row_is_current(tmp_path):
