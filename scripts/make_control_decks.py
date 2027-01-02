@@ -12,19 +12,32 @@ Pairing a good deck against a control is a calibration canary: if the
 harness can't show the good deck crushing an obviously-broken one, the
 *measurement* is suspect (see calibration_check.py).
 
+Dry run by default: prints what would be written. ``--apply`` writes. A
+file that already exists is never replaced unless ``--force`` is given.
+
 Usage:
-  python scripts/make_control_decks.py            # build defaults into the deck dir
-  python scripts/make_control_decks.py --source "<deck.dck>" --out "<control.dck>"
+  python scripts/make_control_decks.py                    # list the default set
+  python scripts/make_control_decks.py --apply            # build it into the deck dir
+  python scripts/make_control_decks.py --source "<deck.dck>" --out "<control.dck>" --apply
 """
 from __future__ import annotations
 
 import argparse
+import re
+import sys
 from pathlib import Path
 
-from commander_builder.dck_utils import list_deck_files
-from commander_builder.forge_runner import VENDOR_FORGE
+# This checkout's package, not whichever one is installed: from a worktree
+# the installed package is another checkout, with another deck folder.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from commander_builder.dck_utils import list_deck_files  # noqa: E402
+from commander_builder.forge_runner import VENDOR_FORGE  # noqa: E402
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
+#: " v2 ", " v3 ": a curated version; the base deck lends the commander.
+_VERSION_RE = re.compile(r"\sv\d+\s")
 
 
 def _commander_block(deck_text: str) -> list[str]:
@@ -66,6 +79,24 @@ def _bracket(name: str) -> str:
     return m.group(0) if m else "[B3]"
 
 
+def write_control(out: Path, text: str, *, apply: bool, force: bool) -> str:
+    """Write one control deck and return the line to print.
+
+    2027-01-01. WHY: ``--out "<an existing deck>.dck"`` used to replace
+    that deck with 99 Wastes, no backup, and a bare run wrote into the
+    real deck folder at once. Now nothing is written without ``apply``,
+    and an existing file is left alone unless ``force`` is given.
+    Raises ``FileExistsError`` for an existing file without ``force``.
+    """
+    if out.exists() and not force:
+        raise FileExistsError(str(out))
+    if not apply:
+        return f"would write {out.name}"
+    with open(out, "w" if force else "x", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    return f"wrote {out.name}"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="make_control_decks")
     ap.add_argument("--source", default=None,
@@ -73,37 +104,52 @@ def main(argv=None) -> int:
                          "build the default set from a few existing decks.")
     ap.add_argument("--out", default=None, help="Output path (with --source).")
     ap.add_argument("--deck-dir", type=Path, default=DECK_DIR)
+    ap.add_argument("--apply", action="store_true",
+                    help="write the deck(s) (default: dry run, print what "
+                         "would be written)")
+    ap.add_argument("--force", action="store_true",
+                    help="replace a file that already exists")
     args = ap.parse_args(argv)
+    if not args.apply:
+        print("make_control_decks -- dry run (nothing written; --apply to write)")
 
     if args.source:
         src = Path(args.source)
         out = Path(args.out) if args.out else (
             args.deck_dir / f"[CONTROL] do-nothing {_bracket(src.name)}.dck")
-        out.write_text(make_do_nothing(src.read_text(encoding="utf-8"),
-                                       f"CONTROL do-nothing {_bracket(src.name)}"),
-                       encoding="utf-8")
-        print(f"wrote {out.name}")
+        text = make_do_nothing(src.read_text(encoding="utf-8"),
+                               f"CONTROL do-nothing {_bracket(src.name)}")
+        try:
+            print(write_control(out, text, apply=args.apply, force=args.force))
+        except FileExistsError:
+            print(f"ERROR: {out} already exists; nothing written "
+                  f"(--force replaces it).", file=sys.stderr)
+            return 2
         return 0
 
     # Default set: one do-nothing control per bracket we have decks for,
     # borrowing a real commander so the deck loads in Forge.
-    made = 0
+    made = skipped = 0
     seen_brackets: set[str] = set()
     for p in list_deck_files(args.deck_dir, "[[]USER[]]*.dck"):
-        if " v2 " in p.name or "-detune" in p.name or "SPDET" in p.name:
+        if _VERSION_RE.search(p.name) or "-detune" in p.name or "SPDET" in p.name:
             continue
         b = _bracket(p.name)
         if b in seen_brackets:
             continue
         seen_brackets.add(b)
         out = args.deck_dir / f"[CONTROL] do-nothing {b}.dck"
-        out.write_text(
-            make_do_nothing(p.read_text(encoding="utf-8"),
-                            f"CONTROL do-nothing {b}"),
-            encoding="utf-8")
-        print(f"wrote {out.name}  (commander from {p.name})")
+        text = make_do_nothing(p.read_text(encoding="utf-8"), f"CONTROL do-nothing {b}")
+        try:
+            line = write_control(out, text, apply=args.apply, force=args.force)
+        except FileExistsError:
+            print(f"kept {out.name}: it already exists (--force replaces it)")
+            skipped += 1
+            continue
+        print(f"{line}  (commander from {p.name})")
         made += 1
-    print(f"created {made} control deck(s)")
+    verb = "created" if args.apply else "would create"
+    print(f"{verb} {made} control deck(s); {skipped} already there")
     return 0
 
 

@@ -82,3 +82,75 @@ def test_repair_script_dry_run_then_apply(tmp_path, capsys):
     assert mod.main(["--deck-dir", str(d), "--apply"]) == 0
     assert deck.read_text(encoding="utf-8") == "[Main]\n1 Sol Ring\n"
     assert (d / "[USER] Dragons [B3].dck.bak").read_text(encoding="utf-8") == original
+
+
+# -- 2027-01-01: backups are never overwritten; double-faced names ----------
+
+FIX = Path(__file__).parent / "fixtures"
+GOBBY = FIX / "green_gobby_b4_2026-12-28.dck"
+
+
+def _lookup():
+    from commander_builder.oracle_file import lookup_from_files
+    return lookup_from_files([FIX / "oracle_forge_names_2026-12-28.json"])
+
+
+def _gobby_with_moxfield_tails() -> str:
+    """The owner's real list with every ``|SET|NUM`` tail rewritten the way
+    Moxfield's text export writes it (``(SET) NUM``): the shape this script
+    repairs."""
+    import re
+    text = GOBBY.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return re.sub(r"^(\d+ [^|\n]+)\|([^|\n]+)\|([^|\n]+)$", r"\1 (\2) \3",
+                  text, flags=re.MULTILINE)
+
+
+def test_double_faced_card_is_written_as_its_front_face():
+    mod = _script()
+    deck = _gobby_with_moxfield_tails()
+    assert "1 Birgi, God of Storytelling // Harnfel, Horn of Bounty (KHM) 123" in deck
+    unresolved: list = []
+    new, changes = mod.repair_text(deck, _lookup(), unresolved)
+    assert ("1 Birgi, God of Storytelling // Harnfel, Horn of Bounty (KHM) 123",
+            "1 Birgi, God of Storytelling") in changes
+    assert "1 Norman Osborn\n" in new and " // " not in new
+    assert unresolved == []
+    assert "(" not in new.split("[Main]")[1]          # every tail is gone
+
+
+def test_split_card_keeps_both_halves_and_unknown_layout_is_reported():
+    mod = _script()
+    lookup = _lookup()
+    cards = [c for c in ("Fire // Ice", "Wear // Tear", "Commit // Memory")
+             if (lookup(c) or {}).get("layout") == "split"]
+    if not cards:
+        import pytest
+        pytest.skip("the card-data fixture holds no split card")
+    name = cards[0]
+    new, changes = mod.repair_text(f"[Main]\n1 {name} (MH2) 290\n", lookup)
+    assert new == f"[Main]\n1 {name}\n" and len(changes) == 1
+    # a name the card data does not know stays as written and is listed
+    unresolved: list = []
+    new, _ = mod.repair_text("[Main]\n1 Not A Card // Nor This (XXX) 1\n",
+                             lambda _name: None, unresolved)
+    assert new == "[Main]\n1 Not A Card // Nor This\n"
+    assert unresolved == ["Not A Card // Nor This"]
+
+
+def test_apply_never_overwrites_an_existing_backup(tmp_path, capsys):
+    mod = _script()
+    d = tmp_path / "decks"
+    d.mkdir()
+    deck = d / "[USER] Green Gobby [B4].dck"
+    current = _gobby_with_moxfield_tails()
+    deck.write_text(current, encoding="utf-8", newline="")
+    pristine = GOBBY.read_bytes()                       # an earlier repair's backup
+    bak = d / (deck.name + ".bak")
+    bak.write_bytes(pristine)
+    assert mod.main(["--deck-dir", str(d), "--apply"], lookup=_lookup()) == 0
+    assert bak.read_bytes() == pristine
+    others = sorted(p.name for p in d.iterdir() if p.name not in (deck.name, bak.name))
+    assert len(others) == 1 and others[0].startswith(deck.name + ".bak.")
+    assert (d / others[0]).read_text(encoding="utf-8") == current
+    assert f"backup: {others[0]}" in capsys.readouterr().out
+    assert " // " not in deck.read_text(encoding="utf-8")
