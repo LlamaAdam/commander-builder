@@ -198,7 +198,9 @@ _BURN = re.compile(
     r" (?:any target|target player|target opponent|target player or planeswalker)"
 )
 _BURN_X_SPELL = re.compile(r"deals? x damage|x damage divided")
-_POISON = re.compile(r"\binfect\b|\btoxic \d|poison counter")
+# Not "lose infect" / "can't get poison counters" (Melira, Sylvok Outcast).
+_POISON = re.compile(r"(?<!lose )(?<!loses )\binfect\b|\b(?:toxic|poisonous) \d"
+                     r"|(?<!can't get )poison counter")
 _MILL = re.compile(
     r"(?:target player|each opponent|target opponent|each player|that player)"
     r" mills"
@@ -581,10 +583,13 @@ def win_routes_for_cards(
     # ---- combos -----------------------------------------------------------
     from .combo_requires import check_requirements
     pool = combos if combos is not None else load_combos()
-    have = {n.lower() for n in names} | {_front(n).lower() for n in names}
+    # One name test with ``combo_detection`` (front face, accents and
+    # apostrophes folded).
+    from .combo_detection import deck_name_keys, in_deck_keys
+    have = deck_name_keys(names)
 
     def _in_deck(card: str) -> bool:
-        return card.lower() in have or _front(card).lower() in have
+        return in_deck_keys(card, have)
 
     kills: list[dict] = []
     loops: list[dict] = []

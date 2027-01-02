@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from .collection import match_key
+
 # Resolves a card name to its Scryfall dict (or None when unknown) — the
 # injectable seam the mana-value/speed rule reads through.
 CardLookup = Callable[[str], Optional[dict]]
@@ -180,14 +182,13 @@ def deck_name_keys(names: Iterable[str]) -> set[str]:
     Test membership with :func:`in_deck_keys`."""
     out: set[str] = set()
     for n in names:
-        out.add(str(n).lower())
-        out.add(front_face(n).lower())
+        out.update(_card_keys(n))
     return out
 
 
 def in_deck_keys(card: str, keys: set[str]) -> bool:
     """Is ``card`` (a combo's name for it) among :func:`deck_name_keys`?"""
-    return str(card).lower() in keys or front_face(card).lower() in keys
+    return any(key in keys for key in _card_keys(card))
 
 
 # Index of the cached combo list by card name, so a deck scan looks at
@@ -200,9 +201,13 @@ def in_deck_keys(card: str, keys: set[str]) -> bool:
 _COMBO_INDEX: tuple[list[dict], dict[str, list[int]], dict[str, list[int]]] | None = None
 
 
-def _card_keys(card) -> tuple[str, str]:
-    """The two names :func:`in_deck_keys` tests ``card`` under."""
-    return str(card).lower(), front_face(card).lower()
+def _card_keys(card) -> tuple[str, str, str]:
+    """The names :func:`in_deck_keys` tests ``card`` under: as written,
+    its front face, and ``collection.match_key`` (front face with
+    accents and apostrophes folded, 2026-12-31). A deck that spells
+    "Gilraen, Dunedain Protector" without the accent, or a card with a
+    typographic apostrophe, still finds its combos."""
+    return str(card).lower(), front_face(card).lower(), match_key(str(card))
 
 
 def _build_combo_index(pool: list[dict]) -> tuple[dict[str, list[int]], dict[str, list[int]]]:

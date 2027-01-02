@@ -143,7 +143,11 @@ def _may_have_stats(card: dict) -> bool:
 
 
 def _front_name(name) -> str:
-    return str(name).split(" // ", 1)[0].strip().lower()
+    """Front face, with accents and apostrophes folded
+    (``collection.match_key``), so a deck's spelling of a combo's own
+    card is recognised as that card."""
+    from .collection import match_key
+    return match_key(str(name))
 
 
 def _mana_cost(card: dict) -> str:
