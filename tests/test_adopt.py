@@ -753,11 +753,13 @@ def test_adopt_never_suggests_swapping_sol_ring_out(monkeypatch):
     text, lookup, matrix = _sol_ring_case()
     monkeypatch.setattr(la, "_section_for", lambda m, b: (m, None))
 
-    # Without the rule this corpus does suggest it: the case is real.
+    # Two layers now keep Sol Ring in: the trade-target rule
+    # (``cuts_sol_ring``) and the scorer, which reads a universal staple
+    # as unmeasured, never as the lowest synergy. Each holds on its own.
     monkeypatch.setattr(dbp, "cuts_sol_ring", lambda name: False)
     res = adopt.personalize_suggestions(text, preferences=None, protected=[],
                                         lookup=lookup, matrix=matrix)
-    assert [s["out"] for s in res["suggestions"]] == ["Sol Ring"]
+    assert all(s["out"] != "Sol Ring" for s in res["suggestions"])
 
     monkeypatch.undo()
     monkeypatch.setattr(la, "_section_for", lambda m, b: (m, None))
