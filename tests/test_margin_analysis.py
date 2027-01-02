@@ -85,7 +85,7 @@ def test_aggregate_sums_across_rows():
         _row("D.dck", "D v2.dck", 40, 8, 12),
     ]
     pairs = ma.aggregate_pairs(rows, min_games=40)
-    p = pairs["D.dck"]
+    p = pairs[("D.dck", "D v2.dck")]
     assert p.wins_a == 18 and p.wins_b == 26 and p.games == 80 and p.rows == 2
 
 
@@ -97,10 +97,10 @@ def test_aggregate_scores_ab_rows_on_played_out_games(monkeypatch):
     row = dict(_row("D.dck", "D v2.dck", 40, 10, 14),
                timeout_wins_a=2, timeout_wins_b=1,
                clock_draw_wins_a=1, clock_draw_wins_b=3)
-    p = ma.aggregate_pairs([row], min_games=40)["D.dck"]
+    p = ma.aggregate_pairs([row], min_games=40)[("D.dck", "D v2.dck")]
     assert (p.wins_a, p.wins_b) == sim_outcomes.scored_wins(row) == (7, 10)
     monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
-    p = ma.aggregate_pairs([row], min_games=40)["D.dck"]
+    p = ma.aggregate_pairs([row], min_games=40)[("D.dck", "D v2.dck")]
     assert (p.wins_a, p.wins_b) == (10, 14)
 
 
@@ -121,7 +121,8 @@ def test_min_games_filters_low_confidence_rows():
         _row("D.dck", "D v2.dck", 40, 10, 14),  # kept
     ]
     pairs = ma.aggregate_pairs(rows, min_games=40)
-    assert pairs["D.dck"].games == 40 and pairs["D.dck"].rows == 1
+    p = pairs[("D.dck", "D v2.dck")]
+    assert p.games == 40 and p.rows == 1
 
 
 def test_non_done_rows_ignored_by_loader(tmp_path):
@@ -153,7 +154,7 @@ def test_loader_accepts_loop_unattributed_short_rows(tmp_path):
     assert len(rows) == 1 and rows[0]["deck_a"] == "D.dck"
     # min_games still gates the short row out of a 40-game aggregation.
     assert ma.aggregate_pairs(rows, min_games=40) == {}
-    assert "D.dck" in ma.aggregate_pairs(rows, min_games=0)
+    assert ("D.dck", "D v2.dck") in ma.aggregate_pairs(rows, min_games=0)
 
 
 # --------------------------------------------------------------------------- #
@@ -231,10 +232,18 @@ def test_build_samples_reports_missing_deck(tmp_path, capsys):
     assert "[USER] Gone [B3].dck" in err and "2 soak row(s)" in err
 
 
-def _grow(*, pair_base, role, games, wins, losses, draws=0):
-    return {"mode": "gauntlet", "pair_base": pair_base, "role": role,
-            "test_deck": pair_base, "games": games, "wins": wins,
-            "losses": losses, "draws": draws, "status": "done"}
+def _v2_name(pair_base):
+    return pair_base.replace(".dck", " v2 .dck")
+
+
+def _grow(*, pair_base, role, games, wins, losses, draws=0, test_deck=None,
+          ts=None):
+    if test_deck is None:
+        test_deck = pair_base if role == "base" else _v2_name(pair_base)
+    row = {"mode": "gauntlet", "pair_base": pair_base, "role": role,
+           "test_deck": test_deck, "games": games, "wins": wins,
+           "losses": losses, "draws": draws, "status": "done"}
+    return row if ts is None else {**row, "ts": ts}
 
 
 # --------------------------------------------------------------------------- #
@@ -247,7 +256,7 @@ def test_gauntlet_aggregates_base_and_v2_separately():
         _grow(pair_base="D.dck", role="v2", games=40, wins=2, losses=38),  # sums
     ]
     pairs = ma.aggregate_gauntlet(rows, min_games=40)
-    p = pairs["D.dck"]
+    p = pairs[("D.dck", _v2_name("D.dck"))]
     assert (p.base_w, p.base_l) == (10, 30)
     assert (p.v2_w, p.v2_l) == (20, 60)
     assert p.complete
@@ -273,7 +282,7 @@ def test_gauntlet_ignores_bad_roles_and_low_games():
         _grow(pair_base="D.dck", role="v2", games=40, wins=15, losses=25),
     ]
     pairs = ma.aggregate_gauntlet(rows, min_games=40)
-    p = pairs["D.dck"]
+    p = pairs[("D.dck", _v2_name("D.dck"))]
     assert (p.base_w, p.base_l) == (10, 30) and (p.v2_w, p.v2_l) == (15, 25)
 
 
@@ -822,3 +831,307 @@ def test_tournament_lane_is_absent_from_the_default_report(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert "tournament_analysis" not in report
     assert set(report) == _DEFAULT_REPORT_KEYS
+
+
+# --------------------------------------------------------------------------- #
+# DM-16: rows are joined on BOTH decks of a pair; controls are left out; one
+# (the newest) version per base deck reaches the regression
+# --------------------------------------------------------------------------- #
+_CONTROL = "[CONTROL] do-nothing [B3].dck"
+
+
+def test_ab_control_row_does_not_pollute_the_curated_pair():
+    rows = [_row("X.dck", "X v2.dck", 40, 5, 15),
+            _row("X.dck", _CONTROL, 40, 30, 0)]
+    pairs = ma.aggregate_pairs(rows, 40)
+    assert list(pairs) == [("X.dck", "X v2.dck")]
+    p = pairs[("X.dck", "X v2.dck")]
+    assert (p.wins_a, p.wins_b, p.games, p.rows) == (5, 15, 40, 1)
+    assert p.margin == pytest.approx(0.5) and p.verdict() == "kept"
+    assert ma.count_control_rows(rows) == 1
+
+
+def test_ab_two_versions_of_one_base_are_kept_apart():
+    rows = [_row("X.dck", "X v2.dck", 40, 5, 15),
+            _row("X.dck", "X v3.dck", 40, 15, 5)]
+    pairs = ma.aggregate_pairs(rows, 40)
+    assert pairs[("X.dck", "X v2.dck")].margin == pytest.approx(0.5)
+    assert pairs[("X.dck", "X v3.dck")].margin == pytest.approx(-0.5)
+
+
+def test_newest_per_base_picks_highest_version_then_latest_ts():
+    rows = [dict(_row("X.dck", "X v2.dck", 40, 5, 15), ts="2026-12-02T00:00:00"),
+            dict(_row("X.dck", "X v3.dck", 40, 15, 5), ts="2026-12-01T00:00:00"),
+            dict(_row("Y.dck", "Y-detune.dck", 40, 1, 9), ts="2026-12-01T00:00:00"),
+            dict(_row("Y.dck", "Y SPDET5.dck", 40, 9, 1), ts="2026-12-05T00:00:00")]
+    chosen, superseded = ma.newest_per_base(ma.aggregate_pairs(rows, 40))
+    assert chosen["X.dck"].deck_b == "X v3.dck"        # v3 > v2, whatever ts
+    assert chosen["Y.dck"].deck_b == "Y SPDET5.dck"    # no version: latest ts
+    assert len(superseded) == 2
+    assert any("X v2.dck" in s and "X v3.dck" in s for s in superseded)
+
+
+def test_build_samples_uses_one_version_per_base(tmp_path):
+    (tmp_path / "[USER] X [B3].dck").write_text(_DECK, encoding="utf-8")
+    rows = [_row("[USER] X [B3].dck", "[USER] X v2 [B3].dck", 40, 5, 15),
+            _row("[USER] X [B3].dck", "[USER] X v3 [B3].dck", 40, 15, 5)]
+    samples, skipped, missing = ma.build_samples(
+        ma.aggregate_pairs(rows, 40), [str(tmp_path)])
+    assert [s.deck for s in samples] == ["[USER] X [B3].dck"]
+    assert samples[0].margin == pytest.approx(-0.5)     # v3, not a v2+v3 pool
+    assert samples[0].games == 40
+    assert len(skipped) == 1 and "superseded" in skipped[0]
+    assert not missing
+
+
+def test_gauntlet_versions_are_not_pooled():
+    rows = [
+        _grow(pair_base="X.dck", role="base", games=40, wins=10, losses=30),
+        _grow(pair_base="X.dck", role="v2", games=40, wins=20, losses=20,
+              test_deck="X v2.dck"),
+        _grow(pair_base="X.dck", role="v2", games=40, wins=0, losses=40,
+              test_deck="X v3.dck"),
+    ]
+    pairs = ma.aggregate_gauntlet(rows, 40)
+    v2, v3 = pairs[("X.dck", "X v2.dck")], pairs[("X.dck", "X v3.dck")]
+    # base rows are shared by both versions
+    assert (v2.base_w, v2.base_l) == (v3.base_w, v3.base_l) == (10, 30)
+    assert (v2.v2_w, v2.v2_l) == (20, 20) and (v3.v2_w, v3.v2_l) == (0, 40)
+    assert v2.margin == pytest.approx(0.25) and v2.verdict() == "kept"
+    assert v3.margin == pytest.approx(-0.25) and v3.verdict() == "reverted"
+    assert v2.rows == 2 and v3.rows == 2
+
+
+def test_gauntlet_samples_use_the_newest_version(tmp_path):
+    (tmp_path / "[USER] X [B3].dck").write_text(_DECK, encoding="utf-8")
+    base = "[USER] X [B3].dck"
+    rows = [
+        _grow(pair_base=base, role="base", games=40, wins=10, losses=30),
+        _grow(pair_base=base, role="v2", games=40, wins=20, losses=20,
+              test_deck="[USER] X v2 [B3].dck"),
+        _grow(pair_base=base, role="v2", games=40, wins=0, losses=40,
+              test_deck="[USER] X v3 [B3].dck"),
+    ]
+    samples, skipped, _ = ma.build_gauntlet_samples(
+        ma.aggregate_gauntlet(rows, 40), [str(tmp_path)])
+    assert len(samples) == 1 and samples[0].deck == base
+    assert samples[0].margin == pytest.approx(-0.25)
+    assert samples[0].games == 80
+    assert len(skipped) == 1 and "superseded" in skipped[0]
+
+
+def test_gauntlet_excludes_control_decks():
+    rows = [
+        _grow(pair_base=_CONTROL, role="base", games=40, wins=0, losses=40),
+        _grow(pair_base="X.dck", role="base", games=40, wins=10, losses=30),
+        _grow(pair_base="X.dck", role="v2", games=40, wins=20, losses=20,
+              test_deck=_CONTROL),
+    ]
+    pairs = ma.aggregate_gauntlet(rows, 40)
+    assert list(pairs) == [("X.dck", "")]
+    assert not pairs[("X.dck", "")].complete
+
+
+def test_gauntlet_base_only_pair_is_reported_incomplete():
+    rows = [_grow(pair_base="X.dck", role="base", games=40, wins=10, losses=30)]
+    pairs = ma.aggregate_gauntlet(rows, 40)
+    assert list(pairs) == [("X.dck", "")]
+    samples, skipped, _ = ma.build_gauntlet_samples(pairs, [])
+    assert not samples and "incomplete" in skipped[0]
+
+
+# --------------------------------------------------------------------------- #
+# duplicate rows across soak files (a copied file must not double count)
+# --------------------------------------------------------------------------- #
+def test_copied_soak_file_does_not_double_count(tmp_path, capsys):
+    import json
+    row = dict(_row("D.dck", "D v2.dck", 40, 10, 14),
+               ts="2026-12-01T10:00:00", host="box1")
+    other = dict(_row("D.dck", "D v2.dck", 40, 8, 12),
+                 ts="2026-12-01T11:00:00", host="box1")
+    body = json.dumps(row) + "\n" + json.dumps(other) + "\n"
+    (tmp_path / "a_throughput.jsonl").write_text(body, encoding="utf-8")
+    (tmp_path / "a_throughput - Copy.jsonl").write_text(body, encoding="utf-8")
+    rows = ma.load_rows(str(tmp_path))
+    assert len(rows) == 2
+    p = ma.aggregate_pairs(rows, 40)[("D.dck", "D v2.dck")]
+    assert (p.wins_a, p.wins_b, p.rows) == (18, 26, 2)
+    assert "2 duplicate soak row(s)" in capsys.readouterr().err
+
+
+def test_rows_without_a_timestamp_are_never_treated_as_duplicates():
+    rows = [_row("D.dck", "D v2.dck", 40, 10, 14)] * 2
+    unique, dropped = ma.dedupe_rows(rows)
+    assert len(unique) == 2 and dropped == 0
+
+
+# --------------------------------------------------------------------------- #
+# DM-17: significance uses the two-sided 95% t critical value for df = n - 2
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("df,crit", [(1, 12.706), (2, 4.303), (3, 3.182),
+                                     (4, 2.776), (10, 2.228), (28, 2.048)])
+def test_t_critical_values_by_degrees_of_freedom(df, crit):
+    assert ma.t_crit_95(df) == crit
+
+
+def test_t_crit_is_never_below_the_large_sample_value_and_inf_without_df():
+    assert ma.t_crit_95(0) == float("inf")
+    assert ma.t_crit_95(91) == 2.000       # next-lower table entry (df 60)
+    assert ma.t_crit_95(5000) == 1.980
+
+
+def _samples_with_t(n, t):
+    """n samples whose feature 'f' correlates with margin at exactly the r
+    that gives the requested t-statistic (df = n - 2)."""
+    import math
+    r = t / math.sqrt(n - 2 + t * t)
+    xs = [float(i) for i in range(n)]
+    mx = sum(xs) / n
+    cx = [x - mx for x in xs]
+    # e: orthogonal to cx and to the constant, same norm as cx
+    e = [1.0, -2.0, 1.0] + [0.0] * (n - 3)
+    me = sum(e) / n
+    e = [v - me for v in e]
+    dot = sum(a * b for a, b in zip(e, cx)) / sum(a * a for a in cx)
+    e = [v - dot * c for v, c in zip(e, cx)]
+    scale = math.sqrt(sum(c * c for c in cx) / sum(v * v for v in e))
+    ys = [r * c + math.sqrt(1 - r * r) * v * scale for c, v in zip(cx, e)]
+    return [ma.Sample(deck=f"d{i}", margin=ys[i] / 10, games=40,
+                      features={"f": xs[i], "cs_total": xs[i],
+                                "tt_coverage": xs[i]})
+            for i in range(n)]
+
+
+def test_t_of_2_5_at_n_5_is_not_significant():
+    samples = _samples_with_t(5, 2.5)
+    rep = ma.analyze(samples, feature_names=["f"])
+    f = rep["feature_correlations"][0]
+    assert f["t_stat"] == pytest.approx(2.5, abs=0.01)
+    assert f["n_avail"] == 5
+    assert f["sig_p05"] is False            # df 3 needs |t| >= 3.182
+    cs = ma.analyze_card_score(samples)["multiple_testing"]
+    assert cs["hits_p05_two_sided"] == 0
+    assert cs["hits_abs_t_ge_2"] == 1       # the old count, kept for readers
+    tt = ma.analyze_tournament(samples)["multiple_testing"]
+    assert tt["hits_p05_two_sided"] == 0
+
+
+def test_t_of_2_5_at_n_30_is_significant():
+    samples = _samples_with_t(30, 2.5)
+    rep = ma.analyze(samples, feature_names=["f"])
+    assert rep["feature_correlations"][0]["sig_p05"] is True   # df 28: 2.048
+    cs = ma.analyze_card_score(samples)["multiple_testing"]
+    assert cs["hits_p05_two_sided"] == 1 and cs["hits_abs_t_ge_2"] == 1
+
+
+def test_cluster_hits_use_the_critical_value():
+    def s(i, cluster, margin):
+        return ma.Sample(deck=f"d{i}", margin=margin, games=40,
+                         features={}, cluster=cluster)
+    # 3 + 3 decks, df = 4 -> critical value 2.776
+    samples = ([s(i, "a", m) for i, m in enumerate((0.30, 0.10, 0.20))]
+               + [s(3 + i, "b", m) for i, m in enumerate((0.05, 0.12, -0.05))])
+    rep = ma.analyze_clusters(samples, min_n=3)
+    ts = [abs(c["t_stat"]) for c in rep["clusters"]]
+    assert all(2.0 <= t < 2.776 for t in ts), ts
+    assert rep["multiple_testing"]["hits_abs_t_ge_2"] == 2
+    assert rep["multiple_testing"]["hits_p05_two_sided"] == 0
+    assert all(c["sig_p05"] is False for c in rep["clusters"])
+
+
+def test_text_report_stars_only_real_hits_and_explains_the_star(
+        tmp_path, capsys, monkeypatch):
+    import json
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    decks = tmp_path / "decks"
+    decks.mkdir()
+    samples = _samples_with_t(5, 2.5)
+    rows = []
+    for i, s in enumerate(samples):
+        name = f"[USER] D{i} [B{1 + i}].dck"          # bracket = the feature
+        (decks / name).write_text(_DECK, encoding="utf-8")
+        wins_b = round(2000 * (1 + s.margin))       # margin to 1 in 2000
+        rows.append(_row(name, name.replace(" [B", " v2 [B"), 4000,
+                         4000 - wins_b, wins_b))
+    (inbox / "x_throughput.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert ma.main(["--inbox", str(inbox), "--decks", str(decks),
+                    "--min-games", "40"]) == 0
+    out = capsys.readouterr().out
+    line = next(l for l in out.splitlines() if l.strip().startswith("bracket"))
+    t = float(line.split("t=")[1].split()[0])
+    assert 2.0 < t < 3.182, line                   # the old rule starred it
+    assert not line.rstrip().endswith("*")
+    assert "|t|>=2" not in out
+    assert "t critical value" in out
+    out.encode("ascii")
+
+
+# --------------------------------------------------------------------------- #
+# DM-18: an unavailable feature is None, never 0.0
+# --------------------------------------------------------------------------- #
+def test_deck_features_are_none_when_card_data_is_unavailable(monkeypatch):
+    from commander_builder import deck_health as _dh
+    outage = {
+        "mdfc": {"count": 0, "cards": []},
+        "spell_density": None,
+        "mana_sinks": None,
+        "wincon_protection": {"count": 0, "cards": []},
+        "self_mill": {"count": 0, "cards": []},
+        "role_targets": {
+            "roles": {r: {"count": 0, "target": 7, "deficit": 7}
+                      for r in ("ramp", "draw", "removal", "protection",
+                                "wipe")},
+            "under_built": ["ramp", "draw", "removal", "protection", "wipe"]},
+    }
+    monkeypatch.setattr(_dh, "compute_deck_health", lambda text: outage)
+    feats = ma.deck_features("[Main]\n37 Mountain\n", "x [B3].dck")
+    assert feats["bracket"] == 3.0 and feats["basic_lands"] == 37.0
+    for name in ("spell_density", "main_count", "mana_sinks",
+                 "under_built_roles", "deficit_total"):
+        assert feats[name] is None, name
+    assert 0.0 not in (feats["spell_density"], feats["deficit_total"])
+
+
+def test_deck_features_untagged_bracket_is_none_not_zero():
+    assert ma.deck_features(_DECK, "no tag.dck")["bracket"] is None
+
+
+def test_deck_features_all_health_features_none_when_health_raises(monkeypatch):
+    from commander_builder import deck_health as _dh
+
+    def boom(text):
+        raise OSError("offline")
+    monkeypatch.setattr(_dh, "compute_deck_health", boom)
+    feats = ma.deck_features(_DECK, "x [B3].dck")
+    assert feats["basic_lands"] == 10.0
+    for name in ma.FEATURE_NAMES:
+        if name not in ("bracket", "basic_lands"):
+            assert feats[name] is None, name
+
+
+def test_analyze_drops_none_per_feature_and_reports_n():
+    samples = [
+        ma.Sample(deck=f"d{i}", margin=0.1 * i, games=40,
+                  features={"a": float(i), "b": (float(i) if i < 4 else None),
+                            "c": None})
+        for i in range(7)
+    ]
+    rep = ma.analyze(samples, feature_names=["a", "b", "c"])
+    by = {f["feature"]: f for f in rep["feature_correlations"]}
+    assert by["a"]["n_avail"] == 7 and by["b"]["n_avail"] == 4
+    assert by["c"]["n_avail"] == 0 and by["c"]["pearson_r"] is None
+    assert by["b"]["pearson_r"] == pytest.approx(1.0)   # not dragged by 0.0
+    assert rep["n_decks"] == 7
+
+
+def test_single_feature_ols_drops_unavailable_values():
+    samples = [
+        ma.Sample(deck=f"d{i}", margin=2.0 * i, games=40,
+                  features={"f": (float(i) if i != 5 else None)})
+        for i in range(8)
+    ] + [ma.Sample(deck="nokey", margin=99.0, games=40, features={})]
+    res = ma.single_feature_ols(samples, "f")
+    assert res["n"] == 7
+    assert abs(res["slope"] - 2.0) < 1e-6 and res["r2"] > 0.99
