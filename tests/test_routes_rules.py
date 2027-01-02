@@ -124,7 +124,7 @@ def test_combo_identity_unknown_returns_empty(client, monkeypatch):
 def test_combo_identity_c_means_colorless_not_no_filter(client, monkeypatch, tmp_path):
     """"C" used to be stripped as noise, leaving no filter at all.
 
-    Runs on the committed combo list (data/combos_top1500.json, a
+    Runs on the committed combo list (src/commander_builder/data/combos_top1500.json, a
     Commander Spellbook export), whose colorless combos carry identity
     "C"; nothing here is a hand-written combo.
     """
@@ -139,7 +139,7 @@ def test_combo_identity_c_means_colorless_not_no_filter(client, monkeypatch, tmp
         combo_detection, "COMBO_DATA_PATH", tmp_path / "absent.json")
     monkeypatch.setattr(
         combo_detection, "SHIPPED_COMBO_PATH",
-        repo / "data" / "combos_top1500.json")
+        repo / "src" / "commander_builder" / "data" / "combos_top1500.json")
     monkeypatch.setattr(combo_detection, "_COMBOS_CACHE", None)
     shipped = combo_detection.load_combos()
     colorless = [c for c in shipped if c.get("identity") == "C"]
