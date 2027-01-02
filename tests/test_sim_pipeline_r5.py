@@ -743,6 +743,9 @@ def test_pid_reused_by_a_younger_process_does_not_keep_the_lock(tmp_path):
     lock was taken: it is another program with the same number."""
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     try:
+        if fb._process_start_time(child.pid)[1] is None:
+            pytest.skip("this platform gives no process start time; a live "
+                        "pid then keeps its lock, which is the safe reading")
         old = _write_lock(tmp_path / "old", pid=child.pid, acquired=time.time() - 3600)
         assert fb.is_profile_locked(old.parent) is False
         # Taken after the process started: that process is the owner.

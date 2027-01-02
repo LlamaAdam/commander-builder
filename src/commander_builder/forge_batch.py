@@ -1606,7 +1606,28 @@ def _process_start_time(pid: int) -> "tuple[Optional[bool], Optional[float]]":
         return True, None
     except Exception:  # noqa: BLE001
         return None, None
-    return True, None
+    return True, _procfs_start_time(pid)
+
+
+def _procfs_start_time(pid: int) -> Optional[float]:
+    """Start time (epoch seconds) of ``pid`` from Linux ``/proc``, or None.
+
+    Field 22 of ``/proc/<pid>/stat`` is the start time in clock ticks
+    since boot; ``btime`` in ``/proc/stat`` is the boot time. The command
+    name (field 2) may hold spaces and parentheses, so the fields are
+    counted from the last ``)``."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8",
+                                                    errors="replace")
+        after_comm = stat.rsplit(")", 1)[1].split()
+        ticks = int(after_comm[19])
+        hz = os.sysconf("SC_CLK_TCK")
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1]) + ticks / hz
+    except Exception:  # noqa: BLE001 - no procfs (macOS), race with exit
+        return None
+    return None
 
 
 def _parse_lock_payload(text: str) -> dict:

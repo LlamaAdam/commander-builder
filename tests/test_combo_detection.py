@@ -800,7 +800,7 @@ def test_committed_combo_files_live_inside_the_package():
 
 
 def test_combo_files_resolve_as_package_resources_and_are_declared():
-    import tomllib
+    tomllib = pytest.importorskip("tomllib")  # Python 3.11+
     from importlib import resources
     from pathlib import Path
     data = resources.files("commander_builder.data")
