@@ -198,9 +198,11 @@ def test_its_controller_may_draw_is_left_counted(name, phrase):
     ("Dawn's Truce", "they draw a card before its other effects"),
     ("Terminus", "when you draw it"),
     ("Binding the Old Gods", "after your draw step"),
-    # no card at all
-    ("Narset, Parter of Veils", "can't draw more than one card"),
-    ("Necropotence", "Skip your draw step"),
+    # "can't draw more than one card" (Narset, Parter of Veils) and "Skip
+    # your draw step" (Necropotence) stood here as "no card at all" until
+    # 2027-01-01. Both cards put cards from the top of the library into
+    # your hand, which the owner counts as draw:
+    # test_card_advantage_worded_without_draw below.
     # a condition you may not meet
     ("Shatter the Sky", "Each player who controls a creature with power 4 or greater draws a card"),
     ("Wheel of Misfortune", "Each player who didn't choose the lowest number discards"),
@@ -212,6 +214,22 @@ def test_draw_shapes_that_are_not_counted(name, phrase):
     c = card(name)
     assert phrase in c["oracle_text"]
     assert "draw" not in guards.role_tags(c)
+
+
+@pytest.mark.parametrize("name, phrase", [
+    ("Narset, Parter of Veils", "reveal a noncreature, nonland card from among them and put it into your hand"),
+    ("Necropotence", "Put that card into your hand at the beginning of your next end step"),
+    ("Coiling Oracle", "Otherwise, put that card into your hand"),
+    ("Darkstar Augur", "put that card into your hand"),
+])
+def test_card_advantage_worded_without_draw(name, phrase):
+    """Owner's definition, 2027-01-01: draw includes real card advantage
+    worded without the word (Necropotence, Fact or Fiction, Dark
+    Confidant). The words these two said about drawing are not what is
+    read."""
+    c = card(name)
+    assert phrase in c["oracle_text"]
+    assert "draw" in guards.role_tags(c)
 
 
 def test_the_classifier_agrees_with_the_tag():
@@ -232,13 +250,25 @@ def test_draw_tag_against_scryfalls_draw_tag():
     """The 1050 most played commander-legal cards Scryfall tags draw: 970
     are not lands; the tag read 814 of them before this change and 922
     after it. Since the owner's decision of 2026-12-26 (looting is not
-    draw) 82 of those 922 are left out as looting, which leaves 840."""
+    draw) 82 of those 922 are left out as looting, which leaves 840.
+
+    2027-01-01: 798. Reminder text is no longer read, so a card whose
+    only "draw" was in a reminder is not draw: cycling (Shark Typhoon,
+    Cast Out, Street Wraith), connive (Ledger Shredder, Raffine), a
+    Blood token (Voldaren Epicure), ravenous (Sporocyst), casualty. A
+    mana rock that draws only by sacrificing itself is ramp and not also
+    draw (Mind Stone, Commander's Sphere, Hedron Archive, Dreamstone
+    Hedron, Blitzball). Four more cards read as looting ("discard up to
+    two cards, then draw that many": Cathartic Pyre, Daretti, Joshua,
+    Fable of the Mirror-Breaker). Two are new (Coiling Oracle, Darkstar
+    Augur: the top card of your library goes to your hand)."""
     pool = in_search("f:commander otag:draw")
     assert len(pool) == 970
-    assert tagged("f:commander otag:draw", "draw") == 840
+    assert tagged("f:commander otag:draw", "draw") == 798
     looting = [c["name"] for c in pool
                if staples.looting_left_out(c["oracle_text"], c["type_line"])]
-    assert len(looting) == 82
+    assert len(looting) == 86
+    assert {"Cathartic Pyre", "Daretti, Scrap Savant"} <= set(looting)
     assert all(bs.filtering_draw(card(n)) for n in looting)
     assert {"Faithless Looting", "Frantic Search", "Careful Study",
             "Prismari Command", "Burning Inquiry"} <= set(looting)
@@ -248,10 +278,29 @@ def test_draw_tag_against_scryfalls_draw_tag():
     # the monarch (21 cards), another player's draw, "that player
     # draws", cards put into your hand without the word draw.
     monarch = [n for n in missed if "the monarch" in card(n)["oracle_text"]]
-    assert (len(missed), len(monarch)) == (48, 21)
-    assert sorted(n for n in missed if n not in monarch) == [
-        "Bounty Board", "Breena, the Demagogue", "Coiling Oracle",
-        "Darkstar Augur", "Deadpool, Trading Card", "Elder Brain",
+    assert (len(missed), len(monarch)) == (86, 21)
+    # Until 2027-01-01 this list also held Coiling Oracle and Darkstar
+    # Augur (now draw). The cards added that day are the reminder-text
+    # and self-sacrificing-rock cards the docstring describes.
+    reminder_only_or_rock = {
+        "Agonasaur Rex", "All-Fates Scroll", "Archfiend of Ifnir", "Blitzball",
+        "Cast Out", "Cloud of Faeries", "Commander's Sphere", "Copycrook",
+        "Dismantling Wave", "Dreamstone Hedron", "Fractured Sanity",
+        "Glass-Cast Heart", "Hedron Archive", "Ivora, Insatiable Heir",
+        "Jacked Rabbit", "Ledger Shredder", "Lethal Scheme",
+        "Magmakin Artillerist", "Marauding Mako", "Migration Path",
+        "Mind Stone", "Norman Osborn // Green Goblin", "Ominous Seas",
+        "Ozolith, the Shattered Spire", "Raffine, Scheming Seer",
+        "Rhet-Tomb Mystic", "Shark Typhoon", "Sporocyst", "Starstorm",
+        "Stonespeaker Crystal", "Street Wraith", "Tamiyo's Journal",
+        "The Balrog of Moria", "The Queen of Dale", "Titanoth Rex",
+        "Treasure Map // Treasure Cove", "Unearth", "Vizier of Tumbling Sands",
+        "Voldaren Epicure", "Waxen Shapethief",
+    }
+    assert sorted(n for n in missed
+                  if n not in monarch and n not in reminder_only_or_rock) == [
+        "Bounty Board", "Breena, the Demagogue",
+        "Deadpool, Trading Card", "Elder Brain",
         "Ertai Resurrected", "Genesis Ultimatum", "Gix, Yawgmoth Praetor",
         "Heartwood Storyteller", "Horn of Greed", "In the Darkness Bind Them",
         "Mathemagics", "Norn's Decree", "Ob Nixilis, the Hate-Twisted",
@@ -260,6 +309,7 @@ def test_draw_tag_against_scryfalls_draw_tag():
         "Sphinx of the Second Sun", "Stargaze", "Tivit, Seller of Secrets",
         "Transmutation Font", "Wheel of Misfortune", "Zenith Chronicler",
     ]
+    assert reminder_only_or_rock <= set(missed)
 
 
 def test_wheels_are_draw():
@@ -271,10 +321,13 @@ def test_wheels_are_draw():
     stated seven (Wheel of Fortune) is still draw."""
     pool = in_search("f:commander otag:wheel")
     assert len(pool) == 139
-    assert tagged("f:commander otag:wheel", "draw") == 114
+    # 114 until 2027-01-01: Ancient Excavation ("Draw cards equal to the
+    # number of cards in your hand, then discard a card for each card
+    # drawn this way") is read as looting.
+    assert tagged("f:commander otag:wheel", "draw") == 113
     assert sorted(c["name"] for c in pool
                   if staples.looting_left_out(c["oracle_text"], c["type_line"])) == [
-        "Book Devourer", "Cavalier of Flame", "Decaying Time Loop",
+        "Ancient Excavation", "Book Devourer", "Cavalier of Flame", "Decaying Time Loop",
         "Fateful Showdown", "Forgotten Creation", "Illuminate History",
         "Leave // Chance", "Neheb, Dreadhorde Champion", "Queen Kayla bin-Kroog",
         "Shattered Perception", "Soratami Seer", "Tolarian Winds",
@@ -327,17 +380,28 @@ def test_draw_counts_of_the_58_primer_decks():
     counts = _corpus_counts("draw")
     assert len(counts) == 58
     assert sum(1 for n in counts.values() if n < 10) == 23
+    # 2027-01-01: the counts moved both ways and still 23 decks are under
+    # the floor. Down: scry alone, a draw that was only reminder text
+    # (cycling, connive, Blood), a rock that draws by sacrificing itself.
+    # Up: the top of the library put into your hand (Dark Confidant,
+    # Necropotence, Fact or Fiction, Impulse). Mean 10.6 -> 10.8.
     assert sorted(counts.values()) == [
-        3, 3, 3, 3, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 9, 9, 9, 9, 9,
-        10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 11,
-        12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 14, 15, 15, 18, 24, 26,
-        38,
+        3, 3, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 9,
+        10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12,
+        12, 12, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 16, 17, 19, 24, 26,
+        33,
     ]
     by_name = {CORPUS[k]["name"]: n for k, n in counts.items()}
-    assert by_name["The Cold-Blooded Flame | Fire Lord Azula"] == 7
-    assert by_name["Gobs of Goblins"] == 10
-    assert by_name["Upping the Average - Wilhelt, the Rotcleaver"] == 10
-    assert by_name["[cEDH] Rograkh Silas Storm Combo"] == 10
+    # 7 until 2027-01-01 (one card that puts the top of the library into
+    # your hand is now draw); still under the floor.
+    assert by_name["The Cold-Blooded Flame | Fire Lord Azula"] == 8
+    # 10 until 2027-01-01 (Herald's Horn puts the top card into your hand).
+    assert by_name["Gobs of Goblins"] == 11
+    # 10 until 2027-01-01: Commander's Sphere is ramp only (owner's rule).
+    assert by_name["Upping the Average - Wilhelt, the Rotcleaver"] == 9
+    # 10 until 2027-01-01: Ad Nauseam, Necropotence, Demonic Consultation
+    # and Tainted Pact put cards into the hand without the word "draw".
+    assert by_name["[cEDH] Rograkh Silas Storm Combo"] == 14
 
 
 def test_newly_tagged_looting_is_still_read_as_looting():
@@ -446,13 +510,33 @@ def test_wipe_shapes_that_are_counted_now(name, phrase):
 @pytest.mark.parametrize("name, phrase", [
     # Massacre Wurm (one-sided) and Black Sun's Zenith (-1/-1 counters)
     # stood here "for the owner"; he decided on 2026-12-26 that both
-    # count: tests/test_owner_decisions.py. Still not read:
-    ("Cataclysmic Gearhulk", "then sacrifices the rest"),
+    # count: tests/test_owner_decisions.py.
+    # Cataclysmic Gearhulk ("then sacrifices the rest") stood here as
+    # "still not read" until 2027-01-01. The owner counts Tragic
+    # Arrogance, which has the same words, as a wipe; the Gearhulk moved
+    # to test_keep_some_lose_the_rest_is_a_wipe below. Land denial is
+    # what is never a wipe:
+    ("Sunder", "Return all lands to their owners' hands"),
+    ("Omen of Fire", "Return all Islands to their owners' hands"),
 ])
 def test_wipe_shapes_that_are_not_counted(name, phrase):
     c = card(name)
     assert phrase in c["oracle_text"]
     assert "wipe" not in guards.role_tags(c)
+
+
+@pytest.mark.parametrize("name, phrase", [
+    ("Cataclysmic Gearhulk", "then sacrifices the rest"),
+    ("Tragic Arrogance", "sacrifices all other nonland permanents"),
+    ("Duneblast", "Destroy the rest"),
+    ("Slaughter the Strong", "sacrifices all other creatures"),
+    ("Living Death", "then sacrifices all creatures they control"),
+    ("Wave of Reckoning", "Each creature deals damage to itself"),
+])
+def test_keep_some_lose_the_rest_is_a_wipe(name, phrase):
+    c = card(name)
+    assert phrase in c["oracle_text"]
+    assert "wipe" in guards.role_tags(c)
 
 
 @pytest.mark.parametrize("name, phrase", [
@@ -498,7 +582,16 @@ def test_other_tags_against_scryfalls_tags():
     -> 230 (unchanged) of 344. What is still unread is listed in
     docs/CHANGELOG.md."""
     assert len(in_search("f:commander otag:ramp")) == 661
-    assert tagged("f:commander otag:ramp", "ramp") == 566
+    # 566 until 2027-01-01. Reminder text is no longer read and a land
+    # back face is no longer read for the spell on the front, the same
+    # rule for every record shape: 24 cards are no longer tagged ramp
+    # (a Treasure beside another role, which scores under the tag's bar:
+    # Deadly Dispute, Prizefight, Spell Swindle; an enchantment or
+    # artifact that transforms into a land: Search for Azcanta, Legion's
+    # Landing, Dowsing Dagger; firebending; Imprisoned in the Moon, whose
+    # mana belongs to the creature it removes) and 3 are new (Treasure
+    # that enters tapped: Gala Greeters, Great Train Heist, Magda).
+    assert tagged("f:commander otag:ramp", "ramp") == 545
     assert len(in_search("f:commander otag:removal")) == 684
     # 426 until 2026-12-28. Three cards whose only "removal" was damage
     # aimed at a player are no longer counted: Boros Charm ("deals 4
@@ -510,8 +603,13 @@ def test_other_tags_against_scryfalls_tags():
     # Eldrazi Confluence ("Exile target nonland permanent, then return it
     # to the battlefield") and The Eternal Wanderer ("Exile up to one
     # target artifact or creature. Return that card to the battlefield").
-    assert tagged("f:commander otag:removal", "removal") == 421
+    # 421 until 2027-01-01 (divided burn, Oubliette's phase-out).
+    assert tagged("f:commander otag:removal", "removal") == 424
     assert len(in_search("f:commander otag:board-wipe")) == 347
-    assert tagged("f:commander otag:board-wipe", "wipe") == 254
+    # 254 until 2027-01-01: "destroy the rest", "sacrifices the rest",
+    # "sacrifices all other creatures", "each creature deals damage to
+    # itself" (Divine Reckoning, Tragic Arrogance, Slaughter the Strong,
+    # Duneblast, Living Death, Wave of Reckoning and their kin).
+    assert tagged("f:commander otag:board-wipe", "wipe") == 272
     assert len(in_search("f:commander otag:graveyard-hate")) == 344
     assert tagged("f:commander otag:graveyard-hate", "graveyard_hate") == 230

@@ -88,7 +88,9 @@ _UNIVERSE: dict[str, dict] = {
 _UNIVERSE.update({
     f"Filler Draw {i}": {"type_line": "Sorcery",
                          "oracle_text": "Draw two cards."}
-    for i in range(1, 12)
+    # 13 filler cards since 2027-01-01 (11 before): the draw target went
+    # from 10 to the owner's 12.
+    for i in range(1, 14)
 })
 
 _POLITICS_NAMES = ("Disrupt Decorum", "Palace Sentinels", "Rhystic Study",
@@ -288,7 +290,7 @@ def _cs_ctx(deck_cards, **kwargs):
     kwargs.setdefault("combos", [])
     kwargs.setdefault("salt_scores", {})
     kwargs.setdefault("game_changers", [])
-    filler = [f"Filler Draw {i}" for i in range(1, 12)]
+    filler = [f"Filler Draw {i}" for i in range(1, 14)]
     return cs.deck_context(
         deck_cards=["Island"] * 35 + filler + list(deck_cards), **kwargs,
     )

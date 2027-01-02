@@ -24,10 +24,13 @@ def _report_from_counts(counts, commander_names=None):
 
 
 def test_role_target_report_flags_deficits(monkeypatch):
-    # ramp 5/10, draw 12/10, removal 8/8, wipe 0/3, protection 0/4,
+    # The owner's targets since 2027-01-01 (draw 12, removal 10; they
+    # were 10 and 8, so the fixture's counts moved up by two each to
+    # keep "over target" and "exactly at target" what they test):
+    # ramp 5/10, draw 14/12, removal 10/10, wipe 0/3, protection 0/4,
     # finisher 0/3 (the deck can't win — see the finisher tests below)
     monkeypatch.setattr(staples, "count_deck_roles",
-                        lambda names: {"ramp": 5, "draw": 12, "removal": 8, "wipe": 0})
+                        lambda names: {"ramp": 5, "draw": 14, "removal": 10, "wipe": 0})
     r = role_target_report(["x"])
     assert r["roles"]["ramp"]["deficit"] == 5
     assert r["roles"]["draw"]["deficit"] == 0      # over target → no deficit
@@ -46,7 +49,9 @@ def test_role_target_report_well_built(monkeypatch):
     # only) passed, which is exactly the hole being closed — a deck with
     # no way to win was indistinguishable from a complete one.
     monkeypatch.setattr(staples, "count_deck_roles",
-                        lambda names: {"ramp": 11, "draw": 11, "removal": 9,
+                        # draw 13 and removal 11 since 2027-01-01 (one
+                        # above the owner's targets of 12 and 10).
+                        lambda names: {"ramp": 11, "draw": 13, "removal": 11,
                                        "wipe": 4, "protection": 5,
                                        "finisher": 3})
     r = role_target_report(["x"])
@@ -103,10 +108,11 @@ def test_commander_that_draws_cards_reduces_the_draw_target(monkeypatch):
         "opponents, that creature's controller may draw a card.",
     )
     r = _report_from_counts({"draw": 6}, commander_names=["Edric"])
-    assert r["roles"]["draw"]["base_target"] == 10
+    # Draw target 12 since 2027-01-01 (10 before): 12 - 2 = 10, deficit 4.
+    assert r["roles"]["draw"]["base_target"] == 12
     assert r["roles"]["draw"]["commander_credit"] == staples.COMMANDER_ROLE_CREDIT
-    assert r["roles"]["draw"]["target"] == 8
-    assert r["roles"]["draw"]["deficit"] == 2      # was 4 without the credit
+    assert r["roles"]["draw"]["target"] == 10
+    assert r["roles"]["draw"]["deficit"] == 4      # was 6 without the credit
     # Roles the commander doesn't fill keep their full target.
     assert r["roles"]["ramp"]["target"] == 10
 
@@ -126,9 +132,9 @@ def test_commander_credit_absent_without_a_command_zone(monkeypatch):
     """No commander names → the exact pre-2026-07 shape: full targets,
     zero credit. Every caller that only has a card-name list is here."""
     r = _report_from_counts({"draw": 6})
-    assert r["roles"]["draw"]["target"] == 10
+    assert r["roles"]["draw"]["target"] == 12       # 10 until 2027-01-01
     assert r["roles"]["draw"]["commander_credit"] == 0
-    assert r["roles"]["draw"]["deficit"] == 4
+    assert r["roles"]["draw"]["deficit"] == 6
 
 
 def test_commander_credit_fails_quiet_on_lookup_error(monkeypatch):
@@ -138,7 +144,7 @@ def test_commander_credit_fails_quiet_on_lookup_error(monkeypatch):
         raise RuntimeError("scryfall down")
     monkeypatch.setattr(staples, "lookup_card", boom)
     r = _report_from_counts({"draw": 6}, commander_names=["Edric"])
-    assert r["roles"]["draw"]["target"] == 10
+    assert r["roles"]["draw"]["target"] == 12       # 10 until 2027-01-01
     assert r["roles"]["draw"]["commander_credit"] == 0
 
 
@@ -147,7 +153,7 @@ def test_deck_health_signal_wires_in(monkeypatch):
                         lambda names: {"removal": 3})
     sig = deck_health._role_targets_signal(
         "[Main]\n1 Swords to Plowshares\n1 Path to Exile\n")
-    assert sig["roles"]["removal"]["deficit"] == 5  # 3 vs target 8
+    assert sig["roles"]["removal"]["deficit"] == 7  # 3 vs target 10 (8 until 2027-01-01)
     assert "removal" in sig["under_built"]
 
 
@@ -166,8 +172,8 @@ def test_deck_health_signal_threads_the_commander(monkeypatch):
         "[Commander]\n1 Edric, Spymaster of Trest\n"
         "[Main]\n1 Rhystic Study\n")
     assert sig["roles"]["draw"]["commander_credit"] == 2
-    assert sig["roles"]["draw"]["target"] == 8
-    assert sig["roles"]["draw"]["deficit"] == 2
+    assert sig["roles"]["draw"]["target"] == 10     # 12 - 2 (8 until 2027-01-01)
+    assert sig["roles"]["draw"]["deficit"] == 4
 
 
 def test_deck_health_signal_degrades_on_error(monkeypatch):

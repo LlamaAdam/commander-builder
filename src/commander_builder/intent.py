@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import dck_utils
+from .card_text import text_and_types
 
 
 @dataclass
@@ -239,9 +240,11 @@ def learn_intent(
     deck_cards: list[tuple[str, str, str]] = []
     for card_name in main_cards:
         try:
-            data = lookup_fn(card_name)
-            oracle = (data.get("oracle_text") or "") if data else ""
-            type_line = (data.get("type_line") or "") if data else ""
+            # Every face's text (``card_text``): a double-faced or
+            # adventure card keeps its text in ``card_faces``, and read
+            # from the top level alone a multi-face win condition was
+            # never protected.
+            oracle, type_line = text_and_types(lookup_fn(card_name))
         except Exception:  # noqa: BLE001
             oracle = ""
             type_line = ""
@@ -292,8 +295,7 @@ def learn_intent(
             if cmd_data:
                 color_identity = list(cmd_data.get("color_identity") or [])
                 # 7. Tribal type from commander oracle text.
-                cmd_oracle = cmd_data.get("oracle_text") or ""
-                cmd_type = cmd_data.get("type_line") or ""
+                cmd_oracle, cmd_type = text_and_types(cmd_data)
                 try:
                     tribal_type = tribal_fn(cmd_oracle, cmd_type)
                 except Exception:  # noqa: BLE001

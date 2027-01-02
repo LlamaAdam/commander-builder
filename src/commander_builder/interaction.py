@@ -34,9 +34,19 @@ hate maindeck; a B4 pod resolves an Underworld Breach on turn four. All
 of the per-bracket numbers live in ONE documented dict,
 ``BRACKET_INTERACTION_MINIMUMS`` — see it for the reasoning per row.
 
-TWO CLASSIFIERS, ONE FALLBACK (the honesty note).
-=================================================
-The preferred classifier is the FORGE CARD SCRIPT.
+TWO CLASSIFIERS (the honesty note).
+===================================
+2026-12-31: the oracle-text regex is what runs by default, and the Forge
+reading only ADDS categories to it when a caller passes a ``loader`` or
+``use_forge=True``. Until then a non-empty Forge verdict replaced the
+regex (dropping Cyclonic Rift's overload wipe) and the Forge reading
+counted "can't be countered" as a counterspell, "destroy all lands" as a
+wipe and a flicker of your own creature as removal. The first three are
+fixed; a flicker of any permanent (Eldrazi Displacer) is still read as
+removal from a script, which is why the reading must be asked for. The
+text below describes what the Forge reading is good for.
+
+The structured classifier is the FORGE CARD SCRIPT.
 ``forge_script_parser.CardScript.abilities[].effect`` is the actual
 effect primitive Forge executes — ``Destroy``, ``ChangeZone``,
 ``Counter``, ``DestroyAll`` — together with the structured
@@ -52,7 +62,8 @@ literal same patterns) as ``staples._ROLE_PATTERNS``. It runs when:
     case for a fresh checkout, and the reason this module can never
     REQUIRE Forge);
   * the corpus doesn't ship that card (new set, custom card, typo);
-  * the parsed script produced NO verdict. ``forge_script_parser``
+  * the parsed script produced NO verdict (since 2026-12-31 the regex
+    runs in every case and Forge adds to it). ``forge_script_parser``
     deliberately does not expand SVars (see its "NOT in scope" list), so
     a card whose real work happens inside an SVar-expanded sub-ability
     can parse fine and still look inert. An empty Forge verdict therefore
@@ -76,7 +87,8 @@ import re
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
-from .staples import _ROLE_PATTERNS
+from .card_text import merged_card, strip_reminder
+from .staples import _NOT_A_FLICKER, _ROLE_PATTERNS, PERMANENT_ANSWER_PATTERNS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VENDOR_FORGE = REPO_ROOT / "vendor" / "forge"  # mirrors forge_runner's path
@@ -263,17 +275,31 @@ def forge_categories(script) -> set[str]:
             if ability.kind == "R" and "Graveyard" in raw and "Exile" in raw:
                 cats.add("graveyard_hate")
                 continue
-            if effect in _FORGE_COUNTER_EFFECTS:
-                cats.add("stack")
+            if effect in _FORGE_COUNTER_EFFECTS or (
+                    ability.kind == "R" and "Event$ Counter" in raw):
+                # "R:Event$ Counter ... can't be countered" (Abrupt Decay,
+                # Supreme Verdict) is the card's own protection, not a
+                # counterspell.
+                if ability.kind != "R":
+                    cats.add("stack")
                 continue
             if effect in _FORGE_MASS_EFFECTS:
                 if effect == "ChangeZoneAll" and "Battlefield" not in origin:
                     continue  # mass mill / mass recursion, not a wipe.
+                valid = str(params.get("ValidCards", "")
+                            or params.get("ChangeType", ""))
+                if effect == "DamageAll" and not valid:
+                    continue  # players only (Flame Rift): clears no board.
+                if valid and all(part.strip().split(".")[0] == "Land"
+                                 for part in valid.split(",")):
+                    continue  # Armageddon: land denial is never a wipe.
                 cats.add("board_wipe")
                 continue
             if effect in _FORGE_SPOT_EFFECTS:
                 if effect == "ChangeZone" and "Battlefield" not in origin:
                     continue  # tutor / reanimation, not an answer.
+                if "YouCtrl" in str(params.get("ValidTgts", "")):
+                    continue  # your own permanent: a flicker or a rescue.
                 if "Creature" in targets or "Permanent" in targets:
                     cats.add("creature_removal")
                 if any(
@@ -331,8 +357,11 @@ def _default_loader():
 _EXILE_QUANTIFIED_TARGET = (
     r"exile (?:up to \w+ |another |any number of |x |two |three )(?:other )?target"
     r"(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
-    r"(?![^.]*\bthen return\b)"
-    r"(?![^.]*\.\s+(?!when\b)[^.]*\breturn\b[^.]*\bto the battlefield\b)"
+    # ``staples``' own flicker test (one definition): ", then return it",
+    # or a following sentence that returns the exiled card to the
+    # battlefield. A following sentence that merely contains "return"
+    # about something else (Desecrate Reality) is not a flicker.
+    + _NOT_A_FLICKER
 )
 
 _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
@@ -353,15 +382,20 @@ _CREATURE_REMOVAL_PATTERNS: tuple[str, ...] = (
     _EXILE_QUANTIFIED_TARGET + r"[^.]{0,40}\bcreature",
     _EXILE_QUANTIFIED_TARGET + r"(?![^.]*\bnoncreature\b)[^.]{0,30}\bpermanent",
     r"owner of target[^.]{0,20}\bpermanent shuffles it",  # Chaos Warp class
-    r"target creature gets -\d+/-\d+",
+    # Toughness must go down ("-2/-0" kills nothing).
+    r"target creature gets -\d+/-[1-9]",
     r"deals \d+ damage to target creature",
     r"deals \d+ damage to any target",
+    # Fire // Ice: "deals 2 damage divided as you choose among one or two
+    # targets".
+    r"deals (?:\d+|x) damage divided as you choose among [^.\n]{0,30}\btargets\b",
     r"return target creature[^.]{0,40}owner'?s hand",
     # Edicts -- the answer to a hexproof commander. Narrow to the
     # templated "<each|target> <player|opponent> sacrifices" so an
     # aristocrats payoff ("whenever you sacrifice a creature") doesn't
     # register as interaction.
-    r"(?:each|target) (?:opponent|player) sacrifices a creature",
+    # "each other player" is Grave Pact.
+    r"(?:each|target) (?:other )?(?:opponent|player) sacrifices a creature",
 )
 
 _ARTIFACT_ENCHANTMENT_PATTERNS: tuple[str, ...] = (
@@ -474,7 +508,9 @@ def _oracle_categories_cached(oracle_text: str, type_line: str) -> frozenset[str
 
 def _oracle_categories_uncached(oracle_text: str, type_line: str = "") -> set[str]:
     """The regex pass behind :func:`oracle_categories`, with no memo."""
-    text = (oracle_text or "").lower()
+    # Reminder text is not an effect (2026-12-31): ward's "counter it
+    # unless that player pays" made every warded creature a counterspell.
+    text = strip_reminder(oracle_text or "").lower()
     if not text:
         return set()
     types = (type_line or "").lower()
@@ -490,26 +526,62 @@ def _oracle_categories_uncached(oracle_text: str, type_line: str = "") -> set[st
         if any(p.search(text) for p in _COMPILED["graveyard_hate"]):
             return {"graveyard_hate"}
         return set()
-    return {
+    cats = {
         category
         for category, patterns in _COMPILED.items()
         if any(p.search(text) for p in patterns)
     }
+    return cats | _permanent_answer_rows(text, types)
+
+
+_HITS_CREATURE = re.compile(
+    r"\bcreatures?\b|\bpermanents?\b|-1/-1")
+_HITS_ARTIFACT_ENCHANTMENT = re.compile(r"\b(?:artifact|enchantment|permanent)s?\b")
+
+
+def _permanent_answer_rows(text: str, types: str) -> set[str]:
+    """Rows earned by what the owner also counts as removal: bounce,
+    library tucks, -1/-1 counters and pacifying Auras (``staples``'
+    patterns, not a second copy). The words the pattern matched say which
+    row: "target nonland permanent" answers a creature and an artifact,
+    "target attacking creature" a creature only."""
+    rows: set[str] = set()
+    for pattern, type_req in PERMANENT_ANSWER_PATTERNS:
+        if type_req and type_req not in types:
+            continue
+        for match in pattern.finditer(text):
+            hit = match.group(0)
+            if type_req == "aura":
+                # The Aura patterns match from the start of the text;
+                # what it enchants is said on its "Enchant ..." line.
+                enchant = re.search(r"\benchant ([^\n]*)", text)
+                hit = enchant.group(1) if enchant else hit
+            # "target creature phases out until this enchantment leaves":
+            # only the words before "phases out" name what is answered.
+            hit = hit.split(" phases out", 1)[0]
+            if "noncreature" not in hit and _HITS_CREATURE.search(hit):
+                rows.add("creature_removal")
+            if _HITS_ARTIFACT_ENCHANTMENT.search(hit):
+                rows.add("artifact_enchantment")
+    return rows
 
 
 def classify_interaction(
     oracle_text: str, type_line: str = "", *, script=None,
 ) -> set[str]:
-    """Categories for one card. Forge verdict when it has one, else regex.
+    """Categories for one card: the oracle-regex verdict, plus whatever
+    a Forge script adds to it.
 
-    See the module docstring for why an empty Forge verdict defers to the
-    oracle regex instead of standing as "no interaction".
+    Forge never removes a category the text shows (see the module
+    docstring: a script read without its SVars can look inert).
     """
+    cats = oracle_categories(oracle_text, type_line)
     if script is not None:
-        forge = forge_categories(script)
-        if forge:
-            return forge
-    return oracle_categories(oracle_text, type_line)
+        cats |= forge_categories(script)
+    return cats
+
+
+_FLASH = re.compile(r"\bflash\b", re.IGNORECASE)
 
 
 def is_instant_speed(oracle_text: str, type_line: str) -> bool:
@@ -522,7 +594,8 @@ def is_instant_speed(oracle_text: str, type_line: str) -> bool:
     """
     if "instant" in (type_line or "").lower():
         return True
-    return "flash" in (oracle_text or "").lower()
+    # The keyword, not "flashback" (Silent Departure is a sorcery).
+    return bool(_FLASH.search(strip_reminder(oracle_text or "")))
 
 
 # ---------------------------------------------------------------------------
@@ -581,14 +654,17 @@ def interaction_report(
     bracket: Optional[int] = DEFAULT_BRACKET,
     lookup: Optional[Callable[[str], Optional[dict]]] = None,
     loader=None,
-    use_forge: bool = True,
+    use_forge: bool = False,
 ) -> Optional[dict]:
     """Coverage matrix for a deck, against ``bracket``'s minimums.
 
     ``lookup`` is a Scryfall-shaped resolver (injected in tests);
-    ``loader`` is a ``forge_cards_loader.CardsLoader``. Passing
-    ``use_forge=False`` (or having no corpus installed) runs the
-    documented oracle-regex path alone.
+    ``loader`` is a ``forge_cards_loader.CardsLoader``. The oracle-regex
+    path runs alone unless a ``loader`` is passed or ``use_forge=True``
+    asks for the vendored corpus. The default was True until 2026-12-31;
+    every caller in the repo already passed False, and the Forge reading
+    does not yet tell a flicker from removal (Cloudshift, Ephemerate),
+    so it must be asked for.
 
     Returns::
 
@@ -641,7 +717,9 @@ def interaction_report(
         if card is None and script is None:
             unresolved += 1
             continue
-        card = card or {}
+        # A double-faced, split or adventure card keeps its text in
+        # ``card_faces``: read every face (Bonecrusher Giant // Stomp).
+        card = merged_card(card) or {}
         oracle_text = card.get("oracle_text") or ""
         type_line = card.get("type_line") or ""
         if not type_line:
@@ -651,8 +729,11 @@ def interaction_report(
 
         # Inlined ``classify_interaction`` so the report can record WHICH
         # classifier decided each card without paying for a second parse.
+        # Forge ADDS to the regex verdict, it never replaces it: a script
+        # read without its SVars can miss a category the text shows
+        # (Cyclonic Rift's overload wipe).
         forge_cats = forge_categories(script) if script is not None else set()
-        cats = forge_cats or oracle_categories(oracle_text, type_line)
+        cats = forge_cats | oracle_categories(oracle_text, type_line)
         if not cats:
             continue
         classified_by["forge" if forge_cats else "oracle"] += 1

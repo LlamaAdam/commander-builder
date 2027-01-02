@@ -952,10 +952,14 @@ def test_health_grade_missing_ramp_and_draw_reasons_first(fake_lookup):
     #   (0.40*47.37 + 0.22*100 + 0.28*100) / 0.90 = 77.5 -> 77.
     # Same 77 and the same C as before the rebalance: role_deficits kept
     # its 0.40 weight precisely so this calibration point held.
+    # 2027-01-01: the owner's targets (draw 12, removal 10) make the
+    # total 42 and the draw deficit (12) larger than the ramp deficit
+    # (10), so draw is now the first reason and ramp the second. Role
+    # component 100 * (1 - 22/42) = 47.6; the score is still 77.
     assert grade["score"] == 77
     assert grade["grade"] == "C"
-    assert "ramp" in grade["reasons"][0].lower()
-    assert "draw" in grade["reasons"][1].lower()
+    assert "draw" in grade["reasons"][0].lower()
+    assert "ramp" in grade["reasons"][1].lower()
     assert len(grade["reasons"]) == 2
 
 
@@ -1097,7 +1101,10 @@ def test_health_grade_missing_finisher_costs_points(fake_lookup):
     )
     # role component: 100 * (1 - 3/38) = 92.1; over the three available
     # components: (0.40*92.1 + 0.22*100 + 0.28*100) / 0.90 = 96.5 -> 96.
-    assert grade["score"] == 96
+    # 96 until 2027-01-01: with the owner's targets the total is 42, so
+    # 100 * (1 - 3/42) = 92.9 and (0.40*92.9 + 0.22*100 + 0.28*100) / 0.90
+    # = 96.8 -> 97.
+    assert grade["score"] == 97
     assert any("finisher" in r.lower() for r in grade["reasons"])
 
 

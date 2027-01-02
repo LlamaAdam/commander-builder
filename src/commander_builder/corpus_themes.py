@@ -63,6 +63,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import dck_utils
+from .card_text import text_and_types
 from .collection import name_key
 from .staples import (
     ROLE_TARGETS,
@@ -335,8 +336,8 @@ def _facts(entries, lookup, commander_keys: Optional[set[str]] = None) -> dict:
         if not card:
             unresolved += qty
             continue
-        type_line = (card.get("type_line") or "").lower()
-        oracle = (card.get("oracle_text") or "").lower()
+        # Every face (``card_text``): text kept in ``card_faces`` counts.
+        oracle, type_line = (part.lower() for part in text_and_types(card))
         colors.update(card.get("color_identity") or [])
         # Front face only: "Sorcery // Land" (a spell you may play as a
         # land) and "Enchantment // Land" (it enters as an enchantment)
@@ -892,7 +893,12 @@ def norms_steer(
         donor = donor_role()
         if donor is None or donor == cand_role:
             continue
-        donor_cards = [n for n in working if bucket(n) == donor]
+        # Owner rule: never cut Sol Ring. The same holds for the other
+        # universal staples (Arcane Signet, Command Tower ...): the curve
+        # nudge below picks the card farthest from the curve anchor, and a
+        # one-mana rock is always the farthest (2026-12-31).
+        donor_cards = [n for n in working
+                       if bucket(n) == donor and not is_universal_staple(n)]
         if not donor_cards:
             continue
         # Curve nudge: shed the donor card farthest from the population

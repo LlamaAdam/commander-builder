@@ -384,7 +384,12 @@ def test_gate_g3_finisher_deficit_falls_below_ten(corpus, detected, lookup, monk
     # Deathrite Shaman ("Exile target instant or sorcery card from a
     # graveyard. Each opponent loses 2 life.") read as removal because of
     # the graveyard exile; it now reads as the finisher it is.
-    assert before == 46
+    # 45 since 2027-01-01: Etali, Primal Conqueror // Etali, Primal
+    # Sickness counted as protection for its own keyword line (its back
+    # face's indestructible); a card's own keywords are no longer
+    # protection, so it reads as the poison win condition it is and the
+    # Henzie list reaches three.
+    assert before == 45
     assert after == 7            # G3: must fall below 10
     assert sorted(set(still_short)) == ["none", "thin"]
 
