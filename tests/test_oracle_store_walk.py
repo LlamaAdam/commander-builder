@@ -445,3 +445,41 @@ def test_legality_reader_and_store_agree_on_what_is_not_a_card():
     from commander_builder import deck_legality
     assert deck_legality.NOT_A_CARD_LAYOUTS == oracle_store.NONPLAYABLE_LAYOUTS
     assert deck_legality.is_corrupt_snapshot({"layout": "front_card"})
+
+
+# --- the dated ban list versus a stale snapshot ---------------------------
+
+def test_a_snapshot_older_than_the_ban_list_does_not_hide_a_ban(store):
+    from commander_builder import deck_legality
+    stale = copy.deepcopy(_mana_crypt())
+    stale["legalities"]["commander"] = "legal"  # written before the ban
+    path = _put(store, "mana_crypt", stale)
+    _age(path, 3000)
+
+    scan = deck_legality._scan_banned(
+        ["Mana Crypt"], deck_legality._Cards(None))
+
+    assert scan.banned == ("Mana Crypt",)
+
+
+def test_a_snapshot_newer_than_the_ban_list_is_trusted(store):
+    from commander_builder import deck_legality
+    newer = copy.deepcopy(_mana_crypt())
+    newer["legalities"]["commander"] = "legal"  # as if unbanned since
+    _put(store, "mana_crypt", newer)  # written now, after the list's date
+
+    scan = deck_legality._scan_banned(
+        ["Mana Crypt"], deck_legality._Cards(None))
+
+    assert scan.banned == ()
+
+
+def test_an_injected_lookup_is_not_second_guessed_by_the_ban_list(store):
+    from commander_builder import deck_legality
+    card = copy.deepcopy(_mana_crypt())
+    card["legalities"]["commander"] = "legal"
+
+    scan = deck_legality._scan_banned(
+        ["Mana Crypt"], deck_legality._Cards(lambda name: card))
+
+    assert scan.banned == ()
