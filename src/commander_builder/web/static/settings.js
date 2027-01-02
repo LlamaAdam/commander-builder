@@ -46,7 +46,6 @@
     }
     $("settings-bracket").value = cfg.default_bracket != null ? cfg.default_bracket : "";
     $("settings-model").value = cfg.model || "";
-    $("settings-moxfield").value = cfg.moxfield_user || "";
   }
 
   // Reflect the server-side collection registration: only the
@@ -136,7 +135,6 @@
     // field after a failed load is not the user asking to clear it.
     if (configLoaded) {
       update.model = $("settings-model").value.trim();
-      update.moxfield_user = $("settings-moxfield").value.trim();
     }
     return update;
   }

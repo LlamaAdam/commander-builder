@@ -1049,7 +1049,8 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
     await expect(page.locator("#settings-status")).not.toHaveText(/loading/, { timeout: 15_000 });
     const keyState = await page.locator("#settings-key-state").textContent();
     await page.locator("#settings-bracket").fill("4");
-    await page.locator("#settings-moxfield").fill("walkthrough-user");
+    // The "Moxfield user" field was removed on 2027-01-01.
+    await expect(page.locator("#settings-moxfield")).toHaveCount(0);
     const put = page.waitForResponse((r) => r.url().includes("/api/config") && r.request().method() === "PUT");
     await page.locator("#settings-save").click();
     expect((await put).status()).toBe(200);
@@ -1057,8 +1058,8 @@ test("full walkthrough: two decks, every page and action", async ({ page, reques
     await expect(page.locator("#settings-dialog")).toBeHidden({ timeout: 5_000 });
     const cfg = await api(request, "GET", "/api/config");
     expect(cfg.body.default_bracket).toBe(4);
-    expect(cfg.body.moxfield_user).toBe("walkthrough-user");
-    const restore = await api(request, "PUT", "/api/config", { default_bracket: 3, moxfield_user: "" });
+    expect(cfg.body.moxfield_user).toBeUndefined();
+    const restore = await api(request, "PUT", "/api/config", { default_bracket: 3 });
     expect(restore.status).toBe(200);
     const bad = await api(request, "PUT", "/api/config", { default_bracket: 9 });
     expect(bad.status).toBe(400);
