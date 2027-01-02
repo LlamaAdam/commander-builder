@@ -1176,11 +1176,19 @@ def update_iteration_sim(
         # down to CREDIT_SCORED_ERA. Only ever down, and only from a
         # comparable era: an older or unknown stamp is left alone.
         if sim_report is not None and _credit_scored():
-            conn.execute(
-                "UPDATE iterations SET measurement_era = ? "
-                "WHERE id = ? AND measurement_era >= ?",
-                (CREDIT_SCORED_ERA, iteration_id, MIN_COMPARABLE_VERDICT_ERA),
-            )
+            try:
+                conn.execute(
+                    "UPDATE iterations SET measurement_era = ? "
+                    "WHERE id = ? AND measurement_era >= ?",
+                    (CREDIT_SCORED_ERA, iteration_id,
+                     MIN_COMPARABLE_VERDICT_ERA),
+                )
+            except sqlite3.OperationalError as exc:
+                # A database from before schema v3 has no era column
+                # yet (this function does not migrate); it then has no
+                # comparable stamp to take back either.
+                if "measurement_era" not in str(exc):
+                    raise
 
 
 def get_iteration(iteration_id: int, db_path: Optional[Path] = None) -> Optional[Iteration]:
