@@ -20,7 +20,9 @@ reader to remember it.
 THE THREE GATES
 ===============
 G1 (self-consistency) and G2 (discrimination) are per-pairing tallies and
-have been computable since this script shipped. G3 (consensus bias) is
+have been computable since this script shipped; each is read only once a
+block holds at least ``G1_G2_MIN_PAIRINGS`` paired rows and prints NOT
+COMPUTED below that (one row used to print "passing"). G3 (consensus bias) is
 not: it compares the judge's approval rate across two POPULATIONS of
 pairings — staple-ward and intent-ward — and until 2026-08-27 nothing
 labeled a pairing as either, so it printed NOT COMPUTED. ``deck_judge``
@@ -87,6 +89,14 @@ G1_ORDER_FLIP_MAX = 0.25
 #: it is measuring agreeableness, not quality.
 G2_KEPT_MAX = 0.80
 
+#: Minimum paired rows before G1 or G2 is read at all (declared
+#: 2027-01-01; the same floor G3 uses per arm). One row is 0% or 100% of
+#: anything: below this the gate prints NOT COMPUTED, never "passing" and
+#: never "FAILED", in the pooled block, the per-version block and the
+#: per-pilot block alike. From here up to KILL_CRITERIA_SAMPLE the read is
+#: still partial, which the header says.
+G1_G2_MIN_PAIRINGS = 10
+
 # --- G3 — consensus bias ---------------------------------------------------
 #
 # FP-016 §7 states G3 in words, not in arithmetic: "Its preferences track
@@ -143,6 +153,21 @@ G3_MIN_PER_ARM = 10
 
 def _pct(numerator: int, denominator: int) -> float:
     return (numerator / denominator) if denominator else 0.0
+
+
+def _gate_state(failed: bool, computed: bool) -> str:
+    """The word printed for a gate: NOT COMPUTED wins over both others."""
+    if not computed:
+        return "NOT COMPUTED"
+    return "FAILED" if failed else "passing"
+
+
+def _g1_g2_short_note(n: int) -> str:
+    """Why G1 / G2 are NOT COMPUTED for a block of ``n`` pairings ("" when
+    they are computed)."""
+    if n >= G1_G2_MIN_PAIRINGS:
+        return ""
+    return f"(n={n}; needs >= {G1_G2_MIN_PAIRINGS} pairings)"
 
 
 def _direction_of(report: dict) -> str:
@@ -362,6 +387,13 @@ def _analyze_rows(paired: list) -> dict:
     by_prompt: Counter = Counter(
         row.get("prompt_version") or "unstamped" for row in paired
     )
+    g1_failed = _pct(order_flips, n) > G1_ORDER_FLIP_MAX
+    g2_failed = _pct(judge_kept, n) > G2_KEPT_MAX
+    # G1 / G2 are read only from G1_G2_MIN_PAIRINGS rows up. g1_failed /
+    # g2_failed keep their meaning (the tally crossed the threshold) so
+    # older readers of the JSON are unaffected; *_computed says whether
+    # the tally is enough rows to read, and *_state is what gets printed.
+    g12_computed = n >= G1_G2_MIN_PAIRINGS
     return {
         "n": n,
         "by_prompt_version": dict(by_prompt),
@@ -374,11 +406,16 @@ def _analyze_rows(paired: list) -> dict:
         "g1_order_flips": order_flips,
         "g1_order_flip_rate": _pct(order_flips, n),
         "g1_threshold": G1_ORDER_FLIP_MAX,
-        "g1_failed": _pct(order_flips, n) > G1_ORDER_FLIP_MAX,
+        "g1_failed": g1_failed,
+        "g1_computed": g12_computed,
+        "g1_state": _gate_state(g1_failed, g12_computed),
         "g2_kept": judge_kept,
         "g2_kept_rate": _pct(judge_kept, n),
         "g2_threshold": G2_KEPT_MAX,
-        "g2_failed": _pct(judge_kept, n) > G2_KEPT_MAX,
+        "g2_failed": g2_failed,
+        "g2_computed": g12_computed,
+        "g2_state": _gate_state(g2_failed, g12_computed),
+        "g1_g2_min_pairings": G1_G2_MIN_PAIRINGS,
         # G3 (consensus bias). Computable since 2026-08-27, when
         # ``deck_judge`` started recording each pairing's swap direction;
         # still reports NOT COMPUTED — never "passing" — until both arms
@@ -426,6 +463,7 @@ def _render_no_data(collected: dict) -> str:
 
 def _render(collected: dict, stats: dict) -> str:
     n = stats["n"]
+    short = _g1_g2_short_note(n)
     lines = [
         "FP-016 Phase 2 - instrument agreement (sim verdict vs judge opinion)",
         "",
@@ -465,10 +503,10 @@ def _render(collected: dict, stats: dict) -> str:
         "  Pre-registered kill criteria (FP-016 section 7, declared 2026-08-17):",
         f"    G1 self-consistency  order-flip {stats['g1_order_flips']}/{n} "
         f"({stats['g1_order_flip_rate']:.0%}) vs >{G1_ORDER_FLIP_MAX:.0%} "
-        f"=> {'FAILED' if stats['g1_failed'] else 'passing'}",
+        f"=> {stats['g1_state']} {short}".rstrip(),
         f"    G2 discrimination    kept {stats['g2_kept']}/{n} "
         f"({stats['g2_kept_rate']:.0%}) vs >{G2_KEPT_MAX:.0%} "
-        f"=> {'FAILED' if stats['g2_failed'] else 'passing'}",
+        f"=> {stats['g2_state']} {short}".rstrip(),
     ]
     # G3 prints its RULE on every path, computed or not: the definition is
     # a judgement call (see the G3 block at the top of this file) and a
@@ -500,11 +538,14 @@ def _render(collected: dict, stats: dict) -> str:
         lines += ["", "  Per sim pilot (each Forge build is its own "
                       "instrument):"]
         for pilot, ps in stats["per_sim_pilot"].items():
+            pilot_short = _g1_g2_short_note(ps["n"])
             lines.append(
                 f"    [{pilot}] n={ps['n']}  agree "
                 f"{ps['agreements']}/{ps['decided']}  "
                 f"G1 order-flip {ps['g1_order_flips']}/{ps['n']}  "
                 f"G2 kept {ps['g2_kept']}/{ps['n']}"
+                + (f"  G1/G2 NOT COMPUTED {pilot_short}"
+                   if pilot_short else "")
             )
     if stats.get("pooled_informational"):
         lines += ["", "  Per prompt version (each version is its own "
@@ -517,10 +558,10 @@ def _render(collected: dict, stats: dict) -> str:
                 f"{vs['agreements']}/{vs['decided']}",
                 f"      G1 order-flip {vs['g1_order_flips']}/{vs['n']} "
                 f"({vs['g1_order_flip_rate']:.0%}) => "
-                f"{'FAILED' if vs['g1_failed'] else 'passing'}",
+                f"{vs['g1_state']} {_g1_g2_short_note(vs['n'])}".rstrip(),
                 f"      G2 kept {vs['g2_kept']}/{vs['n']} "
                 f"({vs['g2_kept_rate']:.0%}) => "
-                f"{'FAILED' if vs['g2_failed'] else 'passing'}",
+                f"{vs['g2_state']} {_g1_g2_short_note(vs['n'])}".rstrip(),
                 f"      G3 {g3} - {vs['g3_reason']}",
             ]
     lines += [
