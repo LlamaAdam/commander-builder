@@ -161,14 +161,15 @@ def test_g1_and_g2_are_tallied_against_the_declared_thresholds(tmp_path):
 def test_gates_fail_loudly_when_crossed(tmp_path, capsys):
     db = tmp_path / "kl.sqlite"
     flipped = {"order_flip": True, "discarded": 0}
-    for _ in range(3):
+    for _ in range(9):
         _row(db, sim="kept", judge="kept", report=flipped)
-    _row(db, sim="kept", judge="kept", report={"order_flip": False})
+    for _ in range(3):
+        _row(db, sim="kept", judge="kept", report={"order_flip": False})
 
     judge_agreement.main(["--db-path", str(db)])
     out = capsys.readouterr().out
-    assert "G1 self-consistency" in out and "FAILED" in out
-    assert "G2 discrimination" in out
+    assert "order-flip 9/12 (75%) vs >25% => FAILED" in out
+    assert "kept 12/12 (100%) vs >80% => FAILED" in out
 
 
 # --------------------------------------------------------------------------- #
@@ -395,14 +396,17 @@ def test_gates_are_computed_per_prompt_version(tmp_path, capsys):
     nothing per version to read. Each version is its own instrument."""
     db = tmp_path / "kl.sqlite"
     v_old, v_new = "2026-08-27.r2", "2026-09-03.r3-fence"
-    # old prompt: judge says kept 3/3 -> G2 FAILED for that version
-    for _ in range(3):
+    # (counts are at least G1_G2_MIN_PAIRINGS per version, so the gates
+    # are computed; below it they print NOT COMPUTED - see the DM-27 tests)
+    # old prompt: judge says kept 12/12 -> G2 FAILED for that version
+    for _ in range(12):
         _row(db, sim="kept", judge="kept",
              report={"prompt_version": v_old, "order_flip": False})
-    # new prompt: judge says kept 1/4 -> G2 passing for that version
-    _row(db, sim="kept", judge="kept",
-         report={"prompt_version": v_new, "order_flip": False})
-    for _ in range(3):
+    # new prompt: judge says kept 4/16 -> G2 passing for that version
+    for _ in range(4):
+        _row(db, sim="kept", judge="kept",
+             report={"prompt_version": v_new, "order_flip": False})
+    for _ in range(12):
         _row(db, sim="kept", judge="reverted",
              report={"prompt_version": v_new, "order_flip": True})
     paired = judge_agreement.collect(db_path=db)["paired"]
@@ -411,11 +415,11 @@ def test_gates_are_computed_per_prompt_version(tmp_path, capsys):
     assert stats["pooled_informational"] is True
     assert set(stats["per_version"]) == {v_old, v_new}
     old, new = stats["per_version"][v_old], stats["per_version"][v_new]
-    assert old["n"] == 3 and old["g2_kept"] == 3 and old["g2_failed"] is True
-    assert new["n"] == 4 and new["g2_kept"] == 1 and new["g2_failed"] is False
-    assert old["g1_order_flips"] == 0 and new["g1_order_flips"] == 3
+    assert old["n"] == 12 and old["g2_kept"] == 12 and old["g2_failed"] is True
+    assert new["n"] == 16 and new["g2_kept"] == 4 and new["g2_failed"] is False
+    assert old["g1_order_flips"] == 0 and new["g1_order_flips"] == 12
     # the pooled numbers are still there, as an informational block
-    assert stats["n"] == 7 and stats["g2_kept"] == 4
+    assert stats["n"] == 28 and stats["g2_kept"] == 16
     # a per-version block does not nest further
     assert "per_version" not in old
 
@@ -423,9 +427,9 @@ def test_gates_are_computed_per_prompt_version(tmp_path, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     assert "INFORMATIONAL" in out and "Per prompt version" in out
-    assert f"[{v_old}] n=3" in out and f"[{v_new}] n=4" in out
-    assert "G2 kept 3/3 (100%) => FAILED" in out
-    assert "G2 kept 1/4 (25%) => passing" in out
+    assert f"[{v_old}] n=12" in out and f"[{v_new}] n=16" in out
+    assert "G2 kept 12/12 (100%) => FAILED" in out
+    assert "G2 kept 4/16 (25%) => passing" in out
 
 
 def test_single_prompt_version_keeps_the_pooled_read(tmp_path, capsys):
@@ -437,3 +441,84 @@ def test_single_prompt_version_keeps_the_pooled_read(tmp_path, capsys):
     judge_agreement.main(["--db-path", str(db)])
     out = capsys.readouterr().out
     assert "INFORMATIONAL" not in out and "Per prompt version" not in out
+
+
+# --------------------------------------------------------------------------- #
+# DM-27: G1 / G2 are NOT COMPUTED below a declared minimum n, in every block
+# --------------------------------------------------------------------------- #
+def test_minimum_pairings_for_g1_g2_is_declared():
+    assert judge_agreement.G1_G2_MIN_PAIRINGS == 10
+
+
+def test_one_row_does_not_print_passing(tmp_path, capsys):
+    db = tmp_path / "kl.sqlite"
+    _row(db, sim="kept", judge="neutral", report={"order_flip": False})
+    collected = judge_agreement.collect(db)
+    stats = judge_agreement.analyze(collected["paired"])
+    assert stats["g1_computed"] is False and stats["g2_computed"] is False
+    assert stats["g1_state"] == stats["g2_state"] == "NOT COMPUTED"
+    assert stats["g1_g2_min_pairings"] == 10
+    out = judge_agreement._render(collected, stats)
+    assert "passing" not in out
+    assert "G1 self-consistency  order-flip 0/1 (0%) vs >25% => NOT COMPUTED" in out
+    assert "G2 discrimination    kept 0/1 (0%) vs >80% => NOT COMPUTED" in out
+    assert "needs >= 10 pairings" in out
+    out.encode("ascii")
+
+
+def test_one_row_crossing_a_threshold_is_not_printed_as_failed(tmp_path):
+    db = tmp_path / "kl.sqlite"
+    _row(db, sim="kept", judge="kept", report={"order_flip": True})
+    collected = judge_agreement.collect(db)
+    stats = judge_agreement.analyze(collected["paired"])
+    out = judge_agreement._render(collected, stats)
+    assert "FAILED" not in out and "NOT COMPUTED" in out
+    # the raw tallies keep their meaning; *_computed says whether to read them
+    assert stats["g1_failed"] is True and stats["g1_computed"] is False
+
+
+def test_gates_are_computed_from_the_minimum_up(tmp_path):
+    db = tmp_path / "kl.sqlite"
+    for i in range(10):
+        _row(db, sim="kept", judge="kept" if i < 5 else "reverted",
+             report={"order_flip": False})
+    collected = judge_agreement.collect(db)
+    stats = judge_agreement.analyze(collected["paired"])
+    assert stats["g1_computed"] is True and stats["g1_state"] == "passing"
+    assert stats["g2_state"] == "passing"
+    out = judge_agreement._render(collected, stats)
+    assert "order-flip 0/10 (0%) vs >25% => passing" in out
+
+
+def test_small_prompt_version_block_says_not_computed(tmp_path, capsys):
+    db = tmp_path / "kl.sqlite"
+    for _ in range(3):
+        _row(db, sim="kept", judge="kept",
+             report={"prompt_version": "old", "order_flip": False})
+    for i in range(12):
+        _row(db, sim="kept", judge="kept" if i < 3 else "reverted",
+             report={"prompt_version": "new", "order_flip": False})
+    judge_agreement.main(["--db-path", str(db)])
+    out = capsys.readouterr().out
+    assert "G2 kept 3/3 (100%) => NOT COMPUTED" in out
+    assert "G1 order-flip 0/3 (0%) => NOT COMPUTED" in out
+    assert "G2 kept 3/12 (25%) => passing" in out
+
+
+def test_small_sim_pilot_block_says_not_computed():
+    def row(i, pilot):
+        return {"id": i, "deck_id": "d", "sim_verdict": "kept",
+                "judge_verdict": "neutral", "order_flip": False,
+                "discarded": 0, "swap_direction": "unknown",
+                "prompt_version": "v1", "bracket": 3,
+                "bracket_rules_as_of": None, "sim_pilot": pilot}
+    paired = [row(0, "stock")] + [row(1 + i, "patched") for i in range(11)]
+    stats = judge_agreement.analyze(paired)
+    out = judge_agreement._render(
+        {"rows_total": 12, "paired": paired, "judged_only": 0,
+         "simmed_only": 0}, stats)
+    pilot_lines = [l for l in out.splitlines() if l.strip().startswith("[")]
+    assert len(pilot_lines) == 2
+    small = next(l for l in pilot_lines if "n=1 " in l)
+    big = next(l for l in pilot_lines if "n=11 " in l)
+    assert "NOT COMPUTED" in small and "NOT COMPUTED" not in big

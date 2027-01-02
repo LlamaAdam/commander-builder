@@ -68,6 +68,7 @@ from typing import Callable, Optional
 from . import bracket_rules, lift_analysis
 from .collection import name_key, owns
 from .user_guards import cuts_sol_ring
+from .staples import is_universal_staple
 
 # GC CAPS PER BRACKET — read from ``bracket_rules`` (2026-12-19; WotC
 # Commander Brackets update of 2026-12-14), the same table
@@ -94,6 +95,60 @@ FAST_MANA_GC_CAP_BY_BRACKET: dict[int, int] = {
 
 DEFAULT_MAX_LIFT_SWAPS = 6      # bounded so a build stays close to its seed.
 DEFAULT_MAX_STEER_ITERS = 4     # bounded convergence; re-estimate each loop.
+
+
+# ---------------------------------------------------------------------------
+# THE HARD GUARD (2027-01-01) - shared by every stage and by the trim step
+# ---------------------------------------------------------------------------
+#
+# Two things no personalization stage may ever do, whatever its scoring
+# says:
+#
+#   1. CUT SOL RING, or any other universal staple
+#      (``staples.is_universal_staple``: Sol Ring, Arcane Signet, the
+#      staple rocks and boots). The lift stage picks "the lowest-synergy
+#      same-role card" to trade away, and the universal staples are left
+#      out of the lift vocabulary on purpose (they pair with everything,
+#      so they carry no signal) - which made them score 0, the lowest
+#      score there is, and the stage reported "swapped Sol Ring for
+#      Nature's Lore". The collection-bias and corpus-norms stages had
+#      the same hole, and bracket softening removed fast mana by name.
+#   2. PUT A LAND WHERE A SPELL WAS. These stages trade cards in the
+#      NONLAND list. A fetch land classifies as role "ramp" and costs 0,
+#      so it read as a like-for-like swap for a one-mana ramp spell:
+#      "Prismatic Vista replaces Sol Ring", and a deck that reported 40
+#      lands held 43.
+#
+# ``never_cut`` and ``is_incoming_land`` are the only two tests; each
+# stage calls them, ``deck_builder._revalidate_swaps`` re-checks the
+# result, and ``deck_builder``'s trim uses ``never_cut`` too.
+
+
+def never_cut(
+    name: str, keep: Optional[Callable[[str], bool]] = None,
+) -> bool:
+    """True for a card no stage may remove: a universal staple (Sol Ring
+    first among them) or one the caller's ``keep`` predicate names."""
+    if is_universal_staple(name):
+        return True
+    return bool(keep is not None and keep(name))
+
+
+def is_incoming_land(
+    name: str, is_land: Optional[Callable[[str], bool]],
+) -> bool:
+    """True when ``name`` is a land and so may not enter the nonland
+    list. ``is_land`` is the caller's front-face land test; without one
+    only the land NAMES on the universal-staple list are known here."""
+    if is_land is not None:
+        return bool(is_land(name))
+    return False
+
+
+def removed_cards(before: list[str], after: list[str]) -> list[str]:
+    """Names present in ``before`` and gone from ``after``."""
+    kept = {name_key(n) for n in after}
+    return [n for n in before if name_key(n) not in kept]
 
 
 # ---------------------------------------------------------------------------
@@ -150,8 +205,13 @@ def lift_swaps(
     partner: Optional[str] = None,
     prefer: Optional[Callable[[str], float]] = None,
     protect: Optional[Callable[[str], bool]] = None,
+    is_land: Optional[Callable[[str], bool]] = None,
 ) -> tuple[list[str], list[str], Optional[str]]:
     """Trade marginal seed cards for higher-synergy in-corpus candidates.
+
+    THE HARD GUARD applies (see ``never_cut``): a universal staple is
+    never the card traded away, and a candidate ``is_land`` calls a land
+    is never traded in.
 
     ``partner`` (a second commander for a partner-pair build) joins the
     deck-key set the lift math scores against: a candidate that pairs
@@ -246,17 +306,15 @@ def lift_swaps(
             continue
         if not ci_ok(cand_name):
             continue
+        if is_incoming_land(cand_name, is_land):
+            continue  # a land is never a like-for-like swap for a spell.
         cand_role = role_of(cand_name)
         # Same-role, still-present, not-yet-swapped, unprotected trade
-        # targets.
-        # Sol Ring is never a trade target (the owner's standing rule,
-        # ``user_guards.cuts_sol_ring``; review F10, 2026-12-31): it is in
-        # nearly every corpus deck, so its lift is about 1.0 and it scored
-        # lowest in its role.
+        # targets. Universal staples are never among them (hard guard).
         same_role = [
             n for n in working
             if name_key(n) not in swapped_out and role_of(n) == cand_role
-            and not (protect is not None and protect(n))
+            and not never_cut(n, protect)
             and not cuts_sol_ring(n)
         ]
         if not same_role:
@@ -283,18 +341,32 @@ def lift_swaps(
 def _pick_marginal_nonpower(
     working: list[str],
     is_power: Callable[[str], bool],
+    priority_of: Optional[Callable[[str], object]] = None,
+    keep: Optional[Callable[[str], bool]] = None,
 ) -> Optional[str]:
     """The lowest-priority NON-power card to sacrifice for a power add.
 
-    Nonlands are stored in EDHREC/lift priority order, so the tail is the
-    least important. We skip power cards (a GC/fast-mana card we may have
-    just added, or one from the seed) so raising the bracket never
-    cannibalizes the very power we're trying to accumulate.
+    With ``priority_of`` (the commander page's inclusion ranking) the
+    card given up is the one the fewest decks of this commander run;
+    ties go to the later list position. Without it the pick is the tail
+    of the list - which is NOT a priority order (an average deck lists
+    creatures, instants, sorceries, artifacts, enchantments and
+    planeswalkers, alphabetically inside each), so the ranking is used
+    whenever the caller has one.
+
+    We skip power cards (a GC/fast-mana card we may have just added, or
+    one from the seed) so raising the bracket never cannibalizes the
+    very power we're trying to accumulate, and anything ``never_cut``.
     """
-    for nm in reversed(working):
-        if not is_power(nm):
-            return nm
-    return None
+    eligible = [
+        (i, nm) for i, nm in enumerate(working)
+        if not is_power(nm) and not never_cut(nm, keep)
+    ]
+    if not eligible:
+        return None
+    if priority_of is None:
+        return eligible[-1][1]
+    return min(eligible, key=lambda e: (priority_of(e[1]), -e[0]))[1]
 
 
 def steer_bracket(
@@ -312,8 +384,16 @@ def steer_bracket(
     max_iters: int = DEFAULT_MAX_STEER_ITERS,
     fast_mana_gc_cap: Optional[int] = None,
     is_fast_mana_gc: Callable[[str], bool] = bracket_rules.is_permanent_fast_mana,
+    is_land: Optional[Callable[[str], bool]] = None,
+    keep: Optional[Callable[[str], bool]] = None,
+    priority_of: Optional[Callable[[str], object]] = None,
 ) -> tuple[list[str], list[str], Optional[int]]:
     """Nudge the deck's estimated bracket toward ``target``, in-cap.
+
+    THE HARD GUARD applies (see ``never_cut``): a land is never added
+    (as power or as filler), and a universal staple is never removed -
+    softening leaves Sol Ring alone even though it is fast mana.
+    ``priority_of`` ranks the cards for the "which one makes room" pick.
 
     Returns ``(new_nonlands, notes, final_estimate)``. Loops at most
     ``max_iters`` times, re-running ``estimate_fn`` after every swap so the
@@ -366,6 +446,8 @@ def steer_bracket(
                     continue
                 if not ci_ok(cand):
                     continue
+                if is_incoming_land(cand, is_land):
+                    continue  # Ancient Tomb is power, and a land.
                 cand_gc = is_game_changer(cand)
                 if not (cand_gc or is_fast_mana(cand)):
                     continue  # only power raises the bracket.
@@ -376,7 +458,8 @@ def steer_bracket(
                         if is_game_changer(n) and is_fast_mana_gc(n)
                 ) >= fast_mana_gc_cap:
                     continue  # PERMANENT FAST MANA BOUND (2026-12-14).
-                out = _pick_marginal_nonpower(working, is_power)
+                out = _pick_marginal_nonpower(
+                    working, is_power, priority_of, keep)
                 if out is None:
                     break
                 working[working.index(out)] = cand
@@ -396,6 +479,7 @@ def steer_bracket(
             power_in = [n for n in working if is_game_changer(n)]
             power_in += [n for n in working if is_fast_mana(n)
                          and not is_game_changer(n)]
+            power_in = [n for n in power_in if not never_cut(n, keep)]
             if not power_in:
                 notes.append(
                     f"estimate B{est} above target B{target}; no power "
@@ -407,7 +491,8 @@ def steer_bracket(
                 (c for c in candidate_pool
                  if name_key(c) not in reserved_keys
                  and name_key(c) not in keys
-                 and not is_power(c) and ci_ok(c)),
+                 and not is_power(c) and ci_ok(c)
+                 and not is_incoming_land(c, is_land)),
                 None,
             )
             if filler is None:
@@ -448,8 +533,13 @@ def apply_collection_bias(
     protect: Optional[Callable[[str], bool]] = None,
     tolerance: float = 0.0,
     max_cost_gap: float = 1.0,
+    is_land: Optional[Callable[[str], bool]] = None,
 ) -> tuple[list[str], list[str]]:
     """Prefer owned cards for INTERCHANGEABLE slots — near-equivalents only.
+
+    THE HARD GUARD applies (see ``never_cut``): an owned LAND is never a
+    near-equivalent for a spell, and a universal staple is never traded
+    away for an owned card.
 
     Returns ``(new_nonlands, swap_notes)``. For every UNOWNED nonland we look
     for an owned card that is a genuine near-equivalent and swap it in.
@@ -495,6 +585,8 @@ def apply_collection_bias(
             continue
         if not owns(collection, owned):
             continue  # pool entry the user doesn't actually own.
+        if is_incoming_land(owned, is_land):
+            continue  # an owned fetch land does not replace a ramp spell.
         role_owned = role_of(owned)
         if not ci_ok(owned):
             continue
@@ -504,8 +596,8 @@ def apply_collection_bias(
     for idx, current in enumerate(working):
         if owns(collection, current):
             continue  # already owned — nothing to bias.
-        if protect and protect(current):
-            continue  # a deliberately-placed power card; hands off.
+        if never_cut(current, protect):
+            continue  # a staple or a deliberately-placed power card.
         role = role_of(current)
         candidates = by_role.get(role)
         if not candidates:

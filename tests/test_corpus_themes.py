@@ -597,7 +597,10 @@ def test_builder_steers_toward_injected_norms(_offline_ci):
     # Land target blending: model says 35 (mv 2.06), cluster median 31 →
     # blended 33; the note records the move.
     assert any("land target 35 -> 33" in n for n in result.corpus_notes)
-    assert result.manabase.land_count == 33
+    # ... but no build goes below the owner's land floor (35), so the
+    # blended 33 is held there (2027-01-01) and the notes say so.
+    assert any("held at the land floor 35" in n for n in result.corpus_notes)
+    assert result.manabase.land_count == 35
     # Role steer: shell has zero draw → the cluster's signature draw
     # engine is swapped in from the threat surplus...
     mains = main_card_quantities(result.text)

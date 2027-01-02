@@ -242,34 +242,72 @@ def log_correlation_row(
     py_draws: int,
     py_duration_sec: float,
     py_error: Optional[str] = None,
+    py_games_per_pod: Optional[int] = None,
 ) -> None:
     """Append one paired (Forge, forge_py) row to the correlation CSV.
 
     Creates the file with a header on first write. Append-only — never
     rewrites historical rows. The CSV is the corpus a future analysis
     script will read to compute Pearson r.
+
+    ``games_per_pod`` is the FORGE game count. The forge_py side usually
+    plays fewer games (the web route caps it at 5), so its own count goes
+    in ``py_games_per_pod``, a column added 2027-01-01. A log created
+    before that keeps its 15-column header and rows appended to it stay
+    15 columns wide, so one file never mixes row shapes.
     """
     log_path.parent.mkdir(parents=True, exist_ok=True)
     is_new = not log_path.exists()
+    has_py_games = is_new or _PY_GAMES_COLUMN in _header_of(log_path)
+    row = [
+        datetime.now(timezone.utc).isoformat(),
+        old_deck, new_deck, bracket, mode, games_per_pod,
+        forge_old_wins, forge_new_wins, forge_draws,
+        round(forge_duration_sec, 2),
+        py_old_wins, py_new_wins, py_draws,
+        round(py_duration_sec, 2),
+        py_error or "",
+    ]
+    if has_py_games:
+        row.append("" if py_games_per_pod is None else py_games_per_pod)
     with log_path.open("a", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         if is_new:
-            w.writerow([
-                "ts", "old_deck", "new_deck", "bracket", "mode", "games_per_pod",
-                "forge_old_wins", "forge_new_wins", "forge_draws",
-                "forge_duration_sec",
-                "py_old_wins", "py_new_wins", "py_draws", "py_duration_sec",
-                "py_error",
-            ])
-        w.writerow([
-            datetime.now(timezone.utc).isoformat(),
-            old_deck, new_deck, bracket, mode, games_per_pod,
-            forge_old_wins, forge_new_wins, forge_draws,
-            round(forge_duration_sec, 2),
-            py_old_wins, py_new_wins, py_draws,
-            round(py_duration_sec, 2),
-            py_error or "",
-        ])
+            w.writerow(_BASE_COLUMNS + [_PY_GAMES_COLUMN])
+        w.writerow(row)
+
+
+_BASE_COLUMNS = [
+    "ts", "old_deck", "new_deck", "bracket", "mode", "games_per_pod",
+    "forge_old_wins", "forge_new_wins", "forge_draws",
+    "forge_duration_sec",
+    "py_old_wins", "py_new_wins", "py_draws", "py_duration_sec",
+    "py_error",
+]
+_PY_GAMES_COLUMN = "py_games_per_pod"
+
+#: Paired rows the "flip the default at r >= 0.90" rule needs before the
+#: gate is read at all (the 2026-04-28 rule: ">= 30 paired rows").
+MIN_GATE_ROWS = 30
+PEARSON_GATE = 0.90
+
+
+def _header_of(log_path: Path) -> list[str]:
+    try:
+        with log_path.open("r", encoding="utf-8", newline="") as f:
+            return next(csv.reader(f), [])
+    except OSError:
+        return []
+
+
+def _normalized_margin(old_wins: int, new_wins: int) -> float:
+    """(new - old) / (new + old): the share margin over decisive games.
+
+    The two engines play different numbers of games (Forge 20+, forge_py
+    usually 5), so raw win differences are on different scales row to
+    row; the share margin is in [-1, 1] for both.
+    """
+    return (new_wins - old_wins) / (new_wins + old_wins)
 
 
 DEFAULT_CORRELATION_LOG = Path(
@@ -304,8 +342,17 @@ def pearson_r(xs: list[float], ys: list[float]) -> Optional[float]:
 def correlation_summary(log_path: Path) -> dict:
     """Read all rows and compute agreement + correlation stats.
 
-    Returns ``{rows, agree, disagree, errors, agreement_rate,
-    pearson_r, pearson_n}``:
+    Returns ``{rows, agree, disagree, errors, undecided, agreement_rate,
+    pearson_r, pearson_n, gate_ready}``:
+
+      - a row where EITHER engine finished no decisive game (0-0) is
+        ``undecided``: it is neither an agreement nor a data point. (A
+        0-0 Forge row used to count as a "tie" both engines agreed on.)
+      - ``gate_ready`` — True once ``pearson_n >= MIN_GATE_ROWS``; the
+        r >= 0.90 verdict means nothing below that (two rows always give
+        r = +/-1).
+      - margins are share margins ``(new - old) / (new + old)``, not raw
+        win differences, because the engines play different game counts.
 
       - ``agreement_rate`` — how often forge_py's *winner* (old vs new)
         matches Forge's. The headline directional stat.
@@ -319,10 +366,12 @@ def correlation_summary(log_path: Path) -> dict:
     if not log_path.exists():
         return {"rows": 0, "agree": 0, "disagree": 0,
                 "agreement_rate": 0.0, "errors": 0,
-                "pearson_r": None, "pearson_n": 0}
+                "pearson_r": None, "pearson_n": 0,
+                "undecided": 0, "gate_ready": False}
     rows = 0
     agree = 0
     errors = 0
+    undecided = 0
     forge_margins: list[float] = []
     py_margins: list[float] = []
     with log_path.open("r", encoding="utf-8") as f:
@@ -340,6 +389,9 @@ def correlation_summary(log_path: Path) -> dict:
             except (KeyError, ValueError):
                 errors += 1
                 continue
+            if f_old + f_new <= 0 or p_old + p_new <= 0:
+                undecided += 1
+                continue
             forge_winner = (
                 "old" if f_old > f_new
                 else "new" if f_new > f_old
@@ -354,9 +406,9 @@ def correlation_summary(log_path: Path) -> dict:
                 agree += 1
             # Per-row signal for the Pearson correlation: how decisively
             # did each engine favor the NEW deck over the old one?
-            forge_margins.append(f_new - f_old)
-            py_margins.append(p_new - p_old)
-    valid = max(rows - errors, 0)
+            forge_margins.append(_normalized_margin(f_old, f_new))
+            py_margins.append(_normalized_margin(p_old, p_new))
+    valid = max(rows - errors - undecided, 0)
     rate = agree / valid if valid else 0.0
     r_value = pearson_r(forge_margins, py_margins)
     return {
@@ -367,7 +419,23 @@ def correlation_summary(log_path: Path) -> dict:
         "agreement_rate": round(rate, 3),
         "pearson_r": round(r_value, 3) if r_value is not None else None,
         "pearson_n": len(forge_margins),
+        "undecided": undecided,
+        "gate_ready": len(forge_margins) >= MIN_GATE_ROWS,
     }
+
+
+def _pearson_lines(summary: dict) -> list[str]:
+    """The Pearson line(s) of the CLI report. The gate verdict is printed
+    only with MIN_GATE_ROWS valid pairs behind it."""
+    r_value, n = summary["pearson_r"], summary["pearson_n"]
+    if r_value is None:
+        return ["Pearson r:       n/a (need >=2 valid rows with variance)"]
+    if not summary["gate_ready"]:
+        return [f"Pearson r:       {r_value:+.3f} (n={n}; gate NOT "
+                f"EVALUATED, needs n >= {MIN_GATE_ROWS})"]
+    gate = (f"ok >= {PEARSON_GATE:.2f}" if r_value >= PEARSON_GATE
+            else f"below {PEARSON_GATE:.2f} gate")
+    return [f"Pearson r:       {r_value:+.3f} (n={n}, {gate})"]
 
 
 def _cli_main(argv: Optional[list[str]] = None) -> int:
@@ -399,15 +467,14 @@ def _cli_main(argv: Optional[list[str]] = None) -> int:
     print(f"Agreement rate:  {summary['agreement_rate']:.1%} "
           f"({summary['agree']} / {summary['agree'] + summary['disagree']} valid pairs)")
     print(f"Errors:          {summary['errors']}")
-    if summary["pearson_r"] is not None:
-        gate = "ok >= 0.90" if summary["pearson_r"] >= 0.90 else "below 0.90 gate"
-        print(f"Pearson r:       {summary['pearson_r']:+.3f} "
-              f"(n={summary['pearson_n']}, {gate})")
-    else:
-        print(f"Pearson r:       n/a (need >=2 valid rows with variance)")
-    if summary["rows"] < 30:
+    print(f"Undecided:       {summary['undecided']} "
+          f"(an engine finished no decisive game; not counted)")
+    for line in _pearson_lines(summary):
+        print(line)
+    if not summary["gate_ready"]:
         print()
-        print("(Need ~30+ rows before per-archetype Pearson r is meaningful;")
+        print(f"(Need {MIN_GATE_ROWS}+ valid paired rows before Pearson r "
+              f"is meaningful;")
         print(f" turn correlation on with COMMANDER_BUILDER_CORRELATE_FORGE_PY=1")
         print(f" and run propose-swap as usual to grow the sample.)")
     return 0

@@ -4446,7 +4446,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
         "[metadata]\nName=Healthy\nMoxfield=abc\n"
         "[Commander]\n1 Test Commander\n"
         "[Main]\n"
-        "1 Boseiju, Who Endures\n"      # MDFC
+        "1 Emeria's Call\n"             # MDFC
         "1 Silence\n"                    # wincon protection
         "1 Stitcher's Supplier\n"        # self-mill enabler
         + "1 Forest\n" * 32,
@@ -4486,7 +4486,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
     }
     # Named-card signals picked up correctly.
     assert health["mdfc"]["count"] == 1
-    assert "Boseiju, Who Endures" in health["mdfc"]["cards"]
+    assert "Emeria's Call" in health["mdfc"]["cards"]
     assert health["wincon_protection"]["count"] == 1
     assert "Silence" in health["wincon_protection"]["cards"]
     assert health["self_mill"]["count"] == 1
@@ -4501,7 +4501,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
     for key in ("p_keepable_7", "mulligan_rate", "p_3_lands_by_t3",
                 "p_5_lands_by_t5", "p_color_screw"):
         assert 0.0 <= cons[key] <= 1.0, key
-    assert cons["convention"] == "on_play"
+    assert cons["convention"] == "on_draw"
     # Combo/bracket assessment present + well-shaped (this deck has no
     # infinite combos, so it's clean + within bracket).
     combo = body.get("combo_assessment")

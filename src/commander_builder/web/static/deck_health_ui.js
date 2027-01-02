@@ -280,7 +280,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       value: csPct(cs.p_keepable_7),
       sub: `mulligan ${csPct(cs.mulligan_rate)}`,
       tooltip: `Opening-hand consistency (seeded simulation, `
-        + `${cs.trials} trials, quoted on the play - the harsher read):\n`
+        + `${cs.trials} trials, everyone draws on turn 1, as in multiplayer):\n`
         + `Keepable 7 (2-5 lands): ${csPct(cs.p_keepable_7)}\n`
         + `Mulligan rate: ${csPct(cs.mulligan_rate)}\n`
         + `Avg lands in opening 7: ${(cs.avg_lands_in_7 || 0).toFixed(2)}\n`

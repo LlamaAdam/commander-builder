@@ -430,6 +430,7 @@ def personalize_suggestions(
         max_swaps=max_swaps,
         prefer=prefer if pref_slugs else None,
         protect=protect if protected_keys else None,
+        is_land=_is_land,
     )
 
     suggestions: list[dict] = []

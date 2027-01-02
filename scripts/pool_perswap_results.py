@@ -53,6 +53,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import sys
@@ -82,6 +83,13 @@ POOLED_MULTIPLE_TESTING_NOTE = (
 
 class ResultFileError(ValueError):
     """A result file is missing, unreadable, or not a per-swap summary."""
+
+
+def _resolved(path) -> Optional[str]:
+    try:
+        return str(Path(path).resolve())
+    except (OSError, TypeError, ValueError):
+        return None
 
 
 def load_arm(path: Path, allow_empty_arm: bool = False) -> dict:
@@ -157,6 +165,8 @@ def load_arm(path: Path, allow_empty_arm: bool = False) -> dict:
     return {
         "file": path.name,
         "path": str(path),
+        "resolved": _resolved(path),
+        "digest": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
         "decks": len(rows),
         "measured_swaps": len(measured),
         "skipped_swaps": sum(1 for r in rows
@@ -166,6 +176,45 @@ def load_arm(path: Path, allow_empty_arm: bool = False) -> dict:
         "failed_decks": sum(1 for r in rows if r.get("failed")),
         "_measured": measured,
     }
+
+
+def _swap_identity(swap: dict) -> tuple:
+    return (swap.get("deck"), swap.get("card"))
+
+
+def check_arms_distinct(arms: list[dict]) -> None:
+    """Refuse a pool that counts one measurement twice.
+
+    The same result file passed twice doubles n and shrinks the
+    permutation p (4 swaps at rho 0.8 go from p 0.168 to p 0.019), so
+    a duplicate can flip the pre-registered criterion. Refused when two
+    inputs resolve to the same path, carry identical measured content,
+    or share a (deck, card) swap. No override: re-measuring a swap in a
+    second arm is not an independent sample either.
+    """
+    for i, first in enumerate(arms):
+        for second in arms[i + 1:]:
+            pair = f"{first['file']} and {second['file']}"
+            if first.get("resolved") and (
+                    first.get("resolved") == second.get("resolved")):
+                raise ResultFileError(
+                    f"{pair}: the same result file was given twice - "
+                    f"each arm may be pooled once")
+            if first.get("digest") and (
+                    first.get("digest") == second.get("digest")):
+                raise ResultFileError(
+                    f"{pair}: identical content - one is a copy of the "
+                    f"other; each arm may be pooled once")
+            shared = sorted(
+                {_swap_identity(s) for s in first["_measured"]}
+                & {_swap_identity(s) for s in second["_measured"]},
+                key=str)
+            if shared:
+                deck, card = shared[0]
+                raise ResultFileError(
+                    f"{pair}: {len(shared)} swap(s) appear in both arms "
+                    f"(first: {card} in {deck}) - a swap may be pooled "
+                    f"once")
 
 
 def build_pooled_summary(arms: list[dict]) -> dict:
@@ -178,6 +227,12 @@ def build_pooled_summary(arms: list[dict]) -> dict:
 
     spearman = (_ps.spearman_test(scores, margins)
                 if len(measured) >= MIN_SPEARMAN_N else None)
+    # Deck identity is (arm file, deck): the same deck name in two arms
+    # is two separately measured bases.
+    within = (_ps.spearman_within_deck_test(
+        scores, margins,
+        [(s.get("source_file"), s.get("deck")) for s in measured])
+        if len(measured) >= MIN_SPEARMAN_N else None)
     contrast = _ps.group_contrast(top, bottom)
     gate = _ps.gate_verdict(spearman, contrast, len(measured))
 
@@ -197,6 +252,9 @@ def build_pooled_summary(arms: list[dict]) -> dict:
         "swaps_by_group": {"top": len(top), "bottom": len(bottom)},
         "measured": measured,   # the full pooled table, deliberately
         "spearman": spearman,
+        "spearman_within_deck": within,
+        "spearman_within_deck_caveat": _ps.within_deck_caveat(
+            spearman, within),
         "group_contrast": contrast,
         "per_arm_spearman_exploratory": per_arm_rho,
         "gate": gate,
@@ -238,6 +296,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    try:
+        check_arms_distinct(arms)
+    except ResultFileError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
     summary = build_pooled_summary(arms)
     empty_arms = [arm["file"] for arm in summary["arms"]
                   if arm["measured_swaps"] == 0]
@@ -275,6 +339,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"pooled spearman: rho {sp['rho']:+.3f}, "
                   f"p {sp['p_value']:.4f} over {sp['n']} swaps "
                   f"({sp['method']})")
+        for extra in (
+                _ps.format_within_deck(summary["spearman_within_deck"]),
+                summary["spearman_within_deck_caveat"]):
+            if extra:
+                print(extra)
         ct = summary["group_contrast"]
         if ct:
             ci_txt = (f" [{ct['ci_low']:+.3f}, {ct['ci_high']:+.3f}] "

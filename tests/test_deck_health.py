@@ -76,21 +76,24 @@ def test_iter_main_cards_handles_empty_deck():
 
 def test_count_mdfc_lands_finds_known_mdfcs():
     """The hardcoded MDFC list is the source of truth. A deck with
-    several MDFCs from the Kamigawa Channel cycle + Zendikar
-    Rising lands is detected."""
+    several Zendikar Rising modal lands is detected. The Kamigawa
+    channel lands are ordinary single-faced lands and are NOT counted
+    (they were, until 2027-01-01)."""
     deck = (
         "[Main]\n"
-        "1 Boseiju, Who Endures\n"
-        "1 Otawara, Soaring City\n"
-        "1 Takenuma, Abandoned Mire\n"
+        "1 Emeria's Call\n"
+        "1 Malakir Rebirth\n"
+        "1 Turntimber Symbiosis\n"
         "1 Bala Ged Recovery\n"
+        "1 Boseiju, Who Endures\n"   # a land, not an MDFC
         "1 Sol Ring\n"          # not an MDFC
         "1 Lightning Bolt\n"    # not an MDFC
     )
     result = deck_health.count_mdfc_lands(deck)
     assert result["count"] == 4
-    assert "Boseiju, Who Endures" in result["cards"]
+    assert "Emeria's Call" in result["cards"]
     assert "Bala Ged Recovery" in result["cards"]
+    assert "Boseiju, Who Endures" not in result["cards"]
     # Non-MDFCs not listed.
     assert "Sol Ring" not in result["cards"]
 
@@ -122,9 +125,9 @@ def test_count_mdfc_lands_zero_when_none_present():
 
 
 def test_count_mdfc_lands_case_insensitive_match():
-    """Casing in the .dck file shouldn't matter -- ``boseiju, who
-    endures`` (lowercase) still matches."""
-    deck = "[Main]\n1 boseiju, who endures\n1 OTAWARA, SOARING CITY\n"
+    """Casing in the .dck file shouldn't matter -- ``emeria's call``
+    (lowercase) still matches."""
+    deck = "[Main]\n1 emeria's call\n1 MALAKIR REBIRTH\n"
     result = deck_health.count_mdfc_lands(deck)
     assert result["count"] == 2
 
@@ -134,12 +137,12 @@ def test_count_mdfc_lands_deduplicates_in_card_list():
     printings), card list shows the card once but quantity sums."""
     deck = (
         "[Main]\n"
-        "1 Boseiju, Who Endures|NEO|266\n"
-        "1 Boseiju, Who Endures|NEO|266p\n"  # different collector
+        "1 Emeria's Call|ZNR|12\n"
+        "1 Emeria's Call|ZNR|12p\n"  # different collector
     )
     result = deck_health.count_mdfc_lands(deck)
     assert result["count"] == 2
-    assert result["cards"] == ["Boseiju, Who Endures"]  # one entry
+    assert result["cards"] == ["Emeria's Call"]  # one entry
 
 
 # ---------------------------------------------------------------------------
@@ -681,8 +684,8 @@ def test_compute_deck_health_realistic_deck_signals(monkeypatch):
     )
     deck = (
         "[Main]\n"
-        "1 Boseiju, Who Endures\n"     # MDFC
-        "1 Otawara, Soaring City\n"    # MDFC
+        "1 Emeria's Call\n"            # MDFC
+        "1 Malakir Rebirth\n"          # MDFC
         "1 Grand Abolisher\n"          # wincon protection
         "1 Stitcher's Supplier\n"      # self-mill enabler
         "1 Genesis Wave\n"             # mana sink (X cost)
@@ -770,7 +773,7 @@ def test_consistency_signal_matches_hand_checked_probabilities(monkeypatch):
     assert sig["p_commander_on_curve"] > 0.8
     assert sig["p_color_screw"] == 0.0
     # Provenance fields the tile's tooltip renders.
-    assert sig["convention"] == "on_play"
+    assert sig["convention"] == "on_draw"
     assert sig["trials"] == deck_health._CONSISTENCY_TRIALS
     assert sig["seed"] == deck_health._CONSISTENCY_SEED
     assert sig["lookup_failures"] == 0
@@ -981,13 +984,14 @@ def test_health_grade_land_shortage_reason_and_penalty(fake_lookup):
     assert "below" in grade["reasons"][0]
 
 
-def test_health_grade_unavailable_signal_excluded_from_denominator(
+def test_health_grade_card_data_outage_is_na_even_with_a_health_payload(
     monkeypatch,
 ):
-    """The outage contract carries through to the grade: with the
-    mana walk unavailable (all Scryfall lookups fail) and mana_sinks
-    None, the grade is computed from the REMAINING components with
-    weights renormalized -- pinned value, not dragged down by zeros."""
+    """Every lookup fails. This used to grade from the components that
+    need no lookups (roles supplied by the caller, the named wincon
+    list) and pinned B/88; with real ``compute_deck_health`` output the
+    same path graded an unreadable deck F. A card-data outage is N/A
+    whatever the payload holds (review finding DM-06)."""
     def _boom(name, **_kw):
         raise ConnectionError("Scryfall down")
     monkeypatch.setattr(
@@ -997,19 +1001,46 @@ def test_health_grade_unavailable_signal_excluded_from_denominator(
         _BALANCED_DECK,
         health=_health_fixture(mana_sinks_count=None, wincon_count=1),
     )
-    # Available: role_deficits (100) + construction_signals (wincon
-    # only, count 1 -> neutral 70). Both mana halves and the commander
-    # lookup are dead in the outage. Reweighted over 0.40+0.28:
-    # (0.40*100 + 0.28*70) / 0.68 = 87.6 -> 88 (was 86 when construction
-    # carried 0.35 of a 0.75 denominator -- the same two components, a
-    # slightly larger role share of the surviving weight).
-    assert grade["score"] == 88
-    assert grade["grade"] == "B"
-    assert grade["components"]["mana_health"]["available"] is False
-    assert grade["components"]["mana_health"]["score"] is None
-    assert grade["components"]["role_deficits"]["available"] is True
-    # The unavailable component must NOT appear among the reasons.
-    assert not any("band" in r for r in grade["reasons"])
+    assert grade["grade"] == "N/A"
+    assert grade["score"] is None
+    assert grade["reasons"] == []
+    assert all(c["available"] is False for c in grade["components"].values())
+
+
+def test_health_grade_real_outage_is_na_not_f(monkeypatch):
+    """The whole path, no hand-built payload: Krenko, 62 cards that do
+    not resolve, 37 Mountain. It graded F, score 17, with reasons "No
+    wincon protection", "Ramp 0/10 - 10 below target"."""
+    def _boom(name, **_kw):
+        raise OSError("offline")
+    monkeypatch.setattr("commander_builder.scryfall_client.lookup_card", _boom)
+    monkeypatch.setattr("commander_builder.staples.lookup_card", _boom,
+                        raising=False)
+    deck = ("[Commander]\n1 Krenko, Mob Boss\n[Main]\n"
+            + "".join(f"1 Card {i}\n" for i in range(62)) + "37 Mountain\n")
+    health = deck_health.compute_deck_health(deck)
+    # the tile must not say "Ramp 0/10" either
+    assert health["role_targets"]["roles"] == {}
+    assert health["role_targets"]["under_built"] == []
+    grade = deck_health.compute_health_grade(deck, health)
+    assert (grade["grade"], grade["score"], grade["reasons"]) == ("N/A", None, [])
+    # ... and still N/A when only the role signal is degraded by hand
+    health["role_targets"] = {"roles": {}, "under_built": []}
+    assert deck_health.compute_health_grade(deck, health)["grade"] == "N/A"
+
+
+def test_one_unresolved_basic_line_does_not_remove_the_lands(monkeypatch):
+    """A basic is a land by name. With lookups dead for basics only,
+    "37 Mountain" used to vanish from the land count."""
+    def _only_bears(name, **_kw):
+        if name == "Grizzly Bears":
+            return {"name": name, "type_line": "Creature - Bear",
+                    "mana_cost": "{1}{G}", "cmc": 2.0, "oracle_text": ""}
+        return None
+    monkeypatch.setattr(
+        "commander_builder.scryfall_client.lookup_card", _only_bears)
+    signal = deck_health._mana_health_signal(_BALANCED_DECK)
+    assert signal["lands"] == 37 and signal["lookup_failures"] == 0
 
 
 def test_health_grade_all_unavailable_is_na_for_empty_deck():

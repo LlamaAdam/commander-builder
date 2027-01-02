@@ -591,3 +591,51 @@ def test_main_rejects_zero_k(tmp_path, capsys):
     rc = vps.main([str(deck), "--top-k", "0"])
     assert rc == 2
     assert "must each be >= 1" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# DM-26: swaps inside one deck are not exchangeable with another deck's.
+# ---------------------------------------------------------------------------
+
+_CLUSTER_X = [10, 11, 12, 13, 14, 15, 1, 2, 3, 4, 5, 6]
+_CLUSTER_Y = [.3, .5, .4, .4, .5, .3, -.3, -.5, -.4, -.4, -.5, -.3]
+_CLUSTER_DECK = ["A"] * 6 + ["B"] * 6
+
+
+def test_pooled_spearman_is_fooled_by_between_deck_levels():
+    pooled = vps.spearman_test(_CLUSTER_X, _CLUSTER_Y)
+    assert pooled["rho"] > 0.7 and pooled["p_value"] < 0.01
+
+
+def test_within_deck_test_sees_no_relation_inside_either_deck():
+    within = vps.spearman_within_deck_test(
+        _CLUSTER_X, _CLUSTER_Y, _CLUSTER_DECK)
+    assert abs(within["rho"]) < 1e-9
+    assert within["p_value"] > 0.4
+    assert within["decks"] == 2
+    again = vps.spearman_within_deck_test(
+        _CLUSTER_X, _CLUSTER_Y, _CLUSTER_DECK)
+    assert again == within          # seeded
+
+
+def test_within_deck_test_finds_a_real_within_deck_trend():
+    ys = [1, 2, 3, 4, 5, 6, -6, -5, -4, -3, -2, -1]
+    within = vps.spearman_within_deck_test(
+        _CLUSTER_X, ys, _CLUSTER_DECK)
+    assert within["rho"] == pytest.approx(1.0)
+    assert within["p_value"] < 0.01
+
+
+def test_summary_reports_within_deck_next_to_the_unchanged_gate():
+    rows = [
+        {"deck": deck, "swaps": [
+            {"card": f"{deck}{i}", "card_score": x, "margin": y,
+             "group": "top" if deck == "A" else "bottom"}
+            for i, (x, y, d) in enumerate(
+                zip(_CLUSTER_X, _CLUSTER_Y, _CLUSTER_DECK)) if d == deck]}
+        for deck in ("A", "B")]
+    summary = vps.build_summary(rows, [])
+    assert summary["gate"]["spearman"].startswith("pass")
+    assert summary["spearman_within_deck"]["p_value"] > 0.4
+    assert summary["spearman_within_deck_caveat"].startswith("CAVEAT")
+    assert summary["spearman_within_deck_caveat"].isascii()

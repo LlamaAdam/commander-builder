@@ -88,12 +88,27 @@ class CandidateScore:
     Forge sims, so the two scales read the same way. ``None`` = the
     screen could not measure this candidate (see ``error``); such
     candidates are always kept.
+
+    ``decisive`` is how many games that share rests on. The RANKING uses
+    ``rank_score`` - the share shrunk toward 0.5 by one imaginary win and
+    one imaginary loss, ``(new_wins + 1) / (decisive + 2)`` - so one lucky
+    decisive game (1-0 with 19 draws: score 1.0, rank score 0.667) does
+    not outrank a real result (18-2: score 0.9, rank score 0.864).
     """
 
     key: str
     score: Optional[float]
     games: int
     error: Optional[str] = None
+    decisive: int = 0
+
+    @property
+    def rank_score(self) -> Optional[float]:
+        if self.score is None:
+            return None
+        if self.decisive <= 0:
+            return self.score
+        return (self.score * self.decisive + 1.0) / (self.decisive + 2.0)
 
 
 @dataclass
@@ -204,7 +219,7 @@ def screen_candidates(
             continue
         scores.append(CandidateScore(
             key=key, score=res.new_wins / decisive,
-            games=res.total_games))
+            games=res.total_games, decisive=decisive))
 
     measured = [s for s in scores if s.score is not None]
     unmeasured = [s for s in scores if s.score is None]
@@ -220,7 +235,7 @@ def screen_candidates(
         return ScreenReport(screened=False, reason=reason,
                             scores=scores, kept_keys=all_keys)
 
-    ranked = sorted(measured, key=lambda s: (-s.score, s.key))
+    ranked = sorted(measured, key=lambda s: (-s.rank_score, s.key))
     kept_measured_n = max(
         math.ceil(len(measured) * keep_fraction),
         min_kept - len(unmeasured),
