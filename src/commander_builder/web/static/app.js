@@ -602,8 +602,14 @@ async function selectDeck(deckId, li, opts) {
     // that used to keep a freshly imported premade deck on a bare
     // "Loading" for up to ~90s. Those tiles render as skeletons and are
     // filled by loadDashboardSections() below.
+    // An Override picked earlier for this deck still applies: the
+    // dashboard is asked for at that bracket, not at the filename tag.
+    const picked = _bracketOverrideOf(deckId);
     const [data, iters] = await Promise.all([
-      fetchJSON(`/api/dashboard/core?deck=${encodeURIComponent(deckId)}`),
+      fetchJSON(
+        `/api/dashboard/core?deck=${encodeURIComponent(deckId)}`
+        + _bracketOverrideQuery(deckId),
+      ),
       fetchJSON(`/api/iterations?deck=${encodeURIComponent(deckId)}`),
     ]);
     // Stale-response guard: if the user clicked another deck while
@@ -613,7 +619,7 @@ async function selectDeck(deckId, li, opts) {
     const keptAudit = renderDashboard(data, iters.iterations || []);
     // Fill the deferred tiles. Not awaited: the dashboard is already
     // on screen and each section resolves into its own skeleton.
-    loadDashboardSections(deckId, data.deferred_sections);
+    loadDashboardSections(deckId, data.deferred_sections, picked);
     // ONE automatic audit at most, and never over an audit the panel
     // already holds for this deck:
     //   * auto-audit-on-load (a preference) fires on a real deck load,
@@ -859,10 +865,32 @@ const _DUEL_SEC_PER_GAME = { 1: 4, 2: 6, 3: 8, 4: 14, 5: 22 };
 let _activeDeckTileBracket = null;
 const _DEFAULT_BRACKET = 3;
 
-// The bracket an audit or sim of the active deck runs at: the filename's
-// [Bn] tag when it has one, else what the Bracket tile shows, else 3.
+// Brackets the user picked in the Bracket tile's Override dropdown, by
+// deck id. Kept for the page session (not across reloads): an explicit
+// Override wins over the filename's [Bn] tag for that deck's audits,
+// sims and dashboard until the page is reloaded or another value is
+// picked (owner decision 2027-01-01; a tagged deck used to run at its
+// tag whatever the dropdown showed).
+const _bracketOverrides = new Map();
+
+function _bracketOverrideOf(deckId) {
+  const v = Number(_bracketOverrides.get(deckId));
+  return Number.isInteger(v) && v >= 1 && v <= 5 ? v : null;
+}
+
+// "&bracket=N" for a deck with an Override picked, else "".
+function _bracketOverrideQuery(deckId) {
+  const picked = _bracketOverrideOf(deckId);
+  return picked != null ? `&bracket=${picked}` : "";
+}
+
+// The bracket an audit or sim of the active deck runs at: an explicit
+// Override when one was picked, else the filename's [Bn] tag when it
+// has one, else what the Bracket tile shows, else 3.
 // An untagged deck used to run at B3 whatever its tile said.
 function _bracketOfActiveDeck() {
+  const picked = _bracketOverrideOf(_activeDeckId);
+  if (picked != null) return picked;
   const m = (_activeDeckId || "").match(/\[B(\d)\]/);
   if (m) return parseInt(m[1], 10);
   const tile = Number(_activeDeckTileBracket);
@@ -4512,6 +4540,9 @@ function bracketTile(t, estimate) {
     // overwrite the newly selected deck's dashboard — same guard as
     // selectDeck.
     const deckId = _activeDeckId;
+    // The explicit pick now wins for this deck's audits, sims and
+    // dashboard (see _bracketOfActiveDeck), tag or no tag.
+    _bracketOverrides.set(deckId, Number(newBracket));
     const dash = $("dashboard");
     // Same rule as selectDeck: the audit panel of this deck survives
     // the rebuild (a running audit used to finish into a detached node).
@@ -4709,7 +4740,8 @@ async function showGameChangersAlert() {
     if (alertDeckId) {
       try {
         const audit = await fetchJSON(
-          `/api/deck_audit?deck=${encodeURIComponent(alertDeckId)}`,
+          `/api/deck_audit?deck=${encodeURIComponent(alertDeckId)}`
+          + _bracketOverrideQuery(alertDeckId),
         );
         if (!alert.isCurrent()) return;
         if (audit.in_deck_game_changers.length) {
@@ -4761,7 +4793,8 @@ async function showIllegalAlert() {
   }
   try {
     const audit = await fetchJSON(
-      `/api/deck_audit?deck=${encodeURIComponent(_activeDeckId)}`,
+      `/api/deck_audit?deck=${encodeURIComponent(_activeDeckId)}`
+      + _bracketOverrideQuery(_activeDeckId),
     );
     if (!alert.isCurrent()) return;
     body.innerHTML = "";

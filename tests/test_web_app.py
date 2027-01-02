@@ -9074,3 +9074,72 @@ def test_static_js_has_the_stale_load_and_unverified_guards(client):
     assert "if (seq !== loadGameSeq) return;" in replays_js
     nav_js = client.get("/static/nav.js").get_data(as_text=True)
     assert 'if (li && typeof selectDeck === "function")' not in nav_js
+
+
+# ---------------------------------------------------------------------------
+# Owner decision 2027-01-01: an explicit bracket in the request wins over
+# the [Bn] tag in the deck's filename (the page sends the Override pick).
+# With no bracket in the request the tag still decides.
+# ---------------------------------------------------------------------------
+
+_TAGGED = "[USER] Tagged [B3]"
+
+
+def _fake_advise_recording(seen):
+    from types import SimpleNamespace
+
+    def fake_advise(deck_path, bracket, **kwargs):
+        seen["bracket"] = bracket
+        return SimpleNamespace(
+            recommendations=[],
+            diagnosis=SimpleNamespace(pattern_summary="", weakness_signals=[]),
+            source="heuristic", fallback_reason=None,
+        )
+    return fake_advise
+
+
+@pytest.mark.parametrize("query, expected", [("&bracket=4", 4), ("", 3)])
+def test_audit_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, monkeypatch, query, expected,
+):
+    _write_deck(deck_dir, _TAGGED)
+    seen = {}
+    monkeypatch.setattr(
+        "commander_builder.improvement_advisor.advise",
+        _fake_advise_recording(seen),
+    )
+    resp = client.get(f"/api/audit?deck={_TAGGED}{query}")
+    assert resp.status_code == 200, resp.get_json()
+    assert seen["bracket"] == expected
+    assert resp.get_json()["bracket"] == expected
+
+
+@pytest.mark.parametrize("extra, expected", [({"bracket": 4}, 4), ({}, 3)])
+def test_propose_swap_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, monkeypatch, extra, expected,
+):
+    """The sim runs at the bracket it is sent. With none sent the route's
+    own default (3) applies; the page always sends one."""
+    _write_deck(deck_dir, _TAGGED)
+    _stub_compare(monkeypatch)
+    new_text = (
+        "[metadata]\nName=Tagged v2\n\n"
+        "[Commander]\n1 Test Cmdr\n\n"
+        "[Main]\n" + "1 Forest\n" * 35 + "1 Lotus Cobra\n" * 5
+    )
+    resp = client.post("/api/propose_swap", json={
+        "deck": _TAGGED, "new_text": new_text, "games": 10, **extra,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json()["bracket"] == expected
+
+
+@pytest.mark.parametrize("query, expected", [("&bracket=4", 4), ("", 3)])
+def test_dashboard_explicit_bracket_wins_over_the_filename_tag(
+    client, deck_dir, query, expected,
+):
+    _write_deck(deck_dir, _TAGGED)
+    for route in ("/api/dashboard", "/api/dashboard/core"):
+        resp = client.get(f"{route}?deck={_TAGGED}{query}")
+        assert resp.status_code == 200, resp.get_json()
+        assert resp.get_json()["stat_tiles"]["bracket"] == expected
