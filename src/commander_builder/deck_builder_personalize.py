@@ -67,6 +67,7 @@ from typing import Callable, Optional
 
 from . import bracket_rules, lift_analysis
 from .collection import name_key, owns
+from .user_guards import cuts_sol_ring
 
 # GC CAPS PER BRACKET — read from ``bracket_rules`` (2026-12-19; WotC
 # Commander Brackets update of 2026-12-14), the same table
@@ -253,10 +254,15 @@ def lift_swaps(
         cand_role = role_of(cand_name)
         # Same-role, still-present, not-yet-swapped, unprotected trade
         # targets.
+        # Sol Ring is never a trade target (the owner's standing rule,
+        # ``user_guards.cuts_sol_ring``; review F10, 2026-12-31): it is in
+        # nearly every corpus deck, so its lift is about 1.0 and it scored
+        # lowest in its role.
         same_role = [
             n for n in working
             if name_key(n) not in swapped_out and role_of(n) == cand_role
             and not (protect is not None and protect(n))
+            and not cuts_sol_ring(n)
         ]
         if not same_role:
             # No like-for-like slot → skip rather than distort role counts.

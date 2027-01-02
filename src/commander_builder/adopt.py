@@ -364,6 +364,13 @@ def personalize_suggestions(
             ci = (ci or set()) | {str(c).upper() for c in ident}
 
     def ci_ok(nm: str) -> bool:
+        # A card banned in Commander is never suggested (review F10): the
+        # lift matrix is built from real lists, some of them older than
+        # the ban. ``lift_swaps`` asks this for every incoming card.
+        from . import ban_list
+        hit = ban_list.check_banned([nm])
+        if hit.get("banned") or hit.get("not_in_format"):
+            return False
         if ci is None:
             return True  # unresolvable identity degrades open, as elsewhere
         ident = _card(nm).get("color_identity")
