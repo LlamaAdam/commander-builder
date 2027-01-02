@@ -477,7 +477,17 @@ def _apply_swaps_to_dck(
     """
     from collections import Counter as _Counter
 
-    all_adds = [r.card for r in recommendations if r.action == "add"]
+    # An add the advisor holds back (``evidence["hold_reason"]``: a
+    # popular land, which would take a spell's place) is recommended and
+    # not applied. It takes no cut and is listed under ``held_adds``.
+    def _held(rec) -> Optional[str]:
+        value = (getattr(rec, "evidence", None) or {}).get("hold_reason")
+        return value if isinstance(value, str) and value else None
+
+    held_adds = [{"add": r.card, "reason": _held(r)}
+                 for r in recommendations if r.action == "add" and _held(r)]
+    all_adds = [r.card for r in recommendations
+                if r.action == "add" and not _held(r)]
     all_cuts = [r.card for r in recommendations if r.action == "cut"]
     # Balance to keep Commander deck size legal. Surplus from the
     # longer list is reported under dropped_for_balance.
@@ -582,6 +592,7 @@ def _apply_swaps_to_dck(
         drop_report["dropped_commander_add"] = dropped_commander_add
         drop_report["dropped_basic_for_spell"] = dropped_basic_for_spell
         drop_report["basic_for_unknown_cut"] = basic_for_unknown_cut
+        drop_report["held_adds"] = held_adds
 
     add_names = valid_adds
     cuts = valid_cuts

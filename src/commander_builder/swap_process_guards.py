@@ -81,6 +81,7 @@ import re
 from dataclasses import asdict, dataclass
 from typing import Callable, Iterable, Optional
 
+from .card_text import card_faces, face_readings, merged_card  # noqa: F401
 from .collection import match_key
 from .swap_process import FLOOR_CATEGORY_TAG, SwapProcess, plain, protection_rule_id
 
@@ -131,48 +132,13 @@ def default_lookup(name: str) -> Optional[dict]:
 # floor and it was never a fixing rock or an engine piece. Every reader
 # below goes through ``face_readings``.
 
-def _faces(card: dict) -> list[dict]:
-    faces = card.get("card_faces")
-    return [f for f in faces if isinstance(f, dict)] if isinstance(faces, list) else []
-
-
-def face_readings(card: dict) -> Optional[list[tuple[str, str]]]:
-    """``[(oracle_text, type_line), ...]`` for the card, or None when its
-    text cannot be read at all.
-
-    A top-level ``oracle_text`` is one reading (an empty string is a
-    real answer: a vanilla creature). Without it, each face that carries
-    an ``oracle_text`` is a reading with its own type line. Neither:
-    None, which callers must report as "not checked".
-    """
-    top = card.get("oracle_text")
-    faces = [(str(f["oracle_text"]), str(f.get("type_line") or ""))
-             for f in _faces(card) if f.get("oracle_text") is not None]
-    # An empty top-level string beside faces that do carry text is a
-    # card stored without its merged text, not a vanilla card.
-    if top is not None and (str(top).strip() or not any(t.strip() for t, _ in faces)):
-        return [(str(top), str(card.get("type_line") or ""))]
-    return faces or None
+# ``face_readings`` / ``merged_card`` live in ``card_text`` (the one reader
+# every module uses); the names are re-exported here for their callers.
+_faces = card_faces
 
 
 def text_readable(card: Optional[dict]) -> bool:
     return bool(card) and face_readings(card) is not None
-
-
-def merged_card(card: Optional[dict]) -> Optional[dict]:
-    """``card`` with ``oracle_text`` / ``type_line`` filled from its faces
-    when the top level has none (faces joined the way the capture lane
-    writes them), for readers that only know the top-level fields."""
-    if not card or str(card.get("oracle_text") or "").strip():
-        return card
-    readings = face_readings(card)
-    if readings is None:
-        return card
-    out = dict(card)
-    out["oracle_text"] = "\n//\n".join(text for text, _ in readings)
-    if not out.get("type_line"):
-        out["type_line"] = " // ".join(t for _, t in readings if t)
-    return out
 
 
 def _type_line(card: dict) -> str:
@@ -548,11 +514,11 @@ class SpecChecker:
                 for combo in broken:
                     cards = list(combo.get("cards") or [])
                     other = next((c for c in cards if match_key(c) != key), "the other piece")
-                    # Never suggest cutting Sol Ring (the owner's rule) or any
-                    # other universal staple: there the note names no
-                    # alternative cut.
-                    from .staples import is_universal_staple
-                    if is_universal_staple(other):
+                    # Never suggest cutting Sol Ring, Arcane Signet or
+                    # Command Tower (the owner's rule): there the note
+                    # names no alternative cut.
+                    from .staples import is_protected_staple
+                    if is_protected_staple(other):
                         parts.append(" + ".join(cards))
                     else:
                         parts.append(f"{' + '.join(cards)} (cutting {other} instead "

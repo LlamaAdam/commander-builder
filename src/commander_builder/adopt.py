@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import dck_utils, primer
+from .card_text import card_type_line, rules_text, text_and_types
 from .change_budget import TIER_CAPS
 from .collection import match_key
 from .intent import free_text_theme_slugs, resolve_preferences
@@ -65,6 +66,13 @@ from .intent import free_text_theme_slugs, resolve_preferences
 #: can raise it. This constant is the whole reason rebuild is
 #: structurally unreachable here; see the module docstring.
 POLISH_MAX_SWAPS: int = TIER_CAPS["polish"][0]
+
+def _readable(card: Optional[dict]) -> bool:
+    """True when the oracle record carries text or a type line, on the
+    top level or in its faces (``card_text``)."""
+    return bool(card) and bool(rules_text(card, keep_reminder=True)
+                               or card_type_line(card))
+
 
 #: Printed whenever suggestions run without primer-derived protection,
 #: naming WHY (no sidecar vs. no embeds) — "we protected nothing" must
@@ -158,16 +166,15 @@ def explain_deck(
     for name in main_cards:
         card = lookup(name) or {}
         cards[name] = card
-        if not (card.get("oracle_text") or card.get("type_line")):
+        if not _readable(card):
             unresolved += 1
 
     roles: dict[str, int] = {}
     wincons: list[str] = []
     deck_oracles: list[tuple[str, str]] = []
     for name, card in cards.items():
-        oracle = card.get("oracle_text") or ""
-        type_line = card.get("type_line") or ""
-        deck_oracles.append((name, oracle))
+        oracle, type_line = text_and_types(card)
+        deck_oracles.append((name, rules_text(card)))
         if not oracle and not type_line:
             continue
         role = classify_role_extended(oracle, type_line)
@@ -180,7 +187,7 @@ def explain_deck(
     for slug in themes:
         members = [
             name for name, card in cards.items()
-            if slug in card_theme_slugs(card.get("oracle_text") or "")
+            if slug in card_theme_slugs(rules_text(card))
         ]
         theme_packages[slug] = members[:8]  # examples, not an inventory
 
@@ -197,7 +204,7 @@ def explain_deck(
         if _face_keys([n]) & all_keys:
             continue
         card = lookup(n) or {}
-        if card.get("oracle_text") or card.get("type_line"):
+        if _readable(card):
             linked_absent.append(n)
         else:
             linked_unrecognized.append(n)
@@ -329,14 +336,13 @@ def personalize_suggestions(
         return lookup(nm) or {}
 
     def _is_land(nm: str) -> bool:
-        type_line = _card(nm).get("type_line") or ""
+        type_line = card_type_line(_card(nm))
         front = type_line.split("//")[0].lower()
         return "land" in front or (not type_line and is_basic_land(nm))
 
     def _resolved(nm: str) -> bool:
         card = _card(nm)
-        return bool(card.get("oracle_text") or card.get("type_line")
-                    or is_basic_land(nm))
+        return _readable(card) or is_basic_land(nm)
 
     # Unresolved names (R3 F-09): with no oracle text the role classifier
     # calls a card ``other`` and ``_is_land`` calls it a nonland, so an
@@ -354,8 +360,7 @@ def personalize_suggestions(
 
     def role_of(nm: str) -> str:
         card = _card(nm)
-        return classify_role_extended(
-            card.get("oracle_text") or "", card.get("type_line") or "")
+        return classify_role_extended(*text_and_types(card))
 
     ci: Optional[set] = None
     for cmdr in commanders:
@@ -383,7 +388,7 @@ def personalize_suggestions(
     def prefer(nm: str) -> float:
         if not pref_slugs:
             return 0.0
-        slugs = card_theme_slugs(_card(nm).get("oracle_text") or "")
+        slugs = card_theme_slugs(rules_text(_card(nm)))
         return float(len(slugs & set(pref_slugs)))
 
     # ONE key (R3 F-02 / F-10): ``Protect=Jeska’s Will`` (curly) must pin
@@ -443,7 +448,7 @@ def personalize_suggestions(
         rationale = next(
             (n for n in notes if n.startswith(f"swapped {old} for {new}")),
             "")
-        matched = card_theme_slugs(_card(new).get("oracle_text") or "")
+        matched = card_theme_slugs(rules_text(_card(new)))
         served = sorted(matched & set(pref_slugs))
         suggestions.append({
             "out": old,

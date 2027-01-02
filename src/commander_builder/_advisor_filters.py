@@ -277,6 +277,70 @@ def is_popular_add(rec) -> bool:
             and bool((getattr(rec, "evidence", None) or {}).get("popular")))
 
 
+def _popular_adds_first(
+    recs: list[SwapRecommendation],
+) -> list[SwapRecommendation]:
+    """Order the adds: an LLM's own paired adds, then popular adds, then
+    everything else. Stable inside each group; cuts and other actions keep
+    their places after the adds they followed.
+
+    Owner decision 2027-01-01: a card 60%+ of this commander's decks run
+    comes BEFORE a manabase-essential land when the proposed list is
+    built. The manabase lands used to be prepended to the whole list, so
+    with few cuts on offer they took every cut and the popular card was
+    recommended but never applied. The LLM source's adds carry
+    ``evidence["pair_index"]`` (add *i* was meant for cut *i*); those
+    stay in front so the model's pairing is applied as it was given,
+    then the popular adds, then the manabase lands.
+    """
+    def rank(rec: SwapRecommendation) -> int:
+        if isinstance((rec.evidence or {}).get("pair_index"), int):
+            return 0
+        return 1 if is_popular_add(rec) else 2
+
+    adds = sorted((r for r in recs if r.action == "add"), key=rank)
+    rest = [r for r in recs if r.action != "add"]
+    return adds + rest
+
+
+#: Why a popular land is recommended and not applied.
+LAND_ADD_HELD = ("a land is applied only in exchange for a land, and lands "
+                 "are never cut candidates: recommended, not applied "
+                 "(swapping it for a spell would raise the land count)")
+
+
+def hold_reason(rec) -> Optional[str]:
+    """Why the apply step must leave this add out, or None."""
+    value = (getattr(rec, "evidence", None) or {}).get("hold_reason")
+    return value if isinstance(value, str) and value else None
+
+
+def _hold_popular_lands(recs: list[SwapRecommendation], is_land) -> None:
+    """Stamp ``evidence["hold_reason"]`` on every popular add that is a
+    land (note X-15, owner decision 2027-01-01).
+
+    The 60% rule puts Command Tower or Exotic Orchard at the head of the
+    adds. The apply step pairs adds with cuts by position and a land is
+    never a cut candidate, so such a land always took a SPELL's place and
+    the deck's land count went up by one per popular land. It is still
+    recommended and still listed; it is not applied, and the reason rides
+    on the recommendation, whichever source suggested it. A land that is
+    NOT popular (a curated manabase land below 60%) is applied as before.
+
+    ``is_land(name)`` is the caller's land test; a card it cannot read is
+    not held.
+    """
+    for rec in recs:
+        if not is_popular_add(rec):
+            continue
+        try:
+            land = bool(is_land(rec.card))
+        except Exception:  # noqa: BLE001 - unreadable: not held
+            land = False
+        if land:
+            rec.evidence["hold_reason"] = LAND_ADD_HELD
+
+
 _QUOTED_ENTRY_RE = None
 
 
@@ -302,6 +366,9 @@ def protected_keys(deck_text: str) -> set[str]:
 
 SOL_RING_RULE = "Sol Ring is never cut (the owner's standing rule)"
 LAND_RULE = "lands are never cut candidates"
+#: Kept for readers of older reports. Since 2027-01-01 no cut is refused
+#: under this sentence: only Sol Ring, Arcane Signet and Command Tower
+#: are protected (``staples.protected_staple_reason``).
 STAPLE_RULE = "universal staples are never cut"
 PROTECT_RULE = "protected by Protect= in the deck file"
 NOT_IN_DECK_RULE = "not in the deck, so it cannot be cut"
@@ -325,9 +392,9 @@ def _filter_for_deck_rules(
     in code, for every source alike:
 
     cuts
-      - Sol Ring is never cut;
+      - Sol Ring, Arcane Signet and Command Tower are never cut (the
+        other universal staples may be, owner decision 2027-01-01);
       - a land is never a cut candidate (basic, dual, fetch, MDFC);
-      - a universal staple is never cut;
       - a ``Protect=`` card is never cut (card score on or off);
       - a card that is not in ``[Main]`` cannot be cut;
       - the same card is cut once.
@@ -342,8 +409,9 @@ def _filter_for_deck_rules(
     so the report says what was refused instead of showing a shorter list.
     """
     from .collection import match_key
-    from .staples import is_basic_land, is_land, is_universal_staple
-    from .user_guards import cuts_sol_ring
+    from .staples import (
+        is_basic_land, is_land, is_protected_staple, protected_staple_reason,
+    )
 
     main_keys = {match_key(c) for c in main_cards}
     commander_keys = {match_key(c) for c in commanders}
@@ -358,16 +426,14 @@ def _filter_for_deck_rules(
 
     def _cut_refusal(rec: SwapRecommendation) -> Optional[str]:
         key = match_key(rec.card)
-        if cuts_sol_ring(rec.card):
-            return SOL_RING_RULE
+        if is_protected_staple(rec.card):
+            return protected_staple_reason(rec.card)
         if key in protected:
             return PROTECT_RULE
         if key not in main_keys:
             return NOT_IN_DECK_RULE
         if is_basic_land(rec.card) or is_land(rec.card):
             return LAND_RULE
-        if is_universal_staple(rec.card):
-            return STAPLE_RULE
         return None
 
     def _add_refusal(rec: SwapRecommendation) -> Optional[str]:

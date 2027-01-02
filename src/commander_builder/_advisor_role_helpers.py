@@ -49,7 +49,5 @@ def _role_for_card(card_name: str) -> str:
         return "unknown"
     if not card:
         return "unknown"
-    return classify_role_extended(
-        card.get("oracle_text", ""),
-        card.get("type_line", ""),
-    )
+    from .card_text import text_and_types
+    return classify_role_extended(*text_and_types(card))

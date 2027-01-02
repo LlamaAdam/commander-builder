@@ -45,7 +45,8 @@ time, so ``filter_swaps`` works on the same pairing and returns lists
 that are still index-aligned.
 
   standing guards (2026-12-31, ``STANDING_GUARDS``)
-    ``sol_ring`` (Sol Ring is never cut) and the three questions of
+    ``sol_ring`` (Sol Ring, Arcane Signet and Command Tower are never
+    cut: ``staples.PROTECTED_STAPLES``) and the three questions of
     ``swap_legality`` about the card coming in: ``unknown_card`` (the
     name resolves to a real card), ``banned`` (not on the Commander ban
     list) and ``off_colour`` (inside the commander's colour identity).
@@ -64,6 +65,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable, Iterable, Optional
 
 from .collection import match_key
+from .staples import is_protected_staple, protected_staple_reason
 
 CODE_ENFORCED = ("bracket_legal", "no_land_for_spell", "protected_cards", "combo_check")
 ADVISOR_ONLY = ("no_gift_removal", "no_sidegrades", "engine_pieces")
@@ -73,11 +75,14 @@ SPEC_GUARDS = ("category_floor", "fixing_rock", "multi_role_cut",
 DEFAULT_GUARDS = CODE_ENFORCED + SPEC_GUARDS
 
 #: The owner's standing rule (handoff 2026-12-28): Sol Ring is never cut.
+#: Since 2027-01-01 the rule covers the three protected staples
+#: (``staples.PROTECTED_STAPLES``: Sol Ring, Arcane Signet, Command
+#: Tower) and nothing else: the other universal staples may be cut.
 #: Not one of the selectable guards: it runs whatever ``guards`` is, in
-#: every colour count, and is filed as guard ``sol_ring`` when no other
-#: guard already refused the swap.
+#: every colour count, and is filed as guard ``sol_ring`` (the id is
+#: kept so stored refusals still read) when no other guard already
+#: refused the swap.
 SOL_RING_GUARD = "sol_ring"
-_SOL_RING_KEY = "sol ring"
 
 
 #: Guards that run on every swap, whatever ``guards`` was narrowed to.
@@ -85,13 +90,17 @@ _SOL_RING_KEY = "sol ring"
 STANDING_GUARDS = (SOL_RING_GUARD, "unknown_card", "banned", "off_colour")
 
 
-def cuts_sol_ring(cut: Optional[str]) -> bool:
-    return bool(cut) and match_key(cut) == _SOL_RING_KEY
+def cuts_protected_staple(cut: Optional[str]) -> bool:
+    """True when ``cut`` is Sol Ring, Arcane Signet or Command Tower."""
+    return is_protected_staple(cut)
+
+
+#: The name this check had while Sol Ring was the only protected card.
+cuts_sol_ring = cuts_protected_staple
 
 
 def _sol_ring_refusal(add: Optional[str], cut: str) -> "Refusal":
-    return Refusal(SOL_RING_GUARD, add, cut,
-                   "Sol Ring is never cut (the owner's standing rule)")
+    return Refusal(SOL_RING_GUARD, add, cut, protected_staple_reason(cut))
 
 #: True / False, or None for "cannot tell" (see ``default_is_land``).
 IsLand = Callable[[str], Optional[bool]]

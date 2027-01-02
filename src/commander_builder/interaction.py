@@ -42,8 +42,9 @@ reading only ADDS categories to it when a caller passes a ``loader`` or
 regex (dropping Cyclonic Rift's overload wipe) and the Forge reading
 counted "can't be countered" as a counterspell, "destroy all lands" as a
 wipe and a flicker of your own creature as removal. The first three are
-fixed; a flicker of any permanent (Eldrazi Displacer) is still read as
-removal from a script, which is why the reading must be asked for. The
+fixed, and since 2027-01-01 so is the fourth: an exile whose own
+follow-up returns the card to the battlefield (Eldrazi Displacer) is a
+flicker, not removal. The reading is still only made when asked for. The
 text below describes what the Forge reading is good for.
 
 The structured classifier is the FORGE CARD SCRIPT.
@@ -241,6 +242,43 @@ def _forge_target_blob(params: dict) -> str:
     )
 
 
+def _svar_params(body: str) -> dict[str, str]:
+    """``"DB$ ChangeZone | Origin$ Exile"`` -> ``{"DB": "ChangeZone", ...}``."""
+    out: dict[str, str] = {}
+    for part in str(body or "").split("|"):
+        key, sep, value = part.strip().partition("$")
+        if sep:
+            out[key.strip()] = value.strip()
+    return out
+
+
+def _forge_exile_is_a_flicker(face, params: dict) -> bool:
+    """True when an exile ability's own follow-up puts the exiled card
+    back onto the battlefield: Eldrazi Displacer (``SubAbility$ DBReturn``
+    -> ``ChangeZone ... Destination$ Battlefield``), and the delayed
+    return of Flickerwisp's shape (``DelayedTrigger`` whose ``Execute$``
+    is that ChangeZone). Follows the ``SubAbility$`` chain through the
+    face's SVars. Oblivion Ring's return is a separate leaves-the-
+    battlefield trigger, not a follow-up of the exile, and is not read
+    here: it stays removal."""
+    svars = getattr(face, "svars", None) or {}
+    name = str(params.get("SubAbility", "")).strip()
+    seen: set[str] = set()
+    while name and name not in seen and len(seen) < 8:
+        seen.add(name)
+        step = _svar_params(svars.get(name, ""))
+        bodies = [step]
+        if step.get("DB") == "DelayedTrigger":
+            bodies.append(_svar_params(svars.get(step.get("Execute", ""), "")))
+        for body in bodies:
+            if (body.get("DB") == "ChangeZone"
+                    and "Battlefield" in body.get("Destination", "")
+                    and "Battlefield" not in body.get("Origin", "")):
+                return True
+        name = step.get("SubAbility", "")
+    return False
+
+
 def forge_categories(script) -> set[str]:
     """Interaction categories a parsed Forge ``CardScript`` proves.
 
@@ -300,6 +338,9 @@ def forge_categories(script) -> set[str]:
                     continue  # tutor / reanimation, not an answer.
                 if "YouCtrl" in str(params.get("ValidTgts", "")):
                     continue  # your own permanent: a flicker or a rescue.
+                if (effect == "ChangeZone" and "Exile" in destination
+                        and _forge_exile_is_a_flicker(face, params)):
+                    continue  # a flicker of any permanent answers nothing.
                 if "Creature" in targets or "Permanent" in targets:
                     cats.add("creature_removal")
                 if any(
@@ -662,9 +703,8 @@ def interaction_report(
     ``loader`` is a ``forge_cards_loader.CardsLoader``. The oracle-regex
     path runs alone unless a ``loader`` is passed or ``use_forge=True``
     asks for the vendored corpus. The default was True until 2026-12-31;
-    every caller in the repo already passed False, and the Forge reading
-    does not yet tell a flicker from removal (Cloudshift, Ephemerate),
-    so it must be asked for.
+    every caller in the repo already passed False, so the Forge reading
+    must be asked for.
 
     Returns::
 

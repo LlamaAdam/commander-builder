@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from . import dck_utils
+from .card_text import card_type_line, rules_text, text_and_types
 from .edhrec_client import (
     AverageDeck,
     CardEntry,
@@ -236,7 +237,9 @@ from ._advisor_filters import (  # noqa: E402,F401
     _filter_for_politics,
     _filter_for_saturation,
     _flag_popular_adds,
+    _hold_popular_lands,
     _keep_pairs_aligned,
+    _popular_adds_first,
     _validate_card_names,
 )
 from ._advisor_manabase import _missing_manabase_recommendations  # noqa: E402,F401
@@ -329,11 +332,7 @@ def _enrich_edhrec_categories_from_scryfall(
             card = None
         if card is None:
             continue
-        type_line = card.get("type_line") or ""
-        if not type_line:
-            faces = card.get("card_faces") or []
-            if faces:
-                type_line = (faces[0] or {}).get("type_line") or ""
+        type_line = card_type_line(card).split("//", 1)[0].strip()
         fallback = _category_from_type_line(type_line)
         if fallback:
             edhrec_categories[key] = fallback
@@ -656,10 +655,7 @@ def _advise_steps(
                     other_card = None
                 ci.extend((other_card or {}).get("color_identity") or [])
             ci_set = {c.upper() for c in ci if isinstance(c, str)}
-            tribe = detect_tribal_type(
-                commander_card.get("oracle_text", "") or "",
-                commander_card.get("type_line", "") or "",
-            )
+            tribe = detect_tribal_type(*text_and_types(commander_card))
             manabase_recs = list(_missing_manabase_recommendations(
                 main_cards, ci_set, tribe=tribe, budget=budget,
             ))
@@ -768,9 +764,7 @@ def _advise_steps(
                 except Exception:  # noqa: BLE001
                     continue
                 if card:
-                    deck_oracles.append(
-                        (name, card.get("oracle_text", "") or ""),
-                    )
+                    deck_oracles.append((name, rules_text(card)))
             for s in detect_themes(deck_oracles):
                 if s and s not in seen_slugs:
                     slugs.append(s)
@@ -1052,6 +1046,12 @@ def _advise_steps(
     except Exception as exc:  # noqa: BLE001 - never fail the audit on this
         print(f"WARN: popular-card flagging skipped "
               f"({type(exc).__name__}: {exc}).", flush=True)
+    # ADD ORDER (owner decision 2027-01-01): the model's own paired adds
+    # (LLM source only), then popular adds, then the manabase lands and
+    # the rest. And a popular LAND is recommended but held back from the
+    # apply step, which would trade it for a spell (note X-15).
+    recs = _popular_adds_first(recs)
+    _hold_popular_lands(recs, is_land)
 
     # Owner's standing rules, enforced in code on every source (the LLM's
     # reply included): Sol Ring / lands / universal staples / Protect=

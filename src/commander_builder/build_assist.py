@@ -54,7 +54,7 @@ from . import edhrec_client
 from .collection import match_key
 from .dck_utils import main_card_names, read_deck_text, section_card_names
 from .edhrec_client import CardEntry, CardPage, CommanderPage
-from .staples import is_basic_land
+from .staples import is_basic_land, is_protected_staple
 
 #: FP21-D3: cold card-page fetches allowed in one run (40 x 0.5 s = 20 s).
 MAX_FETCHES_PER_SESSION = 40
@@ -258,9 +258,10 @@ def score_cuts(
     cmdr = commander_entries(commander_page) if commander_page else {}
     out: list[Rec] = []
     for name in deck_nonlands:
-        # The owner's standing rule: Sol Ring is never a cut candidate.
+        # The owner's standing rule: Sol Ring, Arcane Signet and Command
+        # Tower are never cut candidates.
         lc = _k(name)
-        if lc == "sol ring":
+        if is_protected_staple(name):
             continue
         fit, support, n, supporters, over_base = _fit(lc, tables, skip=lc)
         entry = cmdr.get(lc)
@@ -439,7 +440,8 @@ def _cached_role(name: str) -> str:
         return ""
     if not card:
         return ""
-    return role_bucket(card.get("oracle_text", "") or "", card.get("type_line", "") or "")
+    from .card_text import text_and_types
+    return role_bucket(*text_and_types(card))
 
 
 def _cached_is_land(name: str) -> bool:

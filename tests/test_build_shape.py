@@ -308,10 +308,12 @@ def test_missing_mana_values_are_not_guessed():
     shape = bs.build_shape(_sent_deck(SISAY), _lookup(CORPUS_ORACLE))
     assert shape["lands"]["state"] == "checked" and shape["lands"]["count"] == 31
     assert shape["draw"]["line"] == (
-        # 15 until 2027-01-01: Dark Confidant, Narset, Parter of Veils,
-        # Demonic Consultation and Tainted Pact put cards into the hand
-        # without the word "draw".
-        "draw: 19 (2 looting cards not counted: Jace, Vryn's Prodigy // Jace, "
+        # 15 until 2027-01-01: Dark Confidant and Narset, Parter of Veils
+        # put cards into the hand without the word "draw" (and two more
+        # cards the rules review of that day read). It said 19 while
+        # Demonic Consultation and Tainted Pact counted too; the owner's
+        # decision (card selection is not draw) takes those two out.
+        "draw: 17 (2 looting cards not counted: Jace, Vryn's Prodigy // Jace, "
         "Telepath Unbound; Dack Fayden)")
     assert shape["high_mana_value"]["state"] == "not_checked"
     assert shape["high_mana_value"]["count"] is None

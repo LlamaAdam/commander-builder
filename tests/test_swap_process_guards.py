@@ -171,11 +171,14 @@ def test_filter_swaps_runs_the_spec_guards_and_files_them():
     # ramp) for Mind Stone is a two-role card leaving for a one-role
     # card and the multi_role_cut guard refuses it:
     # test_mind_stone_for_arcane_signet_is_a_multi_role_cut below.
+    # 2027-01-01: the second cut was Arcane Signet, which is now protected
+    # like Sol Ring (owner decision); Chromatic Lantern is the deck's
+    # other fixing rock and stands in for it.
     out = user_guards.filter_swaps(
         deck_text(ATRAXA), ["Rhystic Study", "Talisman of Dominance"],
-        ["Sol Ring", "Arcane Signet"], bracket=5, card_lookup=lookup)
+        ["Sol Ring", "Chromatic Lantern"], bracket=5, card_lookup=lookup)
     assert [r.guard for r in out.refusals] == ["fixing_rock"]
-    assert (out.adds, out.cuts) == (["Talisman of Dominance"], ["Arcane Signet"])
+    assert (out.adds, out.cuts) == (["Talisman of Dominance"], ["Chromatic Lantern"])
     proposal = Proposal(adds=out.adds, cuts=out.cuts, rationale="", source="test")
     user_guards.record_refusals(proposal, out.refusals)
     assert proposal.dropped_for_user_guard[0]["guard"] == "fixing_rock"
@@ -186,9 +189,15 @@ def test_filter_swaps_runs_the_spec_guards_and_files_them():
         guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
     assert [r.guard for r in plain.refusals] == ["sol_ring"]
     other = user_guards.filter_swaps(
-        deck_text(ATRAXA), ["Mind Stone"], ["Arcane Signet"], bracket=5,
+        deck_text(ATRAXA), ["Mind Stone"], ["Chromatic Lantern"], bracket=5,
         guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
     assert other.refusals == []
+    # Arcane Signet is held by the same standing rule since 2027-01-01.
+    signet = user_guards.filter_swaps(
+        deck_text(ATRAXA), ["Mind Stone"], ["Arcane Signet"], bracket=5,
+        guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
+    assert [(r.guard, r.reason) for r in signet.refusals] == [
+        ("sol_ring", "Arcane Signet is never cut (the owner's standing rule)")]
 
 
 def test_mind_stone_for_arcane_signet_is_a_multi_role_cut():

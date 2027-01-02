@@ -108,6 +108,12 @@ def test_bracket_peers_popular_card_survives_a_saturated_role(
                             peer_decks=rd.hakbal_peer_decks())
     main = set(ia.dck_utils.main_card_names(rd.deck_text(ORIGINAL)))
     removal = staples.count_deck_roles(main)["removal"]
+    # The saturation line is put AT the deck's own removal count for this
+    # test, so "a saturated role" holds whatever the owner's numbers are
+    # (the line moved from 8 to 10 on 2026-12-31 and this deck has 9) and
+    # however the role classifier counts the deck.
+    assert removal > 0
+    monkeypatch.setitem(staples.ROLE_SATURATION_THRESHOLDS, "removal", removal)
     assert staples.is_role_saturated("removal", removal)
 
     report = _advise(deck, deck_dir, source="bracket_peers")

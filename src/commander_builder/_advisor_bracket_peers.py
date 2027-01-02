@@ -28,6 +28,7 @@ from ._advisor_role_helpers import _role_for_card
 from .staples import (
     is_basic_land,
     is_land,
+    is_protected_staple,
     is_universal_staple,
     render_frequency_label,
 )
@@ -258,14 +259,14 @@ def _bracket_peers_recommendations(
 
     recs: list[SwapRecommendation] = list(add_recs[:add_limit])
 
-    # Cuts: user cards absent from every reference, with the
-    # universal-staples filter applied so we don't recommend cutting
-    # Sol Ring.
+    # Cuts: user cards absent from every reference. Sol Ring, Arcane
+    # Signet and Command Tower are never cut; the other universal
+    # staples may be (owner decision 2027-01-01).
     cut_candidates = [
         case_map[lc] for lc in deck_cards_lc
         if lc in case_map
         and match_key(case_map[lc]) not in ref_card_keys
-        and not is_universal_staple(case_map[lc])
+        and not is_protected_staple(case_map[lc])
         # Skip ALL lands (basic + nonbasic + fetch + shock + MDFC).
         # Regression caught 2026-05-13: bracket_peers recommended
         # cutting Savannah from a 5-color Ur-Dragon deck because

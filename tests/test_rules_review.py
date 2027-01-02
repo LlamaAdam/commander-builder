@@ -126,7 +126,10 @@ def test_a_mana_artifact_that_keeps_drawing_is_draw(name):
     "Rhystic Study", "Phyrexian Arena", "Harmonize", "Brainstorm",
     "Sylvan Library", "Mystic Remora", "Night's Whisper", "Preordain",
     "L\u00f3rien Revealed",          # was ramp through its landcycling reminder
-    "Necropotence", "Fact or Fiction", "Dark Confidant", "Impulse",
+    # Card advantage worded without "draw". Impulse stood here until the
+    # owner's decision of 2027-01-01 (card selection is not draw): see
+    # test_not_draw and tests/test_owner_decisions_core.py.
+    "Necropotence", "Fact or Fiction", "Dark Confidant",
     "Obsessive Pursuit",             # a Clue every turn
 ])
 def test_draw(name):
@@ -143,6 +146,7 @@ def test_draw(name):
     "Ancient Excavation",     # discard a card for each card drawn
     "Shark Typhoon",          # cycling reminder only
     "Jace, Vryn's Prodigy",   # a looter
+    "Impulse",                # look at four, put one in hand: selection
 ])
 def test_not_draw(name):
     assert role(name) != "draw"
@@ -493,6 +497,10 @@ def _forge(name: str) -> set:
     ("cloudshift", set()),                    # a flicker of your own creature
     ("wrath_of_god", {"board_wipe"}),
     ("counterspell", {"stack"}),
+    # 2027-01-01: a flicker of ANY permanent is not removal either; an
+    # exile followed by something else (life gain) still is.
+    ("eldrazi_displacer", set()),
+    ("swords_to_plowshares", {"creature_removal"}),
 ])
 def test_forge_script_categories(script, expected):
     assert _forge(script) == expected
@@ -667,7 +675,7 @@ def test_filename_hint_ignores_words_of_the_commanders_name(tmp_path):
 # Never cut Sol Ring: the corpus-norms steer (R04, the stage in this lane)
 # --------------------------------------------------------------------------- #
 
-def test_norms_steer_never_swaps_out_sol_ring_or_a_universal_staple():
+def test_norms_steer_never_swaps_out_sol_ring_or_arcane_signet():
     from commander_builder import corpus_themes as ct
     ramp = ["Cultivate", "Kodama's Reach", "Farseek", "Rampant Growth",
             "Arcane Signet", "Fellwar Stone", "Thought Vessel", "Mind Stone",
@@ -684,7 +692,9 @@ def test_norms_steer_never_swaps_out_sol_ring_or_a_universal_staple():
         list(ramp), label="tokens-go-wide", cluster=cluster, role_of=roles.get,
         ci_ok=lambda n: True, reserved_keys=set(), mv_of=mv.get)
     assert notes and "Bident of Thassa" in new      # the steer still happens
-    for staple in ("Sol Ring", "Arcane Signet", "Mind Stone", "Fellwar Stone",
-                   "Thought Vessel"):
+    # Owner decision 2027-01-01: only Sol Ring, Arcane Signet and Command
+    # Tower are held. Until then this loop also named Mind Stone, Fellwar
+    # Stone and Thought Vessel, which the steer may now shed.
+    for staple in ("Sol Ring", "Arcane Signet"):
         assert staple in new, staple
     assert "Sol Ring" not in notes[0]

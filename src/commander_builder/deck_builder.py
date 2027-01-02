@@ -77,6 +77,7 @@ from .deck_builder_manabase import (
     pip_stats,
     target_land_count,
 )
+from .card_text import card_type_line, face_readings, rules_text, text_and_types
 from .edhrec_client import fetch_average_deck, fetch_commander_page
 from .mana_cost import front_mana_cost
 from .moxfield_import import DECK_OUT_DIR, safe_filename
@@ -108,7 +109,7 @@ MAIN_SIZE = COMMANDER_DECK_SIZE - 1
 # When we seed from an average deck we instead MATCH that deck's own land
 # count (see ``_count_lands``), which is a better per-commander signal than
 # any fixed number.
-DEFAULT_LAND_TARGET = 37
+DEFAULT_LAND_TARGET = _staples.LAND_TARGET
 
 # WUBRG pip letter → the basic land that produces it. Colorless decks get
 # Wastes (see ``_distribute_basics_by_pips``).
@@ -227,11 +228,7 @@ def _is_land(name: str, lookup: Callable[[str], Optional[dict]]) -> bool:
     # enters as an enchantment. Reading the whole type line filed both
     # under lands: they took a land slot on the seed path and were
     # dropped outright on the commander-page fallback.
-    type_line = card.get("type_line") or ""
-    if not type_line:
-        faces = card.get("card_faces") or []
-        type_line = ((faces[0] or {}).get("type_line") or "") if faces else ""
-    return "land" in front_types(type_line)
+    return "land" in front_types(card_type_line(card))
 
 
 def _pip_weights(
@@ -332,28 +329,19 @@ _ANY_NUMBER = "a deck can have any number of cards named"
 def _build_quotas() -> tuple[dict[str, int], dict[str, int]]:
     """``(targets, floors)`` the builder fills toward, read at call time.
 
-    Nothing is restated here. Role targets are ``staples.ROLE_TARGETS``.
-    Floors (and the land numbers, under the key ``"land"``) come from
-    ``staples`` when it exposes a ``ROLE_FLOORS`` table, else from the
-    owner's ``swap_process.yaml`` step 4 (``category_floors``), which is
-    where the owner's floors of ramp 8 / draw 10 / removal 8 / wipes 2 /
-    graveyard hate 1 / lands 35 are written down. A read failure gives
-    empty tables, i.e. no floor is enforced rather than a made-up one.
+    Nothing is restated here and nothing else is consulted (owner
+    decision 2027-01-01: one source for the numbers). Targets are
+    ``staples.ROLE_TARGETS`` (ramp 10, draw 12, removal 10, wipe 3,
+    protection 4, finisher 3) plus ``GRAVEYARD_HATE_TARGET`` (1) under
+    ``"graveyard_hate"`` and ``LAND_TARGET`` (37) under ``"land"``.
+    Floors are ``staples.ROLE_FLOORS`` (ramp 8, draw 10, removal 8,
+    wipe 2, graveyard_hate 1, land 35).
     """
-    targets = dict(getattr(_staples, "ROLE_TARGETS", {}) or {})
-    floors = dict(getattr(_staples, "ROLE_FLOORS", {}) or {})
-    try:
-        from .swap_process import FLOOR_CATEGORY_TAG, load_swap_process
-        process = load_swap_process()
-        for category, value in process.targets.items():
-            targets.setdefault(FLOOR_CATEGORY_TAG.get(category, category), value)
-        for category, value in process.floors.items():
-            floors.setdefault(FLOOR_CATEGORY_TAG.get(category, category), value)
-    except Exception:  # noqa: BLE001 - quotas are guidance; a build must not die.
-        pass
-    for table in (targets, floors):
-        if "lands" in table:                 # either spelling of the key
-            table.setdefault("land", table["lands"])
+    targets = dict(_staples.ROLE_TARGETS)
+    targets["graveyard_hate"] = _staples.GRAVEYARD_HATE_TARGET
+    targets["land"] = _staples.LAND_TARGET
+    floors = dict(_staples.ROLE_FLOORS)
+    floors["land"] = _staples.LAND_FLOOR
     return targets, floors
 
 
@@ -368,11 +356,9 @@ def _oracle_of(name: str, lookup) -> str:
         card = lookup(name) or {}
     except Exception:  # noqa: BLE001
         return ""
-    text = card.get("oracle_text")
-    if text is None:
-        faces = card.get("card_faces") or []
-        text = ((faces[0] or {}).get("oracle_text") or "") if faces else ""
-    return text or ""
+    # Every face (``card_text``): a split or adventure card's second
+    # face was not read here until 2027-01-01.
+    return rules_text(card, keep_reminder=True)
 
 
 def _is_any_number_card(name: str, lookup) -> bool:
@@ -489,8 +475,9 @@ def _trim_to_budget(
     The cards dropped are the LOWEST PRIORITY ones: unowned before owned
     (when a collection is registered), then the fewest decks running
     them, then the later list position. Without a ranking it is the tail
-    of the list, as before. Survivors keep their order. Universal
-    staples (Sol Ring) and anything ``keep`` names are never dropped
+    of the list, as before. Survivors keep their order. The protected
+    staples (Sol Ring, Arcane Signet) and anything ``keep`` names are
+    never dropped
     (``personalize.never_cut``) unless nothing else is left to drop.
     """
     over = len(nonlands) - max(0, budget)
@@ -528,8 +515,12 @@ def _quota_first(
     target, and everything else follows in rank order. The caller trims
     the tail, so the quota cards survive. Roles are read with
     ``staples.role_bucket``, the taxonomy the role targets are defined
-    in (a ``win_condition`` counts toward ``finisher``).
+    in (a ``win_condition`` counts toward ``finisher``). Graveyard hate
+    is not a role bucket: a ``"graveyard_hate"`` quota is filled by the
+    cards ``interaction.oracle_categories`` reads as graveyard hate,
+    whatever their role.
     """
+    from .interaction import oracle_categories
     order = {name_key(nm): i for i, nm in enumerate(nonlands)}
     ranked = list(nonlands)
     if priority_of is not None:
@@ -543,12 +534,18 @@ def _quota_first(
             card = lookup(nm) or {}
         except Exception:  # noqa: BLE001
             card = {}
-        role = role_bucket(_oracle_of(nm, lookup), card.get("type_line") or "")
+        text, type_line = text_and_types(card)
+        role = role_bucket(text, type_line)
         role = "finisher" if role == "win_condition" else role
-        want = quotas.get(role)
-        if want is None or counts.get(role, 0) >= want:
+        fills = [role]
+        if ("graveyard_hate" in quotas and "land" not in front_types(type_line)
+                and "graveyard_hate" in oracle_categories(text, type_line)):
+            fills.append("graveyard_hate")
+        if not any(quotas.get(r) is not None and counts.get(r, 0) < quotas[r]
+                   for r in fills):
             continue
-        counts[role] = counts.get(role, 0) + 1
+        for r in fills:
+            counts[r] = counts.get(r, 0) + 1
         taken.add(name_key(nm))
         picked.append(nm)
     return picked + [nm for nm in ranked if name_key(nm) not in taken]
@@ -721,7 +718,9 @@ def _partner_status(
     if not card:
         return "unknown", None
     keywords = card.get("keywords")
-    oracle = card.get("oracle_text")
+    # A double-faced commander's text is in its faces (``card_text``).
+    oracle = (rules_text(card, keep_reminder=True)
+              if face_readings(card) is not None else None)
     if keywords is None and oracle is None:
         # Card resolved but the local snapshot carries no ability data at
         # all — we genuinely cannot judge, and claiming "no" here would
@@ -731,7 +730,7 @@ def _partner_status(
         k.lower() for k in (keywords or []) if isinstance(k, str)
     )
     text = (oracle or "").lower()
-    type_line = (card.get("type_line") or "").lower()
+    type_line = card_type_line(card).lower()
     has_marker = (
         any(p in kw_blob for p in _PAIRING_PHRASES)
         or _PARTNER_WORD_RE.search(text) is not None
@@ -775,7 +774,7 @@ def _validate_partner_pair(
     # face should appear in that oracle text. Name matching across DFC faces
     # and nicknames is fuzzy, so a miss is a warning, never an error (policy).
     for card, other in ((card_a, partner), (card_b, commander)):
-        text = ((card or {}).get("oracle_text") or "").lower()
+        text = rules_text(card, keep_reminder=True).lower()
         if "partner with" in text:
             other_front = other.split("//")[0].strip().lower()
             if other_front and other_front not in text:
@@ -1199,10 +1198,7 @@ def _assemble(
         try:
             cmdr_card = lookup(cmdr_name)
             if cmdr_card:
-                tribe = detect_tribal_type(
-                    cmdr_card.get("oracle_text") or "",
-                    cmdr_card.get("type_line") or "",
-                )
+                tribe = detect_tribal_type(*text_and_types(cmdr_card))
         except Exception:  # noqa: BLE001 — tribal detection is a nicety, not load-bearing.
             tribe = None
         if tribe:
@@ -1351,7 +1347,8 @@ def _revalidate_swaps(prev, new, reserved_keys, ci_ok, is_land=None,
 
     On top of the three below, THE HARD GUARD (``personalize.never_cut``
     / ``is_incoming_land``): the stage is discarded if it removed a
-    universal staple (Sol Ring) or a card ``keep`` names, or if a card
+    protected staple (Sol Ring, Arcane Signet) or a card ``keep`` names,
+    or if a card
     it added is a land - a land in the nonland list raises the deck's
     land count above the plan.
 
@@ -1446,10 +1443,7 @@ def _personalize(
                 card = lookup(nm) or {}
             except Exception:  # noqa: BLE001
                 card = {}
-            _role_cache[k] = classify_role_extended(
-                card.get("oracle_text", "") or "",
-                card.get("type_line", "") or "",
-            )
+            _role_cache[k] = classify_role_extended(*text_and_types(card))
         return _role_cache[k]
 
     _corpus_role_cache: dict[str, str] = {}
@@ -1470,10 +1464,7 @@ def _personalize(
                 card = lookup(nm) or {}
             except Exception:  # noqa: BLE001
                 card = {}
-            _corpus_role_cache[k] = role_bucket(
-                card.get("oracle_text", "") or "",
-                card.get("type_line", "") or "",
-            )
+            _corpus_role_cache[k] = role_bucket(*text_and_types(card))
         return _corpus_role_cache[k]
 
     def ci_ok(nm: str) -> bool:
