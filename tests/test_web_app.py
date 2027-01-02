@@ -1509,13 +1509,17 @@ def test_patch_milestone_rejects_missing_field(seeded_client):
     assert resp.status_code == 400
 
 
-def test_patch_milestone_unknown_id_succeeds_silently(seeded_client):
-    """Same fail-quiet contract as the verdict endpoint."""
+def test_patch_milestone_unknown_id_is_404(seeded_client):
+    """Same contract as the verdict PATCH: an id that names no iteration
+    is a 404, not a 200 that changed nothing."""
     resp = seeded_client.patch(
         "/api/iterations/9999999/milestone",
         json={"milestone": "foo"},
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 404
+    body = resp.get_json()
+    assert body["error"] == "iteration not found"
+    assert body["iteration_id"] == 9999999
 
 
 # ---------------------------------------------------------------------------
@@ -9187,3 +9191,83 @@ def test_page_script_renders_the_refused_by_rules_section():
     assert (js.index('"data-audit-note": "skipped-ownership"')
             < js.index("renderSkippedForRules(body.skipped_for_rules)")
             < js.index('"data-audit-note": "curation-mode"'))
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: a partial sim run does not pre-select a verdict
+# ---------------------------------------------------------------------------
+
+def _stub_partial_compare(monkeypatch, **partial):
+    """``_stub_compare`` with a significant 4-26 split, plus the
+    pod-failure counters of a partial run on the report."""
+    _stub_compare(monkeypatch, winner="new", old_wins=4, new_wins=26)
+    import commander_builder.compare_versions as cv
+    whole = cv.compare
+
+    def partial_compare(*args, **kwargs):
+        report = whole(*args, **kwargs)
+        for key, value in partial.items():
+            setattr(report, key, value)
+        return report
+    monkeypatch.setattr(cv, "compare", partial_compare)
+
+
+_PARTIAL_NEW_TEXT = (
+    "[metadata]\nName=Alpha v2\n\n"
+    "[Commander]\n1 Test Cmdr\n\n"
+    "[Main]\n" + "1 Forest\n" * 35 + "1 Lotus Cobra\n" * 5
+)
+
+
+def test_propose_swap_complete_run_still_suggests_the_verdict(
+    client, monkeypatch,
+):
+    _stub_partial_compare(monkeypatch)
+    sv = client.post("/api/propose_swap", json={
+        "deck": "Alpha", "new_text": _PARTIAL_NEW_TEXT, "games": 10,
+    }).get_json()["suggested_verdict"]
+    assert sv["verdict"] == "kept"
+    assert "partial_run" not in sv
+
+
+@pytest.mark.parametrize("partial", [
+    {"failed_pods": 1, "excluded_games": 3},
+    {"timed_out_pods": 1},
+    {"excluded_games": 2},
+])
+def test_propose_swap_partial_run_suggests_pending_with_a_reason(
+    client, monkeypatch, partial,
+):
+    _stub_partial_compare(monkeypatch, **partial)
+    resp = client.post("/api/propose_swap", json={
+        "deck": "Alpha", "new_text": _PARTIAL_NEW_TEXT, "games": 10,
+    })
+    assert resp.status_code == 200, resp.get_json()
+    body = resp.get_json()
+    sv = body["suggested_verdict"]
+    assert sv["verdict"] == "pending"
+    assert sv["partial_run"] is True
+    assert sv["verdict_on_counted_games"] == "kept"
+    assert sv["partial_reason"].startswith("The run is partial (")
+    assert sv["basis"].startswith(sv["partial_reason"])
+    # The counters the reason was built from are unchanged in the body.
+    for key, value in partial.items():
+        assert body[key] == value
+
+
+def test_save_iteration_recomputes_pending_for_a_partial_run(save_client):
+    """The stored suggestion follows the same rule, so keeping a verdict
+    on a partial run is recorded as the user's override."""
+    client, _ = save_client
+    resp = client.post("/api/save_iteration", json={
+        "deck_id": "Alpha", "deck_name": "Alpha", "bracket": 3,
+        "verdict": "kept",
+        "sim_report": {"old_wins": 4, "new_wins": 26, "failed_pods": 1},
+    })
+    assert resp.status_code == 200, resp.get_json()
+    detail = client.get(
+        f"/api/iteration/{resp.get_json()['id']}").get_json()
+    report = detail["sim_report"]
+    assert report["suggested_verdict"]["verdict"] == "pending"
+    assert report["suggested_verdict"]["partial_run"] is True
+    assert report["verdict_overrides_suggestion"] is True

@@ -1743,6 +1743,12 @@ function renderSaveIterationBlock(body, rec) {
     hint.textContent =
       `Suggested: ${suggestion.verdict}${pTxt} - `
       + `${suggestion.basis || ""} You can override it.`;
+    // A partial run (pods failed or timed out, games left out) suggests
+    // "pending"; the server's reason leads ``basis`` above. Marked so
+    // the reason can be found on the page.
+    if (suggestion.partial_run) {
+      hint.setAttribute("data-sim-note", "partial-verdict");
+    }
     block.appendChild(hint);
   }
 

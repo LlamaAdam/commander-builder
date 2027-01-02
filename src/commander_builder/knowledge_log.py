@@ -1666,9 +1666,18 @@ def _node_price_from_manifest(manifest: Optional[dict]) -> Optional[float]:
 
 
 def iteration_graph_for_deck(
-    deck_id: str, db_path: Optional[Path] = None,
+    deck_id: "str | list[str] | tuple[str, ...]",
+    db_path: Optional[Path] = None,
 ) -> dict:
     """Project one deck's iteration chain as a JSON-friendly graph.
+
+    ``deck_id`` is one id, or every id the deck's rows may be stored
+    under (2027-01-01). A deck's rows can sit under two keys: the
+    filename stem (older web saves) and the stable deck id (CLI writers,
+    newer web saves). Each row's ``parent_id`` may point at a row under
+    the other key, so the graph of one key alone shows a connected
+    history as unconnected boxes. Given both keys the rows are merged
+    (each row once, by row id) and the edges join across them.
 
     Returns ``{"nodes": [...], "edges": [...]}`` ready for the SVG
     renderer. Empty graph (both lists empty) when the deck has no
@@ -1692,10 +1701,17 @@ def iteration_graph_for_deck(
     db_path = _resolve_db_path(db_path)
     nodes_by_id: dict[int, dict] = {}
     iterations: list[Iteration] = []
+    if isinstance(deck_id, str):
+        deck_ids = [deck_id]
+    else:
+        deck_ids = list(dict.fromkeys(d for d in deck_id if d))
+    if not deck_ids:
+        return {"nodes": [], "edges": []}
     with _connect_ready(db_path) as conn:
         cur = conn.execute(
-            "SELECT * FROM iterations WHERE deck_id = ? ORDER BY id ASC",
-            (deck_id,),
+            "SELECT * FROM iterations WHERE deck_id IN "
+            f"({','.join('?' for _ in deck_ids)}) ORDER BY id ASC",
+            deck_ids,
         )
         iterations = [Iteration.from_row(r) for r in cur.fetchall()]
 

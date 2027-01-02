@@ -733,27 +733,17 @@ def make_dashboard_blueprint(
         deck_id = request.args.get("deck")
         if not deck_id:
             return jsonify({"error": "deck is required"}), 400
-        # Same filename-stem / publicId resolution as /api/iterations:
-        # auto-curate writes rows under the Moxfield publicId; the
-        # frontend queries by filename stem. Resolve the .dck's
-        # publicId and prefer that when it has data, so the verdict
-        # UI panel actually surfaces pending rows for Moxfield decks.
+        # Same filename-stem / stable-id pair as /api/iterations,
+        # /api/pricing_series and /api/verdict_breakdown (_ids_for_stem).
+        # 2027-01-01: the rows under BOTH keys are merged into one graph.
+        # The route used to read the stem alone and fall back to the
+        # stable id only when the stem had no rows, so a deck whose web
+        # saves sit under the stem while their parents sit under the
+        # stable id (or the other way round) showed as unconnected boxes.
         try:
-            graph = iteration_graph_for_deck(deck_id, db_path=knowledge_db)
-            if not graph.get("nodes"):
-                candidate = _resolve_deck_path(deck_dir, deck_id, None)
-                if candidate is not None:
-                    from ..iteration_loop import resolve_deck_id
-                    try:
-                        public_id = resolve_deck_id(
-                            candidate, fallback=None,
-                        )
-                    except Exception:
-                        public_id = None
-                    if public_id and public_id != deck_id:
-                        graph = iteration_graph_for_deck(
-                            public_id, db_path=knowledge_db,
-                        )
+            graph = iteration_graph_for_deck(
+                _ids_for_stem(deck_id), db_path=knowledge_db,
+            )
         except Exception as exc:  # pragma: no cover - sqlite errors
             return jsonify({"error": str(exc)}), 500
         return jsonify({
@@ -850,10 +840,12 @@ def make_dashboard_blueprint(
 
         Errors:
           400  milestone wrong type (must be string or null)
+          404  no iteration has this id
           500  sqlite update failed (rare; surfaced for debugging)
 
-        Idempotent. Unknown iteration_id returns 200 silently —
-        same fail-quiet contract as ``update_verdict``.
+        Idempotent. An id that names no iteration is a 404 (2027-01-01),
+        the same as the verdict PATCH: it used to answer 200 for a
+        request that changed nothing.
         """
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
@@ -866,6 +858,11 @@ def make_dashboard_blueprint(
                 "error": "milestone must be a string or null",
             }), 400
         try:
+            if get_iteration(iteration_id, db_path=knowledge_db) is None:
+                return jsonify({
+                    "error": "iteration not found",
+                    "iteration_id": iteration_id,
+                }), 404
             set_milestone(iteration_id, label, db_path=knowledge_db)
         except Exception as exc:  # pragma: no cover - sqlite errors
             return jsonify({"error": str(exc)}), 500

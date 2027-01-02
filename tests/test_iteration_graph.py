@@ -408,3 +408,74 @@ def test_handles_iterations_without_parent_in_middle_of_chain(tmp_path):
     assert len(result["nodes"]) == 3
     # Only 1 edge (the parent-child pair); the second root has no edge.
     assert len(result["edges"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: one deck, two storage keys, one connected graph
+# ---------------------------------------------------------------------------
+
+def _mixed_key_chain(db, stem, stable):
+    """stable -> stem -> stable, each row the parent of the next: the
+    shape a CLI row, an older web save and a newer web save leave."""
+    ids = []
+    parent = None
+    for key in (stable, stem, stable):
+        it = Iteration(
+            deck_id=key, deck_name="Mixed", bracket=3, parent_id=parent,
+            audit_manifest={"added": ["A"], "removed": ["B"]},
+            verdict="kept", deck_snapshot=_DECK_TEXT,
+        )
+        parent = record_iteration(it, db_path=db)
+        ids.append(parent)
+    return ids
+
+
+def test_graph_merges_rows_stored_under_several_ids(tmp_path):
+    db = tmp_path / "knowledge_log.sqlite"
+    ids = _mixed_key_chain(db, "Mixed [B3]", "Mixed")
+
+    # One key alone is the old, broken picture: boxes with no edges.
+    assert iteration_graph_for_deck("Mixed", db_path=db)["edges"] == []
+    assert iteration_graph_for_deck("Mixed [B3]", db_path=db)["edges"] == []
+
+    merged = iteration_graph_for_deck(["Mixed [B3]", "Mixed"], db_path=db)
+    assert [n["id"] for n in merged["nodes"]] == ids
+    assert [n["iteration_n"] for n in merged["nodes"]] == [1, 2, 3]
+    assert [(e["from_id"], e["to_id"]) for e in merged["edges"]] == [
+        (ids[0], ids[1]), (ids[1], ids[2])]
+
+
+def test_graph_counts_a_row_once_when_an_id_is_repeated(tmp_path):
+    db = tmp_path / "knowledge_log.sqlite"
+    _record_chain(db, "deck-dup", 2)
+    result = iteration_graph_for_deck(["deck-dup", "deck-dup"], db_path=db)
+    assert len(result["nodes"]) == 2 and len(result["edges"]) == 1
+    assert iteration_graph_for_deck([], db_path=db) == {
+        "nodes": [], "edges": []}
+
+
+def test_iteration_graph_endpoint_connects_stem_and_stable_id_rows(tmp_path):
+    """The page asks by filename stem. Rows stored under the stem and
+    rows stored under the stable deck id form ONE connected graph."""
+    from commander_builder.deck_identity import candidate_deck_ids
+    from commander_builder.web.app import create_app
+
+    deck_dir = tmp_path / "decks"
+    deck_dir.mkdir()
+    stem = "[USER] Mixed v2 [B3]"
+    deck_file = deck_dir / f"{stem}.dck"
+    deck_file.write_text(_DECK_TEXT, encoding="utf-8")
+    keys = candidate_deck_ids(stem, deck_file)
+    assert len(keys) == 2, keys          # the stem and a different stable id
+    db = tmp_path / "knowledge_log.sqlite"
+    ids = _mixed_key_chain(db, stem, keys[1])
+
+    app = create_app(deck_dir=deck_dir, knowledge_db=db)
+    app.config["TESTING"] = True
+    body = app.test_client().get(
+        "/api/iteration_graph", query_string={"deck": stem}).get_json()
+
+    assert body["deck_id"] == stem
+    assert [n["id"] for n in body["nodes"]] == ids
+    assert [(e["from_id"], e["to_id"]) for e in body["edges"]] == [
+        (ids[0], ids[1]), (ids[1], ids[2])]

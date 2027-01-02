@@ -312,13 +312,82 @@ def _match_pct_from_evidence(evidence: dict | None) -> int | None:
     return max(1, min(100, round(raw)))
 
 
-def suggested_verdict(old_wins, new_wins, *, added_card_use=None) -> dict:
-    """``_suggested_verdict_from_split`` plus the never-cast rule
-    (2026-12-26, ``sim_card_use``): when a card the swap added was never
-    played in the sims, a 'reverted' or 'neutral' suggestion becomes
-    'inconclusive' (the storable label for "not tested"), with
-    ``not_tested: True``, the original label in ``verdict_before`` and the
-    reason leading ``basis``. 'kept' and the numbers are unchanged."""
+def _count(value) -> int:
+    """A pod / game count from a report or a posted body; junk reads 0."""
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def partial_run_reason(failed_pods=0, timed_out_pods=0,
+                       excluded_games=0) -> str | None:
+    """Why a sim run is PARTIAL, as one plain sentence, or ``None`` for a
+    complete run. Partial means a pod failed, a pod timed out, or games
+    were left out of the counts: the split rests on fewer games than
+    were asked for, and not on a random subset of them."""
+    failed = _count(failed_pods)
+    timed_out = _count(timed_out_pods)
+    excluded = _count(excluded_games)
+    parts = []
+    if failed:
+        parts.append(f"{failed} pod{'' if failed == 1 else 's'} failed")
+    if timed_out:
+        parts.append(
+            f"{timed_out} pod{'' if timed_out == 1 else 's'} timed out")
+    if excluded:
+        parts.append(
+            f"{excluded} game{'' if excluded == 1 else 's'} left out of "
+            f"the counts")
+    if not parts:
+        return None
+    return (f"The run is partial ({', '.join(parts)}), so no verdict is "
+            f"suggested: re-run it, or decide yourself.")
+
+
+def suggested_verdict(
+    old_wins, new_wins, *, added_card_use=None,
+    failed_pods=0, timed_out_pods=0, excluded_games=0,
+) -> dict:
+    """``_suggested_verdict_from_split`` plus two rules that can replace
+    its label.
+
+    The never-cast rule (2026-12-26, ``sim_card_use``): when a card the
+    swap added was never played in the sims, a 'reverted' or 'neutral'
+    suggestion becomes 'inconclusive' (the storable label for "not
+    tested"), with ``not_tested: True``, the original label in
+    ``verdict_before`` and the reason leading ``basis``. 'kept' and the
+    numbers are unchanged.
+
+    The partial-run rule (2027-01-01): when a pod failed or timed out,
+    or games were left out of the counts, the suggestion is 'pending'
+    whatever the split says. The page pre-selects the suggestion, and a
+    run that lost pods used to pre-select 'kept' as if it were complete.
+    Additive keys: ``partial_run: True``, ``partial_reason`` (the
+    sentence, which also leads ``basis``) and ``verdict_on_counted_games``
+    (the label the counted games alone would have given). A complete run
+    carries none of the three."""
+    out = _suggested_verdict_unless_partial(
+        old_wins, new_wins, added_card_use=added_card_use)
+    reason = partial_run_reason(failed_pods, timed_out_pods, excluded_games)
+    if reason is None:
+        return out
+    return {
+        **out,
+        "verdict": "pending",
+        "verdict_on_counted_games": out["verdict"],
+        "partial_run": True,
+        "partial_reason": reason,
+        "basis": (f"{reason} On the games that were counted it would be "
+                  f"'{out['verdict']}': {out['basis']}"),
+    }
+
+
+def _suggested_verdict_unless_partial(
+    old_wins, new_wins, *, added_card_use=None,
+) -> dict:
+    """The split's label with the never-cast rule applied (see
+    ``suggested_verdict``)."""
     from ..sim_card_use import stored_verdict
 
     out = _suggested_verdict_from_split(old_wins, new_wins)
