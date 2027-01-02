@@ -1040,11 +1040,19 @@ let _proposeCleanTexts = [];
 // must not fill the editor of the deck they opened next.
 let _proposeOpenSeq = 0;
 
+// A <textarea> hands back LF line endings whatever it was given, and
+// deck files on Windows are CRLF: compare texts with endings folded, or
+// an untouched deck always looks edited.
+function _foldLineEndings(text) {
+  return String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+}
+
 function _proposeIsDirty() {
   const modal = $("propose-modal");
   const ta = $("propose-text");
   if (!modal || modal.hidden || !ta) return false;
-  return !_proposeCleanTexts.includes(ta.value);
+  const current = _foldLineEndings(ta.value);
+  return !_proposeCleanTexts.some((t) => _foldLineEndings(t) === current);
 }
 
 // Resolves true when the dialog finished opening for the deck that was
@@ -1226,7 +1234,9 @@ async function saveDeckTextFromEditor(deckId, text, opts) {
       } catch (_e) { /* the warning above already names the changes */ }
     }
     // An audit kept on screen now describes the previous list.
-    if (text !== previousDisk) _markAuditStale(deckId);
+    if (_foldLineEndings(text) !== _foldLineEndings(previousDisk)) {
+      _markAuditStale(deckId);
+    }
     // Soft-refresh: keep the prior dashboard visible while the new
     // data fetches in background.
     selectDeck(deckId, null, { soft: true });
