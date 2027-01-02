@@ -19,6 +19,7 @@ Layout:
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -609,3 +610,87 @@ def test_cli_without_show_lift_prints_no_lift_section(
     rc = ia.main(["--user", "x.dck", "--bracket", "3"])
     assert rc == 0
     assert "Lift analysis" not in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: a card outside the vocabulary is unmeasured, not a zero
+# ---------------------------------------------------------------------------
+# Real card names throughout (the owner's Hakbal lists and the captured
+# Hakbal EDHREC page; records in tests/advisor_real_data.py).
+
+_MERFOLK = ["Kopala, Warden of Waves", "Merfolk Sovereign", "Mist Dancer"]
+
+
+def _staple_corpus(tmp_path) -> Path:
+    """12 decks, Sol Ring in every one: 4x the three merfolk, 8x two
+    counterspells. lift(any two merfolk) = 4*12/(4*4) = 3.0."""
+    return _corpus_dir(
+        tmp_path,
+        [["Sol Ring"] + _MERFOLK] * 4
+        + [["Sol Ring", "Counterspell", "Mana Leak"]] * 8)
+
+
+def test_universal_staple_synergy_is_unmeasured_not_zero(tmp_path):
+    matrix = load_or_build_matrix(_staple_corpus(tmp_path))
+    assert "sol ring" not in matrix["counts"]          # never counted
+    deck_keys = {"sol ring", "kopala, warden of waves", "merfolk sovereign",
+                 "mist dancer", "beast within"}
+
+    assert la.outside_vocabulary("Sol Ring")
+    assert la.outside_vocabulary("Forest")
+    assert not la.outside_vocabulary("Mist Dancer")
+    assert la.synergy_score(matrix, "Mist Dancer", deck_keys) == (
+        pytest.approx(4.0))                            # (3-1) + (3-1)
+    # in scope, absent from the corpus: the corpus was asked, says nothing
+    assert la.synergy_score(matrix, "Beast Within", deck_keys) == 0.0
+    assert la.synergy_score(matrix, "Sol Ring", deck_keys) == (
+        la.UNMEASURED_SYNERGY)
+
+
+def test_deck_builder_scorer_never_ranks_sol_ring_as_the_marginal_card(
+        tmp_path):
+    from commander_builder.deck_builder_personalize import synergy_scorer
+    matrix = load_or_build_matrix(_staple_corpus(tmp_path))
+    deck = ["Sol Ring", "Beast Within"] + _MERFOLK
+    score = synergy_scorer(matrix, 3, {n.lower() for n in deck})
+    assert score("Sol Ring") > score("Mist Dancer") > score("Beast Within")
+    assert min(deck, key=score) == "Beast Within"
+    assert min(["Sol Ring", "Mist Dancer"], key=score) == "Mist Dancer"
+
+
+def test_cache_file_holding_a_list_is_rebuilt(tmp_path):
+    d = _staple_corpus(tmp_path)
+    cache = tmp_path / "cache" / "lift.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text("[1, 2, 3]", encoding="utf-8")
+    matrix = load_or_build_matrix(d, cache_path=cache)
+    assert matrix["n_decks"] == 12
+    assert isinstance(json.loads(cache.read_text(encoding="utf-8")), dict)
+
+
+def test_advisor_picks_are_colour_filtered_before_the_top_three(
+        tmp_path, monkeypatch):
+    """Three green cards out-score the one blue card for a mono-blue
+    commander. Taking the top three first left nothing after the colour
+    filter; now the blue card is the pick."""
+    from tests import advisor_real_data as rd
+    real_lift_recommendations = la.lift_recommendations
+    rd.install(monkeypatch)
+    greens = ["Beast Within", "Hardened Scales", "Branching Evolution"]
+    pair = ["Kopala, Warden of Waves", "Merfolk Sovereign"]
+    d = _corpus_dir(
+        tmp_path,
+        [pair + greens] * 3 + [pair + ["Mist Dancer"]] * 3
+        + [["Counterspell", "Mana Leak", "Mist Dancer"]]
+        + [["Counterspell", "Mana Leak"]] * 17)
+    deck = _dck(d, "[USER] Kopala [B3].dck", ["Merfolk Sovereign"],
+                commander="Kopala, Warden of Waves")
+
+    matrix = load_or_build_matrix(d)
+    ranked = [c["card"] for c in la.lift_candidates(
+        matrix, la.deck_keys_for_path(deck), bracket=3, limit=3)]
+    assert sorted(ranked) == sorted(greens)            # the old top three
+
+    picks = real_lift_recommendations(deck, d, bracket=3)
+    assert [r.card for r in picks] == ["Mist Dancer"]
+    assert picks[0].evidence["source"] == "lift"

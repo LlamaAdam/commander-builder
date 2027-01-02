@@ -771,3 +771,27 @@ def test_analyze_never_escalates_a_sub_floor_sim_to_the_llm(monkeypatch, capsys)
     v = analyze(_input(old_wins=10, new_wins=11, draws=0, total=21),
                 config=AnalystConfig(use_claude=True))
     assert v.source == "claude" and len(calls) == 1
+
+
+# --- 2027-01-01: model-supplied confidence and lessons --------------------
+
+def test_confidence_is_clamped_to_zero_one():
+    from commander_builder.analyst import _safe_confidence
+    assert _safe_confidence(7) == 1.0
+    assert _safe_confidence(-0.2) == 0.0
+    assert _safe_confidence("0.8") == 0.8
+    assert _safe_confidence("high") == 0.5
+    assert _safe_confidence(float("nan")) == 0.5
+    assert _safe_confidence(True) == 0.5
+    assert _safe_confidence(None) == 0.5
+
+
+def test_a_string_lesson_is_one_lesson_and_prose_is_ascii():
+    from commander_builder.analyst import _ascii_prose, _safe_lessons
+    assert _safe_lessons("Ramp beats removal here") == [
+        "Ramp beats removal here"]
+    assert _safe_lessons(["a \u2014 b", 3, "", None, "it\u2019s fine"]) == [
+        "a - b", "it's fine"]
+    assert _safe_lessons(None) == [] and _safe_lessons({"a": 1}) == []
+    assert _ascii_prose("kept \u2013 margin \u2265 2") == "kept - margin >= 2"
+    assert _ascii_prose(None) == ""
