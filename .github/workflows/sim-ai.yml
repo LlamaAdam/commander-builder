@@ -80,6 +80,15 @@ jobs:
                   {"id": f"{key}-commander", "deck": deck, "ai": "commander", "extra": True},
                   {"id": f"{key}-paylife", "deck": deck, "ai": "paylife", "extra": True},
                   {"id": f"{key}-three-user", "deck": deck, "ai": THREE, "only": "[USER]", "extra": True},
+                  # `combo` (0008), alone and on top of the three adopted
+                  # fixes. Extra: run by naming them in ONLY. These two
+                  # token lists hold few of the cards `combo` acts on
+                  # (forge-patches/README.md says so); the arms show that
+                  # the switch is harmless here, not what it gains on a
+                  # sacrifice deck.
+                  {"id": f"{key}-combo", "deck": deck, "ai": "combo", "extra": True},
+                  {"id": f"{key}-three-combo", "deck": deck, "ai": THREE + ",combo", "extra": True},
+                  {"id": f"{key}-three-combo-user", "deck": deck, "ai": THREE + ",combo", "only": "[USER]", "extra": True},
               ]
           wanted = [a.strip() for a in os.environ.get("ONLY", "").split(",") if a.strip()]
           chosen = [a for a in arms if (a["id"] in wanted if wanted else not a.get("extra"))]
@@ -113,6 +122,7 @@ jobs:
           COMMANDER_BUILDER_FORGE_AI: ${{ matrix.ai }}
           COMMANDER_BUILDER_FORGE_AI_ONLY: ${{ matrix.only }}
           DECK: ${{ matrix.deck }}
+          LABEL: ${{ matrix.id }}
         run: |
           python .github/actions/patched-forge/flow_arm.py --deck "$DECK" --games 48 --batch 8 \
-            --label "${{ matrix.id }}"
+            --label "$LABEL"
