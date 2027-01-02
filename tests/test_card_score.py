@@ -986,22 +986,29 @@ def test_protect_lines_are_read_off_the_deck_text():
 
 
 def test_cut_guard_rail_never_cuts_below_a_role_target():
-    """One removal spell in the deck against a target of 8 — cutting it
-    would deepen a deficit the advisor is supposed to close."""
+    """One removal spell in the deck against a floor of 8 — cutting it
+    would deepen a deficit the advisor is supposed to close. (The rail
+    read the target until 2027-01-01; owner decision: floors block a cut,
+    targets do not.)"""
     deck = ["Island"] * 33 + ["Swords to Plowshares", "Divination"]
     ctx = _ctx(deck)
     blocked = cs.cut_score("Swords to Plowshares", ctx)
     assert blocked.blocked
-    assert "below its target" in blocked.block_reason
+    assert "below its floor of 8" in blocked.block_reason
     assert "Swords to Plowshares" not in cs.cut_order(deck, ctx)
 
 
-def test_cut_guard_rail_never_drops_effective_lands_below_33():
-    at_floor = _ctx(["Island"] * 33 + ["Divination"])
+def test_cut_guard_rail_never_drops_effective_lands_below_the_land_floor():
+    """The owner's land floor, ``staples.LAND_FLOOR`` (35). The rail held
+    a private 33 until 2027-01-01."""
+    from commander_builder import staples
+    assert cs.EFFECTIVE_LAND_FLOOR == staples.LAND_FLOOR == 35
+    at_floor = _ctx(["Island"] * 35 + ["Divination"])
     assert cs.cut_score("Island", at_floor).blocked
-    assert "effective lands" in cs.cut_score("Island", at_floor).block_reason
-    spare = _ctx(["Island"] * 38 + ["Divination"])
-    assert not cs.cut_score("Island", spare).blocked
+    assert ("34.0 effective lands, below the 35 floor"
+            in cs.cut_score("Island", at_floor).block_reason)
+    one_over = _ctx(["Island"] * 36 + ["Divination"])
+    assert not cs.cut_score("Island", one_over).blocked
 
 
 def test_effective_land_floor_counts_mdfcs_as_half_a_land():

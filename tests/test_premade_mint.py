@@ -45,7 +45,8 @@ def _write_premade(deck_dir: Path, name: str = BASE_NAME) -> Path:
     return path
 
 
-# The example swap cuts Arcane Signet. It cut Sol Ring until 2026-12-28;
+# The example swap cuts Cultivate. It cut Sol Ring until 2026-12-28 and
+# Arcane Signet until 2027-01-01 (now protected like Sol Ring);
 # the owner's guards now refuse any swap that cuts Sol Ring, on every
 # write path including this one.
 def _swap(cut: str, add: str) -> list[SwapRecommendation]:
@@ -104,7 +105,7 @@ def test_mint_writes_legal_v2_with_stamped_name(tmp_path, monkeypatch):
 
     def advise_fn(path, bracket):
         seen.append((path.name, bracket))
-        return _swap(cut="Arcane Signet", add="Lightning Greaves")
+        return _swap(cut="Cultivate", add="Lightning Greaves")
 
     rows = mint_v2_for_premades(tmp_path, advise_fn=advise_fn)
 
@@ -117,7 +118,7 @@ def test_mint_writes_legal_v2_with_stamped_name(tmp_path, monkeypatch):
     text = v2.read_text(encoding="utf-8")
     # Swap landed; mainboard is exactly 100 - commanders = 99.
     assert "Lightning Greaves" in text
-    assert "Arcane Signet" not in text
+    assert "Cultivate" not in text
     assert _count_main_cards(text) == 99
     # Name= is restamped to the v2's own stem, and filename/Name=
     # normalize identically (the log_parser._normalize invariant).
@@ -126,7 +127,7 @@ def test_mint_writes_legal_v2_with_stamped_name(tmp_path, monkeypatch):
     # The metadata block passes through: same Moxfield id = one lineage.
     assert "Moxfield=abc123" in text
     # Base file untouched.
-    assert "Arcane Signet" in (tmp_path / BASE_NAME).read_text(encoding="utf-8")
+    assert "Cultivate" in (tmp_path / BASE_NAME).read_text(encoding="utf-8")
 
 
 def test_mint_skips_zero_swap_decks_without_writing(tmp_path, monkeypatch):
@@ -163,7 +164,7 @@ def test_mint_survives_one_bad_deck_and_continues(tmp_path, monkeypatch):
     def advise_fn(path, bracket):
         if "Bad" in path.name:
             raise RuntimeError("advisor exploded")
-        return _swap(cut="Arcane Signet", add="Lightning Greaves")
+        return _swap(cut="Cultivate", add="Lightning Greaves")
 
     rows = mint_v2_for_premades(tmp_path, advise_fn=advise_fn)
 
@@ -185,7 +186,7 @@ def test_stage_dir_receives_minted_base_and_v2(tmp_path, monkeypatch):
 
     rows = mint_v2_for_premades(
         deck_dir,
-        advise_fn=lambda p, b: _swap(cut="Arcane Signet", add="Lightning Greaves"),
+        advise_fn=lambda p, b: _swap(cut="Cultivate", add="Lightning Greaves"),
         stage_dir=stage,
     )
 
@@ -221,7 +222,7 @@ def test_main_mints_via_injected_default_advise(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pm, "_default_advise",
         lambda path, bracket, deck_dir: _swap(
-            cut="Arcane Signet", add="Lightning Greaves"),
+            cut="Cultivate", add="Lightning Greaves"),
     )
 
     rc = main(["--deck-dir", str(tmp_path)])
@@ -254,7 +255,7 @@ def test_main_limit_caps_attempted_decks(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pm, "_default_advise",
         lambda path, bracket, deck_dir: _swap(
-            cut="Arcane Signet", add="Lightning Greaves"),
+            cut="Cultivate", add="Lightning Greaves"),
     )
 
     rc = main(["--deck-dir", str(tmp_path), "--limit", "1"])
@@ -282,7 +283,7 @@ def test_untagged_base_with_bad_bytes_does_not_abort_the_batch(
     rows = mint_v2_for_premades(
         tmp_path,
         advise_fn=lambda path, bracket: _swap(
-            cut="Arcane Signet", add="Lightning Greaves"),
+            cut="Cultivate", add="Lightning Greaves"),
     )
 
     by_deck = {r["deck"]: r for r in rows}
@@ -308,7 +309,7 @@ def test_unreadable_untagged_base_is_skipped_not_fatal(tmp_path, monkeypatch):
     rows = mint_v2_for_premades(
         tmp_path,
         advise_fn=lambda path, bracket: _swap(
-            cut="Arcane Signet", add="Lightning Greaves"),
+            cut="Cultivate", add="Lightning Greaves"),
     )
 
     by_deck = {r["deck"]: r for r in rows}

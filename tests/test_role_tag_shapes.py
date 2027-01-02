@@ -379,29 +379,37 @@ def test_draw_counts_of_the_58_primer_decks():
     Thrill of Possibility and the like), which makes 23 under it."""
     counts = _corpus_counts("draw")
     assert len(counts) == 58
-    assert sum(1 for n in counts.values() if n < 10) == 23
-    # 2027-01-01: the counts moved both ways and still 23 decks are under
-    # the floor. Down: scry alone, a draw that was only reminder text
-    # (cycling, connive, Blood), a rock that draws by sacrificing itself.
-    # Up: the top of the library put into your hand (Dark Confidant,
-    # Necropotence, Fact or Fiction, Impulse). Mean 10.6 -> 10.8.
+    # 2027-01-01, the rules review: the counts moved both ways and 23
+    # decks were under the floor. Down: scry alone, a draw that was only
+    # reminder text (cycling, connive, Blood), a rock that draws by
+    # sacrificing itself. Up: the top of the library put into your hand
+    # (Dark Confidant, Necropotence, Fact or Fiction). Mean 10.6 -> 10.8.
+    #
+    # 2027-01-01, the owner's decision the same day: card selection is
+    # not draw (Impulse, Sleight of Hand, Demonic Consultation, Tainted
+    # Pact: one card to hand for the spell). 24 decks are under the floor
+    # (was 23) and the mean is back at 10.6. The list before it was
+    # [3,3,3,3,3,4,5,5,6,6,6,7,7,7,7,7,8,8,9,9,9,9,9,10,10,10,10,10,10,
+    #  11,11,11,11,11,11,12,12,12,12,12,12,12,13,14,14,14,14,14,14,14,14,
+    #  14,16,17,19,24,26,33].
+    assert sum(1 for n in counts.values() if n < 10) == 24
     assert sorted(counts.values()) == [
-        3, 3, 3, 3, 3, 4, 5, 5, 6, 6, 6, 7, 7, 7, 7, 7, 8, 8, 9, 9, 9, 9, 9,
-        10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12, 12,
-        12, 12, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 16, 17, 19, 24, 26,
+        3, 3, 3, 3, 3, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 7, 8, 9, 9, 9, 9, 9,
+        9, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11, 11, 12, 12, 12, 12,
+        12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 14, 16, 17, 17, 24, 25,
         33,
     ]
     by_name = {CORPUS[k]["name"]: n for k, n in counts.items()}
-    # 7 until 2027-01-01 (one card that puts the top of the library into
-    # your hand is now draw); still under the floor.
-    assert by_name["The Cold-Blooded Flame | Fire Lord Azula"] == 8
+    # 8 for part of 2027-01-01, while a one-card dig counted as draw.
+    assert by_name["The Cold-Blooded Flame | Fire Lord Azula"] == 7
     # 10 until 2027-01-01 (Herald's Horn puts the top card into your hand).
     assert by_name["Gobs of Goblins"] == 11
     # 10 until 2027-01-01: Commander's Sphere is ramp only (owner's rule).
     assert by_name["Upping the Average - Wilhelt, the Rotcleaver"] == 9
-    # 10 until 2027-01-01: Ad Nauseam, Necropotence, Demonic Consultation
-    # and Tainted Pact put cards into the hand without the word "draw".
-    assert by_name["[cEDH] Rograkh Silas Storm Combo"] == 14
+    # 10 until 2027-01-01: Ad Nauseam and Necropotence put cards into the
+    # hand without the word "draw". It read 14 while Demonic Consultation
+    # and Tainted Pact counted too; the owner's decision takes those out.
+    assert by_name["[cEDH] Rograkh Silas Storm Combo"] == 12
 
 
 def test_newly_tagged_looting_is_still_read_as_looting():
