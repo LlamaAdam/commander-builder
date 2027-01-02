@@ -14,7 +14,7 @@ Phases (per the FP-002 deck-generation plan in docs/future-plans.md):
   is launched separately:
 
     python scripts/soak_pool.py --mode gauntlet --games 40 --append \
-        --label Llama --out C:/Users/pilot/soak_inbox/Llama_gauntlet.jsonl
+        --label <box> --out <soak inbox>/<box>_gauntlet.jsonl
 
 Usage:
   python scripts/build_fp002_deckset.py                 # all commanders
@@ -25,8 +25,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 from commander_builder.dck_meta import (
@@ -36,6 +34,7 @@ from commander_builder.forge_runner import VENDOR_FORGE
 from commander_builder.moxfield_import import (
     find_top_liked_deck_for_commander, to_dck,
 )
+from commander_builder.proposer import auto_curate_main
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
 
@@ -122,21 +121,21 @@ def _adopt_v2(src: Path, v2: Path) -> None:
 
 
 def _curate(base: Path, br: int, source: str) -> bool:
-    """Run commander-auto-curate to write the paired v2. Returns True on rc 0."""
-    cmd = [
-        "commander-auto-curate", str(base),
-        "--bracket", str(br), "--source", source,
-    ]
-    print(f"    curate: {' '.join(cmd[:1])} ... --bracket {br} --source {source}",
+    """Run the curator in process to write the paired v2. True on rc 0.
+
+    2027-01-01. WHY in process: the old fallback for a missing
+    ``commander-auto-curate`` on PATH ran ``python -m
+    commander_builder._proposer_cli``, a module with no ``__main__`` block.
+    It exited 0 having done nothing, and every deck was then reported
+    "curate ran but no v2 found". A function call has no PATH to miss.
+    """
+    argv = [str(base), "--bracket", str(br), "--source", source]
+    print(f"    curate: auto_curate_main ... --bracket {br} --source {source}",
           flush=True)
     try:
-        rc = subprocess.run(cmd, check=False).returncode
-    except FileNotFoundError:
-        # fall back to module entry if the console script isn't on PATH
-        rc = subprocess.run(
-            [sys.executable, "-m", "commander_builder._proposer_cli",
-             str(base), "--bracket", str(br), "--source", source],
-            check=False).returncode
+        rc = auto_curate_main(argv)
+    except SystemExit as exc:        # argparse error inside the curator
+        rc = exc.code if isinstance(exc.code, int) else 1
     return rc == 0
 
 

@@ -12,11 +12,12 @@ inbox's popular_decks/ so the curator machine (box2) can pull them.
 
 Usage:
   python scripts/pull_popular_decks.py
-  python scripts/pull_popular_decks.py --out C:/Users/pilot/soak_inbox/popular_decks
+  python scripts/pull_popular_decks.py --out <soak inbox>/popular_decks
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 from pathlib import Path
 
@@ -55,8 +56,13 @@ def short(name: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="pull_popular_decks")
+    inbox = os.environ.get("COMMANDER_BUILDER_SOAK_INBOX", "").strip()
     ap.add_argument("--out", type=Path,
-                    default=Path("C:/Users/pilot/soak_inbox/popular_decks"))
+                    default=Path(inbox) / "popular_decks" if inbox else None,
+                    required=not inbox,
+                    help="output directory (default: "
+                         "$COMMANDER_BUILDER_SOAK_INBOX/popular_decks; required "
+                         "when that variable is not set)")
     ap.add_argument("--source-dir", type=Path, default=DECK_DIR)
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)

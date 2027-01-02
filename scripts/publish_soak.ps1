@@ -11,15 +11,19 @@
   detached for the life of the soak.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label Llama
+  powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label box1 -InboxHost <host>
 #>
 param(
   [string]$Label = $env:COMPUTERNAME,
   [int]$IntervalSec = 60,
-  # Hostname, not IP: DHCP moved the inbox host (192.168.4.49 -> .92)
-  # and broke UNC writes; \\LLAMA is stable.
-  [string]$InboxHost = "LLAMA"
+  # The machine that shares \soak_inbox. No built-in default (2027-01-01):
+  # pass -InboxHost or set COMMANDER_BUILDER_INBOX_HOST. Use the host
+  # name, not an address: DHCP moves addresses and breaks UNC writes.
+  [string]$InboxHost = $env:COMMANDER_BUILDER_INBOX_HOST
 )
+if (-not $InboxHost) {
+  throw "No inbox host: pass -InboxHost <name> or set COMMANDER_BUILDER_INBOX_HOST."
+}
 $src = $env:USERPROFILE
 $dst = "\\$InboxHost\soak_inbox"
 Write-Host "publishing $Label soak -> $dst every ${IntervalSec}s (Ctrl-C to stop)"

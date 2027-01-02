@@ -53,24 +53,55 @@ def _junction(link: Path, target: Path) -> None:
         raise RuntimeError(f"mklink failed for {link} -> {target}: {res.stderr.strip()}")
 
 
+def missing_parts(src: Path, dst: Path) -> list[str]:
+    """What a profile at ``dst`` still lacks (empty list: complete)."""
+    missing = []
+    if not (dst / "res").is_dir():
+        missing.append("res")
+    for name in _LOOSE_FILES:
+        if (src / name).exists() and not (dst / name).exists():
+            missing.append(name)
+    if not (dst / "userdata" / "cache").is_dir():
+        missing.append("userdata/cache")
+    if not (dst / "userdata" / "decks").is_dir():
+        missing.append("userdata/decks")
+    return missing
+
+
 def setup_profile(src: Path, dst: Path) -> None:
+    """Create the profile, or finish one an earlier run left half made.
+
+    2027-01-01. WHY: the folder was made before its ``res`` junction, and
+    an existing folder was "left as-is". One failed ``mklink`` therefore
+    left a profile without ``res/`` that no later run repaired. Every step
+    is now safe to repeat and only what is missing is made. A failed step
+    raises (non-zero exit); the next run carries on from there. Nothing is
+    deleted: removing a folder that holds junctions is not worth the risk
+    to the shared ``res/`` and deck folders they point at.
+    """
     if not src.is_dir():
         raise SystemExit(f"source profile not found: {src}")
     if not (src / "res").is_dir():
         raise SystemExit(f"source has no res/ dir: {src}")
-    if dst.exists():
-        print(f"profile already exists: {dst} (leaving as-is)")
+    existed = dst.exists()
+    missing = missing_parts(src, dst)
+    if existed and not missing:
+        print(f"profile already complete: {dst} (leaving as-is)")
         return
+    if existed:
+        print(f"profile incomplete: {dst} (missing {', '.join(missing)}); repairing")
 
-    dst.mkdir(parents=True)
+    dst.mkdir(parents=True, exist_ok=True)
     _junction(dst / "res", src / "res")  # share read-only game data
     for name in _LOOSE_FILES:
-        if (src / name).exists():
+        if (src / name).exists() and not (dst / name).exists():
             shutil.copy2(src / name, dst / name)
-    (dst / "userdata").mkdir()
-    (dst / "userdata" / "cache").mkdir()
+    (dst / "userdata" / "cache").mkdir(parents=True, exist_ok=True)
     _junction(dst / "userdata" / "decks", src / "userdata" / "decks")  # shared decks
-    print(f"created isolated Forge profile: {dst}")
+    still = missing_parts(src, dst)
+    if still:
+        raise RuntimeError(f"profile {dst} is still missing {', '.join(still)}")
+    print(f"{'repaired' if existed else 'created'} isolated Forge profile: {dst}")
     print("  res/           -> junction to source (shared, read-only)")
     print("  userdata/decks -> junction to source (shared .dck files)")
     print("  userdata/cache + forge.log: profile-local (isolated)")
@@ -79,7 +110,11 @@ def setup_profile(src: Path, dst: Path) -> None:
 def main() -> int:
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "vendor" / "forge"
     dst = Path(sys.argv[2]) if len(sys.argv) > 2 else REPO / "vendor" / "forge2"
-    setup_profile(src, dst)
+    try:
+        setup_profile(src, dst)
+    except (RuntimeError, OSError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -16,20 +16,26 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import datetime as _dt
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+#: No built-in default: the inbox is wherever this machine keeps it.
+INBOX_ENV = "COMMANDER_BUILDER_SOAK_INBOX"
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="run_fp002_phase4")
     ap.add_argument("--min-games", type=int, default=40,
                     help="exclude pairs with fewer than N decisive games per side (default 40)")
-    ap.add_argument("--inbox", default=r"C:\Users\pilot\soak_inbox",
-                    help=r"shared soak inbox (default C:\Users\pilot\soak_inbox)")
+    inbox_default = os.environ.get(INBOX_ENV, "").strip()
+    ap.add_argument("--inbox", default=inbox_default or None,
+                    required=not inbox_default,
+                    help=f"shared soak inbox (default: ${INBOX_ENV}; required "
+                         f"when that is not set)")
     args = ap.parse_args(argv)
 
     cmd = [

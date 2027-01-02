@@ -3,7 +3,7 @@
 ; Build (after PyInstaller one-folder dist exists):
 ;   python scripts/build_installer.py
 ; or directly:
-;   "C:\Users\pilot\AppData\Local\Programs\Inno Setup 6\ISCC.exe" packaging\commander-builder.iss
+;   "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" packaging\commander-builder.iss
 ;
 ; Output: dist\installer\CommanderBuilder-Setup.exe
 ;

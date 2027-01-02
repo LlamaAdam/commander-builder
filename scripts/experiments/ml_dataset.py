@@ -223,8 +223,12 @@ def extract_features(it: Iteration) -> Optional[FeatureRow]:
                 r"^(\d+)\s+(?:Snow-Covered\s+)?(?:Forest|Island|Swamp|Mountain|Plains|Wastes)\b",
                 it.deck_snapshot, _re.MULTILINE)
         ))
+        # Absolute import (2027-01-01): this file is a script, not part of a
+        # package, so "from .deck_health import" always raised ImportError,
+        # the bare except below hid it, and the five dh_* features were 0.0
+        # in every row. An ImportError now surfaces.
+        from commander_builder.deck_health import compute_deck_health
         try:
-            from .deck_health import compute_deck_health
             h = compute_deck_health(it.deck_snapshot)
             # spell_density / mana_sinks are None (not a dict) when the
             # Scryfall outage contract fires — ``or {}`` keeps the 0.0
@@ -312,7 +316,7 @@ def dataset_summary(rows: list[FeatureRow]) -> dict:
 
 if __name__ == "__main__":
     # Smoke entry: pull recent iterations from the default DB and report shape.
-    from .knowledge_log import recent_iterations
+    from commander_builder.knowledge_log import recent_iterations
     its = recent_iterations(limit=200)
     rows = build_dataset(its)
     print(json.dumps(dataset_summary(rows), indent=2))

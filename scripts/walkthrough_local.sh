@@ -3,9 +3,10 @@
 #
 # Runs tests/e2e/full-walkthrough.spec.js in the INSTALLED Chrome against
 # an app that is ALREADY running (the desktop launcher or
-# `python -m commander_builder.web`), then commits e2e-results/ and
-# pushes it on the current branch so the checklist + screenshots travel
-# back to whoever is reviewing. Forge rows run for real here because the
+# `python -m commander_builder.web`), then commits e2e-results/ (only
+# that folder: anything else staged stays staged) so the checklist +
+# screenshots travel back to whoever is reviewing. It pushes only when
+# called with --push, and never commits on master or main. Forge rows run for real here because the
 # local vendor/forge exists.
 #
 #   E2E_BASE_URL   where the app is (default http://127.0.0.1:5000, the
@@ -36,11 +37,22 @@ rc=$?
 set -e
 
 if [ -f e2e-results/CHECKLIST.md ]; then
-  git add e2e-results
-  if git commit -q -m "chore: local walkthrough results $(date -u +%Y-%m-%dT%H:%MZ)"; then
-    git push
+  branch=$(git rev-parse --abbrev-ref HEAD)
+  if [ "$branch" = "master" ] || [ "$branch" = "main" ]; then
+    echo "on $branch: results are left uncommitted (this script never commits on master or main)"
   else
-    echo "nothing new to commit in e2e-results/"
+    # The pathspec after "--" limits the commit to e2e-results: whatever
+    # else is in the index is not swept into a "walkthrough results" commit.
+    git add -- e2e-results
+    if git commit -q -m "chore: local walkthrough results $(date -u +%Y-%m-%dT%H:%MZ)" -- e2e-results; then
+      if [ "${1:-}" = "--push" ]; then
+        git push
+      else
+        echo "committed on $branch; not pushed (run again with --push, or git push)"
+      fi
+    else
+      echo "nothing new to commit in e2e-results/"
+    fi
   fi
   echo
   cat e2e-results/CHECKLIST.md
