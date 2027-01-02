@@ -373,13 +373,73 @@ def _ai_patches():
     return sorted(p for p in PATCHES.glob("*.patch") if re.match(r"\d{4}-ai-", p.name))
 
 
+_GATE_RE = re.compile(r'CbAi\.(fix\("|combo\(|plansTurn\()')
+
+
+def _new_gate_lines(patch_text: str) -> list[str]:
+    """Added lines that ask a switch and are NEW in this patch.
+
+    2027-01-01. WHY "new": patch 0008 re-adds two existing ``paylife``
+    lines (it edits the expression around them). Counting those let a
+    patch pass whose own behaviour was never gated; a line that is also a
+    removed line of the same patch proves nothing.
+    """
+    lines = patch_text.splitlines()
+    removed = {l[1:].strip() for l in lines if l.startswith("-") and not l.startswith("---")}
+    return [l[1:] for l in lines
+            if l.startswith("+") and not l.startswith("+++")
+            and _GATE_RE.search(l) and l[1:].strip() not in removed]
+
+
 def test_every_ai_behaviour_patch_is_behind_the_switch():
     behaviour = [p for p in _ai_patches() if "decision-log" not in p.name]
     assert behaviour, "expected at least one AI behaviour patch"
     for patch in behaviour:
-        added = [l[1:] for l in patch.read_text(encoding="utf-8").splitlines()
-                 if l.startswith("+") and not l.startswith("+++")]
-        assert any('CbAi.fix("' in l for l in added), f"{patch.name} changes the AI without a switch"
+        assert _new_gate_lines(patch.read_text(encoding="utf-8")), \
+            f"{patch.name} changes the AI without a switch"
+
+
+def test_a_patch_that_only_moves_an_old_gate_line_is_not_gated():
+    moved = "\n".join([
+        "--- a/X.java", "+++ b/X.java", "@@ -1,2 +1,3 @@",
+        '-            if (CbAi.fix("paylife", player) && old) {',
+        '+            if (CbAi.fix("paylife", player) && old) {',
+        "+            somethingNewAndUngated();",
+    ])
+    assert _new_gate_lines(moved) == []
+    assert _new_gate_lines(moved + "\n+        if (CbAi.combo(player)) {") != []
+
+
+def test_plan_patch_checks_that_its_set_can_be_paid():
+    # Text-level only (no JVM in this suite): the planner must put the
+    # chosen set to Forge's payment code, not just add up mana values.
+    text = (PATCHES / "0007-ai-plan-the-turn.patch").read_text(encoding="utf-8")
+    assert "jointlyPayable(" in text and "ComputerUtilMana.canPayManaCost(total" in text
+
+
+def test_combo_patch_bounds_a_loop_by_library_and_life_and_proves_it():
+    text = (PATCHES / "0008-ai-combo-pieces.patch").read_text(encoding="utf-8")
+    for needle in ("COMBO_MIN_LIBRARY", "COMBO_MIN_LIFE", "sacrificesToWin(",
+                   'matchesValidParam("ValidCard", fodder)',
+                   "final boolean loop = st[3] > 0 && tokens >= st[2] && lasts;"):
+        assert needle in text, needle
+    # the rule that read every "dies: create a token" trigger as a loop is gone
+    assert "final boolean loop = refills ||" not in text
+
+
+def test_decision_buffer_is_drained_per_game():
+    text = (PATCHES / "0003-ai-decision-log-and-fix-switch.patch").read_text(encoding="utf-8")
+    assert "CbAi.drain(g1.getId())" in text
+    assert '\\"truncated\\":true' in text
+
+
+def test_patch_files_and_tag_have_no_carriage_return():
+    attrs = (REPO / ".gitattributes").read_text(encoding="utf-8")
+    for rule in ("forge-patches/*.patch text eol=lf",
+                 "forge-patches/UPSTREAM_TAG text eol=lf", "*.sh text eol=lf"):
+        assert rule in attrs, rule
+    for path in [PATCHES / "UPSTREAM_TAG", *PATCHES.glob("*.patch")]:
+        assert b"\r" not in path.read_bytes(), f"{path.name} has a CR"
 
 
 def test_readme_documents_every_patch_and_fix_name():

@@ -5,3 +5,10 @@ tests/fixtures/swap_ledger_miku_2026-12-19.csv text eol=lf
 # Byte-exact fixture: the owner's deck file with its CRLF line ends, which
 # the Forge-name repair must keep.
 tests/fixtures/green_gobby_b4_2026-12-28.dck -text
+# The Forge patch series and its tag file are read by git apply and by shell
+# command substitution: a CR in either breaks them (a CRLF patch does not
+# apply to an LF checkout; "forge-2.0.16\r" is not a branch name). Shell
+# scripts die on a CR as well.
+forge-patches/*.patch text eol=lf
+forge-patches/UPSTREAM_TAG text eol=lf
+*.sh text eol=lf

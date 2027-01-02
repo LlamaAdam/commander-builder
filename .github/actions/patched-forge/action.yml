@@ -60,6 +60,9 @@ runs:
         cp -r "$src/forge-gui/res" "$DEST/res"
         cp forge-patches/README.md "$DEST/PATCHED-FORGE-README.md"
         cp "$src/LICENSE" "$DEST/LICENSE"
+        # GPL: the jar travels with the diffs it was built from
+        mkdir -p "$DEST/forge-patches"
+        cp forge-patches/*.patch forge-patches/UPSTREAM_TAG "$DEST/forge-patches/"
         echo "patched Forge built in $(( $(date +%s) - start ))s"
     - id: locate
       shell: bash

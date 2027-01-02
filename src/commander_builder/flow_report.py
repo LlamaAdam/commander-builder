@@ -280,14 +280,43 @@ def _merge_flow(rec: TurnRec, mv_lookup: Optional[Callable[[str], Optional[float
     """Prefer the Flow payload (it has mana values); else price via lookup."""
     if rec.flow is not None:
         f = rec.flow
-        rec.land = f.get("land_played") or rec.land
-        rec.casts = [{"name": c["name"], "mv": c.get("mv"), "id": c.get("id")}
+        # A card played as its other face (the land side of a modal
+        # double-faced card, a back-face spell) is logged under that face;
+        # the deck list and the hand carry the front name. Newer patched
+        # jars send it ("land_front", "front"); see _front_names for casts
+        # of older logs.
+        rec.land = f.get("land_front") or f.get("land_played") or rec.land
+        rec.casts = [{"name": c.get("front") or c["name"], "mv": c.get("mv"), "id": c.get("id")}
                      for c in f.get("casts", [])]
         rec.abilities = [a["name"] for a in f.get("abilities", [])]
     elif mv_lookup is not None:
         for c in rec.casts:
             if c["mv"] is None:
                 c["mv"] = mv_lookup(c["name"])
+
+
+def _front_names(turns: list[TurnRec]) -> None:
+    """Rename each cast of ONE game to the name its card had in the hand.
+
+    2027-01-01. WHY: Forge logs a cast under the face that was cast
+    ("Tibalt, Cosmic Impostor"), the hand and the deck list under the front
+    face ("Valki, God of Lies"), so the deck-list card was reported "never
+    cast" while the back face got a row of its own. The card id is the
+    same in both places, so the hand name wins. A land play carries no id
+    in logs of jars built before "land_front" existed; those stay under
+    the played face.
+    """
+    by_id: dict = {}
+    for t in turns:
+        f = t.flow
+        if f is None:
+            continue
+        for c in list(f.get("to_hand", [])) + list(f.get("hand_cards", [])):
+            if c.get("id") is not None and c.get("name"):
+                by_id.setdefault(c["id"], c["name"])
+        for c in t.casts:
+            if c.get("id") in by_id:
+                c["name"] = by_id[c["id"]]
 
 
 def _avg(values: list) -> Optional[float]:
@@ -405,6 +434,8 @@ def build_report(
         cast_total = len(g.off_turn_casts)
         for t in turns:
             _merge_flow(t, mv_lookup)
+        _front_names(turns)
+        for t in turns:
             f = t.flow
             has_flow = has_flow or f is not None
             if f is not None:
