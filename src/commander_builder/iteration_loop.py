@@ -538,6 +538,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         for lesson in result.verdict.lessons:
             print(f"    - {lesson}")
     print(f"  Recommended action: {result.next_action.upper()}")
+    if result.next_action == "revert":
+        # The row's snapshot is the REJECTED deck; undoing it restores the
+        # list as it stood before (revert_to, review F06).
+        print(f"  To undo it: commander-revert --undo-iteration "
+              f"{result.iteration_id}")
     return 0
 
 
