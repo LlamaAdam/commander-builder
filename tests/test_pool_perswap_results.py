@@ -396,3 +396,54 @@ def test_cli_allow_empty_arm_no_caveat_when_no_arm_is_empty(
     captured = capsys.readouterr()
     assert "CAVEAT" not in captured.err
     assert json.loads(captured.out)["empty_arm_caveat"] is None
+
+
+# ---------------------------------------------------------------------------
+# DM-28: one measurement may be pooled once.
+# ---------------------------------------------------------------------------
+
+def _four_swap_rows():
+    return [{"deck": "d", "swaps": [
+        swap("a", 9, "top", margin=0.4), swap("b", 7, "top", margin=0.1),
+        swap("c", 5, "bottom", margin=0.2),
+        swap("e", 3, "bottom", margin=-0.1)]}]
+
+
+def test_cli_refuses_the_same_file_twice(tmp_path, capsys):
+    p = write_result(tmp_path, "arm.json", _four_swap_rows(), dry_run=False)
+    assert pool.main([str(p), str(p)]) == 2
+    assert "given twice" in capsys.readouterr().err
+
+
+def test_cli_refuses_a_copy_of_an_arm(tmp_path, capsys):
+    p1 = write_result(tmp_path, "arm1.json", _four_swap_rows(), dry_run=False)
+    p2 = write_result(tmp_path, "arm2.json", _four_swap_rows(), dry_run=False)
+    assert pool.main([str(p1), str(p2)]) == 2
+    assert "identical content" in capsys.readouterr().err
+
+
+def test_cli_refuses_a_swap_measured_in_two_arms(tmp_path, capsys):
+    p1 = write_result(tmp_path, "arm1.json", _four_swap_rows(), dry_run=False)
+    rows = _four_swap_rows()
+    rows[0]["swaps"] = rows[0]["swaps"][:1] + [
+        swap("z", 1, "bottom", margin=0.0)]
+    p2 = write_result(tmp_path, "arm2.json", rows, dry_run=False)
+    assert pool.main([str(p1), str(p2)]) == 2
+    err = capsys.readouterr().err
+    assert "appear in both arms" in err and "a in d" in err
+
+
+def test_distinct_arms_still_pool(pooled):
+    assert pooled["pooled_measured_swaps"] == 5
+
+
+# ---------------------------------------------------------------------------
+# DM-26: within-deck companion test, reported next to the gate.
+# ---------------------------------------------------------------------------
+
+def test_pooled_summary_carries_within_deck_test(pooled):
+    within = pooled["spearman_within_deck"]
+    assert within["decks"] == 2 and within["n"] == 5
+    # the pre-registered pooled test and its verdict are untouched
+    assert pooled["spearman"]["rho"] == pytest.approx(9 / 9.5)
+    assert pooled["gate"]["spearman"].startswith("pass")
