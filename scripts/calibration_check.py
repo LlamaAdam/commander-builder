@@ -1,16 +1,25 @@
 """Calibration canary: prove the A/B harness detects an obvious problem.
 
-Runs a known-good deck against a known-bad control (a do-nothing
-99-Wastes deck — see make_control_decks.py) and checks the good deck
-clearly wins. This is a sanity check on the *measurement*: base-vs-v2
-sims are noise-dominated, so if you ever doubt a verdict, run this — a
-PASS means the pipeline can resolve a clear difference; a FAIL means the
-harness/scoring is broken (or fillers are dominating), independent of any
-deck-quality question.
+Runs a known-good deck against a pod of three do-nothing controls (99
+Wastes each, see make_control_decks.py) and checks that the good deck
+wins. This is a sanity check on the *measurement*: base-vs-v2 sims are
+noise-dominated, so if you ever doubt a verdict, run this. A PASS means
+the pipeline can resolve a clear difference; a FAIL means the harness or
+the scoring is broken, independent of any deck-quality question.
 
-PASS criteria (default): the good deck wins strictly more games than the
-control AND the control wins at most ``--max-control-wins`` (default 1)
-of ``--games`` — i.e. the obviously-broken deck is clearly losing.
+Only FINISHED games count (``sim_outcomes.scored_wins``, the project's
+played-only default). A game ended by the per-game timeout or by the
+clock gives no credit to either deck.
+
+Exit codes:
+  0 PASS          the controls won 0 finished games and the good deck won
+                  at least 1.
+  1 FAIL          a do-nothing control won a finished game.
+  2 INCONCLUSIVE  the sim did not complete, or no game finished with a
+                  winner among the two measured decks (every game timed
+                  out or was drawn). Raise --timeout or --games.
+
+Options: --good, --games, --timeout (see --help).
 
 Usage:
   python scripts/calibration_check.py --good "<good.dck>" --games 6
@@ -26,6 +35,7 @@ from pathlib import Path
 from commander_builder.forge_runner import VENDOR_FORGE, run_ab_simulation
 from commander_builder._proposer_sim import _pick_filler_decks
 from commander_builder.dck_utils import list_deck_files
+from commander_builder.sim_outcomes import scored_wins
 from commander_builder.web._helpers import _bracket_from_filename
 
 DECK_DIR = VENDOR_FORGE / "userdata" / "decks" / "commander"
@@ -90,20 +100,38 @@ def main(argv=None) -> int:
     if res.status != "done":
         print("RESULT: INCONCLUSIVE (sim did not complete)")
         return 2
-    # The broken deck must win 0; the good deck (only functional one) must
-    # win at least one. If a do-nothing deck ever scores a win, the scoring
-    # is broken.
-    passed = (res.wins_b == 0) and (res.wins_a >= 1)
-    if passed:
-        print(f"RESULT: PASS - broken decks won 0; the good deck won "
-              f"{res.wins_a}/{res.games}. The harness clearly resolves an "
-              f"obviously-broken deck.")
-        return 0
-    print(f"RESULT: FAIL - expected broken deck=0 wins, good deck>=1. Got "
-          f"good={res.wins_a}, control={res.wins_b}. Measurement suspect "
-          f"(scoring bug) - or the good deck can't close out a do-nothing "
-          f"pod within the turn limit (try --games higher / a faster deck).")
-    return 1
+    code, message = judge(res)
+    print(message)
+    return code
+
+
+def judge(res) -> tuple[int, str]:
+    """(exit code, RESULT line) for a completed sim, on finished games only.
+
+    ``res.wins_a`` / ``res.wins_b`` may include wins credited for games the
+    clock ended; ``scored_wins`` removes them, so a pod that only timed out
+    is INCONCLUSIVE rather than a PASS, and a credit to a do-nothing
+    control is not a FAIL.
+    """
+    good, control = scored_wins(res)
+    finished = good + control
+    credited = (int(res.wins_a or 0) + int(res.wins_b or 0)) - finished
+    note = (f" ({credited} win(s) credited for games the clock ended are "
+            f"not counted.)" if credited > 0 else "")
+    if finished == 0:
+        return 2, (f"RESULT: INCONCLUSIVE - no finished game was won by the "
+                   f"good deck or the control in {res.games} game(s).{note} "
+                   f"Try a higher --timeout or more --games.")
+    # The broken deck must win 0 finished games; if a do-nothing deck ever
+    # wins one, the scoring is broken.
+    if control == 0:
+        return 0, (f"RESULT: PASS - broken decks won 0; the good deck won "
+                   f"{good} of {finished} finished games "
+                   f"({res.games} played).{note} The harness clearly "
+                   f"resolves an obviously-broken deck.")
+    return 1, (f"RESULT: FAIL - expected the broken deck to win 0 finished "
+               f"games. Got good={good}, control={control}.{note} "
+               f"Measurement suspect (scoring bug).")
 
 
 if __name__ == "__main__":
