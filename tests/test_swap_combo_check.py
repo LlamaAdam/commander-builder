@@ -23,7 +23,7 @@ FIX = Path(__file__).parent / "fixtures"
 CORPUS = json.loads((FIX / "win_routes_corpus.json").read_text("utf-8"))["decks"]
 ORACLE = json.loads(gzip.open(FIX / "win_routes_oracle.json.gz").read())["cards"]
 ORACLE.update(json.loads((FIX / "oracle_swap_process_2026-12-25.json").read_text("utf-8"))["cards"])
-COMBOS = json.loads((ROOT / "data" / "combos_top1500.json").read_text("utf-8"))["combos"]
+COMBOS = json.loads((ROOT / "src" / "commander_builder" / "data" / "combos_top1500.json").read_text("utf-8"))["combos"]
 
 
 def text(key):

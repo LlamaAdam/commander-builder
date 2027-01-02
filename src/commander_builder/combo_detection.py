@@ -33,20 +33,28 @@ CardLookup = Callable[[str], Optional[dict]]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMBO_DATA_PATH = REPO_ROOT / "data" / "combos.json"
+# Where the committed combo files live: inside the package, beside the
+# other shipped data. 2027-01-01: they used to sit in the repo-root
+# ``data/`` folder, which only a source checkout has. A non-editable
+# install and the desktop EXE therefore loaded the 20-entry ``_FALLBACK``
+# and passed decks at Bracket 3 that a checkout flags (the 1,011 two-card
+# combos the bracket rule bars were missing). ``package-data`` ("*.json")
+# and the PyInstaller spec both ship this directory.
+PACKAGE_DATA_DIR = Path(__file__).resolve().parent / "data"
 # The COMMITTED top-1,500 capture (owner decision FP20-D4, 2026-12-20).
-# ``data/`` is gitignored, so before this file a fresh clone, CI and the
-# sandbox saw only the 20-entry ``_FALLBACK`` — no combo routes at all for
-# a new user. The file is Commander Spellbook's data, redistributed with
-# attribution (see its ``_provenance`` block and the README); a locally
+# Repo-root ``data/`` is gitignored, so before this file a fresh clone, CI
+# and the sandbox saw only the 20-entry ``_FALLBACK`` — no combo routes at
+# all for a new user. The file is Commander Spellbook's data, redistributed
+# with attribution (see its ``_provenance`` block and the README); a locally
 # refreshed ``data/combos.json`` still takes precedence over it.
-SHIPPED_COMBO_PATH = REPO_ROOT / "data" / "combos_top1500.json"
+SHIPPED_COMBO_PATH = PACKAGE_DATA_DIR / "combos_top1500.json"
 # 2026-12-26: two-card loop / lock / win combos from the top 5,000 that the
 # top-1,500 file does not hold (1,011 of them; see the file's
 # ``_provenance``). The bracket rule bars EVERY such two-card combo, and a
 # popularity cut at 1,500 hid them all: 31 are in today's top 1,500
 # (the committed file is from 2026-09-26), the other 980 rank 1,501 to 5,000.
 # Merged into whichever list ``load_combos`` reads.
-SUPPLEMENT_COMBO_PATH = REPO_ROOT / "data" / "combos_two_card_supplement.json"
+SUPPLEMENT_COMBO_PATH = PACKAGE_DATA_DIR / "combos_two_card_supplement.json"
 SPELLBOOK_API = "https://backend.commanderspellbook.com/variants/"
 USER_AGENT = "commander-builder/0.2 (+https://github.com/LlamaAdam/commander-builder)"
 
@@ -129,9 +137,9 @@ def combo_source() -> str:
 
 def load_combos(force_fallback: bool = False) -> list[dict]:
     """Load the combo list: the refreshed ``data/combos.json`` if present,
-    else the committed ``data/combos_top1500.json``, else the hand-curated
+    else the committed ``combos_top1500.json`` (package data), else the hand-curated
     fallback. A list read from a file also gets the two-card combos of
-    ``data/combos_two_card_supplement.json`` it does not already hold
+    ``combos_two_card_supplement.json`` (package data) it does not already hold
     (2026-12-26). Each combo is ``{cards, produces, [popularity], [identity]}``.
 
     COPY CONTRACT: every return hands back a fresh LIST (append/sort/del

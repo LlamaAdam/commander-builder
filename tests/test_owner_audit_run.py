@@ -158,7 +158,7 @@ from commander_builder import combo_detection, swap_process
 from commander_builder.swap_process_guards import SpecChecker
 
 SPEC = swap_process.load_swap_process()
-SHIPPED_COMBOS = json.loads((REPO / "data/combos_top1500.json").read_text("utf-8"))["combos"]
+SHIPPED_COMBOS = json.loads((REPO / "src/commander_builder/data/combos_top1500.json").read_text("utf-8"))["combos"]
 DRAGONS = ["The Ur-Dragon", "Old Gnawbone", "Hellkite Charger", "Dragon Tempest",
            "Scourge of Valkas", "Utvara Hellkite", "Terror of the Peaks",
            "Miirym, Sentinel Wyrm", "Savage Ventmaw", "Sol Ring", "Arcane Signet",

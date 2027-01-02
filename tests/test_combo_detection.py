@@ -656,7 +656,7 @@ def test_load_combos_inner_dicts_are_shared_do_not_mutate(tmp_path, monkeypatch)
 
 def _shipped_combo(*names):
     from pathlib import Path
-    path = Path(__file__).resolve().parents[1] / "data" / "combos_top1500.json"
+    path = Path(__file__).resolve().parents[1] / "src" / "commander_builder" / "data" / "combos_top1500.json"
     combos = json.loads(path.read_text(encoding="utf-8"))["combos"]
     return next(c for c in combos if set(c["cards"]) == set(names))
 
@@ -696,7 +696,7 @@ def test_one_piece_away_reads_a_double_faced_piece_by_its_front_face():
 
 def _use_shipped_files(monkeypatch):
     from pathlib import Path
-    data = Path(__file__).resolve().parents[1] / "data"
+    data = Path(__file__).resolve().parents[1] / "src" / "commander_builder" / "data"
     monkeypatch.setattr(combo_detection, "SHIPPED_COMBO_PATH",
                         data / "combos_top1500.json")
     monkeypatch.setattr(combo_detection, "SUPPLEMENT_COMBO_PATH",
@@ -775,3 +775,53 @@ def test_the_card_index_follows_a_rewritten_combo_file(tmp_path, monkeypatch):
     assert combo_detection.detect_combos_in_deck(deck) == []
     assert [c["produces"] for c in combo_detection.detect_combos_in_deck(
         "[Main]\n1 Card One\n1 Card Two\n")] == ["X"]
+
+
+# --------------------------------------------------------------------------- #
+# 2027-01-01: the committed combo files ship with the package. They used to
+# sit in the repo-root data/ folder, so a non-editable install and the
+# desktop EXE loaded the 20-entry fallback.
+# --------------------------------------------------------------------------- #
+
+# Read at import time: the autouse fixture in conftest.py points these at
+# missing files for the length of each test.
+_REAL_SHIPPED = combo_detection.SHIPPED_COMBO_PATH
+_REAL_SUPPLEMENT = combo_detection.SUPPLEMENT_COMBO_PATH
+
+
+def test_committed_combo_files_live_inside_the_package():
+    from pathlib import Path
+    import commander_builder
+    package_dir = Path(commander_builder.__file__).resolve().parent
+    for path in (_REAL_SHIPPED, _REAL_SUPPLEMENT):
+        assert path.is_file(), path
+        assert package_dir in path.resolve().parents, path
+        assert path.parent == package_dir / "data"
+
+
+def test_combo_files_resolve_as_package_resources_and_are_declared():
+    import tomllib
+    from importlib import resources
+    from pathlib import Path
+    data = resources.files("commander_builder.data")
+    for name in ("combos_top1500.json", "combos_two_card_supplement.json"):
+        assert data.joinpath(name).is_file(), name
+    repo = Path(__file__).resolve().parents[1]
+    pyproject = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
+    patterns = pyproject["tool"]["setuptools"]["package-data"]["commander_builder.data"]
+    assert "*.json" in patterns
+    # the desktop build bundles the same directory under the same path
+    spec = (repo / "packaging" / "commander-builder.spec").read_text(encoding="utf-8")
+    assert '(str(PKG / "data"), "commander_builder/data")' in spec
+
+
+def test_full_combo_list_loads_without_the_repo_root_data_folder(tmp_path, monkeypatch):
+    # What an installed copy sees: no repo-root data/ at all.
+    monkeypatch.setattr(combo_detection, "COMBO_DATA_PATH", tmp_path / "data" / "combos.json")
+    monkeypatch.setattr(combo_detection, "SHIPPED_COMBO_PATH", _REAL_SHIPPED)
+    monkeypatch.setattr(combo_detection, "SUPPLEMENT_COMBO_PATH", _REAL_SUPPLEMENT)
+    monkeypatch.setattr(combo_detection, "_COMBOS_CACHE", None)
+    assert combo_detection.combo_source() == "shipped"
+    combos = combo_detection.load_combos()
+    assert len(combos) > 2000                      # 1,500 + the two-card supplement
+    assert len(combos) > 100 * len(combo_detection._FALLBACK)

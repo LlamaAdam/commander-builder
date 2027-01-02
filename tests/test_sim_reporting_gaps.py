@@ -153,7 +153,7 @@ def test_bandit_pull_row_carries_the_weak_evidence_caution(tmp_path, monkeypatch
     monkeypatch.setattr(sim_evidence, "_default_lookup",
                         lambda n: oracle.get(n.lower()) or oracle.get(n.split(" // ")[0].lower()))
     monkeypatch.setattr(combo_detection, "SHIPPED_COMBO_PATH",
-                        REPO / "data" / "combos_top1500.json")
+                        REPO / "src" / "commander_builder" / "data" / "combos_top1500.json")
     base, cand = _goblin_decks(tmp_path)
     ab = ABResult(deck_a=base.name, deck_b=cand.name, wins_a=8, wins_b=24,
                   games=40, status="done")

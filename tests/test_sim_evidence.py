@@ -28,7 +28,7 @@ _MIKU = {k.lower(): v for k, v in json.loads(
 for _name, _card in list(_MIKU.items()):
     _MIKU.setdefault(_name.split(" // ")[0], _card)
 
-SHIPPED_COMBOS = REPO / "data" / "combos_top1500.json"
+SHIPPED_COMBOS = REPO / "src" / "commander_builder" / "data" / "combos_top1500.json"
 
 
 @pytest.fixture(autouse=True)

@@ -18,7 +18,7 @@ from commander_builder.combo_requires import Unsupported, check_requirements, co
 REPO = Path(__file__).resolve().parents[1]
 ORACLE = json.loads((REPO / "tests/fixtures/oracle_combo_requires_2026-12-22.json")
                     .read_text(encoding="utf-8"))["cards"]
-SHIPPED = json.loads((REPO / "data/combos_top1500.json").read_text(encoding="utf-8"))["combos"]
+SHIPPED = json.loads((REPO / "src/commander_builder/data/combos_top1500.json").read_text(encoding="utf-8"))["combos"]
 
 
 def lookup(name):
@@ -160,7 +160,7 @@ def test_no_shipped_template_is_filled_by_a_card_without_a_mana_cost():
     repo holds with a mana_cost field, no card without a mana cost (the
     lands) may match. 58 distinct templates on 2026-12-26; the ones this
     evaluator cannot read stay `unchecked` and are skipped here."""
-    supplement = json.loads((REPO / "data/combos_two_card_supplement.json")
+    supplement = json.loads((REPO / "src/commander_builder/data/combos_two_card_supplement.json")
                             .read_text(encoding="utf-8"))["combos"]
     templates = {(r.get("name") or "", (r.get("query") or "").strip())
                  for c in list(SHIPPED) + supplement for r in c.get("requires") or []}

@@ -471,14 +471,15 @@ short version:
 
 ## Data credits
 
-`data/combos_top1500.json` is the 1,500 most popular combos from
+`src/commander_builder/data/combos_top1500.json` is the 1,500 most popular combos from
 [Commander Spellbook](https://commanderspellbook.com) (fetched 2026-09-26
 through its public API, trimmed to card names, what the combo produces,
 popularity and colour identity). The combo data belongs to Commander
 Spellbook and its contributors and is redistributed here with attribution;
 this project is not affiliated with Commander Spellbook. It is what lets a
 fresh checkout find combos at all — `commander combos --refresh` replaces
-it locally with a current pull. `data/combos_two_card_supplement.json`
+it locally with a current pull (written to `data/combos.json`, which takes
+precedence). `src/commander_builder/data/combos_two_card_supplement.json`
 (fetched 2026-12-26, same source and terms) adds the 1,011 two-card loop,
 lock and win combos of the top 5,000 that the first file does not hold;
 the bracket rules bar every such pair, popular or not.

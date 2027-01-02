@@ -90,9 +90,9 @@ def _corpus_deck(key: str) -> str:
 def real_combos(monkeypatch):
     """The shipped combo list and its two-card supplement (conftest pins
     every other test to the 20-entry fallback)."""
-    monkeypatch.setattr(cd, "SHIPPED_COMBO_PATH", REPO / "data" / "combos_top1500.json")
+    monkeypatch.setattr(cd, "SHIPPED_COMBO_PATH", REPO / "src" / "commander_builder" / "data" / "combos_top1500.json")
     monkeypatch.setattr(cd, "SUPPLEMENT_COMBO_PATH",
-                        REPO / "data" / "combos_two_card_supplement.json")
+                        REPO / "src" / "commander_builder" / "data" / "combos_two_card_supplement.json")
     monkeypatch.setattr(cd, "_COMBOS_CACHE", None)
 
 
