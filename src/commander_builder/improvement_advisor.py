@@ -931,7 +931,9 @@ def _advise_steps(
             recs = _heuristic_recs()
             effective_source = "heuristic"
         except Exception as exc:  # noqa: BLE001
-            fallback_reason = (
+            # Folded to ASCII: the message can quote the model's reply.
+            from ._llm_json import ascii_fold as _ascii
+            fallback_reason = _ascii(
                 f"claude advisor failed ({type(exc).__name__}: {exc})"
             )
             print(f"  WARN: {fallback_reason}; falling back to heuristic.",
@@ -1640,7 +1642,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             _repl = _b.get("replacement")
             _suffix = f" -> {_repl['card']}" if _repl else ""
             _vlines.append(f"  bubble: {_b['card']}{_suffix}")
-        _vtext = "\n".join(_vlines)
+        from ._llm_json import ascii_fold as _ascii_fold
+        _vtext = _ascii_fold("\n".join(_vlines))
         try:
             print(_vtext)
         except UnicodeEncodeError:

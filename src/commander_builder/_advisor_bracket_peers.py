@@ -172,7 +172,10 @@ def _bracket_peers_recommendations(
     # ``MIN_USABLE_REFERENCES``). The count returned with an empty list
     # tells the caller how many usable references there were.
     decks = [d for d in decks if _extract_main_cards_from_moxfield_json(d)]
-    if len(decks) < MIN_USABLE_REFERENCES:
+    # A caller that sets ``min_refs`` itself has said how many references
+    # it will act on; the default floor is for everyone else.
+    needed = MIN_USABLE_REFERENCES if min_refs is None else 1
+    if len(decks) < needed:
         return [], len(decks)
 
     # Shared frequency helper — counts each deck at most once per
