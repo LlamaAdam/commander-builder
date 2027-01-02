@@ -316,6 +316,18 @@ def _build_audit_payload(
             )
         except Exception:  # noqa: BLE001 — the audit must render regardless
             applied_mode = None
+    # 60% rule: both trims above keep popular adds, and the payload's
+    # ``popular_missing`` is read against the list AS TRIMMED, so
+    # ``in_recommendations`` always matches ``added`` below.
+    try:
+        from ..popular_missing import reconcile_with_recommendations
+        popular_missing = reconcile_with_recommendations(
+            getattr(report, "popular_missing", []) or [],
+            report.recommendations,
+            reason="trimmed by the change budget",
+        )
+    except Exception:  # noqa: BLE001 — the audit must render regardless
+        popular_missing = list(getattr(report, "popular_missing", []) or [])
     # ``is_land``: a basic land is not put in a spell's place
     # (2026-12-28, see ``_apply_swaps_to_dck``); the refused pairs are in
     # the payload as ``basic_for_spell_refused``.
@@ -437,8 +449,11 @@ def _build_audit_payload(
         ),
         # Cards in 60%+ of this commander's decks that the deck lacks
         # (owner rule, 2026-12-29). Never filtered; additive key.
-        "popular_missing": list(
-            getattr(report, "popular_missing", []) or []
+        "popular_missing": popular_missing,
+        # Recommendations the owner's standing rules refused, from any
+        # source: {card, action, reason, source}. Additive key.
+        "skipped_for_rules": list(
+            getattr(report, "skipped_for_rules", []) or []
         ),
         **pricing_fields,
         "average_deck_preview": project_average_deck_preview(

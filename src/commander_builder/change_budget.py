@@ -271,12 +271,24 @@ def trim_recommendations(recommendations, max_adds: int, max_cuts: int):
     their original order (the recommenders emit rank-ordered lists, so
     "first N" is "top N"). Non-add/cut actions pass through untouched.
     Returns a NEW list; the input is not mutated.
+
+    POPULAR ADDS ARE EXTRA TO THE BUDGET (2027-01-01). An add flagged
+    ``evidence["popular"]`` is a card 60% or more of this commander's
+    decks run and this deck lacks; the owner's rule is that it is always
+    recommended. It is kept whatever its position and does not use one of
+    the ``max_adds`` slots, the same treatment the heuristic's own add
+    limit gives it. Before this, ``--mode polish`` on a deck missing five
+    manabase lands trimmed every popular add while the popular-cards list
+    still called them recommended.
     """
     kept: list = []
     adds_kept = cuts_kept = 0
     for rec in recommendations:
         action = getattr(rec, "action", None)
         if action == "add":
+            if (getattr(rec, "evidence", None) or {}).get("popular"):
+                kept.append(rec)
+                continue
             if adds_kept >= max_adds:
                 continue
             adds_kept += 1

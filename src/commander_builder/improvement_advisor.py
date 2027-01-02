@@ -62,6 +62,7 @@ from .edhrec_client import (
     fetch_average_deck,
     fetch_commander_page,
     fetch_tag_page,
+    partner_slug,
     tribe_tag_slug,
 )
 from .forge_runner import VENDOR_FORGE
@@ -228,9 +229,13 @@ from ._advisor_heuristic import (  # noqa: E402
 # manabase recommender. All re-exported here so external callers
 # don't see the move.
 from ._advisor_filters import (  # noqa: E402,F401
+    _dedupe_adds,
+    _filter_for_deck_rules,
     _filter_for_ownership,
     _filter_for_politics,
     _filter_for_saturation,
+    _flag_popular_adds,
+    _keep_pairs_aligned,
     _validate_card_names,
 )
 from ._advisor_manabase import _missing_manabase_recommendations  # noqa: E402,F401
@@ -373,6 +378,52 @@ DERIVED_TAG_PAGE_CAP = 4
 #: ``intent.FREE_TEXT_SLUG_CAP`` — the two bound the same list from either
 #: end so a longer free-text list can never cost more round-trips.
 FREE_TEXT_TAG_PAGE_CAP = 2
+
+
+def _page_has_cards(page: Optional[CommanderPage]) -> bool:
+    return page is not None and bool(
+        page.top_cards or page.high_synergy_cards or page.new_cards
+        or page.category_lists
+    )
+
+
+def _fetch_page_for_commanders(
+    commanders: list[str],
+) -> tuple[Optional[CommanderPage], str, str]:
+    """The EDHREC page this deck is judged against.
+
+    Returns ``(page, scope, slug_source)``. ``scope`` is ``"solo"`` for
+    one commander, ``"pair"`` when EDHREC's page for the commander PAIR
+    was used, and ``"solo (no EDHREC page for the pair)"`` when a
+    two-commander deck had to fall back to the first commander's own
+    page. ``slug_source`` is what to hand ``fetch_average_deck`` for the
+    same decks (the pair slug, or the first commander's name).
+
+    WHY (2027-01-01). A partner deck was always read against the FIRST
+    commander's solo page: every "Tana" deck with any partner. Its
+    popularity figures, adds and cuts were for a different population of
+    decks. EDHREC keeps a page per pair (``partner_slug``); both orders
+    are tried because the page exists under one of them only.
+
+    The returned page always carries the deck's first commander as
+    ``commander_name`` (``fetch_commander_page`` stores a slug there when
+    it is given one, and that name feeds the tribal shield, the card-score
+    context and the LLM request).
+    """
+    import dataclasses as _dc
+    primary = commanders[0]
+    if len(commanders) >= 2:
+        for order in (commanders[:2], commanders[1::-1]):
+            slug = partner_slug(order)
+            try:
+                page = fetch_commander_page(slug)
+            except Exception:  # noqa: BLE001 - fall through to the solo page
+                page = None
+            if _page_has_cards(page):
+                return _dc.replace(page, commander_name=primary), "pair", slug
+        return (fetch_commander_page(primary),
+                "solo (no EDHREC page for the pair)", primary)
+    return fetch_commander_page(primary), "solo", primary
 
 
 def advise(
@@ -593,7 +644,16 @@ def _advise_steps(
     try:
         commander_card = lookup_card(primary_commander)
         if commander_card:
-            ci = commander_card.get("color_identity") or []
+            ci = list(commander_card.get("color_identity") or [])
+            # A partner's colours count too (2027-01-01): read off the
+            # first commander alone, a two-colour pair was offered the
+            # lands of one colour.
+            for other in commanders[1:]:
+                try:
+                    other_card = lookup_card(other)
+                except Exception:  # noqa: BLE001
+                    other_card = None
+                ci.extend((other_card or {}).get("color_identity") or [])
             ci_set = {c.upper() for c in ci if isinstance(c, str)}
             tribe = detect_tribal_type(
                 commander_card.get("oracle_text", "") or "",
@@ -631,10 +691,25 @@ def _advise_steps(
     recs: list[SwapRecommendation]
     effective_source = source  # mutate on fallback
 
+    # What the deck HAS, for every "is this card missing?" question: the
+    # main cards and the command zone (2027-01-01: a partner at 74% on the
+    # other partner's page was reported missing and recommended).
+    deck_and_commanders = set(main_cards) | set(commanders)
+    edhrec_fetched = False
+    edhrec_scope = "solo"
+    average_deck_source = primary_commander
+    average_deck_fetched = False
+
     def _fetch_edhrec_lazy() -> Optional[CommanderPage]:
-        nonlocal edhrec_page
-        if edhrec_page is None:
-            edhrec_page = fetch_commander_page(primary_commander)
+        # ``edhrec_fetched`` rather than ``edhrec_page is None``: None is
+        # also the answer "EDHREC has no page", and that answer used to
+        # be asked for again at every later call.
+        nonlocal edhrec_page, edhrec_fetched, edhrec_scope
+        nonlocal average_deck_source
+        if not edhrec_fetched:
+            edhrec_fetched = True
+            edhrec_page, edhrec_scope, average_deck_source = (
+                _fetch_page_for_commanders(commanders))
         return edhrec_page
 
     def _fetch_tag_pages_lazy() -> list[CommanderPage]:
@@ -751,11 +826,12 @@ def _advise_steps(
         released or very obscure commanders). The heuristic
         gracefully degrades to the commander-page data only.
         """
-        nonlocal average_deck
-        if average_deck is None:
+        nonlocal average_deck, average_deck_fetched
+        if not average_deck_fetched:
+            average_deck_fetched = True
             try:
                 average_deck = fetch_average_deck(
-                    primary_commander, bracket=bracket,
+                    average_deck_source, bracket=bracket,
                 )
             except Exception:  # noqa: BLE001
                 average_deck = None
@@ -783,6 +859,16 @@ def _advise_steps(
                 trending_names = set()
         return trending_names
 
+    def _heuristic_recs() -> list[SwapRecommendation]:
+        return _heuristic_swap_recommendations(
+            main_cards, _fetch_edhrec_lazy(), diagnosis=diagnosis,
+            average_deck=_fetch_avg_deck_lazy(),
+            tag_pages=_fetch_tag_pages_lazy(),
+            trending=_fetch_trending_lazy(),
+            deck_text=deck_text,
+            commander_names=commanders,
+        )
+
     if source == "bracket_peers":
         peer_recs, ref_count = _bracket_peers_recommendations(
             commander_name=primary_commander,
@@ -793,20 +879,19 @@ def _advise_steps(
         if peer_recs:
             recs = peer_recs
         else:
+            # Say which of the two happened: nothing was found, or decks
+            # were found and could not carry a recommendation.
+            if ref_count:
+                why = (f"{ref_count} usable bracket-peer reference "
+                       f"deck(s) gave no recommendations")
+            else:
+                why = "no bracket-peer references found"
             fallback_reason = (
-                f"no bracket-peer references found for "
-                f"{primary_commander!r} at B{bracket} - "
+                f"{why} for {primary_commander!r} at B{bracket} - "
                 f"falling back to EDHREC heuristic"
             )
             print(f"  WARN: {fallback_reason}.", flush=True)
-            page = _fetch_edhrec_lazy()
-            recs = _heuristic_swap_recommendations(
-                main_cards, page, diagnosis=diagnosis,
-                average_deck=_fetch_avg_deck_lazy(),
-                tag_pages=_fetch_tag_pages_lazy(),
-                trending=_fetch_trending_lazy(),
-                deck_text=deck_text,
-            )
+            recs = _heuristic_recs()
             effective_source = "heuristic"
     elif source == "claude":
         page = _fetch_edhrec_lazy()
@@ -829,6 +914,10 @@ def _advise_steps(
                 # Only read by opt-in extra signals (goldfish); see
                 # _advisor_claude._optional_signals.
                 deck_text=deck_text,
+                # The deck's own commander: the request no longer needs an
+                # EDHREC page to name it (an unknown commander crashed
+                # here before the model was ever called).
+                commander_name=primary_commander,
             )
             if peer_summary:
                 bracket_peer_ref_count = int(
@@ -838,13 +927,7 @@ def _advise_steps(
             fallback_reason = f"claude advisor unavailable: {exc}"
             print(f"  WARN: {fallback_reason}; falling back to heuristic.",
                   flush=True)
-            recs = _heuristic_swap_recommendations(
-                main_cards, page, diagnosis=diagnosis,
-                average_deck=_fetch_avg_deck_lazy(),
-                tag_pages=_fetch_tag_pages_lazy(),
-                trending=_fetch_trending_lazy(),
-                deck_text=deck_text,
-            )
+            recs = _heuristic_recs()
             effective_source = "heuristic"
         except Exception as exc:  # noqa: BLE001
             fallback_reason = (
@@ -852,35 +935,31 @@ def _advise_steps(
             )
             print(f"  WARN: {fallback_reason}; falling back to heuristic.",
                   flush=True)
-            recs = _heuristic_swap_recommendations(
-                main_cards, page, diagnosis=diagnosis,
-                average_deck=_fetch_avg_deck_lazy(),
-                tag_pages=_fetch_tag_pages_lazy(),
-                trending=_fetch_trending_lazy(),
-                deck_text=deck_text,
-            )
+            recs = _heuristic_recs()
             effective_source = "heuristic"
     else:
-        page = _fetch_edhrec_lazy()
-        recs = _heuristic_swap_recommendations(
-            main_cards, page,
-            diagnosis=diagnosis,
-            average_deck=_fetch_avg_deck_lazy(),
-            tag_pages=_fetch_tag_pages_lazy(),
-            trending=_fetch_trending_lazy(),
-            deck_text=deck_text,
-        )
+        recs = _heuristic_recs()
 
     # Owner rule (2026-12-29): every card in 60%+ of this commander's
     # decks that the deck lacks IS recommended, whichever source built
-    # the list above. Placed first; the later ownership and colour
-    # filters still apply to them.
+    # the list above.
+    #
+    # PLACEMENT (2027-01-01). For the heuristic and bracket-peers sources
+    # the backstop adds go first, as the heuristic's own popular adds do.
+    # For the LLM source they go AFTER the model's adds: its reply pairs
+    # add *i* with cut *i*, the apply step pairs by position, and adds
+    # placed in front took the model's cuts for themselves (its own adds
+    # were then dropped for balance). They are recommended either way.
     try:
         from .popular_missing import popular_add_recommendations
-        recs = popular_add_recommendations(
-            main_cards, _fetch_edhrec_lazy(),
+        backstop = popular_add_recommendations(
+            deck_and_commanders, _fetch_edhrec_lazy(),
             existing_adds=[r.card for r in recs if r.action == "add"],
-        ) + list(recs)
+        )
+        if effective_source == "claude":
+            recs = list(recs) + backstop
+        else:
+            recs = backstop + list(recs)
     except Exception as exc:  # noqa: BLE001 - never fail the audit on this
         print(f"WARN: popular-card adds skipped "
               f"({type(exc).__name__}: {exc}).", flush=True)
@@ -948,18 +1027,35 @@ def _advise_steps(
     # to appear), and (b) its source tag (``manabase_essentials``)
     # is more specific than a generic peer reference for the UI's
     # source-badge rendering.
-    seen_lc: set[str] = set()
-    deduped: list[SwapRecommendation] = []
-    for rec in list(manabase_recs) + list(recs) + list(lift_recs):
-        # Only de-dup add candidates — cuts are user-deck cards
-        # already present and naturally singleton.
-        if rec.action == "add":
-            key = rec.card.lower()
-            if key in seen_lc:
-                continue
-            seen_lc.add(key)
-        deduped.append(rec)
-    recs = deduped
+    #
+    # The LLM source's own recommendations go FIRST for that source: a
+    # collision then keeps the model's copy (with its pairing), and the
+    # manabase lands no longer stand in front of the model's adds and
+    # take its cuts (see ``_keep_pairs_aligned``). Keys are
+    # ``collection.match_key``, so ``A // B`` and ``A`` are one card.
+    if effective_source == "claude":
+        combined = list(recs) + list(manabase_recs) + list(lift_recs)
+    else:
+        combined = list(manabase_recs) + list(recs) + list(lift_recs)
+    recs = _dedupe_adds(combined)
+
+    # 60% RULE, STEP 1: flag every popular add BEFORE any filter runs
+    # (see ``_flag_popular_adds``). From here on the only filters allowed
+    # to drop a flagged add are owned-only mode and colour identity.
+    try:
+        from .popular_missing import popular_keys as _popular_keys
+        _flag_popular_adds(
+            recs, _popular_keys(deck_and_commanders, _fetch_edhrec_lazy()))
+    except Exception as exc:  # noqa: BLE001 - never fail the audit on this
+        print(f"WARN: popular-card flagging skipped "
+              f"({type(exc).__name__}: {exc}).", flush=True)
+
+    # Owner's standing rules, enforced in code on every source (the LLM's
+    # reply included): Sol Ring / lands / universal staples / Protect=
+    # cards are never cut, a cut must be in the deck, an add must not be
+    # (nor be a commander), and no card is both added and cut.
+    recs, skipped_for_rules = _filter_for_deck_rules(
+        recs, main_cards, commanders, deck_text)
 
     # Ownership filter (ManaFoundry parity). Runs FIRST among the
     # post-processing filters, on the deduped combined list, so that
@@ -1027,7 +1123,10 @@ def _advise_steps(
         # ``_parse_commander_names_from_dck`` is imported at module
         # top (line 67); reuse it rather than shadowing.
         commander_names = _parse_commander_names_from_dck(deck_path)
-        commander_resolved = bool(commander_names) and any(
+        # ALL commanders must resolve (2027-01-01, was ``any``): with one
+        # partner unresolved the identity is only the other partner's
+        # colours, and the filter stripped every add in the missing one.
+        commander_resolved = bool(commander_names) and all(
             _safe_ci_lookup(name) for name in commander_names
         )
         deck_ci = (
@@ -1036,14 +1135,22 @@ def _advise_steps(
         )
     except Exception:  # noqa: BLE001 -- defensive; better to skip filter
         deck_ci = None  # than crash the audit on a Scryfall blip.
+    skipped_for_colour: list[str] = []
     if deck_ci is not None:
         add_names = [r.card for r in recs if r.action == "add"]
         kept_adds, _dropped_ci = enforce_color_identity(add_names, deck_ci)
         kept_set = {n.lower() for n in kept_adds}
+        # Kept for the popular-cards list: an off-colour popular card is
+        # listed with this as its reason.
+        skipped_for_colour = [n for n in add_names if n.lower() not in kept_set]
         recs = [
             r for r in recs
             if r.action != "add" or r.card.lower() in kept_set
         ]
+
+    # Every filter has run. Put the LLM's surviving pairs back in line
+    # (no-op for the other sources).
+    recs = _keep_pairs_aligned(recs)
 
     _validate_card_names(recs)
 
@@ -1092,11 +1199,13 @@ def _advise_steps(
     try:
         popular_missing = explain_passed_over(
             find_popular_missing(
-                main_cards, _fetch_edhrec_lazy(),
+                deck_and_commanders, _fetch_edhrec_lazy(),
                 recommended_adds=[r.card for r in recs if r.action == "add"],
             ),
             skipped_for_saturation=skipped_for_saturation,
             skipped_for_ownership=skipped_for_ownership,
+            skipped_for_colour=skipped_for_colour,
+            skipped_for_rules=skipped_for_rules,
         )
     except Exception as exc:  # noqa: BLE001 - disclosure, not a gate
         print(f"WARN: popular-cards check skipped "
@@ -1117,6 +1226,8 @@ def _advise_steps(
         skipped_for_saturation=skipped_for_saturation,
         skipped_for_politics=skipped_for_politics,
         skipped_for_ownership=skipped_for_ownership,
+        skipped_for_rules=skipped_for_rules,
+        edhrec_page_scope=edhrec_scope if edhrec_fetched else None,
         bracket_peer_ref_count=bracket_peer_ref_count,
         average_deck=average_deck,
         edhrec_categories=edhrec_categories,
@@ -1253,7 +1364,22 @@ def _format_report_text(
     lines.append(f"Recommended cuts ({len(cuts)}):")
     for r in cuts:
         lines.append(f"  - {r.card}  ({r.reason})")
-    return "\n".join(lines)
+    # Recommendations the owner's standing rules refused (any source).
+    # Printed so a shorter list reads as checked, not as missing advice.
+    skipped_rules = getattr(report, "skipped_for_rules", []) or []
+    if skipped_rules:
+        lines.append("")
+        lines.append(
+            f"Refused by the deck rules ({len(skipped_rules)}):")
+        for entry in skipped_rules:
+            lines.append(
+                f"  x {entry.get('action', '?')} {entry.get('card', '?')}"
+                f"  ({entry.get('reason', '')})"
+            )
+    # One place guarantees the whole report is plain ASCII, whatever a
+    # model or a card name put into it (owner rule).
+    from ._llm_json import ascii_fold
+    return ascii_fold("\n".join(lines))
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -1377,7 +1503,16 @@ def main(argv: Optional[list[str]] = None) -> int:
             )
         else:
             advise_kwargs["owned_only"] = True
-    report = advise(Path(args.user), args.bracket, **advise_kwargs)
+    # The deck file, resolved ONCE (2027-01-01). ``--user`` is documented
+    # as a bare filename under commander/; three later reads used it
+    # unresolved, raised FileNotFoundError into their fail-quiet excepts,
+    # and the report lost its "Estimated bracket" and "Health grade"
+    # lines while ``--mode auto`` always fell back to polish.
+    deck_file = Path(args.user)
+    if not deck_file.is_absolute():
+        deck_file = DECK_DIR / deck_file
+    report = advise(deck_file, args.bracket, deck_dir=DECK_DIR,
+                    match_dir=MATCH_DIR, **advise_kwargs)
     # Whole-deck verdict + change budget (FP-015 bubble slice). Only
     # runs when the card-score flag is on; fail-quiet — any error
     # (network, cache, parsing) leaves the report exactly as advise()
@@ -1386,9 +1521,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if _card_score_on():
         try:
             from . import bubble_analysis as _bubble
-            _verdict_deck = Path(args.user)
-            if not _verdict_deck.is_absolute():
-                _verdict_deck = DECK_DIR / _verdict_deck
+            _verdict_deck = deck_file
             _corpus = None
             if report.commander_names:
                 _corpus = _bubble.build_reference_corpus(
@@ -1416,9 +1549,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     bracket_estimate = None
     try:
         from .bracket_estimator import derive_signals, estimate_bracket
-        _deck_text = dck_utils.read_deck_text(Path(args.user))
+        _deck_text = dck_utils.read_deck_text(deck_file)
         _avg_cmc, _archetype = derive_signals(
-            _deck_text, deck_path=Path(args.user),
+            _deck_text, deck_path=deck_file,
         )
         bracket_estimate = estimate_bracket(
             _deck_text,
@@ -1436,7 +1569,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         from .deck_health import compute_health_grade
         health_grade = compute_health_grade(
-            dck_utils.read_deck_text(Path(args.user)),
+            dck_utils.read_deck_text(deck_file),
         )
     except Exception:  # noqa: BLE001 — advice must print regardless
         health_grade = None
@@ -1471,6 +1604,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         report.recommendations = trim_recommendations(
             report.recommendations, _max_adds, _max_cuts,
         )
+    # Every trim above is done: read the popular-cards list against the
+    # FINAL recommendations, so the text and the manifest can never call
+    # a trimmed card recommended.
+    report.popular_missing = report.popular_missing_now()
     text = _format_report_text(
         report,
         bracket_estimate=bracket_estimate,
@@ -1517,9 +1654,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.show_lift:
         try:
             from .lift_analysis import format_lift_report
-            _lift_deck = Path(args.user)
-            if not _lift_deck.is_absolute():
-                _lift_deck = DECK_DIR / _lift_deck
+            _lift_deck = deck_file
             lift_text = format_lift_report(
                 _lift_deck, DECK_DIR, bracket=args.bracket,
             )
