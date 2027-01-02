@@ -9143,3 +9143,47 @@ def test_dashboard_explicit_bracket_wins_over_the_filename_tag(
         resp = client.get(f"{route}?deck={_TAGGED}{query}")
         assert resp.status_code == 200, resp.get_json()
         assert resp.get_json()["stat_tiles"]["bracket"] == expected
+
+
+# ---------------------------------------------------------------------------
+# "Refused by the deck rules" reaches the page (owner decision 2027-01-01)
+# ---------------------------------------------------------------------------
+
+def test_audit_payload_carries_the_refused_by_rules_entries(
+    client, monkeypatch,
+):
+    from types import SimpleNamespace
+    refused = [
+        {"card": "Sol Ring", "action": "cut",
+         "reason": "Sol Ring is never cut", "source": "heuristic"},
+        {"card": "Forest", "action": "cut",
+         "reason": "a land is never cut by the advisor", "source": "claude"},
+    ]
+
+    def fake_advise(deck_path, bracket, **kwargs):
+        return SimpleNamespace(
+            recommendations=[],
+            diagnosis=SimpleNamespace(pattern_summary="", weakness_signals=[]),
+            source="heuristic", fallback_reason=None,
+            skipped_for_rules=list(refused),
+        )
+    monkeypatch.setattr(
+        "commander_builder.improvement_advisor.advise", fake_advise,
+    )
+    body = client.get("/api/audit?deck=Alpha&bracket=3").get_json()
+    assert body["skipped_for_rules"] == refused
+
+
+def test_page_script_renders_the_refused_by_rules_section():
+    """The audit panel lists ``skipped_for_rules`` under the same heading
+    the text report prints, beside the other skip notes."""
+    js = (Path(__file__).resolve().parents[1] / "src" / "commander_builder"
+          / "web" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function renderSkippedForRules(" in js
+    assert "renderSkippedForRules(body.skipped_for_rules)" in js
+    assert "Refused by the deck rules (" in js
+    assert '"data-audit-note": "skipped-rules"' in js
+    # Rendered after the ownership note and before the Mode disclosure.
+    assert (js.index('"data-audit-note": "skipped-ownership"')
+            < js.index("renderSkippedForRules(body.skipped_for_rules)")
+            < js.index('"data-audit-note": "curation-mode"'))

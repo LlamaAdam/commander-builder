@@ -181,7 +181,7 @@
         results.innerHTML = '<p class="muted">Enter a card name to search.</p>';
         return;
       }
-      results.innerHTML = '<p class="muted" aria-live="polite">Loading…</p>';
+      results.innerHTML = '<p class="muted" aria-live="polite">Loading...</p>';
       try {
         const data = await navFetch("/api/library?card=" + encodeURIComponent(card));
         renderLibraryResults(results, data);
@@ -304,7 +304,7 @@
     if (gcBtn) {
       gcBtn.addEventListener("click", async () => {
         const results = $id("rules-results");
-        results.innerHTML = '<p class="muted" aria-live="polite">Loading…</p>';
+        results.innerHTML = '<p class="muted" aria-live="polite">Loading...</p>';
         try {
           const data = await navFetch("/api/rules/game_changers");
           renderGameChangers(results, data);

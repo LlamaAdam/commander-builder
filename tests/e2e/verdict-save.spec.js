@@ -65,7 +65,7 @@ test("the Neutral default is justified with a p-value hint", async ({
   const text = await hint.innerText();
   expect(text).toContain("Suggested: neutral");
   expect(text).toContain("p=1.000");
-  expect(text).toContain("α=0.05");
+  expect(text).toContain("alpha=0.05");
   expect(text).toContain("41 decisive games");
 });
 

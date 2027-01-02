@@ -113,7 +113,7 @@ function _setHealthBadge(text, title) {
 async function loadHealth() {
   try {
     const h = await fetchJSON("/api/health");
-    let txt = `${h.status} · ${countNoun(h.deck_count, "deck")}`;
+    let txt = `${h.status} - ${countNoun(h.deck_count, "deck")}`;
     // Append Forge jar version + age. Best-effort — never block the
     // health badge if the version probe fails.
     let forgeIsStale = false;
@@ -123,13 +123,13 @@ async function loadHealth() {
         const age = (fv.age_days != null)
           ? `${fv.age_days}d`
           : "age unknown";
-        txt += ` · Forge ${fv.version} (${age})`;
+        txt += ` - Forge ${fv.version} (${age})`;
         if (fv.is_stale) {
-          txt += " ⚠";
+          txt += " !";
           forgeIsStale = true;
         }
       } else if (fv) {
-        txt += ` · no Forge jar found ⚠`;
+        txt += ` - no Forge jar found !`;
         forgeIsStale = true;
       }
     } catch (_e) { /* ignore */ }
@@ -137,9 +137,9 @@ async function loadHealth() {
     try {
       const c = await fetchJSON("/api/correlation_summary");
       if (c && c.rows > 0) {
-        txt += ` · forge_py ${(c.agreement_rate * 100).toFixed(0)}% agree (${c.rows})`;
+        txt += ` - forge_py ${(c.agreement_rate * 100).toFixed(0)}% agree (${c.rows})`;
       } else if (c && c.enabled) {
-        txt += ` · correlation: collecting`;
+        txt += ` - correlation: collecting`;
       }
     } catch (_e) { /* ignore */ }
     _setHealthBadge(txt, forgeIsStale
@@ -1739,7 +1739,7 @@ function renderSaveIterationBlock(body, rec) {
     const pTxt = suggestion.p_value == null
       ? ""
       : ` (exact two-sided p=${Number(suggestion.p_value).toFixed(3)}, `
-        + `α=${suggestion.alpha})`;
+        + `alpha=${suggestion.alpha})`;
     hint.textContent =
       `Suggested: ${suggestion.verdict}${pTxt} - `
       + `${suggestion.basis || ""} You can override it.`;
@@ -2152,7 +2152,7 @@ async function openCardReference(name) {
     }));
     const info = el("div", { style: "flex: 1 1 auto; min-width: 260px;" });
     info.appendChild(el("h2", { style: "margin: 0 0 2px;" }, c.name || name));
-    const sub = [c.mana_cost, c.type_line].filter(Boolean).join("  •  ");
+    const sub = [c.mana_cost, c.type_line].filter(Boolean).join("  -  ");
     if (sub) info.appendChild(el("div", { class: "muted", style: "margin-bottom: 8px;" }, sub));
     if (c.oracle_text) {
       info.appendChild(el("div", {
@@ -2253,7 +2253,7 @@ function _perCardSourceBadge(source) {
 }
 
 const _CLAUDE_MODEL_OPTIONS = [
-  { value: "claude-haiku-4-5", label: "Haiku 4.5 (cheap, ~3-5× less than Sonnet)" },
+  { value: "claude-haiku-4-5", label: "Haiku 4.5 (cheap, ~3-5x less than Sonnet)" },
   { value: "claude-sonnet-4-5", label: "Sonnet 4.5 (default, balanced)" },
   { value: "claude-opus-4-5", label: "Opus 4.5 (deepest reasoning, $$$)" },
 ];
@@ -2697,7 +2697,7 @@ function renderAuditBackendRow(body) {
   const keyBtn = el("button",
     { class: "advise-btn", style: "padding: 4px 10px; font-size: 12px;",
       title: "Set or replace your Anthropic API key in Settings." },
-    "Set API key…",
+    "Set API key...",
   );
   keyBtn.addEventListener("click", () => {
     const settingsBtn = document.getElementById("btn-settings");
@@ -2709,7 +2709,7 @@ function renderAuditBackendRow(body) {
     .then((r) => r.json())
     .then((cfg) => {
       if (cfg && cfg.anthropic_api_key_set) {
-        keyBtn.textContent = "API key ✓ (Settings)";
+        keyBtn.textContent = "API key OK (Settings)";
       }
     })
     .catch(() => { /* leave default label */ });
@@ -2759,12 +2759,35 @@ function renderDeckVerdict(ds, bubbles) {
         meta.push(`${Math.round(b.support * 100)}% of top decks`);
       ul.appendChild(el("li", {}, text, el(
         "span", { class: "muted", style: "margin-left: 6px; font-size: 12px;" },
-        meta.length ? `(${meta.join(" \u00b7 ")})` : "",
+        meta.length ? `(${meta.join(" - ")})` : "",
       )));
     }
     wrap.appendChild(ul);
   }
   return wrap;
+}
+
+// The "Refused by the deck rules" note of an audit payload, or null
+// when nothing was refused. ``entries`` is ``skipped_for_rules``:
+// [{card, action, reason, source}]. Plain ASCII, one line per entry,
+// same wording as the text report ("x <action> <card> (<reason>)").
+function renderSkippedForRules(entries) {
+  const list = Array.isArray(entries) ? entries.filter((e) => e && e.card) : [];
+  if (list.length === 0) return null;
+  const block = el(
+    "div",
+    { class: "muted", style: "font-size: 12px; margin-top: 4px;",
+      "data-audit-note": "skipped-rules" },
+  );
+  block.appendChild(el("p", { style: "margin: 0;" },
+    `Refused by the deck rules (${list.length}):`));
+  const ul = el("ul", { style: "margin: 2px 0 0; padding-left: 18px;" });
+  for (const e of list) {
+    const reason = e.reason ? ` (${e.reason})` : "";
+    ul.appendChild(el("li", {}, `x ${e.action || "?"} ${e.card}${reason}`));
+  }
+  block.appendChild(ul);
+  return block;
 }
 
 function renderAuditResult(container, body) {
@@ -2931,7 +2954,7 @@ function renderAuditResult(container, body) {
   if (body.unknown_card_count && body.unknown_card_count > 0) {
     container.appendChild(el(
       "p", { class: "pill bad", style: "display: inline-block;" },
-      `⚠ ${body.unknown_card_count} card name`
+      `! ${body.unknown_card_count} card name`
       + (body.unknown_card_count === 1 ? "" : "s")
       + ` not in Scryfall - likely Claude hallucination`,
     ));
@@ -2992,6 +3015,13 @@ function renderAuditResult(container, body) {
       .join("\n");
     container.appendChild(block);
   }
+
+  // Refused by the deck rules: recommendations the owner's standing
+  // rules turned down (a cut of Sol Ring, a land or a protected card, an
+  // add the deck already holds, ...). The text report prints the same
+  // section; listed here in full so a shorter list reads as checked.
+  const refused = renderSkippedForRules(body.skipped_for_rules);
+  if (refused) container.appendChild(refused);
 
   // Change-budget disclosure: the server capped the add/cut lists to
   // the Mode in effect. Without this line a capped list looks complete.
@@ -3264,7 +3294,7 @@ function renderAuditResult(container, body) {
             style: "margin-left: 6px; font-size: 11px;",
             title: "Not found in Scryfall - likely a hallucinated card name",
           },
-          "⚠ not in Scryfall",
+          "! not in Scryfall",
         ));
       }
       // Ownership pill — only on an EXPLICIT owned === false (the
@@ -3448,7 +3478,7 @@ function renderAuditResult(container, body) {
             style: "margin-left: 6px; font-size: 11px;",
             title: "Not found in Scryfall - likely a hallucinated card name",
           },
-          "⚠ not in Scryfall",
+          "! not in Scryfall",
         ));
       }
       // Cutting a salty card is good news — surface the score
@@ -3517,8 +3547,8 @@ function renderVersionCompare(iterations) {
 
   const label = (it) => {
     const ver = it.audit_version || `#${it.id}`;
-    const verdict = it.verdict ? ` · ${it.verdict}` : "";
-    const flag = it.milestone ? " ★" : "";
+    const verdict = it.verdict ? ` - ${it.verdict}` : "";
+    const flag = it.milestone ? " *" : "";
     return `${ver}${flag} - ${it.deck_name || ("#" + it.id)}${verdict}`;
   };
   const mkSelect = (selectedIdx, name) => {
@@ -3567,7 +3597,7 @@ function renderVersionCompare(iterations) {
     }
     const ul = el("ul", { class: "diff-card-list", style: "margin: 0; padding-left: 16px; font-size: 12px;" });
     for (const c of cards) {
-      const qty = c.qty && c.qty > 1 ? `${c.qty}× ` : "";
+      const qty = c.qty && c.qty > 1 ? `${c.qty}x ` : "";
       ul.appendChild(el("li", {}, `${qty}${c.name}`));
     }
     box.appendChild(ul);
@@ -3592,7 +3622,7 @@ function renderVersionCompare(iterations) {
       const d = data.diff;
       result.appendChild(el("p", {
         class: "muted", style: "font-size: 12px; margin: 0 0 6px;",
-      }, `${d.from_total} cards -> ${d.to_total} cards · ${d.unchanged} unchanged`));
+      }, `${d.from_total} cards -> ${d.to_total} cards - ${d.unchanged} unchanged`));
       const cols = el("div", { style: "display: flex; gap: 16px;" });
       cols.appendChild(cardList("Added", d.added, "added"));
       cols.appendChild(cardList("Removed", d.removed, "removed"));
@@ -4090,7 +4120,7 @@ async function loadPricingSparkline(deckId, dashContainer) {
     const last = prices[prices.length - 1];
     const delta = last - first;
     const deltaPct = first > 0 ? (delta / first) * 100 : 0;
-    const trend = delta >= 0 ? "▲" : "▼";
+    const trend = delta >= 0 ? "up" : "down";
     const label = el(
       "p", { class: "muted", style: "font-size: 12px; margin: 4px 0;" },
       `Cost: $${first.toFixed(2)} -> $${last.toFixed(2)} `
@@ -4239,10 +4269,10 @@ function legalityBanner(legality, data) {
   // Legality pill.
   if (legality.all_legal) {
     wrap.appendChild(el("span", { class: "pill good" },
-      "✓ All cards legal in Commander"));
+      "OK All cards legal in Commander"));
   } else if (legality.n_illegal > 0) {
     wrap.appendChild(el("span", { class: "pill bad" },
-      `✗ ${legality.n_illegal} illegal card${legality.n_illegal === 1 ? "" : "s"}`));
+      `x ${legality.n_illegal} illegal card${legality.n_illegal === 1 ? "" : "s"}`));
   } else {
     // Nothing is known to be banned, but some cards have no legality
     // data in the local card cache. That is "not verified", not illegal:
@@ -4469,11 +4499,11 @@ function bracketTile(t, estimate) {
     } else if (level === "low_signal") {
       text = `Estimated bracket: unavailable/low-signal: ${estimate.estimate}? - insufficient signal (declared ${declared})`;
     } else if (level === "mismatch") {
-      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} ⚠ mismatch`;
+      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} ! mismatch`;
     } else if (level === "check") {
       text = `Estimated bracket: ${estimate.estimate} - declared ${declared} (check)`;
     } else {
-      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} ✓`;
+      text = `Estimated bracket: ${estimate.estimate} - declared ${declared} OK`;
     }
     const style = level === "mismatch"
       ? "color: var(--warn, #d4a017); font-weight: 600;"
@@ -4998,7 +5028,7 @@ async function importMoxfield() {
     status.textContent = "Enter a Moxfield or Archidekt deck URL (or a Moxfield id).";
     return;
   }
-  status.textContent = /archidekt\.com/i.test(url) ? "Fetching from Archidekt…" : "Fetching from Moxfield…";
+  status.textContent = /archidekt\.com/i.test(url) ? "Fetching from Archidekt..." : "Fetching from Moxfield...";
   try {
     const resp = await fetch("/api/import_deck", {
       method: "POST",
@@ -5110,7 +5140,7 @@ function renderBulkResult(container, body) {
       if (e.path) {
         // Success row: deck filename
         const fname = e.path.split(/[\\/]/).pop();
-        li.appendChild(el("span", {}, `✓ ${fname}`));
+        li.appendChild(el("span", {}, `OK ${fname}`));
         if (e.refreshed) {
           // Re-imported over a deck that was already here; the server
           // kept the previous file.
@@ -5138,7 +5168,7 @@ function renderBulkResult(container, body) {
         li.appendChild(el(
           "span",
           { class: "pill bad", style: "display: inline-block;" },
-          `✗ ${e.url}`,
+          `x ${e.url}`,
         ));
         li.appendChild(el(
           "div",
@@ -5195,7 +5225,7 @@ async function createPasteDeck() {
     status.textContent = "Paste a deck list first.";
     return;
   }
-  status.textContent = "Saving…";
+  status.textContent = "Saving...";
   try {
     const resp = await fetch("/api/import_deck", {
       method: "POST",
@@ -5251,7 +5281,7 @@ async function buildFromScratch() {
     return;
   }
   status.textContent =
-    `Building ${commander}${partner ? " + " + partner : ""} (B${bracket})… seeding from EDHREC.`;
+    `Building ${commander}${partner ? " + " + partner : ""} (B${bracket})... seeding from EDHREC.`;
   btn.disabled = true;
   try {
     const postBuild = (overwrite) => fetch("/api/build_deck", {
@@ -5343,7 +5373,7 @@ function renderBuildSummary(container, result) {
   const facts = [];
   facts.push(`Source: ${s.source || "?"}`);
   facts.push(
-    `Colors: ${s.colors || "colorless"} · ${s.nonland_count} nonland / ${s.land_count} land`,
+    `Colors: ${s.colors || "colorless"} - ${s.nonland_count} nonland / ${s.land_count} land`,
   );
   // Manabase per-color coverage (have/target sources) — the FP-014.2 signal.
   const cov = mb.coverage || {};
@@ -5441,12 +5471,12 @@ function priceTile(t, savings, deferred) {
   const partial = !!t.price_partial;
   const sub = t.n_priced_cards != null
     ? `${t.n_priced_cards} priced non-land cards`
-      + (partial ? ` · ${t.n_unpriced_cards} unpriced (partial)` : "")
+      + (partial ? ` - ${t.n_unpriced_cards} unpriced (partial)` : "")
     : null;
   const tl = tile(
     "Est. price",
     t.est_price_usd != null
-      ? `${partial ? "≥ " : ""}$${t.est_price_usd.toFixed(2)}`
+      ? `${partial ? ">= " : ""}$${t.est_price_usd.toFixed(2)}`
       : "-",
     sub,
   );
@@ -5461,7 +5491,7 @@ function priceTile(t, savings, deferred) {
   }
   const slot = el("div", { id: "dash-section-pricing" });
   tl.appendChild(slot);
-  if (deferred) renderSectionSkeleton(slot, "Checking cheaper printings…");
+  if (deferred) renderSectionSkeleton(slot, "Checking cheaper printings...");
   else renderPricingSavings(slot, savings);
   return tl;
 }
@@ -5490,7 +5520,7 @@ function renderPricingSavings(slot, savings) {
     // "Card: $9.50 (2xm) → $2.10 (mm2 #43) — save $7.40". Set codes +
     // collector number are exactly what the user types into a store
     // search to find the cheap printing, so they earn their space.
-    const qty = s.qty > 1 ? ` ×${s.qty}` : "";
+    const qty = s.qty > 1 ? ` x${s.qty}` : "";
     ul.appendChild(el(
       "li", { style: "margin-bottom: 3px;" },
       `${s.card}${qty}: `
@@ -5596,7 +5626,7 @@ function curveBars(curve, avgCmc) {
     ? avgCmc.toFixed(2) : "-";
   wrap.appendChild(el(
     "p", { class: "muted" },
-    `Avg nonland CMC: ${avg}  ·  Total: ${countNoun(total, "nonland card")}`,
+    `Avg nonland CMC: ${avg}  -  Total: ${countNoun(total, "nonland card")}`,
   ));
   return wrap;
 }

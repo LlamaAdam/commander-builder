@@ -124,7 +124,7 @@ function slug(s) {
 function short(s, n = 220) {
   // eslint-disable-next-line no-control-regex
   const t = String(s == null ? "" : s).replace(/\x1b\[[0-9;]*m/g, "").replace(/\s+/g, " ").trim();
-  return t.length > n ? `${t.slice(0, n)}…` : t;
+  return t.length > n ? `${t.slice(0, n)}...` : t;
 }
 
 function sleep(ms) {
@@ -160,11 +160,11 @@ function writeChecklist() {
   lines.push(`Generated ${payload.generated} against ${payload.base_url || "(fixture server)"}` +
     `${OFFLINE ? " - OFFLINE (network/Forge rows skipped)" : ""}.`);
   lines.push("");
-  lines.push(`Deck A: \`${decks.A || "(not created)"}\` · Deck B: \`${decks.B || "(not created)"}\` (${decks.bSource})` +
-    (decks.build ? ` · built: \`${decks.build}\`` : ""));
+  lines.push(`Deck A: \`${decks.A || "(not created)"}\` - Deck B: \`${decks.B || "(not created)"}\` (${decks.bSource})` +
+    (decks.build ? ` - built: \`${decks.build}\`` : ""));
   lines.push("");
-  lines.push("Status key: PASS = worked as asserted · FAIL = broken or assertion missed · " +
-    "SOFT = third-party / environment outage recorded, not a product failure · SKIP = not attempted (offline or not exposed).");
+  lines.push("Status key: PASS = worked as asserted - FAIL = broken or assertion missed - " +
+    "SOFT = third-party / environment outage recorded, not a product failure - SKIP = not attempted (offline or not exposed).");
   for (const g of groups) {
     const sub = rows.filter((r) => r.deck === g);
     if (!sub.length) continue;
@@ -180,7 +180,7 @@ function writeChecklist() {
     });
   }
   lines.push("");
-  lines.push(`**Totals:** ${rows.length} rows - PASS ${totals.PASS} · FAIL ${totals.FAIL} · SOFT ${totals.SOFT} · SKIP ${totals.SKIP}`);
+  lines.push(`**Totals:** ${rows.length} rows - PASS ${totals.PASS} - FAIL ${totals.FAIL} - SOFT ${totals.SOFT} - SKIP ${totals.SKIP}`);
   lines.push("");
   fs.writeFileSync(path.join(RESULTS, "CHECKLIST.md"), `${lines.join("\n")}\n`);
 }

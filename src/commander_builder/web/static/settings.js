@@ -40,7 +40,7 @@
     $("settings-api-key").value = ""; // never prefill a secret
     var keyState = $("settings-key-state");
     if (cfg.anthropic_api_key_set) {
-      keyState.textContent = "(set · " + (cfg.anthropic_api_key_hint || "…") + ")";
+      keyState.textContent = "(set - " + (cfg.anthropic_api_key_hint || "...") + ")";
     } else {
       keyState.textContent = "(not set)";
     }

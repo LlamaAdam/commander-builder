@@ -176,7 +176,7 @@ function renderIterationGraph(data) {
     ];
     if (e.price_delta_usd != null) {
       const sign = e.price_delta_usd >= 0 ? "+" : "";
-      labelParts.push(`Δ ${sign}$${Number(e.price_delta_usd).toFixed(0)}`);
+      labelParts.push(`delta ${sign}$${Number(e.price_delta_usd).toFixed(0)}`);
     }
     if (e.bracket_delta) {
       labelParts.push(`B${e.bracket_delta > 0 ? "+" : ""}${e.bracket_delta}`);
@@ -188,7 +188,7 @@ function renderIterationGraph(data) {
       "text-anchor": "middle",
       "font-size": 11,
       fill: "var(--text-muted, var(--text))",
-    }, labelParts.join(" · "));
+    }, labelParts.join(" - "));
     label.appendChild(svgEl("title", {}, e.rationale || ""));
     svg.appendChild(label);
   }
@@ -214,7 +214,7 @@ function renderIterationGraph(data) {
       x: x + 10, y: y + 18,
       "font-size": 13, "font-weight": "600",
       fill: "var(--text)",
-    }, `v${n.iteration_n} · B${n.bracket}`));
+    }, `v${n.iteration_n} - B${n.bracket}`));
     // Verdict pill text (top-right)
     g.appendChild(svgEl("text", {
       x: x + _GRAPH_NODE_W - 10, y: y + 18,
@@ -230,7 +230,7 @@ function renderIterationGraph(data) {
       x: x + 10, y: y + _GRAPH_NODE_H - 10,
       "font-size": 11,
       fill: "var(--text-muted, var(--text))",
-    }, `${n.card_count} cards · ${priceLabel}`));
+    }, `${n.card_count} cards - ${priceLabel}`));
     // Audit version (above bottom-right)
     if (n.audit_version) {
       g.appendChild(svgEl("text", {
@@ -251,7 +251,7 @@ function renderIterationGraph(data) {
         "text-anchor": "middle",
         "font-size": 13,
         fill: "var(--accent)",
-      }, "⚑"));  // ⚑
+      }, "*"));  // milestone mark
     }
     // Hover tooltip — show created_at + verdict (the parts not on
     // the rect face) + the milestone label when present.
@@ -306,7 +306,7 @@ function _renderVerdictRow(node) {
   });
   row.appendChild(el(
     "span", { style: "min-width: 90px; font-weight: 600;" },
-    `v${node.iteration_n} · B${node.bracket}`,
+    `v${node.iteration_n} - B${node.bracket}`,
   ));
   const status = el("span", { class: "verdict pending" }, "pending");
   const makeBtn = (label, verdict) => {
