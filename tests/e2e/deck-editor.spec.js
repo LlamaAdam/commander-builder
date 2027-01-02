@@ -314,3 +314,74 @@ test("a save that rewrote or could not resolve card names says so and stays open
   await expect(status).not.toHaveText("Saved.");
   await expect(page.locator("#propose-modal")).toBeVisible();
 });
+
+// Contract of the web-backend branch of this round: GET /api/deck_text
+// carries `version`, the PUT sends it back as `base_version`, and a
+// save over a file that changed on disk answers 409 with
+// `current_version`. Both answers are replaced here so the spec holds
+// on either side of that merge.
+test("a save refused because the file changed on disk keeps the text and offers a reload", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.editorPlain);
+
+  const puts = [];
+  await page.route("**/api/deck_text**", async (route) => {
+    const method = route.request().method();
+    if (method === "GET") {
+      const real = await route.fetch();
+      const body = await real.json();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...body, version: "v-read" }),
+      });
+      return;
+    }
+    if (method !== "PUT") {
+      await route.continue();
+      return;
+    }
+    const sent = JSON.parse(route.request().postData() || "{}");
+    puts.push(sent);
+    if (sent.base_version === "v-read") {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "deck changed on disk",
+          current_version: "v-disk",
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ saved: true, version: "v-saved" }),
+    });
+  });
+
+  await openEditor(page);
+  const original = await page.locator("#propose-text").inputValue();
+  const edited = original.replace("60 Forest", "56 Forest");
+  await page.locator("#propose-text").fill(edited);
+  await page.locator("#propose-run").click();
+
+  const status = page.locator("#propose-status");
+  await expect(status).toHaveClass("status-warn");
+  await expect(status).toContainText("the deck file changed on disk");
+  await expect(status).toContainText("Your text is still in the box");
+  await expect(page.locator("#propose-modal")).toBeVisible();
+  await expect(page.locator("#propose-text")).toHaveValue(edited);
+  expect(puts[0].base_version).toBe("v-read");
+  await expect(status.getByRole("button", { name: "Reload from disk" })).toBeVisible();
+
+  // Saving anyway goes out against the version the server reported.
+  await status.getByRole("button", { name: "Save my text anyway" }).click();
+  await expect(status).toHaveText("Saved.");
+  expect(puts).toHaveLength(2);
+  expect(puts[1].base_version).toBe("v-disk");
+  expect(puts[1].text).toBe(edited);
+});

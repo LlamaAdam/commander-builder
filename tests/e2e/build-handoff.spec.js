@@ -131,3 +131,53 @@ test("the second button says what it does and requests exactly one audit", async
   // The automatic audit does not scroll the page to the audit panel.
   expect(await page.locator("#dashboard").evaluate((n) => n.scrollTop)).toBe(0);
 });
+
+// Web-backend contract of this round: POST /api/bulk_import reports a
+// deck that is already imported under `duplicates` with `existing_path`,
+// and `"refresh": true` re-imports it (`refreshed`, `backup_path`).
+test("bulk import names the existing deck of a duplicate and can re-import it", async ({
+  page,
+}) => {
+  const url = "https://archidekt.com/decks/60036";
+  const posts = [];
+  await page.route("**/api/bulk_import", async (route) => {
+    const sent = JSON.parse(route.request().postData() || "{}");
+    posts.push(sent);
+    const file = `${DECKS.editorPlain}.dck`;
+    const body = sent.refresh
+      ? {
+          total: 1, success_count: 1, duplicate_count: 0, failure_count: 0,
+          successes: [{ url, deck_id: "60036", path: `decks/${file}`, refreshed: true, backup_path: `decks/${file}.bak` }],
+          duplicates: [], failures: [],
+        }
+      : {
+          total: 1, success_count: 0, duplicate_count: 1, failure_count: 0,
+          successes: [],
+          duplicates: [{ url, deck_id: "60036", existing_path: `decks/${file}`, reason: "already imported" }],
+          failures: [],
+        };
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+
+  await page.locator("#btn-new-deck").click();
+  await page.locator('.tab[data-tab="bulk"]').click();
+  await page.locator("#new-bulk-urls").fill(url);
+  await page.locator("#new-bulk-import").click();
+
+  const result = page.locator("#new-bulk-result");
+  await expect(result).toContainText(
+    `already imported as ${DECKS.editorPlain}.dck`,
+  );
+  await expect(page.locator("#new-deck-status")).toContainText("1 duplicate,");
+
+  page.once("dialog", (d) => d.accept());
+  await result.getByRole("button", { name: "Re-import 1 duplicate" }).click();
+  await expect(result).toContainText("re-imported; previous file kept as");
+  await expect(result).toContainText(`${DECKS.editorPlain}.dck.bak`);
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toMatchObject({ urls: [url], refresh: true });
+});

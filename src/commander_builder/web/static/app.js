@@ -1039,6 +1039,15 @@ let _proposeCleanTexts = [];
 // Bumped by every open; a slow GET for a deck the user already left
 // must not fill the editor of the deck they opened next.
 let _proposeOpenSeq = 0;
+// `version` of the deck file the editor last read or wrote (GET and PUT
+// /api/deck_text return it). Sent back as `base_version` so the server
+// can refuse a save over a file that changed on disk meanwhile (409).
+// null when the server did not send one.
+let _proposeDiskVersion = null;
+const DECK_CHANGED_ON_DISK_MSG =
+  "Not saved: the deck file changed on disk after this dialog read it "
+  + "(another tab, a CLI run or an import). Your text is still in the "
+  + "box. ";
 
 // A <textarea> hands back LF line endings whatever it was given, and
 // deck files on Windows are CRLF: compare texts with endings folded, or
@@ -1117,6 +1126,7 @@ async function openProposeModal(opts) {
   }
   if (seq !== _proposeOpenSeq || _activeDeckId !== deckId) return false;
   const diskText = body ? (body.text || "") : "";
+  _proposeDiskVersion = (body && body.version != null) ? body.version : null;
   _proposeCleanTexts = [diskText];
   rec = _simRuns.get(deckId) || null;
   if (_proposeMode === "ab" && rec) {
@@ -1179,18 +1189,39 @@ async function saveDeckTextFromEditor(deckId, text, opts) {
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(
+          _proposeDiskVersion != null
+            ? { text, base_version: _proposeDiskVersion }
+            : { text },
+        ),
       },
     );
     const body = await resp.json();
     // The user moved to another deck while the PUT was in flight: the
     // file is written, but this dialog now belongs to the other deck.
     const stillHere = _activeDeckId === deckId;
+    if (resp.status === 409 && stillHere) {
+      _showDeckChangedOnDisk(deckId, text, body, opts);
+      return false;
+    }
     if (!resp.ok) {
-      if (stillHere) setProposeStatus(`Error: ${body.error || resp.status}`);
+      // Covers the 400s (no [Main], a card line with a quantity over
+      // 100) and the 404 for a deck deleted meanwhile: the server's
+      // sentence is the message.
+      if (stillHere) {
+        setProposeStatus(
+          `Error: ${body.error || resp.status}`
+          + (body.detail ? ` - ${body.detail}` : "")
+          + (resp.status === 404
+            ? " The deck file is gone; your text is still in the box."
+            : ""),
+          "warn",
+        );
+      }
       return false;
     }
     if (!stillHere) return true;
+    if (body.version != null) _proposeDiskVersion = body.version;
     // What was just written is no longer an unsaved edit.
     _proposeCleanTexts.push(text);
     // Things the user is being asked to act on keep the dialog OPEN
@@ -1230,6 +1261,7 @@ async function saveDeckTextFromEditor(deckId, text, opts) {
         if (_activeDeckId === deckId && ta.value === text) {
           ta.value = fresh.text || "";
           _proposeCleanTexts.push(ta.value);
+          if (fresh.version != null) _proposeDiskVersion = fresh.version;
         }
       } catch (_e) { /* the warning above already names the changes */ }
     }
@@ -1248,6 +1280,55 @@ async function saveDeckTextFromEditor(deckId, text, opts) {
     _proposeBusy = false;
     _syncProposeRunButton();
   }
+}
+
+// The save was refused with 409: the file is not the one this dialog
+// read. Nothing is thrown away: the text stays in the box and the user
+// picks between looking at the file as it is now and saving over it.
+function _showDeckChangedOnDisk(deckId, text, body, opts) {
+  const node = $("propose-status");
+  setProposeStatus(
+    DECK_CHANGED_ON_DISK_MSG + (body && body.error ? `(${body.error}) ` : ""),
+    "warn",
+  );
+  const reloadBtn = el("button", { class: "btn-sm", type: "button" },
+    "Reload from disk");
+  reloadBtn.title = "Replace the text in the box with the deck file as it "
+    + "is now. Asks first, because it discards your text.";
+  reloadBtn.addEventListener("click", async () => {
+    if (_activeDeckId !== deckId) return;
+    if (!window.confirm(
+      "Replace the text in the box with the deck file as it is now? "
+      + "Your unsaved text is discarded.",
+    )) return;
+    try {
+      const fresh = await fetchJSON(
+        `/api/deck_text?deck=${encodeURIComponent(deckId)}`,
+      );
+      if (_activeDeckId !== deckId) return;
+      $("propose-text").value = fresh.text || "";
+      _proposeCleanTexts = [fresh.text || ""];
+      _proposeDiskVersion = fresh.version != null ? fresh.version : null;
+      setProposeStatus("Reloaded the deck file from disk.");
+    } catch (err) {
+      setProposeStatus(`Could not reload the deck: ${err.message}`, "warn");
+    }
+  });
+  const overwriteBtn = el("button", { class: "btn-sm", type: "button" },
+    "Save my text anyway");
+  overwriteBtn.title = "Overwrite the deck file as it is now with the "
+    + "text in the box.";
+  overwriteBtn.addEventListener("click", () => {
+    if (_activeDeckId !== deckId) return;
+    // Save against the version the server just reported, so only a
+    // further change in between is refused again.
+    _proposeDiskVersion =
+      (body && body.current_version != null) ? body.current_version : null;
+    saveDeckTextFromEditor(deckId, $("propose-text").value, opts);
+  });
+  node.appendChild(reloadBtn);
+  node.appendChild(document.createTextNode(" "));
+  node.appendChild(overwriteBtn);
 }
 
 // "Save list to deck" in the A/B dialog: the one way to APPLY a proposed
@@ -4910,23 +4991,15 @@ async function bulkImportFromTextarea() {
   }
 
   status.textContent =
-    `Importing ${urls.length} deck${urls.length === 1 ? "" : "s"}…`;
+    `Importing ${countNoun(urls.length, "deck")}...`;
   // Disable the button while the batch runs so the user doesn't fire
   // a second concurrent batch by accident — the backend would dedupe
   // but the UX gets confused.
   const btn = $("new-bulk-import");
   btn.disabled = true;
   try {
-    const resp = await fetch("/api/bulk_import", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ urls, is_user: true }),
-    });
-    const body = await resp.json();
-    status.textContent =
-      `Done: ${body.success_count} imported, `
-      + `${body.duplicate_count} duplicates, `
-      + `${body.failure_count} failed.`;
+    const body = await postBulkImport(urls, false);
+    if (!body) return;
     renderBulkResult(result, body);
     if (body.success_count > 0) {
       // Refresh the deck list so newly-imported decks appear without a
@@ -4939,6 +5012,32 @@ async function bulkImportFromTextarea() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// POST one bulk-import batch and write the headline. `refresh` asks the
+// server to re-import decks it already has (it keeps a backup of each
+// file it replaces). Returns the body, or null after an error answer.
+async function postBulkImport(urls, refresh) {
+  const status = $("new-deck-status");
+  const resp = await fetch("/api/bulk_import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(
+      refresh ? { urls, is_user: true, refresh: true } : { urls, is_user: true }),
+  });
+  const body = await resp.json();
+  if (!resp.ok) {
+    status.textContent = `Error: ${body.error || resp.status}`
+      + (body.detail ? ` - ${body.detail}` : "");
+    return null;
+  }
+  const refreshed = (body.successes || []).filter((s) => s && s.refreshed).length;
+  status.textContent =
+    `Done: ${body.success_count} imported`
+    + (refreshed ? ` (${refreshed} re-imported over an existing deck)` : "")
+    + `, ${countNoun(body.duplicate_count, "duplicate")}, `
+    + `${body.failure_count} failed.`;
+  return body;
 }
 
 function renderBulkResult(container, body) {
@@ -4966,12 +5065,27 @@ function renderBulkResult(container, body) {
         // Success row: deck filename
         const fname = e.path.split(/[\\/]/).pop();
         li.appendChild(el("span", {}, `✓ ${fname}`));
+        if (e.refreshed) {
+          // Re-imported over a deck that was already here; the server
+          // kept the previous file.
+          li.appendChild(el(
+            "span", { class: "muted", style: "margin-left: 6px;" },
+            "re-imported; previous file kept as "
+            + (e.backup_path
+              ? String(e.backup_path).split(/[\\/]/).pop()
+              : "a backup"),
+          ));
+        }
       } else if (e.existing_path || e.reason) {
-        // Duplicate row: deck_id + reason
+        // Duplicate row: what was asked for, why it was skipped, and
+        // the deck file that is already here.
         li.appendChild(el(
           "span",
           { class: "muted" },
-          `skipped: ${e.deck_id || e.url} (${e.reason || "duplicate"})`,
+          `skipped: ${e.deck_id || e.url} (${e.reason || "duplicate"})`
+          + (e.existing_path
+            ? ` - already imported as ${String(e.existing_path).split(/[\\/]/).pop()}`
+            : ""),
         ));
       } else if (e.error) {
         // Failure row: URL + error
@@ -4991,9 +5105,35 @@ function renderBulkResult(container, body) {
     container.appendChild(ul);
   }
 
-  listBlock("Imported", body.successes, "");
-  listBlock("Duplicates", body.duplicates, "muted");
-  listBlock("Failed", body.failures, "");
+  listBlock("Imported", body.successes || [], "");
+  listBlock("Duplicates", body.duplicates || [], "muted");
+  // Offer to re-import the decks that were skipped as already here.
+  const dupUrls = (body.duplicates || [])
+    .map((d) => d && d.url).filter(Boolean);
+  if (dupUrls.length) {
+    const again = el("button", { class: "btn-sm", type: "button" },
+      `Re-import ${countNoun(dupUrls.length, "duplicate")}`);
+    again.title = "Fetch these decks again and replace the local copies. "
+      + "The server keeps a backup of each file it replaces.";
+    again.addEventListener("click", async () => {
+      if (!window.confirm(
+        `Re-import ${countNoun(dupUrls.length, "deck")} and replace the `
+        + "local copies? A backup of each replaced file is kept.",
+      )) return;
+      again.disabled = true;
+      try {
+        const redo = await postBulkImport(dupUrls, true);
+        if (!redo) { again.disabled = false; return; }
+        renderBulkResult(container, redo);
+        if (redo.success_count > 0) await loadDecks();
+      } catch (err) {
+        $("new-deck-status").textContent = `Network error: ${err.message}`;
+        again.disabled = false;
+      }
+    });
+    container.appendChild(again);
+  }
+  listBlock("Failed", body.failures || [], "");
 }
 
 async function createPasteDeck() {

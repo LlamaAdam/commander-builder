@@ -331,7 +331,7 @@ async function _patchVerdict(iterationId, verdict, row, status) {
   // immediate feedback even on slow networks.
   const buttons = row.querySelectorAll("button");
   buttons.forEach((b) => (b.disabled = true));
-  status.textContent = "saving…";
+  status.textContent = "saving...";
   status.className = "verdict pending";
   try {
     const resp = await fetch(`/api/iterations/${iterationId}/verdict`, {
@@ -341,7 +341,11 @@ async function _patchVerdict(iterationId, verdict, row, status) {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      throw new Error(err.error || `HTTP ${resp.status}`);
+      // 404: the row was deleted (or never existed) - nothing was saved.
+      throw new Error(err.error
+        || (resp.status === 404
+          ? "iteration not found - the verdict was not saved"
+          : `HTTP ${resp.status}`));
     }
     status.textContent = verdict;
     status.className = `verdict ${verdict}`;

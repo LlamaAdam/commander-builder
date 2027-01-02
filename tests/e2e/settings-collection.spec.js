@@ -82,3 +82,30 @@ for (const how of ["Cancel", "Escape"]) {
     expect(collectionPuts).toBe(0);
   });
 }
+
+// Web-backend contract of this round: GET /api/config may carry
+// `config_error`, a sentence to show.
+test("a config_error from the server is shown in the Settings status line", async ({ page }) => {
+  await gotoApp(page);
+  await page.route("**/api/config", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const real = await route.fetch();
+    const body = await real.json();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...body,
+        config_error: "config.json could not be read; showing defaults",
+      }),
+    });
+  });
+  await page.locator("#btn-settings").click();
+  await expect(page.locator("#settings-status")).toHaveText(
+    "config.json could not be read; showing defaults",
+  );
+  await page.locator("#settings-cancel").click();
+});

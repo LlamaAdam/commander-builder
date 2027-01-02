@@ -101,7 +101,11 @@
       .then(function (cfg) {
         fillForm(cfg);
         configLoaded = true;
-        setStatus("", false);
+        // config_error: the server could not read the saved settings
+        // (a damaged file, say) and is showing defaults. Say so rather
+        // than present the defaults as what was saved.
+        if (cfg && cfg.config_error) { setStatus(String(cfg.config_error), true); }
+        else { setStatus("", false); }
       })
       .catch(function () { setStatus("could not load config", true); });
     refreshCollectionState();
@@ -191,12 +195,19 @@
       body: JSON.stringify(collectUpdate()),
     })
       .then(function (r) {
-        return r.json().then(function (body) { return { ok: r.ok, body: body }; });
+        return r.json().then(function (body) {
+          return { ok: r.ok, status: r.status, body: body };
+        });
       })
       .then(function (res) {
         if (!res.ok) {
           var detail = (res.body.details && res.body.details.join("; ")) ||
-                       res.body.error || "save failed";
+                       res.body.error ||
+                       (res.status === 409
+                         ? "not saved: the settings file could not be " +
+                           "updated safely; close Settings, reopen it " +
+                           "and try again"
+                         : "save failed");
           setStatus(detail, true);
           return;
         }
