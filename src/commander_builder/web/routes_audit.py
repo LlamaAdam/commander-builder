@@ -717,16 +717,26 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
             # global lock) across the entire SSE stream, which both
             # serialized all Claude requests and widened the window in
             # which other threads could observe the wrong key.
+            # CLIENT DISCONNECT. When the browser closes the stream (tab
+            # closed, audit cancelled) the WSGI server closes this
+            # generator, which raises GeneratorExit at the ``yield`` it is
+            # parked on. The ``finally`` below closes the advisor's own
+            # generator right then, so the audit stops at its current step
+            # and never goes on to the next one (the Claude call is the
+            # expensive one) for a reader that is gone. Without the
+            # explicit close that only happened whenever the garbage
+            # collector got to the abandoned generator.
+            steps = _advise_steps(
+                path, bracket=bracket,
+                source=requested,
+                use_claude=use_claude,
+                claude_model=claude_model or DEFAULT_CLAUDE_MODEL,
+                budget=budget,
+                api_key=(byo_key or None) if use_claude else None,
+                owned_only=owned_only,
+            )
             try:
-                for phase in _advise_steps(
-                    path, bracket=bracket,
-                    source=requested,
-                    use_claude=use_claude,
-                    claude_model=claude_model or DEFAULT_CLAUDE_MODEL,
-                    budget=budget,
-                    api_key=(byo_key or None) if use_claude else None,
-                    owned_only=owned_only,
-                ):
+                for phase in steps:
                     if phase.phase == "error":
                         yield _sse("error", {
                             "error": phase.data.get("reason", "unknown"),
@@ -764,6 +774,10 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
                     "error": "audit failed",
                     "detail": f"{type(exc).__name__}: {exc}",
                 })
+            finally:
+                close_steps = getattr(steps, "close", None)
+                if close_steps is not None:
+                    close_steps()
 
         return Response(
             stream_with_context(event_stream()),
