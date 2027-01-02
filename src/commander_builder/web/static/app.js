@@ -4544,11 +4544,15 @@ function bracketTile(t, estimate) {
 async function copyToMoxfield() {
   if (!_activeDeckId) return;
   let text;
+  let leftOutNote = "";
   try {
     const body = await fetchJSON(
       `/api/moxfield_format?deck=${encodeURIComponent(_activeDeckId)}`,
     );
     text = body.text || "";
+    // Sideboard / considering lines the server left out of the text
+    // (2027-01-01): said on the page so the shorter list is no surprise.
+    leftOutNote = typeof body.left_out_note === "string" ? body.left_out_note : "";
   } catch (e) {
     flashStatus(`Couldn't fetch deck text: ${e.message}`);
     return;
@@ -4565,13 +4569,16 @@ async function copyToMoxfield() {
   // on http://127.0.0.1 even when the Clipboard API doesn't.
   const ok = await tryClipboardWrite(text);
   if (ok) {
-    flashStatus("Copied to clipboard - paste into Moxfield's bulk-edit.");
+    flashStatus(
+      "Copied to clipboard - paste into Moxfield's bulk-edit."
+      + (leftOutNote ? ` ${leftOutNote}` : ""),
+    );
     return;
   }
 
   // Last resort: open a fallback dialog with the text selected so the
   // user can Ctrl+C manually.
-  showFallbackCopyDialog(text);
+  showFallbackCopyDialog(text, leftOutNote);
 }
 
 async function tryClipboardWrite(text) {
@@ -4607,7 +4614,7 @@ async function tryClipboardWrite(text) {
   }
 }
 
-function showFallbackCopyDialog(text) {
+function showFallbackCopyDialog(text, leftOutNote) {
   // Reuse the alert modal as a generic "select-this-text" dialog.
   const body = _openAlert("Copy this text manually").body;
   body.appendChild(el(
@@ -4616,6 +4623,9 @@ function showFallbackCopyDialog(text) {
     "(Ctrl+A) and copy with Ctrl+C, then paste into Moxfield's " +
     "bulk-edit page.",
   ));
+  if (leftOutNote) {
+    body.appendChild(el("p", { class: "muted", id: "moxfield-left-out" }, leftOutNote));
+  }
   const ta = el("textarea", {
     spellcheck: "false",
     style: "width: 100%; min-height: 240px; font-family: ui-monospace, "

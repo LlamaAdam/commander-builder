@@ -3166,6 +3166,33 @@ def test_moxfield_format_returns_paste_ready_text(client):
     assert "1 Forest" in body["text"]
 
 
+def test_moxfield_format_leaves_out_sideboard_and_considering(
+    client, deck_dir,
+):
+    """Owner decision 2027-01-01: only the commander(s) and the main deck
+    are in the paste text; the route says what stayed behind."""
+    path = deck_dir / "Alpha.dck"
+    path.write_text(
+        path.read_text(encoding="utf-8").rstrip("\n")
+        + "\n[Sideboard]\n1 Plains\n1 Island\n[Considering]\n1 Swamp\n",
+        encoding="utf-8",
+    )
+    body = client.get("/api/moxfield_format?deck=Alpha").get_json()
+    assert "1 Forest" in body["text"]
+    for left in ("Plains", "Island", "Swamp"):
+        assert left not in body["text"]
+    assert body["left_out"] == {"sideboard": 2, "considering": 1}
+    assert "2 sideboard line(s)" in body["left_out_note"]
+    assert "1 considering line(s)" in body["left_out_note"]
+    assert body["left_out_note"].isascii()
+
+
+def test_moxfield_format_reports_nothing_left_out_for_a_plain_deck(client):
+    body = client.get("/api/moxfield_format?deck=Alpha").get_json()
+    assert body["left_out"] == {}
+    assert body["left_out_note"] is None
+
+
 def test_moxfield_format_404_on_missing(client):
     resp = client.get("/api/moxfield_format?deck=Ghost")
     assert resp.status_code == 404
