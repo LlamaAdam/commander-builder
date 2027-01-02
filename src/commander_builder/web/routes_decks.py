@@ -36,7 +36,10 @@ from ._helpers import (
     _normalize_pasted_deck,
     _resolve_deck_path,
     atomic_write_text,
+    deck_lock,
+    deck_text_version,
 )
+from ._http import json_object, optional_text_field, text_field
 from .routes_sim import evict_finished_jobs, note_job_finished
 
 
@@ -62,6 +65,70 @@ def _has_main_section(text: str) -> bool:
     return any(
         line.strip().lower() == "[main]" for line in text.splitlines()
     )
+
+
+#: The largest quantity one card line may carry. A Commander deck is 100
+#: cards, so no real line exceeds this. Anything larger is a typo or a
+#: hostile paste ("999999999 Sol Ring"): several analysis passes expand a
+#: line into one entry per copy, so an unchecked quantity became a
+#: multi-gigabyte allocation the next time the deck was opened.
+MAX_CARD_QUANTITY = 100
+
+
+def oversized_quantity_lines(
+    deck_text: str, limit: int = MAX_CARD_QUANTITY,
+) -> list[str]:
+    """Card lines of ``deck_text`` whose quantity exceeds ``limit``.
+
+    Every section except ``[metadata]`` is checked, through the shared
+    card-line parser. Each returned line is clipped for display."""
+    from ..dck_utils import parse_card_line, strip_bom
+    bad: list[str] = []
+    in_metadata = False
+    for raw in strip_bom(deck_text).splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            in_metadata = line.lower() == "[metadata]"
+            continue
+        if in_metadata:
+            continue
+        parsed = parse_card_line(line)
+        if parsed is not None and parsed[0] > limit:
+            bad.append(line[:80])
+    return bad
+
+
+def _quantity_error(deck_text: str) -> Optional[dict]:
+    """The JSON error body for a deck text with an over-limit quantity,
+    or None when every line is within ``MAX_CARD_QUANTITY``."""
+    bad = oversized_quantity_lines(deck_text)
+    if not bad:
+        return None
+    return {
+        "error": (f"card quantity too large (max {MAX_CARD_QUANTITY} "
+                  f"per line)"),
+        "lines": bad[:5],
+    }
+
+
+def write_built_deck(target: Path, text: str, overwrite: bool) -> None:
+    """Write a freshly built deck to ``target``.
+
+    ``overwrite=False`` creates the file EXCLUSIVELY and raises
+    ``FileExistsError`` when something is already there. The build worker
+    used to test ``target.exists()`` and then call the atomic writer,
+    which replaces: a deck imported (or built) under the same name between
+    the test and the write was silently replaced. ``overwrite=True``
+    replaces atomically, as before. Serialised with the other writers of
+    this deck through ``deck_lock``."""
+    with deck_lock(target):
+        if overwrite:
+            atomic_write_text(target, text)  # R3 W-09
+            return
+        with open(target, "x", encoding="utf-8", newline="") as fh:
+            fh.write(text)
 
 
 def _bracket_tag_unverified(path: Path, text: str) -> bool:
@@ -246,21 +313,47 @@ def _store_import_primer(target: Path, deck_json: Optional[dict],
     }
 
 
-def _bulk_import_archidekt(urls: list[str], deck_dir: Path, is_user: bool,
-                           result) -> None:
-    """Import each Archidekt URL and add its outcome to ``result`` (a
-    ``BulkImportResult``), in the same per-URL shape ``bulk_import`` uses.
+def _backup_before_refresh(existing: Path) -> Path:
+    """Copy ``existing`` to its backup name (``dck_utils.backup_path``,
+    never an existing file) and return that path. The backup does not end
+    in ``.dck``, so no deck listing shows it."""
+    import shutil
+    from ..dck_utils import backup_path
+    backup = backup_path(existing)
+    shutil.copy2(existing, backup)
+    return backup
+
+
+def _bulk_import_each(urls: list[str], deck_dir: Path, is_user: bool,
+                      result, *, id_of, label: str,
+                      refresh: bool = False) -> None:
+    """Import each URL through ``moxfield_import.import_deck`` and add its
+    outcome to ``result`` (a ``BulkImportResult``), in the same per-URL
+    shape ``bulk_import`` uses.
+
+    ``id_of(url)`` gives the deck's stored source id (``archidekt:<n>``
+    or a Moxfield public id). ``label`` names the site in messages.
+
+    ALREADY ON DISK. ``import_deck`` replaces the card list of a deck
+    that was imported before (the documented single re-pull). In a bulk
+    run that silently discarded local edits: the Moxfield lane reported
+    such a deck as a duplicate and left it, the Archidekt lane overwrote
+    it and reported success. Both lanes now behave the same:
+
+    - default: a deck already on disk is a skipped DUPLICATE (no fetch);
+    - ``refresh=True``: it is re-imported, and the file as it was is
+      copied to a backup first (``backup_path`` in the success entry).
 
     One failure never stops the batch. A URL repeated within the batch is
     reported as a duplicate and fetched once. Fetches are spaced by the
     importer's own politeness delay."""
     import time
-    from .. import archidekt_client, moxfield_import
+    from .. import moxfield_import
     seen: set[str] = set()
     fetched = 0
     for url in urls:
         try:
-            deck_id = f"archidekt:{archidekt_client.parse_deck_id(url)}"
+            deck_id = id_of(url)
             if deck_id in seen:
                 result.duplicates.append({
                     "url": url, "deck_id": deck_id,
@@ -268,19 +361,47 @@ def _bulk_import_archidekt(urls: list[str], deck_dir: Path, is_user: bool,
                 })
                 continue
             seen.add(deck_id)
+            # One scan per URL: an earlier import in this batch may have
+            # written (or renamed) a file.
+            existing = moxfield_import._existing_moxfield_ids(
+                deck_dir, is_user=is_user,
+            ).get(deck_id)
+            if existing is not None and not refresh:
+                result.duplicates.append({
+                    "url": url, "deck_id": deck_id,
+                    "existing_path": str(existing),
+                    "reason": f"same {label} deck already on disk",
+                })
+                continue
             if fetched:
                 time.sleep(moxfield_import.FETCH_SLEEP_SEC)
             fetched += 1
-            path = moxfield_import.import_deck(
-                url, out_dir=deck_dir, is_user=is_user,
-            )
-            result.successes.append({
-                "url": url, "deck_id": deck_id, "path": str(path),
-            })
+            entry = {"url": url, "deck_id": deck_id}
+            with deck_lock(existing if existing is not None else deck_dir):
+                if existing is not None:
+                    entry["refreshed"] = True
+                    entry["backup_path"] = str(
+                        _backup_before_refresh(existing))
+                path = moxfield_import.import_deck(
+                    url, out_dir=deck_dir, is_user=is_user,
+                )
+            entry["path"] = str(path)
+            result.successes.append(entry)
         except Exception as exc:  # noqa: BLE001 - one bad URL, not the batch
             result.failures.append({
                 "url": url, "error": f"{type(exc).__name__}: {exc}",
             })
+
+
+def _bulk_import_archidekt(urls: list[str], deck_dir: Path, is_user: bool,
+                           result, refresh: bool = False) -> None:
+    """The Archidekt lane of a bulk import (see ``_bulk_import_each``)."""
+    from .. import archidekt_client
+    _bulk_import_each(
+        urls, deck_dir, is_user, result,
+        id_of=lambda u: f"archidekt:{archidekt_client.parse_deck_id(u)}",
+        label="Archidekt", refresh=refresh,
+    )
 
 
 def make_decks_blueprint(deck_dir: Path) -> Blueprint:
@@ -381,6 +502,10 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "bracket_tag_unverified": _bracket_tag_unverified(
                     path, text,
                 ),
+                # Additive: fingerprint of ``text``. Send it back as
+                # ``base_version`` on PUT to have a save refused (409)
+                # when the file changed since this read.
+                "version": deck_text_version(text),
             })
 
         if request.method == "PUT":
@@ -388,10 +513,11 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             # gate already guarantees Content-Type: application/json for
             # mutating methods, so parsing honors the header; a malformed
             # body surfaces as None -> 400 rather than an exception.
-            payload = request.get_json(silent=True)
-            if payload is None:
-                return jsonify({"error": "expected JSON body"}), 400
-            new_text = payload.get("text") or ""
+            payload, bad_body = json_object()
+            if bad_body is not None:
+                return bad_body
+            new_text = text_field(payload, "text")
+            base_version = optional_text_field(payload, "base_version")
             if not new_text.strip():
                 return jsonify({"error": "text is empty"}), 400
             if not _has_main_section(new_text):
@@ -402,6 +528,9 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                         "partial paste"
                     ),
                 }), 400
+            too_many = _quantity_error(new_text)
+            if too_many is not None:
+                return jsonify(too_many), 400
 
             from ..dck_meta import rewrite_name
 
@@ -433,41 +562,76 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             # strip any marker still in the text, which is how a marker
             # left behind by a tag rename (stored digit != current tag)
             # gets swept.
+            #
+            # The whole read-compare-write runs under the deck's lock
+            # (``deck_lock``), so a concurrent writer of the same file
+            # (another save, the Moxfield-source line, the dashboard's
+            # marker clear) cannot land in between and be reverted.
+            #
+            # STALE-EDITOR CHECK (additive). GET returns a ``version``
+            # fingerprint; a PUT that sends it back as ``base_version``
+            # is refused with 409 when the file on disk no longer matches
+            # (changed in a second tab, by a re-import, a build, the CLI).
+            # Without the field the save is last-writer-wins as before,
+            # which keeps scripted callers working. A deck DELETED since
+            # it was opened is a 404 either way; the save used to
+            # recreate it.
+            from .. import dck_meta, dck_utils
+            from ..dck_utils import strip_bom
             bracket_tag_unverified = False
             declared = _bracket_from_filename(path.name)
-            if declared is not None:
-                from .. import dck_meta, dck_utils
+            with deck_lock(path):
                 try:
                     old_text = read_deck_text(path)
+                except FileNotFoundError:
+                    return jsonify({
+                        "error": "deck not found",
+                        "deck": deck_id, "path": explicit,
+                    }), 404
                 except OSError:
                     old_text = None
-                # The pre-image goes through the same name fix, so a
-                # save that only renames "Front // Back" lines is not
-                # a mainboard change.
-                changed = old_text is not None and (
-                    dck_utils.main_card_quantities(
-                        forge_names_text(old_text).text)
-                    != dck_utils.main_card_quantities(new_text)
-                )
-                still_marked = (
-                    dck_meta.read_bracket_unverified(old_text) == declared
-                )
-                bracket_tag_unverified = changed or still_marked
-                new_text = (
-                    dck_meta.set_bracket_unverified(new_text, declared)
-                    if bracket_tag_unverified
-                    else dck_meta.clear_bracket_unverified(new_text)
-                )
+                if (base_version is not None and old_text is not None
+                        and deck_text_version(old_text) != base_version):
+                    return jsonify({
+                        "error": (
+                            "the deck changed on disk after it was "
+                            "loaded; nothing was saved. Reload the deck "
+                            "and apply the edit again."
+                        ),
+                        "deck": deck_id,
+                        "current_version": deck_text_version(old_text),
+                    }), 409
+                if declared is not None:
+                    # The pre-image goes through the same name fix, so a
+                    # save that only renames "Front // Back" lines is not
+                    # a mainboard change.
+                    changed = old_text is not None and (
+                        dck_utils.main_card_quantities(
+                            forge_names_text(old_text).text)
+                        != dck_utils.main_card_quantities(new_text)
+                    )
+                    still_marked = (
+                        dck_meta.read_bracket_unverified(old_text) == declared
+                    )
+                    bracket_tag_unverified = changed or still_marked
+                    new_text = (
+                        dck_meta.set_bracket_unverified(new_text, declared)
+                        if bracket_tag_unverified
+                        else dck_meta.clear_bracket_unverified(new_text)
+                    )
 
-            try:
-                atomic_write_text(path, new_text)
-            except OSError as exc:
-                return jsonify({"error": str(exc)}), 500
+                try:
+                    atomic_write_text(path, new_text)
+                except OSError as exc:
+                    return jsonify({"error": str(exc)}), 500
             return jsonify({
                 "deck": deck_id,
                 "path": str(path),
                 "saved": True,
                 "bracket_tag_unverified": bracket_tag_unverified,
+                # Additive: fingerprint of the text now on disk, the
+                # ``base_version`` for the editor's next save.
+                "version": deck_text_version(strip_bom(new_text)),
                 # Additive (2026-12-28): what the Forge-name fix did.
                 "forge_names": {
                     "changed": [
@@ -478,9 +642,11 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 },
             })
 
-        # DELETE
+        # DELETE (under the deck's lock: never between another writer's
+        # read and its write, which would recreate the file).
         try:
-            path.unlink()
+            with deck_lock(path):
+                path.unlink()
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
         # The primer sidecar goes with its deck (R3 F-07, 2026-09-03): an
@@ -515,13 +681,13 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # silent=True (not force=True): the app-level before_request gate
         # already guarantees Content-Type: application/json here, so
         # parsing honors the header; malformed JSON -> None -> 400.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
 
-        name = (payload.get("name") or "").strip()
-        url = (payload.get("moxfield_url") or "").strip()
-        paste = (payload.get("paste_text") or "").strip()
+        name = text_field(payload, "name").strip()
+        url = text_field(payload, "moxfield_url").strip()
+        paste = text_field(payload, "paste_text").strip()
         # Bracket must be a valid Commander bracket (1..5). The value
         # is baked into the filename as a "[B<n>]" suffix, and
         # ``_bracket_from_filename`` downstream only recognizes
@@ -595,6 +761,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 }), 400
             if not derived_name:
                 derived_name = "Pasted Deck"
+
+        # A quantity no deck can hold ("999999999 Sol Ring") is refused
+        # here, before the deck exists (see MAX_CARD_QUANTITY).
+        too_many = _quantity_error(deck_text_out)
+        if too_many is not None:
+            return jsonify(too_many), 400
 
         # Filename: [USER] <name> [B<bracket>].dck. ONE sanitizer with
         # the CLI importer (R3 W-05, 2026-09-03): the route's own regex
@@ -701,11 +873,11 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # silent=True: the app-wide before_request gate already guarantees
         # Content-Type: application/json for POST, so a malformed body
         # surfaces as None -> 400 rather than an exception.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
 
-        commander = (payload.get("commander") or "").strip()
+        commander = text_field(payload, "commander").strip()
         if not commander:
             return jsonify({"error": "commander is required"}), 400
 
@@ -757,7 +929,7 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # Optional display name; defaults inside _assemble to "<commander>
         # Build". Kept here so the UI can offer a rename field later without
         # an API change.
-        display_name = (payload.get("name") or "").strip() or None
+        display_name = text_field(payload, "name").strip() or None
 
         overwrite = payload.get("overwrite", False)
         if not isinstance(overwrite, bool):
@@ -834,7 +1006,12 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 # stem that differs from the prediction.
                 deck_dir.mkdir(parents=True, exist_ok=True)
                 target = deck_dir / f"{result.stem}.dck"
-                if target.exists() and not overwrite:
+                # ``write_built_deck`` creates exclusively unless the
+                # request asked to overwrite, so a deck that appears
+                # between any check and the write is never replaced.
+                try:
+                    write_built_deck(target, result.text, overwrite)
+                except FileExistsError:
                     _set_build_job(
                         job_id, status="failed",
                         error=f"{target.name} already exists. Nothing was "
@@ -842,7 +1019,6 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                               f"replace it, or choose another name.",
                     )
                     return
-                atomic_write_text(target, result.text)  # R3 W-09
 
                 import re as _re
                 _set_build_job(job_id, status="done", result={
@@ -898,7 +1074,13 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         """Import many Moxfield or Archidekt URLs at once.
 
         Body: ``{"urls": ["https://moxfield.com/decks/a", ...],
-                 "is_user": true}``
+                 "is_user": true, "refresh": false}``
+
+        A deck that is already on disk (same Moxfield or Archidekt id) is
+        reported under ``duplicates`` and left untouched. ``refresh: true``
+        re-imports it instead; the file as it was is copied to a backup
+        first and the success entry carries ``refreshed`` and
+        ``backup_path``.
 
         An Archidekt URL goes through ``moxfield_import.import_deck``, the
         same host dispatch the single import uses. ``bulk_import`` itself
@@ -925,9 +1107,9 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         # silent=True (not force=True): the app-level before_request gate
         # already guarantees Content-Type: application/json here, so
         # parsing honors the header; malformed JSON -> None -> 400.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
 
         urls = payload.get("urls")
         if not isinstance(urls, list) or not all(
@@ -938,6 +1120,13 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             }), 400
 
         is_user = bool(payload.get("is_user", True))
+        # ``refresh`` (optional, default false): re-import decks that are
+        # already on disk instead of skipping them. Each refreshed deck
+        # is backed up first. Strictly a boolean: a truthy string must
+        # not switch on the one mode that overwrites.
+        refresh = payload.get("refresh", False)
+        if not isinstance(refresh, bool):
+            return jsonify({"error": "refresh must be a boolean"}), 400
 
         # Hard cap to keep the request bounded — a 1000-URL paste at
         # 1s/fetch would block the worker for ~17 min. Surface the
@@ -949,14 +1138,34 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 "received": len(urls),
             }), 400
 
+        from .. import moxfield_import as _mox
         from ..archidekt_client import is_archidekt_url
-        from ..moxfield_import import bulk_import as _bulk_import
         archidekt_urls = [u.strip() for u in urls if is_archidekt_url(u)]
-        result = _bulk_import(
-            [u for u in urls if not is_archidekt_url(u)],
-            out_dir=deck_dir, is_user=is_user,
+        moxfield_urls = [u for u in urls if not is_archidekt_url(u)]
+        # With ``refresh``, Moxfield decks already on disk leave the
+        # ``bulk_import`` lane (which always skips them) and are
+        # re-imported one by one, with a backup, like the Archidekt ones.
+        refresh_urls: list[str] = []
+        if refresh:
+            on_disk = _mox._existing_moxfield_ids(deck_dir, is_user=is_user)
+            keep: list[str] = []
+            for u in moxfield_urls:
+                try:
+                    known = _mox.parse_deck_id(u.strip()) in on_disk
+                except Exception:  # noqa: BLE001 - bulk_import reports it
+                    known = False
+                (refresh_urls if known else keep).append(u)
+            moxfield_urls = keep
+        result = _mox.bulk_import(
+            moxfield_urls, out_dir=deck_dir, is_user=is_user,
         )
-        _bulk_import_archidekt(archidekt_urls, deck_dir, is_user, result)
+        _bulk_import_each(
+            [u.strip() for u in refresh_urls], deck_dir, is_user, result,
+            id_of=_mox.parse_deck_id, label="Moxfield", refresh=True,
+        )
+        _bulk_import_archidekt(
+            archidekt_urls, deck_dir, is_user, result, refresh=refresh,
+        )
 
         # If at least one URL was provided AND every one failed, surface
         # 502 so the UI can warn about network rather than just showing
@@ -983,20 +1192,21 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
         path = _resolve_deck_path(deck_dir, deck_id, explicit)
         if path is None:
             return jsonify({"error": "deck not found"}), 404
-        try:
-            text = read_deck_text(path)
-        except OSError as exc:
-            return jsonify({"error": str(exc)}), 500
 
         import re as _re
         # ``[^\r\n]`` rather than ``.`` (R4 B-09, 2026-09-16): ``.``
         # matches a carriage return, so on a CRLF deck the replace ate
-        # the CR and the clear left one bare-LF line — the W-10 defect
+        # the CR and the clear left one bare-LF line -- the W-10 defect
         # ``dck_meta._NAME_LINE`` was rewritten to avoid; the inserted
         # line uses the file's own ending for the same reason.
-        existing = _re.search(r"^Moxfield=([^\r\n]+)(?=\r?$)", text, _re.MULTILINE)
+        source_line = _re.compile(r"^Moxfield=([^\r\n]+)(?=\r?$)", _re.MULTILINE)
 
         if request.method == "GET":
+            try:
+                text = read_deck_text(path)
+            except OSError as exc:
+                return jsonify({"error": str(exc)}), 500
+            existing = source_line.search(text)
             mox_id = existing.group(1).strip() if existing else None
             return jsonify({
                 "deck": deck_id,
@@ -1007,18 +1217,21 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                 ),
             })
 
-        # PUT — update / clear the Moxfield URL.
-        # silent=True (not force=True): the app-level before_request gate
-        # already guarantees Content-Type: application/json here, so
-        # parsing honors the header; malformed JSON -> None -> 400.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
+        # PUT -- update / clear the Moxfield URL.
+        #
+        # The request is parsed and validated BEFORE the deck is read, and
+        # the read-modify-write then runs under the deck's lock. The file
+        # used to be read first, so an editor save landing between that
+        # read and the write below was reverted to the older text.
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
 
-        url = (payload.get("moxfield_url") or "").strip()
+        url = text_field(payload, "moxfield_url").strip()
+        mox_id = None
         if url:
             # R3 W-01 (2026-09-03): the value used to land in [metadata]
-            # verbatim — a multi-line payload wrote Protect= /
+            # verbatim -- a multi-line payload wrote Protect= /
             # PoliticsGuard=off / a second [Main] section, and any pasted
             # URL without /decks/<id> became ``Moxfield=<raw url>``.
             # ``parse_deck_id`` now accepts only a Moxfield URL or an id
@@ -1041,42 +1254,54 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
                     "error": "could not parse Moxfield URL",
                     "detail": str(exc),
                 }), 400
-            new_meta = f"Moxfield={mox_id}"
-            nl = line_ending(text)  # R4 B-09
-            if existing:
-                text = _re.sub(
-                    r"^Moxfield=[^\r\n]*(?=\r?$)", new_meta, text, count=1,
-                    flags=_re.MULTILINE,
-                )
-            else:
-                # Insert under [metadata]; create the section if missing.
-                if "[metadata]" in text.lower():
+
+        with deck_lock(path):
+            try:
+                text = read_deck_text(path)
+            except FileNotFoundError:
+                return jsonify({"error": "deck not found"}), 404
+            except OSError as exc:
+                return jsonify({"error": str(exc)}), 500
+            existing = source_line.search(text)
+
+            if mox_id is not None:
+                new_meta = f"Moxfield={mox_id}"
+                nl = line_ending(text)  # R4 B-09
+                if existing:
                     text = _re.sub(
-                        r"(\[metadata\][^\n]*\n)",
-                        lambda m: f"{m.group(1)}{new_meta}{nl}", text,
-                        count=1, flags=_re.IGNORECASE,
+                        r"^Moxfield=[^\r\n]*(?=\r?$)", new_meta, text,
+                        count=1, flags=_re.MULTILINE,
                     )
                 else:
-                    text = f"[metadata]{nl}{new_meta}{nl}{nl}" + text
-            try:
-                atomic_write_text(path, text)  # R3 W-09
-            except OSError as exc:
-                return jsonify({"error": str(exc)}), 500
-            return jsonify({
-                "deck": deck_id, "moxfield_id": mox_id,
-                "moxfield_url": f"https://moxfield.com/decks/{mox_id}",
-            })
+                    # Insert under [metadata]; create the section if
+                    # missing.
+                    if "[metadata]" in text.lower():
+                        text = _re.sub(
+                            r"(\[metadata\][^\n]*\n)",
+                            lambda m: f"{m.group(1)}{new_meta}{nl}", text,
+                            count=1, flags=_re.IGNORECASE,
+                        )
+                    else:
+                        text = f"[metadata]{nl}{new_meta}{nl}{nl}" + text
+                try:
+                    atomic_write_text(path, text)  # R3 W-09
+                except OSError as exc:
+                    return jsonify({"error": str(exc)}), 500
+                return jsonify({
+                    "deck": deck_id, "moxfield_id": mox_id,
+                    "moxfield_url": f"https://moxfield.com/decks/{mox_id}",
+                })
 
-        # Empty URL → clear the metadata line.
-        if existing:
-            text = _re.sub(
-                r"^Moxfield=[^\r\n]*\r?\n?", "", text, count=1,
-                flags=_re.MULTILINE,
-            )
-            try:
-                atomic_write_text(path, text)  # R3 W-09
-            except OSError as exc:
-                return jsonify({"error": str(exc)}), 500
+            # Empty URL -> clear the metadata line.
+            if existing:
+                text = _re.sub(
+                    r"^Moxfield=[^\r\n]*\r?\n?", "", text, count=1,
+                    flags=_re.MULTILINE,
+                )
+                try:
+                    atomic_write_text(path, text)  # R3 W-09
+                except OSError as exc:
+                    return jsonify({"error": str(exc)}), 500
         return jsonify({
             "deck": deck_id, "moxfield_id": None, "moxfield_url": None,
         })
@@ -1265,28 +1490,18 @@ def make_decks_blueprint(deck_dir: Path) -> Blueprint:
             deck_text = read_deck_text(path)
         except OSError as exc:
             return jsonify({"error": str(exc)}), 500
+        # Commander first, then the 99, through the shared card-line
+        # parser. The hand-written regex that used to be here kept Forge's
+        # foil marker on the name ("Rhystic Study+"), so a foil Game
+        # Changer was not counted and its ban status could not be looked
+        # up.
+        from ..dck_utils import iter_section_lines, parse_card_line
         names: list[str] = []
-        in_main = False
-        in_cmdr = False
-        for raw in deck_text.splitlines():
-            s = raw.strip()
-            if not s:
-                continue
-            if s.lower() == "[main]":
-                in_main, in_cmdr = True, False
-                continue
-            if s.lower() == "[commander]":
-                in_cmdr, in_main = True, False
-                continue
-            if s.startswith("[") and s.endswith("]"):
-                in_main, in_cmdr = False, False
-                continue
-            if not (in_main or in_cmdr):
-                continue
-            import re as _re
-            m = _re.match(r"^\d+\s+([^|]+?)(?:\s*\|.*)?$", s)
-            if m:
-                names.append(m.group(1).strip())
+        for section in ("Commander", "Main"):
+            for line in iter_section_lines(deck_text, section):
+                parsed = parse_card_line(line)
+                if parsed is not None and parsed[1]:
+                    names.append(parsed[1])
 
         # Cross-reference Game Changers list. Case-folded membership:
         # the GC list ships canonical casing but deck files are user-

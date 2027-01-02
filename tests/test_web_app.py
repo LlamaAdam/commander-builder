@@ -1421,16 +1421,17 @@ def test_patch_verdict_rejects_non_string_notes(seeded_client):
     assert resp.status_code == 400
 
 
-def test_patch_verdict_unknown_id_succeeds_silently(seeded_client):
-    """update_verdict() issues a bare UPDATE with no rowcount check,
-    so an unknown iteration_id returns 200 without raising. Pinning
-    that contract here so a future change to fail-loud doesn't
-    silently regress the UI's optimistic-update flow."""
+def test_patch_verdict_unknown_id_is_a_404(seeded_client):
+    """An id that names no iteration is a 404. It used to be a 200 that
+    changed nothing (a bare UPDATE with no rowcount check), so the page
+    showed a verdict as saved when no row held it."""
     resp = seeded_client.patch(
         "/api/iterations/9999999/verdict",
         json={"verdict": "kept"},
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 404
+    assert resp.mimetype == "application/json"
+    assert resp.get_json()["iteration_id"] == 9999999
 
 
 # ---------------------------------------------------------------------------
