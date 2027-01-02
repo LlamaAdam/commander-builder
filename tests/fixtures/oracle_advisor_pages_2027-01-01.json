@@ -1,0 +1,7010 @@
+{
+ "_provenance": {
+  "source": "Scryfall card objects as saved by scryfall_client in C:/dev/mtg_cards/oracle_snapshots (one file per card name)",
+  "copied": "2027-01-01",
+  "how": "every card named on the Hakbal (2026-12-29) and Krenko (2026-10-02) EDHREC commander-page fixtures and in the mainboards of moxfield_top_liked_hakbal_2026-12-28.json.gz; each record is the snapshot with only the listed fields kept, values unedited",
+  "fields_kept": [
+   "name",
+   "layout",
+   "mana_cost",
+   "cmc",
+   "type_line",
+   "oracle_text",
+   "color_identity",
+   "keywords",
+   "produced_mana",
+   "power",
+   "toughness",
+   "edhrec_rank",
+   "game_changer",
+   "legalities.commander",
+   "card_faces[name,type_line,oracle_text,mana_cost]"
+  ],
+  "requested": 359,
+  "found": 351,
+  "missing": []
+ },
+ "cards": {
+  "Aetherize": {
+   "name": "Aetherize",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Instant",
+   "oracle_text": "Return all attacking creatures to their owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 284,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Agatha's Soul Cauldron": {
+   "name": "Agatha's Soul Cauldron",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "You may spend mana as though it were mana of any color to activate abilities of creatures you control.\nCreatures you control with +1/+1 counters on them have all activated abilities of all creature cards exiled with Agatha's Soul Cauldron.\n{T}: Exile target card from a graveyard. When a creature card is exiled this way, put a +1/+1 counter on target creature you control.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 1392,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Alandra, Sky Dreamer": {
+   "name": "Alandra, Sky Dreamer",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Whenever you draw your second card each turn, create a 2/2 blue Drake creature token with flying.\nWhenever you draw your fifth card each turn, Alandra and Drakes you control each get +X/+X until end of turn, where X is the number of cards in your hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "4",
+   "edhrec_rank": 2472,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Alchemist's Refuge": {
+   "name": "Alchemist's Refuge",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{G}{U}, {T}: You may cast spells this turn as though they had flash.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1123,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "An Offer You Can't Refuse": {
+   "name": "An Offer You Can't Refuse",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target noncreature spell. Its controller creates two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Treasure"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 32,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ancient Tomb": {
+   "name": "Ancient Tomb",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}{C}. This land deals 2 damage to you.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 71,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Aquitect's Will": {
+   "name": "Aquitect's Will",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Kindred Sorcery \u2014 Merfolk",
+   "oracle_text": "Put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it. If you control a Merfolk, draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 7138,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Arcane Denial": {
+   "name": "Arcane Denial",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep.\nYou draw a card at the beginning of the next turn's upkeep.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 52,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Arcane Signet": {
+   "name": "Arcane Signet",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 3,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Arid Archway": {
+   "name": "Arid Archway",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Desert",
+   "oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand. If another Desert was returned this way, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}{C}.",
+   "color_identity": [],
+   "keywords": [
+    "Surveil"
+   ],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1465,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Attuma, Atlantean Warlord": {
+   "name": "Attuma, Atlantean Warlord",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Warrior Villain",
+   "oracle_text": "Other Merfolk you control get +1/+1.\nWhenever one or more Merfolk you control attack a player, draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "4",
+   "edhrec_rank": 10379,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Bala Ged Recovery // Bala Ged Sanctuary": {
+   "name": "Bala Ged Recovery // Bala Ged Sanctuary",
+   "layout": "modal_dfc",
+   "cmc": 3.0,
+   "type_line": "Sorcery // Land",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 321,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Bala Ged Recovery",
+     "type_line": "Sorcery",
+     "oracle_text": "Return target card from your graveyard to your hand.",
+     "mana_cost": "{2}{G}"
+    },
+    {
+     "name": "Bala Ged Sanctuary",
+     "type_line": "Land",
+     "oracle_text": "This land enters tapped.\n{T}: Add {G}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Banner of Kinship": {
+   "name": "Banner of Kinship",
+   "layout": "normal",
+   "mana_cost": "{5}",
+   "cmc": 5.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a creature type. This artifact enters with a fellowship counter on it for each creature you control of the chosen type.\nCreatures you control of the chosen type get +1/+1 for each fellowship counter on this artifact.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 629,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Barkchannel Pathway // Tidechannel Pathway": {
+   "name": "Barkchannel Pathway // Tidechannel Pathway",
+   "layout": "modal_dfc",
+   "cmc": 0.0,
+   "type_line": "Land // Land",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1168,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Barkchannel Pathway",
+     "type_line": "Land",
+     "oracle_text": "{T}: Add {G}.",
+     "mana_cost": ""
+    },
+    {
+     "name": "Tidechannel Pathway",
+     "type_line": "Land",
+     "oracle_text": "{T}: Add {U}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Battle Squadron": {
+   "name": "Battle Squadron",
+   "layout": "normal",
+   "mana_cost": "{3}{R}{R}",
+   "cmc": 5.0,
+   "type_line": "Creature \u2014 Goblin",
+   "oracle_text": "Flying\nBattle Squadron's power and toughness are each equal to the number of creatures you control.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [
+    "Flying"
+   ],
+   "power": "*",
+   "toughness": "*",
+   "edhrec_rank": 10680,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Beast Within": {
+   "name": "Beast Within",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 25,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Benthic Biomancer": {
+   "name": "Benthic Biomancer",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard Mutant",
+   "oracle_text": "{1}{U}: Adapt 1. (If this creature has no +1/+1 counters on it, put a +1/+1 counter on it.)\nWhenever one or more +1/+1 counters are put on this creature, draw a card, then discard a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Adapt"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 5361,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Bident of Thassa": {
+   "name": "Bident of Thassa",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Enchantment Artifact",
+   "oracle_text": "Whenever a creature you control deals combat damage to a player, you may draw a card.\n{1}{U}, {T}: Creatures your opponents control attack this turn if able.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 457,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Biomass Mutation": {
+   "name": "Biomass Mutation",
+   "layout": "normal",
+   "mana_cost": "{X}{G/U}{G/U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Creatures you control have base power and toughness X/X until end of turn.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4978,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Boseiju, Who Endures": {
+   "name": "Boseiju, Who Endures",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {G}.\nChannel \u2014 {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Channel"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 78,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Botanical Sanctum": {
+   "name": "Botanical Sanctum",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1643,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Branching Evolution": {
+   "name": "Branching Evolution",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 380,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Bred for the Hunt": {
+   "name": "Bred for the Hunt",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever a creature you control with a +1/+1 counter on it deals combat damage to a player, you may draw a card.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 2695,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Breeding Pool": {
+   "name": "Breeding Pool",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 59,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Bridgeworks Battle // Tanglespan Bridgeworks": {
+   "name": "Bridgeworks Battle // Tanglespan Bridgeworks",
+   "layout": "modal_dfc",
+   "cmc": 3.0,
+   "type_line": "Sorcery // Land",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Fight"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 669,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Bridgeworks Battle",
+     "type_line": "Sorcery",
+     "oracle_text": "Target creature you control gets +2/+2 until end of turn. It fights up to one target creature you don't control. (Each deals damage equal to its power to the other.)",
+     "mana_cost": "{2}{G}"
+    },
+    {
+     "name": "Tanglespan Bridgeworks",
+     "type_line": "Land",
+     "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {G}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Brightstone Ritual": {
+   "name": "Brightstone Ritual",
+   "layout": "normal",
+   "mana_cost": "{R}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Add {R} for each Goblin on the battlefield.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "R"
+   ],
+   "edhrec_rank": 2529,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Burgeoning": {
+   "name": "Burgeoning",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 899,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Bygone Marvels": {
+   "name": "Bygone Marvels",
+   "layout": "normal",
+   "mana_cost": "{G}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Descend 8 \u2014 When you cast this spell, if there are eight or more permanent cards in your graveyard, copy this spell twice. You may choose new targets for the copies.\nReturn target permanent card from your graveyard to your hand. Exile Bygone Marvels.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Descend"
+   ],
+   "edhrec_rank": 9937,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Captain Kathryn Janeway": {
+   "name": "Captain Kathryn Janeway",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Human Officer",
+   "oracle_text": "You may play an additional land on each of your turns.\nWhenever Captain Janeway or another creature you control enters, that creature explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the creature, then put the card back or put it into your graveyard.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 13634,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Carpet of Flowers": {
+   "name": "Carpet of Flowers",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "At the beginning of each of your main phases, if you haven't added mana with this ability this turn, you may add X mana of any one color, where X is the number of Islands target opponent controls.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 1397,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Castle Vantress": {
+   "name": "Castle Vantress",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control an Island.\n{T}: Add {U}.\n{2}{U}{U}, {T}: Scry 2.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Scry"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 1050,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cavern of Souls": {
+   "name": "Cavern of Souls",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 113,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Celestial Reunion": {
+   "name": "Celestial Reunion",
+   "layout": "normal",
+   "mana_cost": "{X}{G}",
+   "cmc": 1.0,
+   "type_line": "Sorcery",
+   "oracle_text": "As an additional cost to cast this spell, you may choose a creature type and behold two creatures of that type.\nSearch your library for a creature card with mana value X or less, reveal it, put it into your hand, then shuffle. If this spell's additional cost was paid and the revealed card is the chosen type, put that card onto the battlefield instead of putting it into your hand.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Behold"
+   ],
+   "edhrec_rank": 8456,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cenote Scout": {
+   "name": "Cenote Scout",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "When this creature enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 12013,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cephalid Coliseum": {
+   "name": "Cephalid Coliseum",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {U}. This land deals 1 damage to you.\nThreshold \u2014 {U}, {T}, Sacrifice this land: Target player draws three cards, then discards three cards. Activate only if there are seven or more cards in your graveyard.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Threshold"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 862,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Champions of the Shoal": {
+   "name": "Champions of the Shoal",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Soldier",
+   "oracle_text": "As an additional cost to cast this spell, behold a Merfolk and exile it. (Exile a Merfolk you control or a Merfolk card from your hand.)\nWhenever this creature enters or becomes tapped, tap up to one target creature and put a stun counter on it.\nWhen this creature leaves the battlefield, return the exiled card to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Behold"
+   ],
+   "power": "4",
+   "toughness": "6",
+   "edhrec_rank": 15663,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Chomping Changeling": {
+   "name": "Chomping Changeling",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Shapeshifter",
+   "oracle_text": "Changeling (This card is every creature type.)\nWhen this creature enters, destroy up to one target artifact or enchantment.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Changeling"
+   ],
+   "power": "1",
+   "toughness": "2",
+   "edhrec_rank": 2084,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Chord of Calling": {
+   "name": "Chord of Calling",
+   "layout": "normal",
+   "mana_cost": "{X}{G}{G}{G}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nSearch your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Convoke"
+   ],
+   "edhrec_rank": 507,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Chrome Mox": {
+   "name": "Chrome Mox",
+   "layout": "normal",
+   "mana_cost": "{0}",
+   "cmc": 0.0,
+   "type_line": "Artifact",
+   "oracle_text": "Imprint \u2014 When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+   "color_identity": [],
+   "keywords": [
+    "Imprint"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 156,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Chronicle of Victory": {
+   "name": "Chronicle of Victory",
+   "layout": "normal",
+   "mana_cost": "{6}",
+   "cmc": 6.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "As Chronicle of Victory enters, choose a creature type.\nCreatures you control of the chosen type get +2/+2 and have first strike and trample.\nWhenever you cast a spell of the chosen type, draw a card.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 1326,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cold-Eyed Selkie": {
+   "name": "Cold-Eyed Selkie",
+   "layout": "normal",
+   "mana_cost": "{1}{G/U}{G/U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Rogue",
+   "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever this creature deals combat damage to a player, you may draw that many cards.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Landwalk",
+    "Islandwalk"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 2213,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Command Beacon": {
+   "name": "Command Beacon",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 183,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Command Tower": {
+   "name": "Command Tower",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add one mana of any color in your commander's color identity.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 2,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Commander's Sphere": {
+   "name": "Commander's Sphere",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add one mana of any color in your commander's color identity.\nSacrifice this artifact: Draw a card.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 61,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Commit // Memory": {
+   "name": "Commit // Memory",
+   "layout": "split",
+   "mana_cost": "{3}{U} // {4}{U}{U}",
+   "cmc": 10.0,
+   "type_line": "Instant // Sorcery",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Aftermath"
+   ],
+   "edhrec_rank": 3448,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Commit",
+     "type_line": "Instant",
+     "oracle_text": "Put target spell or nonland permanent into its owner's library second from the top.",
+     "mana_cost": "{3}{U}"
+    },
+    {
+     "name": "Memory",
+     "type_line": "Sorcery",
+     "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nEach player shuffles their hand and graveyard into their library, then draws seven cards.",
+     "mana_cost": "{4}{U}{U}"
+    }
+   ]
+  },
+  "Coralhelm Commander": {
+   "name": "Coralhelm Commander",
+   "layout": "leveler",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Soldier",
+   "oracle_text": "Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 2-3\n3/3\nFlying\nLEVEL 4+\n4/4\nFlying\nOther Merfolk creatures you control get +1/+1.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying",
+    "Level Up"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 11369,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cosi's Trickster": {
+   "name": "Cosi's Trickster",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Whenever an opponent shuffles their library, you may put a +1/+1 counter on this creature.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 15859,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Counterspell": {
+   "name": "Counterspell",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 16,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Court of Garenbrig": {
+   "name": "Court of Garenbrig",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{G}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, you become the monarch.\nAt the beginning of your upkeep, distribute two +1/+1 counters among up to two target creatures. Then if you're the monarch, double the number of +1/+1 counters on each creature you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Double"
+   ],
+   "edhrec_rank": 2425,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Craterhoof Behemoth": {
+   "name": "Craterhoof Behemoth",
+   "layout": "normal",
+   "mana_cost": "{5}{G}{G}{G}",
+   "cmc": 8.0,
+   "type_line": "Creature \u2014 Beast",
+   "oracle_text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Haste"
+   ],
+   "power": "5",
+   "toughness": "5",
+   "edhrec_rank": 293,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Crop Rotation": {
+   "name": "Crop Rotation",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "As an additional cost to cast this spell, sacrifice a land.\nSearch your library for a land card, put that card onto the battlefield, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 220,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cryptolith Rite": {
+   "name": "Cryptolith Rite",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Creatures you control have \"{T}: Add one mana of any color.\"",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 640,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cultivate": {
+   "name": "Cultivate",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 20,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Curse of the Swine": {
+   "name": "Curse of the Swine",
+   "layout": "normal",
+   "mana_cost": "{X}{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 green Boar creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 893,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cursecatcher": {
+   "name": "Cursecatcher",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Sacrifice this creature: Counter target instant or sorcery spell unless its controller pays {1}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 11987,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Cyclonic Rift": {
+   "name": "Cyclonic Rift",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Overload"
+   ],
+   "edhrec_rank": 60,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Danny Pink": {
+   "name": "Danny Pink",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Human Soldier Advisor",
+   "oracle_text": "Mentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nCreatures you control have \"Whenever one or more counters are put on this creature for the first time each turn, draw a card.\"",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Mentor"
+   ],
+   "power": "4",
+   "toughness": "3",
+   "edhrec_rank": 2698,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Dark Depths": {
+   "name": "Dark Depths",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Snow Land",
+   "oracle_text": "Dark Depths enters with ten ice counters on it.\n{3}: Remove an ice counter from Dark Depths.\nWhen Dark Depths has no ice counters on it, sacrifice it. If you do, create Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 1490,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Daughter of the Deep": {
+   "name": "Daughter of the Deep",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Noble",
+   "oracle_text": "Whenever you draw your second card each turn, create a 1/1 blue Merfolk creature token.\n{U}, {T}: Target Merfolk can't be blocked this turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 12545,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deepchannel Mentor": {
+   "name": "Deepchannel Mentor",
+   "layout": "normal",
+   "mana_cost": "{5}{U}",
+   "cmc": 6.0,
+   "type_line": "Creature \u2014 Merfolk Rogue",
+   "oracle_text": "Blue creatures you control can't be blocked.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 9791,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deepfathom Echo": {
+   "name": "Deepfathom Echo",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Spirit",
+   "oracle_text": "At the beginning of combat on your turn, this creature explores. Then you may have it become a copy of another creature you control until end of turn. (To have this creature explore, reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 10233,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deeproot Elite": {
+   "name": "Deeproot Elite",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Warrior",
+   "oracle_text": "Whenever another Merfolk you control enters, put a +1/+1 counter on target Merfolk you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 6111,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deeproot Historian": {
+   "name": "Deeproot Historian",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Druid",
+   "oracle_text": "Merfolk and Druid cards in your graveyard have retrace. (You may cast cards with retrace from your graveyard by discarding a land card in addition to paying their other costs.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 7660,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deeproot Pilgrimage": {
+   "name": "Deeproot Pilgrimage",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever one or more nontoken Merfolk you control become tapped, create a 1/1 blue Merfolk creature token with hexproof.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4561,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deeproot Waters": {
+   "name": "Deeproot Waters",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever you cast a Merfolk spell, create a 1/1 blue Merfolk creature token with hexproof. (A creature with hexproof can't be the target of spells or abilities your opponents control.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4469,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Deeproot Wayfinder": {
+   "name": "Deeproot Wayfinder",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "Whenever this creature deals combat damage to a player or battle, surveil 1, then you may return a land card from your graveyard to the battlefield tapped. (To surveil 1, look at the top card of your library. You may put that card into your graveyard.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Surveil"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 12367,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Demolition Field": {
+   "name": "Demolition Field",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 393,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Dig Through Time": {
+   "name": "Dig Through Time",
+   "layout": "normal",
+   "mana_cost": "{6}{U}{U}",
+   "cmc": 8.0,
+   "type_line": "Instant",
+   "oracle_text": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nLook at the top seven cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Delve"
+   ],
+   "edhrec_rank": 639,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Disruptor of Currents": {
+   "name": "Disruptor of Currents",
+   "layout": "normal",
+   "mana_cost": "{3}{U}{U}",
+   "cmc": 5.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Flash\nConvoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this creature enters, return up to one other target nonland permanent to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flash",
+    "Convoke"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 12918,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Distant Melody": {
+   "name": "Distant Melody",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Choose a creature type. Draw a card for each permanent you control of that type.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 667,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Doppelgang": {
+   "name": "Doppelgang",
+   "layout": "normal",
+   "mana_cost": "{X}{X}{X}{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "For each of X target permanents, create X tokens that are copies of that permanent.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 3058,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Doubling Season": {
+   "name": "Doubling Season",
+   "layout": "normal",
+   "mana_cost": "{4}{G}",
+   "cmc": 5.0,
+   "type_line": "Enchantment",
+   "oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 187,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Dr. Joseph M'Benga": {
+   "name": "Dr. Joseph M'Benga",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{G}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Human Doctor",
+   "oracle_text": "Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 12540,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Dreamroot Cascade": {
+   "name": "Dreamroot Cascade",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 171,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Dryad of the Ilysian Grove": {
+   "name": "Dryad of the Ilysian Grove",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Enchantment Creature \u2014 Nymph Dryad",
+   "oracle_text": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "4",
+   "edhrec_rank": 313,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Earthcraft": {
+   "name": "Earthcraft",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Tap an untapped creature you control: Untap target basic land.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4103,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Eclipsed Realms": {
+   "name": "Eclipsed Realms",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "As this land enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a spell of the chosen type or activate an ability of a source of the chosen type.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 2918,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Eldritch Evolution": {
+   "name": "Eldritch Evolution",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{G}",
+   "cmc": 3.0,
+   "type_line": "Sorcery",
+   "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value X or less, where X is 2 plus the sacrificed creature's mana value. Put that card onto the battlefield, then shuffle. Exile Eldritch Evolution.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 779,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Emperor Mihail II": {
+   "name": "Emperor Mihail II",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Noble",
+   "oracle_text": "You may look at the top card of your library any time.\nYou may cast Merfolk spells from the top of your library.\nWhenever you cast a Merfolk spell, you may pay {1}. If you do, create a 1/1 blue Merfolk creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 4287,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Empress Galina": {
+   "name": "Empress Galina",
+   "layout": "normal",
+   "mana_cost": "{3}{U}{U}",
+   "cmc": 5.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Noble",
+   "oracle_text": "{U}{U}, {T}: Gain control of target legendary permanent. (This effect lasts indefinitely.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 9788,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Enclave Cryptologist": {
+   "name": "Enclave Cryptologist",
+   "layout": "leveler",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Level up {1}{U} ({1}{U}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 1-2\n0/1\n{T}: Draw a card, then discard a card.\nLEVEL 3+\n0/1\n{T}: Draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Level Up"
+   ],
+   "power": "0",
+   "toughness": "1",
+   "edhrec_rank": 14323,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Evolution Sage": {
+   "name": "Evolution Sage",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Elf Druid",
+   "oracle_text": "Landfall \u2014 Whenever a land you control enters, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Proliferate",
+    "Landfall"
+   ],
+   "power": "3",
+   "toughness": "2",
+   "edhrec_rank": 403,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Evolving Wilds": {
+   "name": "Evolving Wilds",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 19,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Exotic Orchard": {
+   "name": "Exotic Orchard",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 9,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Experimental Augury": {
+   "name": "Experimental Augury",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order. Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Proliferate"
+   ],
+   "edhrec_rank": 1323,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Exploration": {
+   "name": "Exploration",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "You may play an additional land on each of your turns.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 301,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Explore": {
+   "name": "Explore",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "You may play an additional land this turn.\nDraw a card.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 244,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Fabled Passage": {
+   "name": "Fabled Passage",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 37,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Farseek": {
+   "name": "Farseek",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 23,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Fastbond": {
+   "name": "Fastbond",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "You may play any number of lands on each of your turns.\nWhenever you play a land, if it wasn't the first land you played this turn, this enchantment deals 1 damage to you.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "game_changer": false,
+   "legalities": {
+    "commander": "banned"
+   }
+  },
+  "Fellwar Stone": {
+   "name": "Fellwar Stone",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add one mana of any color that a land an opponent controls could produce.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 17,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Fierce Guardianship": {
+   "name": "Fierce Guardianship",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "If you control a commander, you may cast this spell without paying its mana cost.\nCounter target noncreature spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 84,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Filter Out": {
+   "name": "Filter Out",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Return all noncreature, nonland permanents to their owners' hands.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 5434,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Finale of Devastation": {
+   "name": "Finale of Devastation",
+   "layout": "normal",
+   "mana_cost": "{X}{G}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle. If X is 10 or more, creatures you control get +X/+X and gain haste until end of turn.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 297,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Fire Diamond": {
+   "name": "Fire Diamond",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "This artifact enters tapped.\n{T}: Add {R}.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "R"
+   ],
+   "edhrec_rank": 759,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Flare of Denial": {
+   "name": "Flare of Denial",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1469,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Flooded Grove": {
+   "name": "Flooded Grove",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{G/U}, {T}: Add {G}{G}, {G}{U}, or {U}{U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C",
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 307,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Flooded Strand": {
+   "name": "Flooded Strand",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Plains or Island card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 38,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Floodpits Drowner": {
+   "name": "Floodpits Drowner",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk",
+   "oracle_text": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Vigilance",
+    "Flash"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 8327,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Force of Negation": {
+   "name": "Force of Negation",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "If it's not your turn, you may exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target noncreature spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 274,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Force of Will": {
+   "name": "Force of Will",
+   "layout": "normal",
+   "mana_cost": "{3}{U}{U}",
+   "cmc": 5.0,
+   "type_line": "Instant",
+   "oracle_text": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 203,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Forensic Researcher": {
+   "name": "Forensic Researcher",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Detective",
+   "oracle_text": "{T}: Untap another target permanent you control.\n{T}, Collect evidence 3: Tap target creature you don't control. (To collect evidence 3, exile cards with total mana value 3 or greater from your graveyard.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Collect evidence"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 8167,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Forerunner of the Heralds": {
+   "name": "Forerunner of the Heralds",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "When this creature enters, you may search your library for a Merfolk card, reveal it, then shuffle and put that card on top.\nWhenever another Merfolk you control enters, put a +1/+1 counter on this creature.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "2",
+   "edhrec_rank": 9872,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Forest": {
+   "name": "Forest",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Basic Land \u2014 Forest",
+   "oracle_text": "({T}: Add {G}.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G"
+   ],
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Gaea's Cradle": {
+   "name": "Gaea's Cradle",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {G} for each creature you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 448,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Gaea's Gift": {
+   "name": "Gaea's Gift",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Put a +1/+1 counter on target creature you control. It gains reach, trample, hexproof, and indestructible until end of turn. (It can't be the target of spells or abilities your opponents control. Damage and effects that say \"destroy\" don't destroy it.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1489,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Gamble": {
+   "name": "Gamble",
+   "layout": "normal",
+   "mana_cost": "{R}",
+   "cmc": 1.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "edhrec_rank": 245,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Glasspool Mimic // Glasspool Shore": {
+   "name": "Glasspool Mimic // Glasspool Shore",
+   "layout": "modal_dfc",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Shapeshifter Rogue // Land",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 1159,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Glasspool Mimic",
+     "type_line": "Creature \u2014 Shapeshifter Rogue",
+     "oracle_text": "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.",
+     "mana_cost": "{2}{U}"
+    },
+    {
+     "name": "Glasspool Shore",
+     "type_line": "Land",
+     "oracle_text": "This land enters tapped.\n{T}: Add {U}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Goblin Bombardment": {
+   "name": "Goblin Bombardment",
+   "layout": "normal",
+   "mana_cost": "{1}{R}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Sacrifice a creature: This enchantment deals 1 damage to any target.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "edhrec_rank": 464,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Goblin Chieftain": {
+   "name": "Goblin Chieftain",
+   "layout": "normal",
+   "mana_cost": "{1}{R}{R}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Goblin",
+   "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [
+    "Haste"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 2611,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Goblin Lookout": {
+   "name": "Goblin Lookout",
+   "layout": "normal",
+   "mana_cost": "{1}{R}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Goblin",
+   "oracle_text": "{T}, Sacrifice a Goblin: Goblin creatures get +2/+0 until end of turn.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "2",
+   "edhrec_rank": 10579,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Goblin Matron": {
+   "name": "Goblin Matron",
+   "layout": "normal",
+   "mana_cost": "{2}{R}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Goblin",
+   "oracle_text": "When this creature enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 1820,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Goblin Warchief": {
+   "name": "Goblin Warchief",
+   "layout": "normal",
+   "mana_cost": "{1}{R}{R}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Goblin Warrior",
+   "oracle_text": "Goblin spells you cast cost {1} less to cast.\nGoblins you control have haste.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 2083,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Grim Monolith": {
+   "name": "Grim Monolith",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap this artifact.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 671,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun": {
+   "name": "Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
+   "layout": "transform",
+   "cmc": 3.0,
+   "type_line": "Legendary Enchantment // Legendary Land",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Transform"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 594,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Growing Rites of Itlimoc",
+     "type_line": "Legendary Enchantment",
+     "oracle_text": "When Growing Rites of Itlimoc enters, look at the top four cards of your library. You may reveal a creature card from among them and put it into your hand. Put the rest on the bottom of your library in any order.\nAt the beginning of your end step, if you control four or more creatures, transform Growing Rites of Itlimoc.",
+     "mana_cost": "{2}{G}"
+    },
+    {
+     "name": "Itlimoc, Cradle of the Sun",
+     "type_line": "Legendary Land",
+     "oracle_text": "(Transforms from Growing Rites of Itlimoc.)\n{T}: Add {G}.\n{T}: Add {G} for each creature you control.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Growth Spiral": {
+   "name": "Growth Spiral",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Draw a card. You may put a land card from your hand onto the battlefield.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 247,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hadana's Climb // Winged Temple of Orazca": {
+   "name": "Hadana's Climb // Winged Temple of Orazca",
+   "layout": "transform",
+   "cmc": 3.0,
+   "type_line": "Legendary Enchantment // Legendary Land",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Transform"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 6207,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Hadana's Climb",
+     "type_line": "Legendary Enchantment",
+     "oracle_text": "At the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if that creature has three or more +1/+1 counters on it, transform Hadana's Climb.",
+     "mana_cost": "{1}{G}{U}"
+    },
+    {
+     "name": "Winged Temple of Orazca",
+     "type_line": "Legendary Land",
+     "oracle_text": "(Transforms from Hadana's Climb.)\n{T}: Add one mana of any color.\n{1}{G}{U}, {T}: Target creature you control gains flying and gets +X/+X until end of turn, where X is its power.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Hakbal of the Surging Soul": {
+   "name": "Hakbal of the Surging Soul",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Scout",
+   "oracle_text": "At the beginning of combat on your turn, each Merfolk creature you control explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the exploring creature, then put the card back or put it into your graveyard.)\nWhenever Hakbal attacks, you may put a land card from your hand onto the battlefield. If you don't, draw a card.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 4031,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hall of Echoes": {
+   "name": "Hall of Echoes",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn. The \"legend rule\" doesn't apply to permanents you control this turn.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 4209,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hall of the Bandit Lord": {
+   "name": "Hall of the Bandit Lord",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "Hall of the Bandit Lord enters tapped.\n{T}, Pay 3 life: Add {C}. If that mana is spent on a creature spell, it gains haste.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 3067,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Harbinger of the Seas": {
+   "name": "Harbinger of the Seas",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Nonbasic lands are Islands.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 4129,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hardened Scales": {
+   "name": "Hardened Scales",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 188,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Harmonized Crescendo": {
+   "name": "Harmonized Crescendo",
+   "layout": "normal",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Instant",
+   "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nChoose a creature type. Draw a card for each permanent you control of that type.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Convoke"
+   ],
+   "edhrec_rank": 2277,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Harmonized Trio // Brainstorm": {
+   "name": "Harmonized Trio // Brainstorm",
+   "layout": "prepare",
+   "mana_cost": "{U} // {U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Bard Wizard // Instant",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Prepared"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 3723,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Harmonized Trio",
+     "type_line": "Creature \u2014 Merfolk Bard Wizard",
+     "oracle_text": "{T}, Tap two untapped creatures you control: This creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+     "mana_cost": "{U}"
+    },
+    {
+     "name": "Brainstorm",
+     "type_line": "Instant",
+     "oracle_text": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+     "mana_cost": "{U}"
+    }
+   ]
+  },
+  "Hedge Maze": {
+   "name": "Hedge Maze",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Surveil"
+   ],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 563,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Herald of Secret Streams": {
+   "name": "Herald of Secret Streams",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Warrior",
+   "oracle_text": "Creatures you control with +1/+1 counters on them can't be blocked.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 1045,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Herald's Horn": {
+   "name": "Herald's Horn",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a creature type.\nCreature spells you cast of the chosen type cost {1} less to cast.\nAt the beginning of your upkeep, look at the top card of your library. If it's a creature card of the chosen type, you may reveal it and put it into your hand.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 157,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Heraldic Banner": {
+   "name": "Heraldic Banner",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a color.\nCreatures you control of the chosen color get +1/+0.\n{T}: Add one mana of the chosen color.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 870,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Heroic Intervention": {
+   "name": "Heroic Intervention",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Permanents you control gain hexproof and indestructible until end of turn.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 27,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hidden Hideout": {
+   "name": "Hidden Hideout",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\n{T}: Add one mana of any color in your commander's color identity.\n{2}, {T}: Target creature you control with a counter on it gains lifelink until end of turn.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 3116,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hinterland Harbor": {
+   "name": "Hinterland Harbor",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control a Forest or an Island.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 98,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Hullbreacher": {
+   "name": "Hullbreacher",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Pirate",
+   "oracle_text": "Flash\nIf an opponent would draw a card except the first one they draw in each of their draw steps, instead you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Treasure",
+    "Flash"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "power": "3",
+   "toughness": "2",
+   "game_changer": false,
+   "legalities": {
+    "commander": "banned"
+   }
+  },
+  "Hydroelectric Specimen // Hydroelectric Laboratory": {
+   "name": "Hydroelectric Specimen // Hydroelectric Laboratory",
+   "layout": "modal_dfc",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Weird // Land",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 608,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Hydroelectric Specimen",
+     "type_line": "Creature \u2014 Weird",
+     "oracle_text": "Flash\nWhen this creature enters, you may change the target of target instant or sorcery spell with a single target to this creature.",
+     "mana_cost": "{2}{U}"
+    },
+    {
+     "name": "Hydroelectric Laboratory",
+     "type_line": "Land",
+     "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Impact Tremors": {
+   "name": "Impact Tremors",
+   "layout": "normal",
+   "mana_cost": "{1}{R}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "edhrec_rank": 207,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Innkeeper's Talent": {
+   "name": "Innkeeper's Talent",
+   "layout": "class",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment \u2014 Class",
+   "oracle_text": "(Gain the next level as a sorcery to add its ability.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.\n{G}: Level 2\nPermanents you control with counters on them have ward {1}.\n{3}{G}: Level 3\nIf you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 713,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Inspiring Call": {
+   "name": "Inspiring Call",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Draw a card for each creature you control with a +1/+1 counter on it. Those creatures gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 283,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Into the Flood Maw": {
+   "name": "Into the Flood Maw",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Gift"
+   ],
+   "edhrec_rank": 655,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Intruder Alarm": {
+   "name": "Intruder Alarm",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Creatures don't untap during their controllers' untap steps.\nWhenever a creature enters, untap all creatures.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1737,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Invasion of Ikoria // Zilortha, Apex of Ikoria": {
+   "name": "Invasion of Ikoria // Zilortha, Apex of Ikoria",
+   "layout": "transform",
+   "cmc": 2.0,
+   "type_line": "Battle \u2014 Siege // Legendary Creature \u2014 Dinosaur",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Reach",
+    "Transform"
+   ],
+   "edhrec_rank": 1486,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Invasion of Ikoria",
+     "type_line": "Battle \u2014 Siege",
+     "oracle_text": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, search your library and/or graveyard for a non-Human creature card with mana value X or less and put it onto the battlefield. If you search your library this way, shuffle.",
+     "mana_cost": "{X}{G}{G}"
+    },
+    {
+     "name": "Zilortha, Apex of Ikoria",
+     "type_line": "Legendary Creature \u2014 Dinosaur",
+     "oracle_text": "Reach\nFor each non-Human creature you control, you may have that creature assign its combat damage as though it weren't blocked.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Island": {
+   "name": "Island",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Basic Land \u2014 Island",
+   "oracle_text": "({T}: Add {U}.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Jadelight Spelunker": {
+   "name": "Jadelight Spelunker",
+   "layout": "normal",
+   "mana_cost": "{X}{G}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "When this creature enters, it explores X times. (To have it explore, reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 9852,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Jeska's Will": {
+   "name": "Jeska's Will",
+   "layout": "normal",
+   "mana_cost": "{2}{R}",
+   "cmc": 3.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n\u2022 Add {R} for each card in target opponent's hand.\n\u2022 Exile the top three cards of your library. You may play them this turn.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "R"
+   ],
+   "edhrec_rank": 108,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Jeweled Lotus": {
+   "name": "Jeweled Lotus",
+   "layout": "normal",
+   "mana_cost": "{0}",
+   "cmc": 0.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}, Sacrifice this artifact: Add three mana of any one color. Spend this mana only to cast your commander.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "game_changer": false,
+   "legalities": {
+    "commander": "banned"
+   }
+  },
+  "Karn's Bastion": {
+   "name": "Karn's Bastion",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{4}, {T}: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "color_identity": [],
+   "keywords": [
+    "Proliferate"
+   ],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 209,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kindred Discovery": {
+   "name": "Kindred Discovery",
+   "layout": "normal",
+   "mana_cost": "{3}{U}{U}",
+   "cmc": 5.0,
+   "type_line": "Enchantment",
+   "oracle_text": "As this enchantment enters, choose a creature type.\nWhenever a creature you control of the chosen type enters or attacks, draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 337,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kiora's Follower": {
+   "name": "Kiora's Follower",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk",
+   "oracle_text": "{T}: Untap another target permanent.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 1633,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kiora, the Rising Tide": {
+   "name": "Kiora, the Rising Tide",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Noble",
+   "oracle_text": "When Kiora enters, draw two cards, then discard two cards.\nThreshold \u2014 Whenever Kiora attacks, if there are seven or more cards in your graveyard, you may create Scion of the Deep, a legendary 8/8 blue Octopus creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Threshold"
+   ],
+   "power": "3",
+   "toughness": "2",
+   "edhrec_rank": 3663,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kodama's Reach": {
+   "name": "Kodama's Reach",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Sorcery \u2014 Arcane",
+   "oracle_text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 43,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kopala, Warden of Waves": {
+   "name": "Kopala, Warden of Waves",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.\nAbilities your opponents activate that target a Merfolk you control cost {2} more to activate.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 4233,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Krenko, Mob Boss": {
+   "name": "Krenko, Mob Boss",
+   "layout": "normal",
+   "mana_cost": "{2}{R}{R}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Goblin Warrior",
+   "oracle_text": "{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 1102,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Kumena, Tyrant of Orazca": {
+   "name": "Kumena, Tyrant of Orazca",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Shaman",
+   "oracle_text": "Tap another untapped Merfolk you control: Kumena can't be blocked this turn.\nTap three untapped Merfolk you control: Draw a card.\nTap five untapped Merfolk you control: Put a +1/+1 counter on each Merfolk you control.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "4",
+   "edhrec_rank": 5448,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Lightning Greaves": {
+   "name": "Lightning Greaves",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact \u2014 Equipment",
+   "oracle_text": "Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}",
+   "color_identity": [],
+   "keywords": [
+    "Equip"
+   ],
+   "edhrec_rank": 13,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Llanowar Reborn": {
+   "name": "Llanowar Reborn",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\n{T}: Add {G}.\nGraft 1 (This land enters with a +1/+1 counter on it. Whenever a creature enters, you may move a +1/+1 counter from this land onto it.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Graft"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 2528,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Lonely Sandbar": {
+   "name": "Lonely Sandbar",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\n{T}: Add {U}.\nCycling {U} ({U}, Discard this card: Draw a card.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Cycling"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 1161,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Lord of Atlantis": {
+   "name": "Lord of Atlantis",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk",
+   "oracle_text": "Other Merfolk get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 4963,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Lotus Petal": {
+   "name": "Lotus Petal",
+   "layout": "normal",
+   "mana_cost": "{0}",
+   "cmc": 0.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}, Sacrifice this artifact: Add one mana of any color.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 117,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Lullmage Mentor": {
+   "name": "Lullmage Mentor",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Whenever a spell or ability you control counters a spell, you may create a 1/1 blue Merfolk creature token.\nTap seven untapped Merfolk you control: Counter target spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 8218,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mana Crypt": {
+   "name": "Mana Crypt",
+   "layout": "normal",
+   "mana_cost": "{0}",
+   "cmc": 0.0,
+   "type_line": "Artifact",
+   "oracle_text": "At the beginning of your upkeep, flip a coin. If you lose the flip, this artifact deals 3 damage to you.\n{T}: Add {C}{C}.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "game_changer": false,
+   "legalities": {
+    "commander": "banned"
+   }
+  },
+  "Mana Drain": {
+   "name": "Mana Drain",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 120,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mana Vault": {
+   "name": "Mana Vault",
+   "layout": "normal",
+   "mana_cost": "{1}",
+   "cmc": 1.0,
+   "type_line": "Artifact",
+   "oracle_text": "This artifact doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.\nAt the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.\n{T}: Add {C}{C}{C}.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 154,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Marvin, Murderous Mimic": {
+   "name": "Marvin, Murderous Mimic",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Legendary Artifact Creature \u2014 Toy",
+   "oracle_text": "Marvin has all activated abilities of creatures you control that don't have the same name as this creature.",
+   "color_identity": [],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 1103,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Masked Vandal": {
+   "name": "Masked Vandal",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Shapeshifter",
+   "oracle_text": "Changeling (This card is every creature type.)\nWhen this creature enters, you may exile a creature card from your graveyard. If you do, exile target artifact or enchantment an opponent controls.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Changeling"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 2208,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Massive Raid": {
+   "name": "Massive Raid",
+   "layout": "normal",
+   "mana_cost": "{1}{R}{R}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Massive Raid deals damage to any target equal to the number of creatures you control.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "edhrec_rank": 6494,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Master of the Pearl Trident": {
+   "name": "Master of the Pearl Trident",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk",
+   "oracle_text": "Other Merfolk creatures you control get +1/+1 and have islandwalk. (They can't be blocked as long as defending player controls an Island.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 3530,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Cave-Diver": {
+   "name": "Merfolk Cave-Diver",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "Whenever a creature you control explores, this creature gets +1/+0 until end of turn and can't be blocked this turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "edhrec_rank": 10240,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Looter": {
+   "name": "Merfolk Looter",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Rogue",
+   "oracle_text": "{T}: Draw a card, then discard a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 4408,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Mistbinder": {
+   "name": "Merfolk Mistbinder",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Shaman",
+   "oracle_text": "Other Merfolk you control get +1/+1.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 6568,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Skydiver": {
+   "name": "Merfolk Skydiver",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Mutant",
+   "oracle_text": "Flying\nWhen this creature enters, put a +1/+1 counter on target creature you control.\n{3}{G}{U}: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Flying",
+    "Proliferate"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 6911,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Sovereign": {
+   "name": "Merfolk Sovereign",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Noble",
+   "oracle_text": "Other Merfolk creatures you control get +1/+1.\n{T}: Target Merfolk creature can't be blocked this turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 4195,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merfolk Trickster": {
+   "name": "Merfolk Trickster",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Flash\nWhen this creature enters, tap target creature an opponent controls. It loses all abilities until end of turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 10020,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merrow Commerce": {
+   "name": "Merrow Commerce",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Kindred Enchantment \u2014 Merfolk",
+   "oracle_text": "At the beginning of your end step, untap all Merfolk you control.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 6702,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merrow Harbinger": {
+   "name": "Merrow Harbinger",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhen this creature enters, you may search your library for a Merfolk card, reveal it, then shuffle and put that card on top.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Landwalk",
+    "Islandwalk"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 9490,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Merrow Reejerey": {
+   "name": "Merrow Reejerey",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Soldier",
+   "oracle_text": "Other Merfolk creatures you control get +1/+1.\nWhenever you cast a Merfolk spell, you may tap or untap target permanent.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 4062,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Metallic Mimic": {
+   "name": "Metallic Mimic",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact Creature \u2014 Shapeshifter",
+   "oracle_text": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.",
+   "color_identity": [],
+   "keywords": [],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 924,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Minamo, School at Water's Edge": {
+   "name": "Minamo, School at Water's Edge",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {U}.\n{U}, {T}: Untap target legendary permanent.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 603,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mind Stone": {
+   "name": "Mind Stone",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 31,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mindspring Merfolk": {
+   "name": "Mindspring Merfolk",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Exhaust \u2014 {X}{U}{U}, {T}: Draw X cards. Put a +1/+1 counter on each Merfolk creature you control. (Activate each exhaust ability only once.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Exhaust"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 10118,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mirror Room // Fractured Realm": {
+   "name": "Mirror Room // Fractured Realm",
+   "layout": "split",
+   "mana_cost": "{2}{U} // {5}{U}{U}",
+   "cmc": 10.0,
+   "type_line": "Enchantment \u2014 Room // Enchantment \u2014 Room",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 3125,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Mirror Room",
+     "type_line": "Enchantment \u2014 Room",
+     "oracle_text": "When you unlock this door, create a token that's a copy of target creature you control, except it's a Reflection in addition to its other creature types.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "mana_cost": "{2}{U}"
+    },
+    {
+     "name": "Fractured Realm",
+     "type_line": "Enchantment \u2014 Room",
+     "oracle_text": "If a triggered ability of a permanent you control triggers, that ability triggers an additional time.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "mana_cost": "{5}{U}{U}"
+    }
+   ]
+  },
+  "Mist Dancer": {
+   "name": "Mist Dancer",
+   "layout": "normal",
+   "mana_cost": "{4}{U}",
+   "cmc": 5.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Flying\nOther Merfolk you control get +1/+0 and have flying.\nEncore {5}{U}{U} ({5}{U}{U}, Exile this card from your graveyard: For each opponent, create a token copy that attacks that opponent this turn if able. They gain haste. Sacrifice them at the beginning of the next end step. Activate only as a sorcery.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying",
+    "Encore"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 5508,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mist-Cloaked Herald": {
+   "name": "Mist-Cloaked Herald",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Warrior",
+   "oracle_text": "This creature can't be blocked.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 2811,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mistcaller": {
+   "name": "Mistcaller",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Sacrifice this creature: Until end of turn, if a nontoken creature would enter and it wasn't cast, exile it instead.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 15640,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mistrise Village": {
+   "name": "Mistrise Village",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control a Mountain or a Forest.\n{T}: Add {U}.\n{U}, {T}: The next spell you cast this turn can't be countered.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 357,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Misty Rainforest": {
+   "name": "Misty Rainforest",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Island card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 41,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mob Justice": {
+   "name": "Mob Justice",
+   "layout": "normal",
+   "mana_cost": "{1}{R}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Mob Justice deals damage to target player or planeswalker equal to the number of creatures you control.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "edhrec_rank": 9875,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mosswort Bridge": {
+   "name": "Mosswort Bridge",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {G}.\n{G}, {T}: You may play the exiled card without paying its mana cost if creatures you control have total power 10 or greater.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Hideaway"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 200,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Murkfiend Liege": {
+   "name": "Murkfiend Liege",
+   "layout": "normal",
+   "mana_cost": "{2}{G/U}{G/U}{G/U}",
+   "cmc": 5.0,
+   "type_line": "Creature \u2014 Horror",
+   "oracle_text": "Other green creatures you control get +1/+1.\nOther blue creatures you control get +1/+1.\nUntap all green and/or blue creatures you control during each other player's untap step.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 2780,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mutable Explorer": {
+   "name": "Mutable Explorer",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Shapeshifter",
+   "oracle_text": "Changeling (This card is every creature type.)\nWhen this creature enters, create a tapped Mutavault token. (It's a land with \"{T}: Add {C}\" and \"{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land.\")",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Changeling"
+   ],
+   "produced_mana": [
+    "C"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 3248,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mutational Advantage": {
+   "name": "Mutational Advantage",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Permanents you control with counters on them gain hexproof and indestructible until end of turn. Prevent all damage that would be dealt to those permanents this turn. Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Proliferate"
+   ],
+   "edhrec_rank": 1963,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mutavault": {
+   "name": "Mutavault",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1885,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Myriad Landscape": {
+   "name": "Myriad Landscape",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Search your library for up to two basic land cards that share a land type, put them onto the battlefield tapped, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 34,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mystic Remora": {
+   "name": "Mystic Remora",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Cumulative upkeep"
+   ],
+   "edhrec_rank": 103,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mystic Sanctuary": {
+   "name": "Mystic Sanctuary",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Island",
+   "oracle_text": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 176,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Mystical Tutor": {
+   "name": "Mystical Tutor",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 167,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Naga Fleshcrafter": {
+   "name": "Naga Fleshcrafter",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Snake Shapeshifter",
+   "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield.\nRenew \u2014 {2}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target nonlegendary creature you control. Each other creature you control becomes a copy of that creature until end of turn. Activate only as a sorcery.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Renew"
+   ],
+   "power": "0",
+   "toughness": "0",
+   "edhrec_rank": 4709,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Namor the Sub-Mariner": {
+   "name": "Namor the Sub-Mariner",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Mutant Merfolk Villain",
+   "oracle_text": "Flying\nNamor's power is equal to the number of Merfolk you control.\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying"
+   ],
+   "power": "*",
+   "toughness": "4",
+   "edhrec_rank": 9705,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Namor, Scourge of the Seas": {
+   "name": "Namor, Scourge of the Seas",
+   "layout": "normal",
+   "mana_cost": "{3}{U}{U}",
+   "cmc": 5.0,
+   "type_line": "Legendary Creature \u2014 Mutant Merfolk Villain",
+   "oracle_text": "Flying\nEach other Merfolk you control with a +1/+1 counter on it has flying.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying",
+    "Connive"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 16909,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Namora, the Sea Queen": {
+   "name": "Namora, the Sea Queen",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Mutant Merfolk Hero",
+   "oracle_text": "Flying\nPower-up \u2014 {5}{U}: Put a +1/+1 counter on Namora. Create two 1/1 blue Merfolk creature tokens. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying",
+    "Power-up"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 24611,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Nature's Claim": {
+   "name": "Nature's Claim",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Destroy target artifact or enchantment. Its controller gains 4 life.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 381,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Nature's Lore": {
+   "name": "Nature's Lore",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 26,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Nature's Rhythm": {
+   "name": "Nature's Rhythm",
+   "layout": "normal",
+   "mana_cost": "{X}{G}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle.\nHarmonize {X}{G}{G}{G}{G} (You may cast this card from your graveyard for its harmonize cost. You may tap a creature you control to reduce that cost by an amount of generic mana equal to its power. Then exile this spell.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Harmonize"
+   ],
+   "edhrec_rank": 805,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Negate": {
+   "name": "Negate",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target noncreature spell.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 56,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ni'Var Science Academy": {
+   "name": "Ni'Var Science Academy",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one \u2014\n\u2022 Target creature gains flying until end of turn.\n\u2022 Surveil 1.\n{T}: Add {U}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Surveil"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 11963,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Nicanzil, Current Conductor": {
+   "name": "Nicanzil, Current Conductor",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Scout",
+   "oracle_text": "Whenever a creature you control explores a land card, you may put a land card from your hand onto the battlefield tapped.\nWhenever a creature you control explores a nonland card, put a +1/+1 counter on Nicanzil.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 5654,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Nykthos, Shrine to Nyx": {
+   "name": "Nykthos, Shrine to Nyx",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to your devotion to that color. (Your devotion to a color is the number of mana symbols of that color in the mana costs of permanents you control.)",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 163,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Oboro, Palace in the Clouds": {
+   "name": "Oboro, Palace in the Clouds",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {U}.\n{1}: Return Oboro to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 4892,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Obscuring Haze": {
+   "name": "Obscuring Haze",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "If you control a commander, you may cast this spell without paying its mana cost.\nPrevent all damage that would be dealt this turn by creatures your opponents control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1493,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Oracle of Mul Daya": {
+   "name": "Oracle of Mul Daya",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Elf Shaman",
+   "oracle_text": "You may play an additional land on each of your turns.\nPlay with the top card of your library revealed.\nYou may play lands from the top of your library.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 513,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Orcrist, Goblin-cleaver": {
+   "name": "Orcrist, Goblin-cleaver",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Legendary Artifact \u2014 Equipment",
+   "oracle_text": "Equipped creature gets +2/+2 and has trample.\nWhenever equipped creature deals combat damage to a player, choose a creature type. Create a Treasure token for each creature you control of that type.\nEquip {3}",
+   "color_identity": [],
+   "keywords": [
+    "Treasure",
+    "Equip"
+   ],
+   "edhrec_rank": 3573,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Orysa, Tide Choreographer": {
+   "name": "Orysa, Tide Choreographer",
+   "layout": "normal",
+   "mana_cost": "{4}{U}",
+   "cmc": 5.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Bard",
+   "oracle_text": "This spell costs {3} less to cast if creatures you control have total toughness 10 or greater.\nWhen Orysa enters, draw two cards.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 17507,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Otawara, Soaring City": {
+   "name": "Otawara, Soaring City",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "{T}: Add {U}.\nChannel \u2014 {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Channel"
+   ],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 89,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ouroboroid": {
+   "name": "Ouroboroid",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{G}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Plant Wurm",
+   "oracle_text": "At the beginning of combat on your turn, put X +1/+1 counters on each creature you control, where X is this creature's power.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 1390,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Over the Edge": {
+   "name": "Over the Edge",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Choose one \u2014\n\u2022 Destroy target artifact or enchantment.\n\u2022 Target creature you control explores, then it explores again. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard. Then repeat this process.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "edhrec_rank": 9137,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Overflowing Basin": {
+   "name": "Overflowing Basin",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{1}, {T}: Add {G}{U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 744,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Overwhelming Stampede": {
+   "name": "Overwhelming Stampede",
+   "layout": "normal",
+   "mana_cost": "{3}{G}{G}",
+   "cmc": 5.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Until end of turn, creatures you control gain trample and get +X/+X, where X is the greatest power among creatures you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 504,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ozolith, the Shattered Spire": {
+   "name": "Ozolith, the Shattered Spire",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "If one or more +1/+1 counters would be put on an artifact or creature you control, that many plus one +1/+1 counters are put on it instead.\n{1}{G}, {T}: Put a +1/+1 counter on target artifact or creature you control. Activate only as a sorcery.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Cycling"
+   ],
+   "edhrec_rank": 661,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Pashalik Mons": {
+   "name": "Pashalik Mons",
+   "layout": "normal",
+   "mana_cost": "{2}{R}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Goblin Warrior",
+   "oracle_text": "Whenever Pashalik Mons or another Goblin you control dies, Pashalik Mons deals 1 damage to any target.\n{3}{R}, Sacrifice a Goblin: Create two 1/1 red Goblin creature tokens.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 2727,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Patchwork Banner": {
+   "name": "Patchwork Banner",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\n{T}: Add one mana of any color.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 208,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Path of Ancestry": {
+   "name": "Path of Ancestry",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\n{T}: Add one mana of any color in your commander's color identity. When that mana is spent to cast a creature spell that shares a creature type with your commander, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+   "color_identity": [],
+   "keywords": [
+    "Scry"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 15,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Path of Discovery": {
+   "name": "Path of Discovery",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever a creature you control enters, it explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the creature, then put the card back or put it into your graveyard.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "edhrec_rank": 3605,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Patriar's Seal": {
+   "name": "Patriar's Seal",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add one mana of any color.\n{1}, {T}: Untap target legendary creature you control.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 1266,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Planar Genesis": {
+   "name": "Planar Genesis",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Look at the top four cards of your library. You may put a land card from among them onto the battlefield tapped. If you don't, put a card from among them into your hand. Put the rest on the bottom of your library in a random order.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1563,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Polluted Delta": {
+   "name": "Polluted Delta",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 36,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Pongify": {
+   "name": "Pongify",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 153,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Prime Speaker Zegana": {
+   "name": "Prime Speaker Zegana",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{G}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Prime Speaker Zegana enters with X +1/+1 counters on it, where X is the greatest power among other creatures you control.\nWhen Prime Speaker Zegana enters, draw cards equal to its power.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 2945,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Prismatic Vista": {
+   "name": "Prismatic Vista",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 190,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Q Continuum": {
+   "name": "Q Continuum",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one \u2014\n\u2022 Target creature gets +1/+1 and gains vigilance until end of turn.\n\u2022 Surveil 1.\n{T}: Add {G}.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Surveil"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 14730,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Quandrix Command": {
+   "name": "Quandrix Command",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Choose two \u2014\n\u2022 Return target creature or planeswalker to its owner's hand.\n\u2022 Counter target artifact or enchantment spell.\n\u2022 Put two +1/+1 counters on target creature.\n\u2022 Target player shuffles up to three target cards from their graveyard into their library.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4405,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Raise the Palisade": {
+   "name": "Raise the Palisade",
+   "layout": "normal",
+   "mana_cost": "{4}{U}",
+   "cmc": 5.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Choose a creature type. Return all creatures that aren't of the chosen type to their owners' hands.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 840,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rampant Growth": {
+   "name": "Rampant Growth",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 29,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rapid Hybridization": {
+   "name": "Rapid Hybridization",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Destroy target creature. It can't be regenerated. That creature's controller creates a 3/3 green Frog Lizard creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 206,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ravenform": {
+   "name": "Ravenform",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Exile target artifact or creature. Its controller creates a 1/1 blue Bird creature token with flying.\nForetell {U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Foretell"
+   ],
+   "edhrec_rank": 2165,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Reality Shift": {
+   "name": "Reality Shift",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Exile target creature. Its controller manifests the top card of their library. (That player puts the top card of their library onto the battlefield face down as a 2/2 creature. If it's a creature card, it can be turned face up any time for its mana cost.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Manifest"
+   ],
+   "edhrec_rank": 288,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Realmwalker": {
+   "name": "Realmwalker",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Shapeshifter",
+   "oracle_text": "Changeling (This card is every creature type.)\nAs this creature enters, choose a creature type.\nYou may look at the top card of your library any time.\nYou may cast creature spells of the chosen type from the top of your library.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Changeling"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 620,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Reckless One": {
+   "name": "Reckless One",
+   "layout": "normal",
+   "mana_cost": "{3}{R}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Goblin Avatar",
+   "oracle_text": "Haste\nReckless One's power and toughness are each equal to the number of Goblins on the battlefield.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [
+    "Haste"
+   ],
+   "power": "*",
+   "toughness": "*",
+   "edhrec_rank": 13376,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Reflections of Littjara": {
+   "name": "Reflections of Littjara",
+   "layout": "normal",
+   "mana_cost": "{4}{U}",
+   "cmc": 5.0,
+   "type_line": "Enchantment",
+   "oracle_text": "As this enchantment enters, choose a creature type.\nWhenever you cast a spell of the chosen type, copy that spell. (A copy of a permanent spell becomes a token.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 712,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rejuvenating Springs": {
+   "name": "Rejuvenating Springs",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you have two or more opponents.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 151,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Reliquary Tower": {
+   "name": "Reliquary Tower",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "You have no maximum hand size.\n{T}: Add {C}.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 10,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Repulsive Mutation": {
+   "name": "Repulsive Mutation",
+   "layout": "normal",
+   "mana_cost": "{X}{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Put X +1/+1 counters on target creature you control. Then counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 2880,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Reverse the Polarity": {
+   "name": "Reverse the Polarity",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Choose one \u2014\n\u2022 Counter all other spells.\n\u2022 Switch each creature's power and toughness until end of turn.\n\u2022 Creatures can't be blocked this turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 5196,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rhystic Study": {
+   "name": "Rhystic Study",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 48,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ripples of Potential": {
+   "name": "Ripples of Potential",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there. Treat phased-out permanents and anything attached to them as though they don't exist until their controller's next turn.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Proliferate"
+   ],
+   "edhrec_rank": 827,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Riptide Laboratory": {
+   "name": "Riptide Laboratory",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{1}{U}, {T}: Return target Wizard you control to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1810,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "River's Rebuke": {
+   "name": "River's Rebuke",
+   "layout": "normal",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Return all nonland permanents target player controls to their owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 3232,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Roaming Throne": {
+   "name": "Roaming Throne",
+   "layout": "normal",
+   "mana_cost": "{4}",
+   "cmc": 4.0,
+   "type_line": "Artifact Creature \u2014 Golem",
+   "oracle_text": "Ward {2}\nAs this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nIf a triggered ability of another creature you control of the chosen type triggers, it triggers an additional time.",
+   "color_identity": [],
+   "keywords": [
+    "Ward"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 134,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rogue's Passage": {
+   "name": "Rogue's Passage",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{4}, {T}: Target creature can't be blocked this turn.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 18,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Rootwater Hunter": {
+   "name": "Rootwater Hunter",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk",
+   "oracle_text": "{T}: This creature deals 1 damage to any target.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 18972,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Ruinous Intrusion": {
+   "name": "Ruinous Intrusion",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Instant",
+   "oracle_text": "Exile target artifact or enchantment. Put X +1/+1 counters on target creature you control, where X is the mana value of the permanent exiled this way.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 5637,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sage of Fables": {
+   "name": "Sage of Fables",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Each other Wizard creature you control enters with an additional +1/+1 counter on it.\n{2}, Remove a +1/+1 counter from a creature you control: Draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 8477,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sapphire Medallion": {
+   "name": "Sapphire Medallion",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "Blue spells you cast cost {1} less to cast.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 352,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Scalding Tarn": {
+   "name": "Scalding Tarn",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Mountain card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 50,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sea Gate Restoration // Sea Gate, Reborn": {
+   "name": "Sea Gate Restoration // Sea Gate, Reborn",
+   "layout": "modal_dfc",
+   "cmc": 7.0,
+   "type_line": "Sorcery // Land",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 662,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Sea Gate Restoration",
+     "type_line": "Sorcery",
+     "oracle_text": "Draw cards equal to the number of cards in your hand plus one. You have no maximum hand size for the rest of the game.",
+     "mana_cost": "{4}{U}{U}{U}"
+    },
+    {
+     "name": "Sea Gate, Reborn",
+     "type_line": "Land",
+     "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Seafloor Oracle": {
+   "name": "Seafloor Oracle",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Whenever a Merfolk you control deals combat damage to a player, draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 4607,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Seahunter": {
+   "name": "Seahunter",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Human Mercenary",
+   "oracle_text": "{3}, {T}: Search your library for a Merfolk permanent card, put it onto the battlefield, then shuffle.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 11788,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Secluded Courtyard": {
+   "name": "Secluded Courtyard",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 225,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Secret Tunnel": {
+   "name": "Secret Tunnel",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Cave",
+   "oracle_text": "This land can't be blocked.\n{T}: Add {C}.\n{4}, {T}: Two target creatures you control that share a creature type can't be blocked this turn.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1219,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sensei's Divining Top": {
+   "name": "Sensei's Divining Top",
+   "layout": "normal",
+   "mana_cost": "{1}",
+   "cmc": 1.0,
+   "type_line": "Artifact",
+   "oracle_text": "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put this artifact on top of its owner's library.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 228,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sentinel of the Nameless City": {
+   "name": "Sentinel of the Nameless City",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Warrior Scout",
+   "oracle_text": "Vigilance\nWhenever this creature enters or attacks, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Vigilance",
+    "Explore"
+   ],
+   "power": "3",
+   "toughness": "4",
+   "edhrec_rank": 12564,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Shared Roots": {
+   "name": "Shared Roots",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery \u2014 Lesson",
+   "oracle_text": "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 887,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Shifting Woodland": {
+   "name": "Shifting Woodland",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped unless you control a Forest.\n{T}: Add {G}.\nDelirium \u2014 {2}{G}{G}: This land becomes a copy of target permanent card in your graveyard until end of turn. Activate only if there are four or more card types among cards in your graveyard.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Delirium"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 361,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Shore Leave Planet": {
+   "name": "Shore Leave Planet",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Planet",
+   "oracle_text": "This land enters tapped.\n{T}: Add {U}.\n{4}{U}: This land becomes a copy of target creature you control until end of turn, except it isn't legendary and it's a Robot artifact in addition to its other types.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 10821,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Silvergill Adept": {
+   "name": "Silvergill Adept",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.\nWhen this creature enters, draw a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 12976,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Silvergill Mentor": {
+   "name": "Silvergill Mentor",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "As an additional cost to cast this spell, behold a Merfolk or pay {2}. (To behold a Merfolk, choose a Merfolk you control or reveal a Merfolk card from your hand.)\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Behold"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 15924,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Simic Ascendancy": {
+   "name": "Simic Ascendancy",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "{1}{G}{U}: Put a +1/+1 counter on target creature you control.\nWhenever one or more +1/+1 counters are put on a creature you control, put that many growth counters on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twenty or more growth counters on it, you win the game.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1342,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Simic Growth Chamber": {
+   "name": "Simic Growth Chamber",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {G}{U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 335,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Simic Signet": {
+   "name": "Simic Signet",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "{1}, {T}: Add {G}{U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 668,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Singer of Swift Rivers": {
+   "name": "Singer of Swift Rivers",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Shaman",
+   "oracle_text": "Flash\nWhen this creature enters, put a shield counter on another target creature you control. (If it would be dealt damage or destroyed, remove a shield counter from it instead.)\nYou may cast Merfolk spells as though they had flash.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "power": "3",
+   "toughness": "2",
+   "edhrec_rank": 6307,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sink into Stupor // Soporific Springs": {
+   "name": "Sink into Stupor // Soporific Springs",
+   "layout": "modal_dfc",
+   "cmc": 3.0,
+   "type_line": "Instant // Land",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "U"
+   ],
+   "edhrec_rank": 166,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Sink into Stupor",
+     "type_line": "Instant",
+     "oracle_text": "Return target spell or nonland permanent an opponent controls to its owner's hand.",
+     "mana_cost": "{1}{U}{U}"
+    },
+    {
+     "name": "Soporific Springs",
+     "type_line": "Land",
+     "oracle_text": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {U}.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Skirk Prospector": {
+   "name": "Skirk Prospector",
+   "layout": "normal",
+   "mana_cost": "{R}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Goblin",
+   "oracle_text": "Sacrifice a Goblin: Add {R}.",
+   "color_identity": [
+    "R"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "R"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 1372,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sodden Verdure": {
+   "name": "Sodden Verdure",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped unless you control two or more basic lands.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1085,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sol Ring": {
+   "name": "Sol Ring",
+   "layout": "normal",
+   "mana_cost": "{1}",
+   "cmc": 1.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add {C}{C}.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Song of Freyalise": {
+   "name": "Song of Freyalise",
+   "layout": "saga",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment \u2014 Saga",
+   "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u2014 Until your next turn, creatures you control gain \"{T}: Add one mana of any color.\"\nIII \u2014 Put a +1/+1 counter on each creature you control. Those creatures gain vigilance, trample, and indestructible until end of turn.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 4673,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Soulstone Sanctuary": {
+   "name": "Soulstone Sanctuary",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{4}: This land becomes a 3/3 creature with vigilance and all creature types. It's still a land.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 5747,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Spark Double": {
+   "name": "Spark Double",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Illusion",
+   "oracle_text": "You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "0",
+   "toughness": "0",
+   "edhrec_rank": 358,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Spell Pierce": {
+   "name": "Spell Pierce",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target noncreature spell unless its controller pays {2}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 880,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sphere Grid": {
+   "name": "Sphere Grid",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever a creature you control deals combat damage to a player, put a +1/+1 counter on that creature.\nUnlock Ability \u2014 Creatures you control with +1/+1 counters on them have reach and trample.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Unlock Ability"
+   ],
+   "edhrec_rank": 1172,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Spreading Seas": {
+   "name": "Spreading Seas",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Enchantment \u2014 Aura",
+   "oracle_text": "Enchant land\nWhen this Aura enters, draw a card.\nEnchanted land is an Island.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Enchant"
+   ],
+   "edhrec_rank": 12176,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Springleaf Parade": {
+   "name": "Springleaf Parade",
+   "layout": "normal",
+   "mana_cost": "{X}{G}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "When this enchantment enters, create X 1/1 colorless Shapeshifter creature tokens with changeling. (They're every creature type.)\nCreature tokens you control have \"{T}: Add one mana of any color.\"",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 1599,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Steely Resolve": {
+   "name": "Steely Resolve",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures of the chosen type have shroud. (They can't be the targets of spells or abilities.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 7652,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Stonybrook Banneret": {
+   "name": "Stonybrook Banneret",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nMerfolk spells and Wizard spells you cast cost {1} less to cast.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Landwalk",
+    "Islandwalk"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 3149,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Stubborn Denial": {
+   "name": "Stubborn Denial",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target noncreature spell unless its controller pays {1}.\nFerocious \u2014 If you control a creature with power 4 or greater, counter that spell instead.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Ferocious"
+   ],
+   "edhrec_rank": 1523,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Summon: Leviathan": {
+   "name": "Summon: Leviathan",
+   "layout": "saga",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Enchantment Creature \u2014 Saga Leviathan",
+   "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Return each creature that isn't a Kraken, Leviathan, Merfolk, Octopus, or Serpent to its owner's hand.\nII, III \u2014 Until end of turn, whenever a Kraken, Leviathan, Merfolk, Octopus, or Serpent attacks, draw a card.\nWard {2}",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Ward"
+   ],
+   "power": "6",
+   "toughness": "6",
+   "edhrec_rank": 3376,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sunken Citadel": {
+   "name": "Sunken Citadel",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Cave",
+   "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 6366,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Surgespanner": {
+   "name": "Surgespanner",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Whenever this creature becomes tapped, you may pay {1}{U}. If you do, return target permanent to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 9475,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Svyelun of Sea and Sky": {
+   "name": "Svyelun of Sea and Sky",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk God",
+   "oracle_text": "Svyelun has indestructible as long as you control at least two other Merfolk.\nWhenever Svyelun attacks, draw a card.\nOther Merfolk you control have ward {1}. (Whenever another Merfolk you control becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "3",
+   "toughness": "4",
+   "edhrec_rank": 3880,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Swan Song": {
+   "name": "Swan Song",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target enchantment, instant, or sorcery spell. Its controller creates a 2/2 blue Bird creature token with flying.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 63,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Swiftfoot Boots": {
+   "name": "Swiftfoot Boots",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact \u2014 Equipment",
+   "oracle_text": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+   "color_identity": [],
+   "keywords": [
+    "Equip"
+   ],
+   "edhrec_rank": 12,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sword of the Paruns": {
+   "name": "Sword of the Paruns",
+   "layout": "normal",
+   "mana_cost": "{4}",
+   "cmc": 4.0,
+   "type_line": "Artifact \u2014 Equipment",
+   "oracle_text": "As long as equipped creature is tapped, tapped creatures you control get +2/+0.\nAs long as equipped creature is untapped, untapped creatures you control get +0/+2.\n{3}: You may tap or untap equipped creature.\nEquip {3}",
+   "color_identity": [],
+   "keywords": [
+    "Equip"
+   ],
+   "edhrec_rank": 5452,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Sylvan Library": {
+   "name": "Sylvan Library",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 261,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Talisman of Curiosity": {
+   "name": "Talisman of Curiosity",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Add {C}.\n{T}: Add {G} or {U}. This artifact deals 1 damage to you.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C",
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 495,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tangled Islet": {
+   "name": "Tangled Islet",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1481,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tatyova, Benthic Druid": {
+   "name": "Tatyova, Benthic Druid",
+   "layout": "normal",
+   "mana_cost": "{3}{G}{U}",
+   "cmc": 5.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Druid",
+   "oracle_text": "Landfall \u2014 Whenever a land you control enters, you gain 1 life and draw a card.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Landfall"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "edhrec_rank": 486,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tempest Caller": {
+   "name": "Tempest Caller",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "When this creature enters, tap all creatures target opponent controls.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "2",
+   "toughness": "3",
+   "edhrec_rank": 9982,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Temple Bell": {
+   "name": "Temple Bell",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "{T}: Each player draws a card.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 1861,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Temple of Mystery": {
+   "name": "Temple of Mystery",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Scry"
+   ],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 350,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Temple of the False God": {
+   "name": "Temple of the False God",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}{C}. Activate only if you control five or more lands.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 90,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Terramorphic Expanse": {
+   "name": "Terramorphic Expanse",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 30,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Terrasymbiosis": {
+   "name": "Terrasymbiosis",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 702,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thada Adel, Acquisitor": {
+   "name": "Thada Adel, Acquisitor",
+   "layout": "normal",
+   "mana_cost": "{1}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Rogue",
+   "oracle_text": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Landwalk",
+    "Islandwalk"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 5780,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thassa's Intervention": {
+   "name": "Thassa's Intervention",
+   "layout": "normal",
+   "mana_cost": "{X}{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Instant",
+   "oracle_text": "Choose one \u2014\n\u2022 Look at the top X cards of your library. Put up to two of them into your hand and the rest on the bottom of your library in a random order.\n\u2022 Counter target spell unless its controller pays twice {X}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 7296,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thassa's Oracle": {
+   "name": "Thassa's Oracle",
+   "layout": "normal",
+   "mana_cost": "{U}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 465,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thassa, God of the Sea": {
+   "name": "Thassa, God of the Sea",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Enchantment Creature \u2014 God",
+   "oracle_text": "Indestructible\nAs long as your devotion to blue is less than five, Thassa isn't a creature. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)\nAt the beginning of your upkeep, scry 1.\n{1}{U}: Target creature you control can't be blocked this turn.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Indestructible",
+    "Scry"
+   ],
+   "power": "5",
+   "toughness": "5",
+   "edhrec_rank": 1964,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "The Earth Crystal": {
+   "name": "The Earth Crystal",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{G}",
+   "cmc": 4.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 634,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "The Great Henge": {
+   "name": "The Great Henge",
+   "layout": "normal",
+   "mana_cost": "{7}{G}{G}",
+   "cmc": 9.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\n{T}: Add {G}{G}. You gain 2 life.\nWhenever a nontoken creature you control enters, put a +1/+1 counter on it and draw a card.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 230,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "The One Ring": {
+   "name": "The One Ring",
+   "layout": "normal",
+   "mana_cost": "{4}",
+   "cmc": 4.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "Indestructible\nWhen The One Ring enters, if you cast it, you gain protection from everything until your next turn.\nAt the beginning of your upkeep, you lose 1 life for each burden counter on The One Ring.\n{T}: Put a burden counter on The One Ring, then draw a card for each burden counter on The One Ring.",
+   "color_identity": [],
+   "keywords": [
+    "Indestructible"
+   ],
+   "edhrec_rank": 99,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "The Ozolith": {
+   "name": "The Ozolith",
+   "layout": "normal",
+   "mana_cost": "{1}",
+   "cmc": 1.0,
+   "type_line": "Legendary Artifact",
+   "oracle_text": "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.\nAt the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 309,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thespian's Stage": {
+   "name": "Thespian's Stage",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{2}, {T}: This land becomes a copy of target land, except it has this ability.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 585,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thieving Skydiver": {
+   "name": "Thieving Skydiver",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Rogue",
+   "oracle_text": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Kicker",
+    "Flying"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "edhrec_rank": 2482,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thornwood Falls": {
+   "name": "Thornwood Falls",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1153,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thought Vessel": {
+   "name": "Thought Vessel",
+   "layout": "normal",
+   "mana_cost": "{2}",
+   "cmc": 2.0,
+   "type_line": "Artifact",
+   "oracle_text": "You have no maximum hand size.\n{T}: Add {C}.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 21,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Thrasios, Triton Hero": {
+   "name": "Thrasios, Triton Hero",
+   "layout": "normal",
+   "mana_cost": "{G}{U}",
+   "cmc": 2.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+   "oracle_text": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Partner",
+    "Scry"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 2597,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Three Steps Ahead": {
+   "name": "Three Steps Ahead",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Spree (Choose one or more additional costs.)\n+ {1}{U} \u2014 Counter target spell.\n+ {3} \u2014 Create a token that's a copy of target artifact or creature you control.\n+ {2} \u2014 Draw two cards, then discard a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Spree"
+   ],
+   "edhrec_rank": 1039,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Three Tree City": {
+   "name": "Three Tree City",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "As Three Tree City enters, choose a creature type.\n{T}: Add {C}.\n{2}, {T}: Choose a color. Add an amount of mana of that color equal to the number of creatures you control of the chosen type.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 182,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Three Visits": {
+   "name": "Three Visits",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Search your library for a Forest card, put it onto the battlefield, then shuffle.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 40,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tide Shaper": {
+   "name": "Tide Shaper",
+   "layout": "normal",
+   "mana_cost": "{U}",
+   "cmc": 1.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Kicker {1} (You may pay an additional {1} as you cast this spell.)\nWhen this creature enters, if it was kicked, target land becomes an Island for as long as this creature remains on the battlefield.\nThis creature gets +1/+1 as long as an opponent controls an Island.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Kicker"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 11854,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tishana's Tidebinder": {
+   "name": "Tishana's Tidebinder",
+   "layout": "normal",
+   "mana_cost": "{2}{U}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Flash\nWhen this creature enters, counter up to one target activated or triggered ability. If an ability of an artifact, creature, or planeswalker is countered this way, that permanent loses all abilities for as long as this creature remains on the battlefield. (Mana abilities can't be targeted.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "power": "3",
+   "toughness": "2",
+   "edhrec_rank": 2882,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tishana, Voice of Thunder": {
+   "name": "Tishana, Voice of Thunder",
+   "layout": "normal",
+   "mana_cost": "{5}{G}{U}",
+   "cmc": 7.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Shaman",
+   "oracle_text": "Tishana's power and toughness are each equal to the number of cards in your hand.\nYou have no maximum hand size.\nWhen Tishana enters, draw a card for each creature you control.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "*",
+   "toughness": "*",
+   "edhrec_rank": 5688,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Titan of Littjara": {
+   "name": "Titan of Littjara",
+   "layout": "normal",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Creature \u2014 Illusion",
+   "oracle_text": "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nWhenever this creature enters or attacks, you may draw a card for each other creature you control that shares a creature type with it. If you do, discard a card.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "power": "6",
+   "toughness": "6",
+   "edhrec_rank": 4816,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Topography Tracker": {
+   "name": "Topography Tracker",
+   "layout": "normal",
+   "mana_cost": "{2}{G}",
+   "cmc": 3.0,
+   "type_line": "Creature \u2014 Merfolk Scout",
+   "oracle_text": "When this creature enters, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")\nIf a creature you control would explore, instead it explores, then it explores again.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 6428,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tributary Instructor": {
+   "name": "Tributary Instructor",
+   "layout": "normal",
+   "mana_cost": "{3}{G}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Merfolk Shaman",
+   "oracle_text": "Mentor (Whenever this creature attacks, put a +1/+1 counter on target attacking creature with lesser power.)\nWhenever a creature you control with a +1/+1 counter on it dies, draw a card.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Mentor"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 8766,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Triumph of the Hordes": {
+   "name": "Triumph of the Hordes",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{G}",
+   "cmc": 4.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Until end of turn, creatures you control get +1/+1 and gain trample and infect. (Creatures with infect deal damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1183,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Tropical Island": {
+   "name": "Tropical Island",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 348,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Turbulent Wilderness": {
+   "name": "Turbulent Wilderness",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land \u2014 Forest Island",
+   "oracle_text": "({T}: Add {G} or {U}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 3016,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Twists and Turns // Mycoid Maze": {
+   "name": "Twists and Turns // Mycoid Maze",
+   "layout": "transform",
+   "cmc": 1.0,
+   "type_line": "Enchantment // Land \u2014 Cave",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Transform",
+    "Explore",
+    "Scry"
+   ],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 12305,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   },
+   "card_faces": [
+    {
+     "name": "Twists and Turns",
+     "type_line": "Enchantment",
+     "oracle_text": "If a creature you control would explore, instead you scry 1, then that creature explores.\nWhen this enchantment enters, target creature you control explores.\nWhen a land you control enters, if you control seven or more lands, transform this enchantment.",
+     "mana_cost": "{G}"
+    },
+    {
+     "name": "Mycoid Maze",
+     "type_line": "Land \u2014 Cave",
+     "oracle_text": "(Transforms from Twists and Turns.)\n{T}: Add {G}.\n{3}{G}, {T}: Look at the top four cards of your library. You may reveal a creature card from among them and put that card into your hand. Put the rest on the bottom of your library in a random order.",
+     "mana_cost": ""
+    }
+   ]
+  },
+  "Tyrite Sanctum": {
+   "name": "Tyrite Sanctum",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{2}, {T}: Target legendary creature becomes a God in addition to its other types. Put a +1/+1 counter on it.\n{4}, {T}, Sacrifice this land: Put an indestructible counter on target God.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1202,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Umbral Mantle": {
+   "name": "Umbral Mantle",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact \u2014 Equipment",
+   "oracle_text": "Equipped creature has \"{3}, {Q}: This creature gets +2/+2 until end of turn.\" ({Q} is the untap symbol.)\nEquip {0}",
+   "color_identity": [],
+   "keywords": [
+    "Equip"
+   ],
+   "edhrec_rank": 2289,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Unclaimed Territory": {
+   "name": "Unclaimed Territory",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 255,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Urza's Incubator": {
+   "name": "Urza's Incubator",
+   "layout": "normal",
+   "mana_cost": "{3}",
+   "cmc": 3.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a creature type.\nCreature spells of the chosen type cost {2} less to cast.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 312,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Utopia Sprawl": {
+   "name": "Utopia Sprawl",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Enchantment \u2014 Aura",
+   "oracle_text": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Enchant"
+   ],
+   "produced_mana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "edhrec_rank": 354,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Vanquisher's Banner": {
+   "name": "Vanquisher's Banner",
+   "layout": "normal",
+   "mana_cost": "{5}",
+   "cmc": 5.0,
+   "type_line": "Artifact",
+   "oracle_text": "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\nWhenever you cast a creature spell of the chosen type, draw a card.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 390,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Verdant Catacombs": {
+   "name": "Verdant Catacombs",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 49,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Vineglimmer Snarl": {
+   "name": "Vineglimmer Snarl",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 555,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Vodalian Hexcatcher": {
+   "name": "Vodalian Hexcatcher",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Flash\nOther Merfolk you control get +1/+1.\nSacrifice a Merfolk: Counter target noncreature spell unless its controller pays {1}.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flash"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "edhrec_rank": 4672,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Voidslime": {
+   "name": "Voidslime",
+   "layout": "normal",
+   "mana_cost": "{G}{U}{U}",
+   "cmc": 3.0,
+   "type_line": "Instant",
+   "oracle_text": "Counter target spell, activated ability, or triggered ability. (Mana abilities can't be targeted.)",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 4688,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Vorel of the Hull Clade": {
+   "name": "Vorel of the Hull Clade",
+   "layout": "normal",
+   "mana_cost": "{1}{G}{U}",
+   "cmc": 3.0,
+   "type_line": "Legendary Creature \u2014 Human Merfolk",
+   "oracle_text": "{G}{U}, {T}: Double the number of each kind of counter on target artifact, creature, or land.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Double"
+   ],
+   "power": "1",
+   "toughness": "4",
+   "edhrec_rank": 3373,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Vorinclex, Monstrous Raider": {
+   "name": "Vorinclex, Monstrous Raider",
+   "layout": "normal",
+   "mana_cost": "{4}{G}{G}",
+   "cmc": 6.0,
+   "type_line": "Legendary Creature \u2014 Phyrexian Praetor",
+   "oracle_text": "Trample, haste\nIf you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.\nIf an opponent would put one or more counters on a permanent or player, they put half that many of each of those kinds of counters on that permanent or player instead, rounded down.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Haste",
+    "Trample"
+   ],
+   "power": "6",
+   "toughness": "6",
+   "edhrec_rank": 1268,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Walk the Aeons": {
+   "name": "Walk the Aeons",
+   "layout": "normal",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Buyback\u2014Sacrifice three Islands. (You may sacrifice three Islands in addition to any other costs as you cast this spell. If you do, put this card into your hand as it resolves.)\nTarget player takes an extra turn after this one.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Buyback"
+   ],
+   "edhrec_rank": 6687,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wanderwine Prophets": {
+   "name": "Wanderwine Prophets",
+   "layout": "normal",
+   "mana_cost": "{4}{U}{U}",
+   "cmc": 6.0,
+   "type_line": "Creature \u2014 Merfolk Wizard",
+   "oracle_text": "Champion a Merfolk (When this enters, sacrifice it unless you exile another Merfolk you control. When this leaves the battlefield, that card returns to the battlefield.)\nWhenever this creature deals combat damage to a player, you may sacrifice a Merfolk. If you do, take an extra turn after this one.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Champion"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 9630,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wasteland": {
+   "name": "Wasteland",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target nonbasic land.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "C"
+   ],
+   "edhrec_rank": 1229,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Waterbender Ascension": {
+   "name": "Waterbender Ascension",
+   "layout": "normal",
+   "mana_cost": "{1}{U}",
+   "cmc": 2.0,
+   "type_line": "Enchantment",
+   "oracle_text": "Whenever a creature you control deals combat damage to a player, put a quest counter on this enchantment. Then if it has four or more quest counters on it, draw a card.\nWaterbend {4}: Target creature can't be blocked this turn. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Waterbend"
+   ],
+   "edhrec_rank": 3484,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Waterlogged Grove": {
+   "name": "Waterlogged Grove",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life: Add {G} or {U}.\n{1}, {T}, Sacrifice this land: Draw a card.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 1201,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wave Goodbye": {
+   "name": "Wave Goodbye",
+   "layout": "normal",
+   "mana_cost": "{2}{U}{U}",
+   "cmc": 4.0,
+   "type_line": "Sorcery",
+   "oracle_text": "Return each creature without a +1/+1 counter on it to its owner's hand.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [],
+   "edhrec_rank": 1410,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wildgrowth Walker": {
+   "name": "Wildgrowth Walker",
+   "layout": "normal",
+   "mana_cost": "{1}{G}",
+   "cmc": 2.0,
+   "type_line": "Creature \u2014 Elemental",
+   "oracle_text": "Whenever a creature you control explores, put a +1/+1 counter on this creature and you gain 3 life.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [
+    "Explore"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "edhrec_rank": 13372,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Willowrush Verge": {
+   "name": "Willowrush Verge",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {U}.\n{T}: Add {G}. Activate only if you control a Forest or an Island.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 957,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Windswept Heath": {
+   "name": "Windswept Heath",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 44,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wonder": {
+   "name": "Wonder",
+   "layout": "normal",
+   "mana_cost": "{3}{U}",
+   "cmc": 4.0,
+   "type_line": "Creature \u2014 Incarnation",
+   "oracle_text": "Flying\nAs long as this card is in your graveyard and you control an Island, creatures you control have flying.",
+   "color_identity": [
+    "U"
+   ],
+   "keywords": [
+    "Flying"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "edhrec_rank": 844,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Wooded Foothills": {
+   "name": "Wooded Foothills",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Mountain or Forest card, put it onto the battlefield, then shuffle.",
+   "color_identity": [],
+   "keywords": [],
+   "edhrec_rank": 46,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Worldly Tutor": {
+   "name": "Worldly Tutor",
+   "layout": "normal",
+   "mana_cost": "{G}",
+   "cmc": 1.0,
+   "type_line": "Instant",
+   "oracle_text": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+   "color_identity": [
+    "G"
+   ],
+   "keywords": [],
+   "edhrec_rank": 175,
+   "game_changer": true,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Xolatoyac, the Smiling Flood": {
+   "name": "Xolatoyac, the Smiling Flood",
+   "layout": "normal",
+   "mana_cost": "{4}{G}{U}",
+   "cmc": 6.0,
+   "type_line": "Legendary Creature \u2014 Salamander Serpent",
+   "oracle_text": "Whenever Xolatoyac enters or attacks, put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it.\nAt the beginning of your end step, untap each permanent you control with a counter on it.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "power": "6",
+   "toughness": "6",
+   "edhrec_rank": 5298,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Yavimaya Coast": {
+   "name": "Yavimaya Coast",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Land",
+   "oracle_text": "{T}: Add {C}.\n{T}: Add {G} or {U}. This land deals 1 damage to you.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [],
+   "produced_mana": [
+    "C",
+    "G",
+    "U"
+   ],
+   "edhrec_rank": 142,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Yavimaya, Cradle of Growth": {
+   "name": "Yavimaya, Cradle of Growth",
+   "layout": "normal",
+   "mana_cost": "",
+   "cmc": 0.0,
+   "type_line": "Legendary Land",
+   "oracle_text": "Each land is a Forest in addition to its other land types.",
+   "color_identity": [],
+   "keywords": [],
+   "produced_mana": [
+    "G"
+   ],
+   "edhrec_rank": 81,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  },
+  "Zegana, Utopian Speaker": {
+   "name": "Zegana, Utopian Speaker",
+   "layout": "normal",
+   "mana_cost": "{2}{G}{U}",
+   "cmc": 4.0,
+   "type_line": "Legendary Creature \u2014 Merfolk Wizard",
+   "oracle_text": "When Zegana enters, if you control another creature with a +1/+1 counter on it, draw a card.\n{4}{G}{U}: Adapt 4. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)\nEach creature you control with a +1/+1 counter on it has trample.",
+   "color_identity": [
+    "G",
+    "U"
+   ],
+   "keywords": [
+    "Adapt"
+   ],
+   "power": "4",
+   "toughness": "4",
+   "edhrec_rank": 5664,
+   "game_changer": false,
+   "legalities": {
+    "commander": "legal"
+   }
+  }
+ }
+}
