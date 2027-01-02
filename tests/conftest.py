@@ -174,6 +174,11 @@ def _reset_process_memos():
     _sc.reset_network_breaker()
     _et.clear_negative_cache()
     _cd._COMBOS_CACHE = None
+    # Forge launches noted for the sim-pilot stamp (knowledge_stamps) are
+    # process state too: a fake-runner test must not decide a later
+    # test's stamp.
+    from commander_builder import knowledge_stamps as _ks
+    _ks.reset_forge_launches()
     yield
     _gc.clear_memo()
     _sc.clear_lookup_memo()
@@ -221,6 +226,23 @@ def _allow_basic_padding_for_fragment_decks(monkeypatch):
     take it away again with ``monkeypatch.delenv``.
     """
     monkeypatch.setenv("COMMANDER_BUILDER_ALLOW_BASIC_PADDING", "1")
+
+
+@pytest.fixture(autouse=True)
+def _allow_unresolved_cards_for_fragment_decks(monkeypatch):
+    """Let the swap guards pass card names the test machine cannot resolve.
+
+    Since 2026-12-31 an add whose name resolves to no card is refused on
+    every path into a deck file (``swap_legality``). Most tests of those
+    paths use placeholder names ("Card 1") or real names this machine may
+    hold no snapshot of, with the network blocked. The override the tool
+    offers (``COMMANDER_BUILDER_ALLOW_UNRESOLVED_CARDS=1``: the swap goes
+    through and a "not checked" note is filed) is set for them here; the
+    tests of the refusal itself (``tests/test_swap_legality.py``) take it
+    away again with ``monkeypatch.delenv``. Same shape as the padding
+    override above.
+    """
+    monkeypatch.setenv("COMMANDER_BUILDER_ALLOW_UNRESOLVED_CARDS", "1")
 
 
 @pytest.fixture(autouse=True)

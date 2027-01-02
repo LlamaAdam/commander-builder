@@ -14,7 +14,7 @@
 //    returned ref stashed where a devtools session can find it.
 
 const { test, expect } = require("@playwright/test");
-const { DECKS, cssEscape, gotoApp } = require("./fixtures");
+const { DECKS, cssEscape, gotoApp, selectDeck } = require("./fixtures");
 
 test("a failed dashboard load renders a plain-text error, not markup", async ({
   page,
@@ -104,4 +104,45 @@ test("an uncaught JS error is POSTed to /api/log_error and the ref is stashed", 
   const ref = await page.evaluate(() => window.__lastJsErrorRef);
   // "<timestamp>-<4 hex>" as built by routes_meta.log_error.
   expect(ref).toMatch(/^\d{8}T\d+-[0-9a-f]{4}$/);
+});
+
+// Round 5 (2027-01-01): the alert modal is ONE element shared by every
+// alert, and each loader used to write into it whenever its fetch came
+// back. A slow answer therefore landed in whatever alert was opened
+// next, under that alert's title.
+test("a slow alert answer does not overwrite the alert opened after it", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.verdict);
+
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/game_changers", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.locator("#btn-game-changers").click();
+  await expect(page.locator("#alert-title")).toHaveText("Game Changers");
+  // The modal traps clicks, so close it the way a user would, then
+  // open the other alert while the first request is still pending.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#alert-modal")).toBeHidden();
+  await page.locator("#btn-illegal").click();
+  await expect(page.locator("#alert-title")).toHaveText("Illegal cards");
+  const body = page.locator("#alert-body");
+  await expect(body).not.toContainText("Loading");
+  const settled = await body.innerText();
+
+  const late = page.waitForResponse((r) => r.url().includes("/api/game_changers"));
+  release();
+  await late;
+  // Give the stale handler the chance to misbehave before asserting.
+  await page.waitForTimeout(500);
+  expect(await body.innerText()).toBe(settled);
+  await expect(body).not.toContainText("Show full Game Changers list");
+  await expect(page.locator("#alert-title")).toHaveText("Illegal cards");
 });

@@ -232,8 +232,10 @@ def test_the_report_and_the_floor_count_the_same_draw():
         SPEC, ["Trostani, Selesnya's Voice"], lookup=lookup).count(
             "draw", list(dict.fromkeys(names)))
     line = bs.draw_line(text, lookup)
-    assert unknown == 0 and line["tagged"] == counted == 8
-    assert line["line"] == "draw: 8 (no looting cards left out)"
+    # 8 until 2027-01-01: Break Down's only card was in the Junk token's
+    # reminder text, which is no longer read as rules text.
+    assert unknown == 0 and line["tagged"] == counted == 7
+    assert line["line"] == "draw: 7 (no looting cards left out)"
 
 
 def test_a_checker_reads_each_cards_tags_once_and_keeps_the_same_answer():
@@ -248,7 +250,7 @@ def test_a_checker_reads_each_cards_tags_once_and_keeps_the_same_answer():
     second = {n: checker.tags(n) for n in names}
     assert first == second == fresh
     assert all(first[n] is second[n] for n in names)
-    assert checker.count("draw", names) == checker.count("draw", names) == (8, 0)
+    assert checker.count("draw", names) == checker.count("draw", names) == (7, 0)
 
     blind = guards.SpecChecker(SPEC, ["Trostani, Selesnya's Voice"],
                                lookup=lambda name: None)
@@ -352,7 +354,8 @@ def test_ramp_against_the_searches():
     assert sorted(tagged(q, "ramp")) == [
         "Awakening", "Bear Umbra", "Beledros Witherbloom", "Bumi, Unleashed",
         "Curse of Bounty", "Dramatic Reversal", "Emrakul, the Exigent Doom",
-        "Fiery Gambit", "Hunting Wilds", "Innocuous Researcher",
+        # Great Train Heist: since 2027-01-01 (Treasure that enters tapped).
+        "Fiery Gambit", "Great Train Heist", "Hunting Wilds", "Innocuous Researcher",
         "Intellectual Offering", "Llanowar Druid", "Nature's Will",
         "Patron of the Orochi", "Reset", "Rude Awakening", "Seedborn Muse",
         "Sword of Feast and Famine", "Teferi, Who Slows the Sunset",

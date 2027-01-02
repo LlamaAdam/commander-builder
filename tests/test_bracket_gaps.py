@@ -53,8 +53,17 @@ KEY = {"yuriko": "a01ea461eff56f88", "atraxa": "a13cd7aceb65b673",
        "rograkh": "f697fd5b706fc5c5", "hearthhull": "fcae28235249fd4a",
        "atogatog": "3aef8859d3ade851", "sisay": "991201aed65bec91",
        "szarel": "59212fc24cd18337", "silverquill": "8a2630085a52ce88"}
-SHIPPED = REPO / "data" / "combos_top1500.json"
-SUPPLEMENT = REPO / "data" / "combos_two_card_supplement.json"
+SHIPPED = REPO / "src" / "commander_builder" / "data" / "combos_top1500.json"
+
+
+def _git_ignores(path) -> bool:
+    import shutil
+    import subprocess
+    if not shutil.which("git"):
+        pytest.skip("git is not on PATH")
+    return subprocess.run(["git", "check-ignore", "-q", str(path)],
+                          cwd=REPO).returncode == 0
+SUPPLEMENT = REPO / "src" / "commander_builder" / "data" / "combos_two_card_supplement.json"
 
 
 def _tagged(query: str) -> set[str]:
@@ -753,8 +762,9 @@ def test_supplement_holds_the_two_card_combos_the_cut_off_hid():
     assert _combo(rows, "Vigean Graftmage", "Incubation Druid")["popularity"] == 3527
     assert _combo(rows, "Vigean Graftmage", "Bloom Tender")["popularity"] == 1144
     assert min(c["popularity"] for c in rows) >= data["_provenance"]["popularity_floor"] == 995
-    text = (REPO / ".gitignore").read_text("utf-8")
-    assert "!data/combos_two_card_supplement.json" in text
+    # Since 2027-01-01 the file lives in the package (so an installed copy
+    # has it); it must be a file git keeps.
+    assert not _git_ignores(SUPPLEMENT)
 
 
 def test_load_combos_merges_the_supplement_once(real_combos, tmp_path, monkeypatch):

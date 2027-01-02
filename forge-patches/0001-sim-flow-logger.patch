@@ -1,9 +1,9 @@
 diff --git a/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java b/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java
 new file mode 100644
-index 00000000..2415a2b0
+index 00000000..7651b5d4
 --- /dev/null
 +++ b/forge-gui-desktop/src/main/java/forge/view/FlowLogger.java
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,323 @@
 +package forge.view;
 +
 +import java.util.ArrayList;
@@ -14,6 +14,7 @@ index 00000000..2415a2b0
 +import com.google.common.eventbus.Subscribe;
 +
 +import forge.ai.ComputerUtilMana;
++import forge.card.CardStateName;
 +import forge.game.Game;
 +import forge.game.card.Card;
 +import forge.game.event.GameEvent;
@@ -53,6 +54,8 @@ index 00000000..2415a2b0
 +    private Player owner;
 +    private int turn;
 +    private String landPlayed;
++    private int landPlayedId;
++    private String landPlayedFront;
 +    private int landsPlayedCount;
 +    private StringBuilder casts;
 +    private int manaSpent;
@@ -89,6 +92,8 @@ index 00000000..2415a2b0
 +                owner = game.getPhaseHandler().getPlayerTurn();
 +                turn = tb.turnNumber();
 +                landPlayed = null;
++                landPlayedId = 0;
++                landPlayedFront = null;
 +                landsPlayedCount = 0;
 +                casts = new StringBuilder();
 +                manaSpent = 0;
@@ -101,6 +106,8 @@ index 00000000..2415a2b0
 +                    landsPlayedCount++;
 +                    if (landPlayed == null) {
 +                        landPlayed = lp.land().getName();
++                        landPlayedId = lp.land().getId();
++                        landPlayedFront = otherFront(game.findByView(lp.land()));
 +                    }
 +                }
 +            } else if (ev instanceof GameEventCardChangeZone) {
@@ -155,7 +162,9 @@ index 00000000..2415a2b0
 +                target.append(',');
 +            }
 +            final Card host = sa.getHostCard();
++            final String front = otherFront(host);
 +            target.append("{\"name\":").append(quote(host.getName()))
++                    .append(front == null ? "" : ",\"front\":" + quote(front))
 +                    .append(",\"id\":").append(host.getId())
 +                    .append(",\"mv\":").append(host.getCMC())
 +                    .append(",\"paid\":").append(paid)
@@ -256,6 +265,8 @@ index 00000000..2415a2b0
 +                .append(",\"player\":").append(quote(p.getName()))
 +                .append(",\"end\":").append(quote(end))
 +                .append(",\"land_played\":").append(landPlayed == null ? "null" : quote(landPlayed))
++                .append(landPlayed == null ? "" : ",\"land_id\":" + landPlayedId)
++                .append(landPlayedFront == null ? "" : ",\"land_front\":" + quote(landPlayedFront))
 +                .append(",\"lands_played\":").append(landsPlayedCount)
 +                .append(",\"casts\":[").append(casts).append(']')
 +                .append(",\"abilities\":[").append(abilities).append(']')
@@ -280,6 +291,25 @@ index 00000000..2415a2b0
 +        final List<String> out = new ArrayList<>(lines);
 +        lines.clear();
 +        return out;
++    }
++
++    /**
++     * The name the card has in a hand and in a decklist (its original face) when it is being played under another
++     * one: the land side of a modal double-faced card, an adventure, one half of a split card. Null when the
++     * names are the same, so ordinary cards add nothing to the line.
++     * WHY: "land_played" and "casts" name the face that was played; without the front name a reader counts the
++     * decklist card as never played.
++     */
++    private static String otherFront(final Card card) {
++        if (card == null) {
++            return null;
++        }
++        try {
++            final String front = card.getState(CardStateName.Original).getName();
++            return front == null || front.isEmpty() || front.equals(card.getName()) ? null : front;
++        } catch (final RuntimeException e) {
++            return null;
++        }
 +    }
 +
 +    private static String quote(final String s) {

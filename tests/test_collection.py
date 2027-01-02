@@ -860,3 +860,38 @@ def test_match_key_folds_diacritics_lim_dul_and_aether():
     assert fold_diacritics("Æther") == "AEther"
     assert fold_diacritics("Dandân") == "Dandan"
     assert fold_diacritics("魔法") == "魔法"
+
+
+# ---------------------------------------------------------------------------
+# 2027-01-01: a collection file that is not UTF-8
+# ---------------------------------------------------------------------------
+
+def test_non_utf8_collection_file_loads_with_a_warning(tmp_path, capsys):
+    """A cp1252 save with one curly apostrophe raised UnicodeDecodeError
+    (a ValueError, not the OSError that was caught) and crashed every
+    audit. It now loads, and says so once."""
+    path = tmp_path / "collection.txt"
+    path.write_bytes(
+        "Sol Ring\nGideon\u2019s Intervention\n2 Beast Within\n"
+        .encode("cp1252"))
+    with pytest.raises(UnicodeDecodeError):
+        path.read_bytes().decode("utf-8")
+
+    keys = collection.load_collection(path)
+
+    assert keys is not None, "None would silently turn owned-only off"
+    assert {"sol ring", "beast within"} <= keys
+    assert collection.owns(keys, "Gideon\u2019s Intervention")
+    assert len(keys) == 3
+    err = capsys.readouterr().err
+    assert "collection.txt is not valid UTF-8" in err and err.isascii()
+    collection.load_collection(path)
+    assert capsys.readouterr().err == ""               # warned once
+
+
+def test_utf8_collection_with_bom_loads_quietly(tmp_path, capsys):
+    path = tmp_path / "collection_bom.txt"
+    path.write_bytes(b"\xef\xbb\xbfSol Ring\nLim-D\xc3\xbbl's Vault\n")
+    keys = collection.load_collection(path)
+    assert keys == frozenset({"sol ring", "lim-d\u00fbl's vault"})
+    assert capsys.readouterr().err == ""

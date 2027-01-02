@@ -50,9 +50,9 @@ THREE = _cards("oracle_three_card_2026-12-27.json")
 THREE = {**THREE, **_cards("oracle_swap_fix_2026-12-27.json")}
 RUN = _cards("oracle_audit_run_2026-12-26.json")
 REQUIRES = _cards("oracle_combo_requires_2026-12-22.json")
-TOP = json.loads((REPO / "data/combos_top1500.json").read_text("utf-8"))["combos"]
+TOP = json.loads((REPO / "src/commander_builder/data/combos_top1500.json").read_text("utf-8"))["combos"]
 SUPPLEMENT = json.loads(
-    (REPO / "data/combos_two_card_supplement.json").read_text("utf-8"))["combos"]
+    (REPO / "src/commander_builder/data/combos_two_card_supplement.json").read_text("utf-8"))["combos"]
 SPEC = swap_process.load_swap_process()
 
 HASH = ["Hashaton, Scarab's Fist", "Hullbreaker Horror", "Sol Ring",

@@ -51,9 +51,10 @@ from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from . import edhrec_client
+from .collection import match_key
 from .dck_utils import main_card_names, read_deck_text, section_card_names
 from .edhrec_client import CardEntry, CardPage, CommanderPage
-from .staples import is_basic_land
+from .staples import is_basic_land, is_protected_staple
 
 #: FP21-D3: cold card-page fetches allowed in one run (40 x 0.5 s = 20 s).
 MAX_FETCHES_PER_SESSION = 40
@@ -110,19 +111,31 @@ class FetchReport:
 # --------------------------------------------------------------------------- #
 # Pure scoring
 # --------------------------------------------------------------------------- #
+def _k(name: str) -> str:
+    """The key every name table and membership set in this module uses:
+    ``collection.match_key`` (case-folded FRONT FACE, apostrophes and
+    accents folded).
+
+    Was ``name.lower()`` until 2027-01-01. EDHREC names a double-faced
+    card ``A // B`` and a ``.dck`` names it ``A``, so a DFC the deck held
+    was offered as the top add under its full name, and the held copy was
+    ranked the worst cut with fit 0."""
+    return match_key(name or "")
+
+
 def commander_entries(page: CommanderPage) -> dict[str, CardEntry]:
-    """Lowercased name -> the commander page's row (first occurrence)."""
+    """Name key -> the commander page's row (first occurrence)."""
     out: dict[str, CardEntry] = {}
     for rows in (page.top_cards, page.high_synergy_cards, page.new_cards,
                  *page.category_lists.values()):
         for row in rows:
-            out.setdefault(row.name.lower(), row)
+            out.setdefault(_k(row.name), row)
     return out
 
 
 def commander_land_names(page: CommanderPage) -> set[str]:
     """Lowercased names in the commander page sections EDHREC heads as lands."""
-    return {row.name.lower() for header, rows in page.category_lists.items()
+    return {_k(row.name) for header, rows in page.category_lists.items()
             if "land" in header.lower() for row in rows}
 
 
@@ -132,8 +145,13 @@ def _tables(card_pages: Mapping[str, CardPage]):
     tables: dict[str, tuple[str, dict[str, CardEntry]]] = {}
     lands: set[str] = set()
     for pick, page in card_pages.items():
-        tables[pick.lower()] = (pick, page.co_cards())
-        lands |= page.land_names()
+        # ``CardPage.co_cards`` / ``land_names`` key by lowercase name
+        # (other callers rely on that); re-keyed here, first row kept.
+        rows: dict[str, CardEntry] = {}
+        for _lc, row in page.co_cards().items():
+            rows.setdefault(_k(row.name), row)
+        tables[_k(pick)] = (pick, rows)
+        lands |= {_k(n) for n in page.land_names()}
     return tables, lands
 
 
@@ -202,7 +220,7 @@ def score_adds(
     tables, page_lands = _tables(card_pages)
     cmdr = commander_entries(commander_page) if commander_page else {}
     lands = page_lands | (commander_land_names(commander_page) if commander_page else set())
-    owned = {n.lower() for n in deck_names} | {n.lower() for n in commander_names}
+    owned = {_k(n) for n in deck_names} | {_k(n) for n in commander_names}
     display: dict[str, str] = {lc: row.name for lc, row in cmdr.items()}
     if off_page_ok is not None:
         for _pick, rows in tables.values():
@@ -240,7 +258,11 @@ def score_cuts(
     cmdr = commander_entries(commander_page) if commander_page else {}
     out: list[Rec] = []
     for name in deck_nonlands:
-        lc = name.lower()
+        # The owner's standing rule: Sol Ring, Arcane Signet and Command
+        # Tower are never cut candidates.
+        lc = _k(name)
+        if is_protected_staple(name):
+            continue
         fit, support, n, supporters, over_base = _fit(lc, tables, skip=lc)
         entry = cmdr.get(lc)
         out.append(Rec(
@@ -259,8 +281,8 @@ def top_by_commander_inclusion(
 ) -> list[str]:
     """The baseline G1 compares against: the commander page's most-included
     nonland cards the deck does not run -- what the advisor recommends today."""
-    owned = {n.lower() for n in deck_names} | {n.lower() for n in commander_names}
-    lands = commander_land_names(commander_page) | {n.lower() for n in extra_lands}
+    owned = {_k(n) for n in deck_names} | {_k(n) for n in commander_names}
+    lands = commander_land_names(commander_page) | {_k(n) for n in extra_lands}
     rows = [row for lc, row in commander_entries(commander_page).items()
             if lc not in owned and lc not in lands and not is_basic_land(row.name)]
     rows.sort(key=lambda r: (-r.inclusion_pct, r.name))
@@ -294,10 +316,10 @@ def g1_deck(
                       commander_names=commander_names)
     for reading in ("fit", "specific"):
         names = [r.name for r in sort_recs(adds, reading)[:k]]
-        shared = len({n.lower() for n in names} & {n.lower() for n in baseline})
+        shared = len({_k(n) for n in names} & {_k(n) for n in baseline})
         out[reading] = {"top": names, "shared": shared,
-                        "differs": {n.lower() for n in names}
-                        != {n.lower() for n in baseline}}
+                        "differs": {_k(n) for n in names}
+                        != {_k(n) for n in baseline}}
     return out
 
 
@@ -378,7 +400,7 @@ def collect_card_pages(
     report = FetchReport(cap=max_fetches)
     seen: set[str] = set()
     for name in picks:
-        lc = name.lower()
+        lc = _k(name)
         if lc in seen or is_basic_land(name) or (is_land and is_land(name)):
             continue
         seen.add(lc)
@@ -418,7 +440,8 @@ def _cached_role(name: str) -> str:
         return ""
     if not card:
         return ""
-    return role_bucket(card.get("oracle_text", "") or "", card.get("type_line", "") or "")
+    from .card_text import text_and_types
+    return role_bucket(*text_and_types(card))
 
 
 def _cached_is_land(name: str) -> bool:
@@ -471,7 +494,7 @@ def _gather(deck_path: Path, pages: Optional[Mapping[str, dict]], max_fetches: i
     known_lands = commander_land_names(commander_page) if commander_page else set()
 
     def land(name: str) -> bool:
-        return name.lower() in known_lands or bool(is_land and is_land(name))
+        return _k(name) in known_lands or bool(is_land and is_land(name))
 
     card_pages, report = collect_card_pages(
         main, fetch=fetch_card, is_cached=is_cached, max_fetches=max_fetches, is_land=land)
@@ -494,8 +517,8 @@ def recommend(
         deck_path, pages, max_fetches, is_land)
     if not commanders:
         return {"error": f"{deck_path}: no [Commander] section"}
-    picked_lc = {n.lower() for n in (*card_pages, *report.skipped_cap, *report.missing)}
-    nonlands = [n for n in dict.fromkeys(main) if n.lower() in picked_lc]
+    picked_lc = {_k(n) for n in (*card_pages, *report.skipped_cap, *report.missing)}
+    nonlands = [n for n in dict.fromkeys(main) if _k(n) in picked_lc]
     return {
         "deck": str(deck_path), "commander": commanders[0],
         "commander_page": commander_page is not None,

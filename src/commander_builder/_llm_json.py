@@ -186,3 +186,51 @@ def extract_json_object(text: str, *, context: str = "LLM response") -> dict:
         f"response ({len(raw)} chars - possibly prose-only or truncated "
         f"by max_tokens). {snippet}"
     )
+
+
+# Typographic characters a model writes where the tool's output is plain
+# ASCII (owner rule: every report, manifest and web string is ASCII).
+_ASCII_PUNCTUATION = str.maketrans({
+    "\u2014": "-", "\u2013": "-", "\u2012": "-", "\u2010": "-",
+    "\u2011": "-", "\u2212": "-",
+    "\u2018": "'", "\u2019": "'", "\u02bc": "'", "\u2032": "'",
+    "\u201c": '"', "\u201d": '"', "\u2033": '"',
+    "\u2026": "...", "\u2022": "*", "\u00b7": "*",
+    "\u00a0": " ", "\u2009": " ", "\u202f": " ", "\u200b": "",
+    "\u2192": "->", "\u2190": "<-", "\u2265": ">=", "\u2264": "<=",
+    "\u00d7": "x",
+})
+
+
+def ascii_fold(text) -> str:
+    """Model prose as plain ASCII: typographic dashes, quotes, ellipses
+    and arrows become their keyboard spelling, accents are stripped, and
+    anything still outside ASCII becomes ``?``.
+
+    For PROSE only (a rationale, a checklist note, a lesson). Card names
+    are matched with ``collection.match_key``, which does its own folding;
+    do not pass a name that is later looked up through here.
+    """
+    if not isinstance(text, str):
+        return ""
+    from .collection import fold_diacritics
+    folded = fold_diacritics(text.translate(_ASCII_PUNCTUATION))
+    return folded.encode("ascii", "replace").decode("ascii")
+
+
+def string_list(value, *, context: str, key: str) -> list[str]:
+    """``value`` as a list of non-empty card-name strings, or raise
+    ``LLMJsonError``.
+
+    A reply whose ``added`` is the string ``"Rhystic Study"`` used to be
+    iterated character by character, and a reply cut off by ``max_tokens``
+    could parse as one of its own inner objects, where the key is simply
+    absent. Both are malformed replies, not empty advice. Entries that are
+    not strings (a model that answers with objects) are dropped.
+    """
+    if not isinstance(value, list):
+        raise LLMJsonError(
+            f"{context}: reply has no list under {key!r} "
+            f"(got {type(value).__name__}) - malformed or truncated reply"
+        )
+    return [v.strip() for v in value if isinstance(v, str) and v.strip()]

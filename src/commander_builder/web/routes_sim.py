@@ -53,12 +53,14 @@ from ..knowledge_log import (
     stats_summary,
     verdict_provenance,
 )
+from . import process_guard
 from ._helpers import (
     _iteration_to_dict,
     _resolve_deck_path,
     _to_constructed_format,
     suggested_verdict,
 )
+from ._http import json_object, optional_text_field, text_field
 
 
 # ---------------------------------------------------------------------------
@@ -291,11 +293,17 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
     where ``body`` is the JSON error dict and ``status`` the HTTP code so
     the caller just does ``return jsonify(body), status``.
     """
-    if payload is None:
+    # A body that is JSON but not an object ([], 5, "x") has no .get and
+    # used to raise into an HTML 500; so did a non-string deck / new_text.
+    if not isinstance(payload, dict):
         return None, ({"error": "expected JSON body"}, 400)
 
     deck_id = payload.get("deck")
+    if deck_id is not None and not isinstance(deck_id, str):
+        return None, ({"error": "deck must be a string"}, 400)
     new_text = payload.get("new_text") or ""
+    if not isinstance(new_text, str):
+        return None, ({"error": "new_text must be a string"}, 400)
     try:
         games = int(payload.get("games", 40))
     except (TypeError, ValueError):
@@ -369,6 +377,13 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
         if bare_stem.startswith(_prefix):
             bare_stem = bare_stem[len(_prefix):]
             break
+    # Forge's sim command line has no quoting: every argument that starts
+    # with "-" is read as an OPTION, a deck file name included. A deck
+    # called "-x" staged as "-x [B3]_proposed_...dck" made Forge swallow
+    # the following deck names as that option's values and play nothing.
+    # The staged copy is a working file with its own Name=, so its name
+    # is free to drop the leading dashes (and the spaces they leave).
+    bare_stem = bare_stem.lstrip("- ") or "deck"
     if mode == "1v1":
         stage_dir = old_path.parent.parent / "constructed"
         stage_dir.mkdir(parents=True, exist_ok=True)
@@ -401,9 +416,15 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
     from ..forge_names import forge_deck_text as _forge_deck_text
     new_text_staged = _forge_deck_text(new_text_staged)
 
+    # Everything staged so far, for the error returns below: each of them
+    # removes BOTH working copies. (The Forge-unavailable return used to
+    # leave the converted old deck behind in 1v1 mode, and a failed write
+    # of the converted deck left the proposed one.)
+    staged: dict = {"new_path": new_path, "old_converted_path": None}
     try:
         new_path.write_text(new_text_staged, encoding="utf-8")
     except OSError as exc:
+        _cleanup_staged(staged)
         return None, ({"error": f"could not stage new deck: {exc}"}, 500)
 
     # The OLD deck file is the unchanged user deck — also has a [Commander]
@@ -425,10 +446,12 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
         from ..forge_names import forge_deck_text
         old_text = forge_deck_text(old_text)
         old_converted_path = stage_dir / f"{old_staged_name}.dck"
+        staged["old_converted_path"] = old_converted_path
         try:
             old_converted_path.write_text(old_text, encoding="utf-8")
             old_for_compare = old_converted_path.name
         except OSError as exc:
+            _cleanup_staged(staged)
             return None, (
                 {"error": f"could not stage converted old deck: {exc}"},
                 500,
@@ -441,13 +464,7 @@ def _prepare_swap(deck_dir: Path, payload: Optional[dict]):
         from ..forge_runner import ForgeRunner
         runner = ForgeRunner.locate()
     except Exception as exc:
-        try:
-            new_path.unlink()
-        except OSError as cleanup_exc:
-            print(
-                f"WARN: could not remove staged deck {new_path}: "
-                f"{cleanup_exc}", flush=True,
-            )
+        _cleanup_staged(staged)
         return None, (
             {
                 "error": "Forge not available",
@@ -484,11 +501,40 @@ def _cleanup_staged(ctx: dict) -> None:
             continue
         try:
             p.unlink()
+        except FileNotFoundError:
+            # Never written (a failed staging write) or already removed.
+            pass
         except OSError as cleanup_exc:
             print(
                 f"WARN: could not remove staged deck {p}: {cleanup_exc}",
                 flush=True,
             )
+
+
+def _run_compare(ctx: dict, compare, compare_kwargs: dict, progress_cb):
+    """Call ``compare`` for a staged swap. On failure the staged decks
+    are removed and :class:`SimExecutionError` is raised."""
+    try:
+        return compare(**compare_kwargs)
+    except TypeError as exc:
+        # If the ONLY reason compare() rejected the call is the new
+        # progress_cb kwarg (a test double with a frozen signature), retry
+        # once without it rather than failing the whole sim. Any other
+        # TypeError is a genuine failure and re-raised below.
+        if progress_cb is not None and "progress_cb" in str(exc):
+            compare_kwargs.pop("progress_cb", None)
+            try:
+                return compare(**compare_kwargs)
+            except Exception as exc2:  # pragma: no cover - Forge runtime
+                _cleanup_staged(ctx)
+                raise SimExecutionError(
+                    f"{type(exc2).__name__}: {exc2}"
+                ) from exc2
+        _cleanup_staged(ctx)
+        raise SimExecutionError(f"{type(exc).__name__}: {exc}") from exc
+    except Exception as exc:  # pragma: no cover - Forge runtime errors
+        _cleanup_staged(ctx)
+        raise SimExecutionError(f"{type(exc).__name__}: {exc}") from exc
 
 
 def _execute_swap(
@@ -548,28 +594,12 @@ def _execute_swap(
     if progress_cb is not None:
         compare_kwargs["progress_cb"] = progress_cb
 
-    try:
-        report = compare(**compare_kwargs)
-    except TypeError as exc:
-        # If the ONLY reason compare() rejected the call is the new
-        # progress_cb kwarg (a test double with a frozen signature), retry
-        # once without it rather than failing the whole sim. Any other
-        # TypeError is a genuine failure and re-raised below.
-        if progress_cb is not None and "progress_cb" in str(exc):
-            compare_kwargs.pop("progress_cb", None)
-            try:
-                report = compare(**compare_kwargs)
-            except Exception as exc2:  # pragma: no cover - Forge runtime
-                _cleanup_staged(ctx)
-                raise SimExecutionError(
-                    f"{type(exc2).__name__}: {exc2}"
-                ) from exc2
-        else:
-            _cleanup_staged(ctx)
-            raise SimExecutionError(f"{type(exc).__name__}: {exc}") from exc
-    except Exception as exc:  # pragma: no cover - Forge runtime errors
-        _cleanup_staged(ctx)
-        raise SimExecutionError(f"{type(exc).__name__}: {exc}") from exc
+    # While compare() runs, the process guard knows a sim is live: it
+    # keeps the Forge processes tied to this process's lifetime and, if
+    # the app is closed mid-sim, removes the staged decks (this thread is
+    # a daemon in async mode, so its own clean-up would never run).
+    with process_guard.sim_running(cleanup=lambda: _cleanup_staged(ctx)):
+        report = _run_compare(ctx, compare, compare_kwargs, progress_cb)
 
     # Track 2 prep — run the same A/B through forge_py.combat and append a
     # paired row to the correlation log. Opt-in via the
@@ -611,6 +641,7 @@ def _execute_swap(
                 py_draws=py_result.draws,
                 py_duration_sec=py_result.duration_sec,
                 py_error=py_result.error,
+                py_games_per_pod=min(games, 5),
             )
         except Exception as exc:  # noqa: BLE001
             # Never let the correlation harness break the user-facing
@@ -657,9 +688,15 @@ def _execute_swap(
         # both the sync response and the async job report carry it, and
         # so the rule lives in one place (analyst.binomial_two_sided_p)
         # rather than being re-implemented in JavaScript.
+        # 2027-01-01: a PARTIAL run (a pod failed or timed out, or games
+        # were left out of the counts) suggests "pending" with the reason,
+        # never a verdict the page would pre-select as if it were whole.
         "suggested_verdict": suggested_verdict(
             report.old_stats.wins, report.new_stats.wins,
             added_card_use=getattr(report, "added_card_use", None),
+            failed_pods=getattr(report, "failed_pods", 0),
+            timed_out_pods=getattr(report, "timed_out_pods", 0),
+            excluded_games=getattr(report, "excluded_games", 0),
         ),
         # Sprint 1B telemetry: tell the UI when adaptive early-stop cut the
         # run short so the user knows the verdict is robust despite fewer
@@ -900,12 +937,17 @@ def make_sim_blueprint(
         # silent=True (not force=True): the app-level before_request gate
         # already guarantees Content-Type: application/json here, so
         # parsing honors the header; malformed JSON -> None -> 400.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
 
-        deck_id = (payload.get("deck_id") or "").strip()
-        deck_name = (payload.get("deck_name") or "").strip()
+        # Wrong-typed fields are a JSON 400 (``BadField``), checked here
+        # before anything is resolved or stored.
+        deck_id = text_field(payload, "deck_id").strip()
+        deck_name = text_field(payload, "deck_name").strip()
+        verdict_notes = optional_text_field(payload, "verdict_notes")
+        audit_version = optional_text_field(payload, "audit_version")
+        deck_snapshot = optional_text_field(payload, "deck_snapshot")
         if not deck_id:
             return jsonify({"error": "deck_id is required"}), 400
         if not deck_name:
@@ -940,7 +982,7 @@ def make_sim_blueprint(
         if bracket not in (1, 2, 3, 4, 5):
             return jsonify({"error": "bracket must be 1..5"}), 400
 
-        verdict = (payload.get("verdict") or "pending").strip()
+        verdict = (text_field(payload, "verdict") or "pending").strip()
         # 'inconclusive' must be accepted here: the web UI *defaults* the
         # save-verdict radio to it whenever the sim had < 20 decisive games
         # (see app.js renderSaveIterationBlock), and both the PATCH verdict
@@ -1098,9 +1140,16 @@ def make_sim_blueprint(
             # "reverted" for a swap whose added card was never cast and
             # flagged the accepted "inconclusive" as an override.
             card_use = sim_report.get("added_card_use")
+            # Same for the partial-run rule (2027-01-01): the pod
+            # counts ride in the report body, so the stored suggestion
+            # of a partial run is "pending" here too, and keeping a
+            # verdict on it is recorded as an override.
             suggestion = suggested_verdict(
                 sim_report.get("old_wins"), sim_report.get("new_wins"),
                 added_card_use=card_use if isinstance(card_use, dict) else None,
+                failed_pods=sim_report.get("failed_pods"),
+                timed_out_pods=sim_report.get("timed_out_pods"),
+                excluded_games=sim_report.get("excluded_games"),
             )
             sim_report["suggested_verdict"] = suggestion
             if isinstance(client_copy, dict) and client_copy != suggestion:
@@ -1125,7 +1174,6 @@ def make_sim_blueprint(
         # the caller didn't supply one explicitly. Lets the UI persist
         # iterations without round-tripping the deck text through the
         # browser.
-        deck_snapshot = payload.get("deck_snapshot")
         if deck_snapshot is None and deck_file is not None:
             # ``deck_file`` was resolved from the POSTED stem, before
             # deck_id became the stable id (see above).
@@ -1138,11 +1186,11 @@ def make_sim_blueprint(
             deck_id=deck_id,
             deck_name=deck_name,
             bracket=bracket,
-            audit_version=payload.get("audit_version"),
+            audit_version=audit_version,
             audit_manifest=audit_manifest,
             sim_report=sim_report,
             verdict=verdict,
-            verdict_notes=payload.get("verdict_notes"),
+            verdict_notes=verdict_notes,
             win_rate_old=win_rate_old,
             win_rate_new=win_rate_new,
             margin=margin,

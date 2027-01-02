@@ -4,7 +4,7 @@ Contains the system prompt + ``_claude_swap_recommendations``
 function. The prompt teaches Claude to reason in two passes (adds
 first, then cuts), prioritizing bracket-peer references when
 available and EDHREC data as fallback. Hard fences in the prompt
-prevent cutting any land or universal staple.
+prevent cutting any land, Sol Ring, Arcane Signet or Command Tower.
 
 Extracted from ``improvement_advisor.py`` as part of the per-source
 module split. External code keeps importing from
@@ -19,7 +19,12 @@ from dataclasses import asdict
 from typing import Optional
 
 from ._advisor_models import DeckDiagnosis, SwapRecommendation
-from ._llm_json import extract_json_object
+from ._llm_json import (
+    LLMJsonError,
+    ascii_fold,
+    extract_json_object,
+    string_list,
+)
 from .edhrec_client import CommanderPage
 
 
@@ -48,7 +53,7 @@ Think in two passes:
    that don't appear in any peer reference AND aren't role-essential
    are candidates. **NEVER cut any land** (basic, dual, fetch,
    shock, MDFC, utility) - manabase decisions are deliberate.
-   **NEVER cut universal staples**. Cut card-disadvantage pieces or
+   **NEVER cut Sol Ring, Arcane Signet or Command Tower**. Cut card-disadvantage pieces or
    off-archetype slots first.
 
 Return JSON ONLY (no prose, no markdown):
@@ -64,13 +69,20 @@ Constraints:
 - Each `added` card SHOULD appear in `bracket_peer_references` when present, OR in EDHREC's data; rare deviations need strong synergy reason in the rationale.
 - Each `removed` card MUST be in the current decklist.
 - **Don't recommend cutting ANY land** (basic, dual, fetch, shock, MDFC, utility).
-- Don't recommend cutting Sol Ring, Arcane Signet, Command Tower, or other universal staples.
+- Never recommend cutting Sol Ring, Arcane Signet or Command Tower. Other generic staples (Fellwar Stone, Mind Stone, Thought Vessel, Skullclamp, the boots) may be cut when the evidence supports it.
 - Match adds and removes 1-for-1 by count.
 - Focus the rationale on the weakness signals + reference-deck consensus, not generic deck-building advice.
 """
 
 
 DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-5"
+
+#: Reply budget. 2048 was too small once a per-swap checklist rode along:
+#: a reply cut off mid-object used to parse as one of its own inner
+#: objects and read as "no swaps" (2027-01-01). A cut-off reply is now an
+#: error (see ``_claude_swap_recommendations``); the larger budget makes
+#: it rare.
+ADVISOR_MAX_TOKENS = 4096
 
 
 def advisor_system_prompt() -> str:
@@ -150,11 +162,12 @@ def _claude_swap_recommendations(
     bracket: int,
     deck_cards: set[str],
     diagnosis: DeckDiagnosis,
-    edhrec_page: CommanderPage,
+    edhrec_page: Optional[CommanderPage],
     model: str = DEFAULT_CLAUDE_MODEL,
     bracket_peers_summary: Optional[dict] = None,
     api_key: Optional[str] = None,
     deck_text: Optional[str] = None,
+    commander_name: Optional[str] = None,
 ) -> tuple[list[SwapRecommendation], str]:
     """LLM-aided variant. Falls back via NotImplementedError when no
     API key or SDK — caller catches and degrades to heuristic.
@@ -196,17 +209,22 @@ def _claude_swap_recommendations(
     except ImportError as exc:
         raise NotImplementedError("claude advisor requires `pip install anthropic`") from exc
 
+    # ``commander_name`` is the deck's own commander; the page's name is
+    # the fallback for callers that hold only the page. A commander EDHREC
+    # has no page for (``edhrec_page is None``) still gets its audit: the
+    # signals are sent empty and the peer references carry the request.
+    commander = commander_name or getattr(edhrec_page, "commander_name", "") or ""
     # Compact the EDHREC payload — full pages are too large.
     edhrec_compact = {
-        "commander": edhrec_page.commander_name,
-        "deck_count": edhrec_page.deck_count,
+        "commander": commander,
+        "deck_count": getattr(edhrec_page, "deck_count", None),
         "top_cards": [
             {"name": c.name, "inclusion_pct": c.inclusion_pct, "synergy_pct": c.synergy_pct}
-            for c in edhrec_page.top_cards[:50]
+            for c in (edhrec_page.top_cards[:50] if edhrec_page else [])
         ],
         "high_synergy_cards": [
             {"name": c.name, "inclusion_pct": c.inclusion_pct, "synergy_pct": c.synergy_pct}
-            for c in edhrec_page.high_synergy_cards[:30]
+            for c in (edhrec_page.high_synergy_cards[:30] if edhrec_page else [])
         ],
     }
     user_payload = {
@@ -222,14 +240,13 @@ def _claude_swap_recommendations(
     # no references could be fetched.
     if bracket_peers_summary:
         user_payload["bracket_peer_references"] = bracket_peers_summary
-    user_payload.update(_optional_signals(
-        edhrec_page.commander_name, deck_cards, deck_text))
+    user_payload.update(_optional_signals(commander, deck_cards, deck_text))
     user_message = json.dumps(user_payload, indent=2)
 
     client = Anthropic(api_key=effective_key)
     response = client.messages.create(
         model=model,
-        max_tokens=2048,
+        max_tokens=ADVISOR_MAX_TOKENS,
         system=advisor_system_prompt(),
         messages=[{"role": "user", "content": user_message}],
     )
@@ -239,6 +256,15 @@ def _claude_swap_recommendations(
             text += block.text
     if not text.strip():
         raise RuntimeError("claude advisor: empty response")
+    context = f"claude advisor (model={model}, response {len(text)} chars)"
+    # A reply that stopped at the token limit is not advice: whatever
+    # parses out of it is a fragment. Raise so ``advise()`` falls back to
+    # the heuristic and says why.
+    if getattr(response, "stop_reason", None) == "max_tokens":
+        raise LLMJsonError(
+            f"{context}: reply was cut off at max_tokens="
+            f"{ADVISOR_MAX_TOKENS} - truncated reply, not used"
+        )
 
     # Shared robust extractor (see _llm_json): handles fenced JSON even
     # after a prose preamble, prose trailers, and braces-in-strings — the
@@ -249,11 +275,19 @@ def _claude_swap_recommendations(
     # and degrades to the heuristic advisor (that degradation IS the
     # advise() contract — unlike propose(), there's a real heuristic
     # fallback here, not a misleading file-not-found).
-    parsed = extract_json_object(
-        text,
-        context=f"claude advisor (model={model}, response {len(text)} chars)",
-    )
-    rationale = str(parsed.get("rationale", ""))
+    parsed = extract_json_object(text, context=context)
+    # SHAPE CHECK (2027-01-01). ``extract_json_object`` returns the first
+    # complete object it can find, so a reply cut off inside ``swaps``
+    # came back as ``swaps[0]``: no ``added``, no ``removed``, and the
+    # audit reported source "claude" with nothing in it. Both keys must be
+    # lists; anything else is a malformed reply and raises.
+    added = string_list(parsed.get("added"), context=context, key="added")
+    removed = string_list(parsed.get("removed"), context=context, key="removed")
+    # Model prose is folded to ASCII where it enters (owner rule: all
+    # tool output is plain ASCII). Card names are left as written.
+    rationale = ascii_fold(parsed.get("rationale", ""))
+    if not isinstance(parsed.get("rationale", ""), str):
+        rationale = ""
     # 2026-12-19: the optional per-swap checklist (quadrants, role for
     # role, confidence ...). Parsed tolerantly — a reply without one, or
     # with a mangled one, is still a successful audit. Each checklist
@@ -275,17 +309,25 @@ def _claude_swap_recommendations(
             evidence["checklist"] = chk
         return evidence
 
+    # ``pair_index`` records which add the model meant for which cut (the
+    # reply pairs them by position). The orchestrator's filters can drop
+    # one side of a pair; ``_advisor_filters._keep_pairs_aligned`` uses
+    # this to keep the surviving pairs lined up for the apply step.
     recs: list[SwapRecommendation] = []
-    for name in parsed.get("added", []) or []:
+    for index, name in enumerate(added):
+        evidence = _evidence(by_in, name)
+        evidence["pair_index"] = index
         recs.append(SwapRecommendation(
-            card=str(name), action="add",
+            card=name, action="add",
             reason="recommended by Claude advisor",
-            evidence=_evidence(by_in, str(name)),
+            evidence=evidence,
         ))
-    for name in parsed.get("removed", []) or []:
+    for index, name in enumerate(removed):
+        evidence = _evidence(by_out, name)
+        evidence["pair_index"] = index
         recs.append(SwapRecommendation(
-            card=str(name), action="cut",
+            card=name, action="cut",
             reason="recommended by Claude advisor",
-            evidence=_evidence(by_out, str(name)),
+            evidence=evidence,
         ))
     return recs, rationale

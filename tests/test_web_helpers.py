@@ -134,3 +134,60 @@ def test_suggested_verdict_tolerates_missing_and_junk_win_counts():
     from commander_builder.web._helpers import suggested_verdict
     assert suggested_verdict(None, None)["verdict"] == "inconclusive"
     assert suggested_verdict("x", 3)["verdict"] == "inconclusive"
+
+
+def test_the_verdict_basis_is_plain_ascii():
+    """Review round 5, F20: the basis is shown and stored; tool output is
+    plain ASCII (it carried U+2265 and U+03B1)."""
+    from commander_builder.web._helpers import suggested_verdict
+    for old, new in ((20, 21), (15, 30), (30, 15), (2, 3), (0, 0)):
+        out = suggested_verdict(old, new)
+        assert out["basis"].isascii(), out["basis"]
+    assert ">= alpha=" in suggested_verdict(20, 21)["basis"]
+    assert "< alpha=" in suggested_verdict(15, 30)["basis"]
+
+
+# --- partial runs suggest "pending" (2027-01-01) ---------------------------
+
+import pytest  # noqa: E402
+
+def test_suggested_verdict_of_a_complete_run_has_no_partial_keys():
+    from commander_builder.web._helpers import suggested_verdict
+    out = suggested_verdict(15, 30, failed_pods=0, timed_out_pods=0,
+                            excluded_games=0)
+    assert out == suggested_verdict(15, 30)
+    assert out["verdict"] == "kept"
+    for key in ("partial_run", "partial_reason", "verdict_on_counted_games"):
+        assert key not in out
+
+
+@pytest.mark.parametrize("kwargs, said", [
+    ({"failed_pods": 1}, "1 pod failed"),
+    ({"timed_out_pods": 2}, "2 pods timed out"),
+    ({"excluded_games": 3}, "3 games left out of the counts"),
+])
+def test_suggested_verdict_is_pending_with_a_reason_on_a_partial_run(
+    kwargs, said,
+):
+    """A significant 15-30 split would be 'kept'; with a pod failed or
+    timed out, or games left out, nothing is pre-selected as a verdict."""
+    from commander_builder.web._helpers import suggested_verdict
+    out = suggested_verdict(15, 30, **kwargs)
+    assert out["verdict"] == "pending"
+    assert out["partial_run"] is True
+    assert out["verdict_on_counted_games"] == "kept"
+    assert said in out["partial_reason"]
+    assert out["basis"].startswith(out["partial_reason"])
+    assert "'kept'" in out["basis"]
+    assert out["basis"].isascii()
+    # The numbers behind the counted games are still there.
+    assert out["decisive"] == 45 and out["p_value"] is not None
+
+
+def test_partial_run_reason_names_every_cause_and_reads_junk_as_zero():
+    from commander_builder.web._helpers import partial_run_reason
+    assert partial_run_reason() is None
+    assert partial_run_reason(None, "", "x") is None
+    text = partial_run_reason(1, 1, 4)
+    assert "1 pod failed" in text and "1 pod timed out" in text
+    assert "4 games left out of the counts" in text

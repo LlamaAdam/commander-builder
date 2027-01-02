@@ -12,9 +12,14 @@
          Toggles body.drawer-open; app.js wires the click + close handlers. -->
     <button class="topbar-btn hamburger" id="btn-drawer-toggle" type="button"
             aria-label="Menu" aria-expanded="false" aria-controls="sidebar-panel"
-            title="Menu">&#9776;</button>
+            title="Menu">Menu</button>
     <h1>Commander Builder</h1>
-    <span class="muted" id="health-badge">checking…</span>
+    <span class="muted" id="health-badge">checking...</span>
+    <!-- Toast announcements for screen readers. flashStatus() paints
+         its message into the health badge and mirrors it here; the
+         badge itself is not a live region, or its 60s health refresh
+         would be read out every minute. -->
+    <span class="sr-only" id="toast-live" role="status" aria-live="polite"></span>
     <div class="topbar-spacer"></div>
     <label class="topbar-btn" id="auto-audit-label" title="Run a fast heuristic audit automatically when you select a deck. Disable for slower networks or to save Scryfall/EDHREC requests." style="display: inline-flex; gap: 6px; align-items: center; cursor: pointer;">
       <input type="checkbox" id="auto-audit-toggle" />
@@ -30,7 +35,7 @@
       Settings
     </button>
     <form id="card-search-form" style="display: inline-flex; gap: 4px; align-items: center; margin: 0;" title="Look up any card's oracle text, identity, legality, and price">
-      <input type="text" id="card-search-input" placeholder="Card lookup…" autocomplete="off"
+      <input type="text" id="card-search-input" placeholder="Card lookup..." autocomplete="off"
              aria-label="Card lookup"
              style="padding: 4px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text); width: 150px;" />
       <button type="submit" class="topbar-btn" id="card-search-btn">Cards</button>
@@ -55,25 +60,21 @@
         Anthropic API key
         <span class="muted" id="settings-key-state">(not set)</span><br />
         <input type="password" id="settings-api-key" autocomplete="off"
-               placeholder="sk-ant-… (leave blank to keep current)"
+               placeholder="sk-ant-... (leave blank to keep current)"
                style="width: 100%; box-sizing: border-box;" />
       </label>
 
       <label style="display: block; margin: 0.75rem 0;">
-        Default bracket (1-5)<br />
+        Default bracket (1-5)
+        <span class="muted" style="font-size: 12px;">- preselected in the Add a deck dialog</span><br />
         <input type="number" id="settings-bracket" min="1" max="5"
                style="width: 6rem;" />
       </label>
 
       <label style="display: block; margin: 0.75rem 0;">
-        Curator model<br />
+        Curator model
+        <span class="muted" style="font-size: 12px;">- the Claude model for audits, unless you pick one in the audit panel</span><br />
         <input type="text" id="settings-model" placeholder="claude-sonnet-4-5"
-               style="width: 100%; box-sizing: border-box;" />
-      </label>
-
-      <label style="display: block; margin: 0.75rem 0;">
-        Moxfield user<br />
-        <input type="text" id="settings-moxfield" placeholder="YourHandle"
                style="width: 100%; box-sizing: border-box;" />
       </label>
 
@@ -129,7 +130,7 @@
         <div class="deck-filters" id="deck-filters">
           <label class="sr-only" for="deck-filter-input">Filter decks by name</label>
           <input type="search" id="deck-filter-input" class="deck-filter-input"
-                 placeholder="Filter decks…" autocomplete="off"
+                 placeholder="Filter decks..." autocomplete="off"
                  aria-label="Filter decks by name" aria-controls="deck-list" />
           <div class="deck-type-filter" role="group" aria-label="Deck type">
             <button type="button" class="deck-type-btn active" data-type="all"
@@ -180,7 +181,7 @@
         </p>
         <form id="combo-search-form" style="display:flex;gap:4px;flex-direction:column;">
           <label class="muted" for="combo-identity-input" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;">
-            Color identity (e.g. WUB, R, G)
+            Color identity (e.g. WUB, R, G; C = colorless)
           </label>
           <input type="text" id="combo-identity-input" placeholder="WUBRG"
                  maxlength="5" autocomplete="off"
@@ -344,10 +345,12 @@
         <h2 id="propose-title">Propose changes</h2>
         <button class="modal-close" id="propose-close" aria-label="Close">&times;</button>
       </header>
-      <p class="muted">
-        Edit the deck below, pick a game count, then run an A/B Forge sim.
-        Old vs. new will play head-to-head; the winner is whichever
-        version wins more games.
+      <!-- app.js (openProposeModal) rewrites this per mode. -->
+      <p class="muted" id="propose-intro">
+        Edit the deck below, pick a game count, then run an A/B Forge
+        sim: old vs. new play head-to-head. The sim does not change the
+        deck file, and neither does saving its verdict. To keep the
+        list, use Save list to deck.
       </p>
       <textarea id="propose-text" spellcheck="false" aria-label="Deck list"></textarea>
       <div class="propose-controls">
@@ -364,11 +367,19 @@
                with this host's pod count, so the option and its tooltip
                describe the same run (R3 C-11, 2026-09-03). -->
           <label title="Per pod. Quick look only - well below the verdict floor. Totals are filled in from the server's pod count."><input type="radio" name="games" value="10"> <span class="games-label">10 per pod (quick)</span></label>
-          <label title="Per pod. With N parallel pods this is 40×N games - comfortably above the 20-decisive verdict floor. Totals are filled in from the server's pod count. Recommended."><input type="radio" name="games" value="40" checked> <span class="games-label">40 per pod (recommended)</span></label>
-          <label title="Per pod. 100×N games; ~2.5x the JVM time of 40. Totals are filled in from the server's pod count."><input type="radio" name="games" value="100"> <span class="games-label">100 per pod (thorough)</span></label>
+          <label title="Per pod. With N parallel pods this is 40xN games - comfortably above the 20-decisive verdict floor. Totals are filled in from the server's pod count. Recommended."><input type="radio" name="games" value="40" checked> <span class="games-label">40 per pod (recommended)</span></label>
+          <label title="Per pod. 100xN games; ~2.5x the JVM time of 40. Totals are filled in from the server's pod count."><input type="radio" name="games" value="100"> <span class="games-label">100 per pod (thorough)</span></label>
           <span class="muted" id="games-eta" style="margin-left: 10px;"></span>
         </fieldset>
         <button class="advise-btn" id="propose-run">Run A/B sim</button>
+        <!-- A/B mode only (app.js hides it in Edit-deck mode, where the
+             button above already saves). The one control that writes a
+             proposed list to the deck file: PUT /api/deck_text, after a
+             confirm. -->
+        <button class="advise-btn" id="propose-save-deck" type="button"
+                title="Write the list in the box to this deck's file (asks first). Running a sim or saving a verdict never changes the deck file.">
+          Save list to deck
+        </button>
       </div>
       <div id="propose-status" class="muted" role="status" aria-live="polite"></div>
       <div id="propose-result"></div>

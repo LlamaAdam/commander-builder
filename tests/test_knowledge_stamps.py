@@ -255,8 +255,9 @@ def test_soak_fold_carries_row_stamps_and_leaves_old_rows_unstamped(tmp_path, mo
     merge_soak.fold_to_knowledge_log(rows, db, 1)
     got = {r["deck_id"]: (r["bracket_rules_as_of"], r["sim_pilot"])
            for r in _raw(db)}
-    assert got == {"A v2 [B4]": (None, None),
-                   "B v2 [B4]": ("2026-12-14", "patched+ai")}
+    # deck_id is the version-stripped stem since 2026-12-30 (merge_soak).
+    assert got == {"A [B4]": (None, None),
+                   "B [B4]": ("2026-12-14", "patched+ai")}
 
 
 def test_soak_rows_written_now_carry_both_stamps(monkeypatch):
@@ -420,7 +421,7 @@ def test_verdict_breakdown_route_reports_the_stamps(db, monkeypatch, tmp_path):
 @pytest.mark.parametrize("env, pilot", [
     ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
       "COMMANDER_BUILDER_FORGE_AI": "engines, commander"},
-     "patched+ai(engines,commander)"),
+     "patched+ai(commander,engines)"),   # fix names are stored sorted
     ({"COMMANDER_BUILDER_FORGE_JAR": "x.jar",
       "COMMANDER_BUILDER_FORGE_AI": "1",
       "COMMANDER_BUILDER_FORGE_AI_ONLY": "[USER]"},

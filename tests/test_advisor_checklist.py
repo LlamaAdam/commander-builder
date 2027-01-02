@@ -114,8 +114,12 @@ def test_reply_with_checklist_attaches_it_to_both_cards_of_the_pair(monkeypatch)
         "developing": "OK", "ahead": "Weak", "parity": "Weak", "behind": "Weak"}
     assert chk_in["role_for_role"] == row["role_for_role"]
     # A pair with no checklist is exactly the old shape.
-    assert by_card["Exalted Sunborn"].evidence == {"source": "claude"}
-    assert by_card["Boon Reflection"].evidence == {"source": "claude"}
+    # (``pair_index``, additive since 2027-01-01: which add the model
+    # meant for which cut.)
+    assert by_card["Exalted Sunborn"].evidence == {
+        "source": "claude", "pair_index": 1}
+    assert by_card["Boon Reflection"].evidence == {
+        "source": "claude", "pair_index": 1}
 
 
 def test_checklist_round_trips_onto_the_owners_ledger_columns():
@@ -147,7 +151,8 @@ def test_absent_or_malformed_checklist_never_fails_the_audit(monkeypatch, swaps)
     recs, _rationale, _seen = _call_advisor(monkeypatch, reply)
     assert [(r.card, r.action) for r in recs] == [
         ("Ocelot Pride", "add"), ("Black Panther, Wakandan King", "cut")]
-    assert all(r.evidence == {"source": "claude"} for r in recs)
+    assert all(r.evidence == {"source": "claude", "pair_index": 0}
+               for r in recs)
 
 
 def test_unknown_ratings_and_labels_become_blanks_not_errors():

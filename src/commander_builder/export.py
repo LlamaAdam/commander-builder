@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -36,6 +36,7 @@ from typing import Optional
 # ``_resolve_db_path`` (not a from-import of DEFAULT_DB_PATH) so the default
 # database is looked up at call time — a module-level constant copy would
 # bypass the test suite's DEFAULT_DB_PATH isolation patch.
+from .atomic_io import atomic_write_text
 from .knowledge_stamps import STAMP_COLUMNS, carried_stamps
 from .knowledge_log import (
     Iteration,
@@ -103,7 +104,9 @@ def export_knowledge_log(
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    # Atomic: a full disk or a kill part-way through used to leave a
+    # truncated file where the previous good backup had been.
+    atomic_write_text(out_path, json.dumps(payload, indent=2))
     return payload
 
 
@@ -128,6 +131,21 @@ def _identity_key(row: dict) -> tuple:
     self-describing in debug output.
     """
     return (row.get("deck_id"), row.get("created_at"), row.get("deck_name"))
+
+
+def _moved_key(row: dict) -> tuple:
+    """Fallback identity for a row whose ``deck_id`` was rewritten.
+
+    ``migrate_legacy_deck_ids`` replaces a filename-style ``deck_id``
+    with the deck's Moxfield id, so a backup taken BEFORE that migration
+    no longer matches its own rows by ``_identity_key`` and every
+    migrated row used to be inserted a second time (verdicts counted
+    twice). The migration touches ``deck_id`` and nothing else, so the
+    same iteration still has the same record timestamp, the same deck
+    name and the same stored deck list.
+    """
+    return (row.get("created_at"), row.get("deck_name"),
+            row.get("deck_snapshot"))
 
 
 def _content_hash(row: dict) -> str:
@@ -177,6 +195,12 @@ def import_knowledge_log(
         picking a winner needs a reliable per-field timestamp we don't
         store — silently overwriting local verdicts on import would be
         its own data-loss bug, so we keep the conservative skip;
+      * no match on that key, but a local row with the same
+        ``created_at``, ``deck_name`` and stored deck list under a
+        DIFFERENT ``deck_id`` → the same iteration after
+        ``migrate_legacy_deck_ids`` rewrote its id (or before, when the
+        export is the newer side); skipped, local row wins, counted in
+        ``skipped_deck_id_migrated``;
       * no local match → INSERTED with a FRESH sqlite-assigned id
         (never the source id), counted in ``inserted`` and, when the
         assigned id differs from the source id, in ``id_remapped``.
@@ -188,8 +212,18 @@ def import_knowledge_log(
     counted in ``unresolved_parents``.
 
     Set ``skip_existing=False`` to force-insert every row as new (still
-    with fresh ids and remapped parents)."""
-    from .knowledge_log import all_iterations as _all_local, record_iteration
+    with fresh ids and remapped parents).
+
+    ALL OR NOTHING: the scan of the local log and every insert share one
+    write transaction, so a row that cannot be built part-way through
+    the file rolls the whole import back instead of leaving half of it,
+    and no other writer can add a row between the scan and the inserts.
+
+    A column this version does not know (an export from a newer version)
+    is left out, not an error; the summary names each in
+    ``ignored_columns``."""
+    from .knowledge_log import (
+        _begin_write, _connect_ready, _insert_iteration)
 
     in_path = Path(in_path)
     # Resolve once so the pre-scan and the per-row inserts hit the SAME DB
@@ -203,12 +237,9 @@ def import_knowledge_log(
     # index far simpler than per-row SQL lookups, and it also lets rows
     # inserted BY THIS import participate in dedupe (a file containing the
     # same row twice still dedupes to one).
-    by_key: dict[tuple, list[tuple[int, str]]] = {}
-    for it in _all_local(db_path=db_path):
-        local = asdict(it)
-        by_key.setdefault(_identity_key(local), []).append(
-            (it.id, _content_hash(local))
-        )
+    known_columns = {f.name for f in fields(Iteration)}
+    ignored_columns = sorted(
+        {k for row in rows for k in row} - known_columns)
 
     # Process in source-id order so a chain's parent is imported (and its
     # new local id recorded) before any child that references it.
@@ -219,60 +250,90 @@ def import_knowledge_log(
     id_remapped = 0
     skipped_identical = 0
     skipped_existing_variant = 0
+    skipped_deck_id_migrated = 0
     unresolved_parents = 0
 
-    for row in rows:
-        source_id = row.get("id")
-        key = _identity_key(row)
-        row_hash = _content_hash(row)
-        matches = by_key.get(key, [])
+    with _connect_ready(db_path) as conn:
+        _begin_write(conn)
+        by_key: dict[tuple, list[tuple[int, str]]] = {}
+        by_moved: dict[tuple, list[tuple[int, Optional[str]]]] = {}
+        cur = conn.execute("SELECT * FROM iterations ORDER BY id ASC")
+        for db_row in cur.fetchall():
+            it = Iteration.from_row(db_row)
+            local = asdict(it)
+            by_key.setdefault(_identity_key(local), []).append(
+                (it.id, _content_hash(local))
+            )
+            by_moved.setdefault(_moved_key(local), []).append(
+                (it.id, it.deck_id)
+            )
+        for row in rows:
+            source_id = row.get("id")
+            key = _identity_key(row)
+            row_hash = _content_hash(row)
+            matches = by_key.get(key, [])
 
-        if skip_existing and matches:
-            exact = next((lid for lid, lhash in matches if lhash == row_hash), None)
-            if exact is not None:
-                skipped_identical += 1
-                matched_local_id = exact
-            else:
-                # Same iteration identity, but mutable fields drifted
-                # (e.g. local verdict was PATCHed after the export was
-                # taken). Local wins — see docstring for the tradeoff.
-                skipped_existing_variant += 1
-                matched_local_id = matches[0][0]
-            # Even skipped rows enter the id map: a child in this export
-            # may name this row as its parent, and the local match is the
-            # correct target for that edge.
+            if skip_existing and matches:
+                exact = next((lid for lid, lhash in matches if lhash == row_hash), None)
+                if exact is not None:
+                    skipped_identical += 1
+                    matched_local_id = exact
+                else:
+                    # Same iteration identity, but mutable fields drifted
+                    # (e.g. local verdict was PATCHed after the export was
+                    # taken). Local wins — see docstring for the tradeoff.
+                    skipped_existing_variant += 1
+                    matched_local_id = matches[0][0]
+                # Even skipped rows enter the id map: a child in this export
+                # may name this row as its parent, and the local match is the
+                # correct target for that edge.
+                if source_id is not None:
+                    id_map[source_id] = matched_local_id
+                continue
+
+            moved = by_moved.get(_moved_key(row), []) if skip_existing else []
+            if moved and row.get("created_at"):
+                # Same iteration, deck_id rewritten on one side by
+                # migrate_legacy_deck_ids (see ``_moved_key``). Local
+                # wins; nothing is inserted, updated or deleted.
+                skipped_deck_id_migrated += 1
+                if source_id is not None:
+                    id_map[source_id] = moved[0][0]
+                continue
+
+            # Insert path: strip the machine-local columns; sqlite assigns a
+            # fresh id. NEVER insert with the source id — on a merge it very
+            # likely belongs to an unrelated local row.
+            row_copy = {
+                k: v for k, v in row.items()
+                if k not in _LOCAL_ONLY_COLUMNS and k in known_columns
+            }
+            source_parent = row.get("parent_id")
+            if source_parent is not None:
+                if source_parent in id_map:
+                    row_copy["parent_id"] = id_map[source_parent]
+                else:
+                    # Parent isn't in this export and didn't match anything
+                    # local. Carrying the foreign id over would point the FK
+                    # at whatever unrelated local row happens to own that
+                    # number — NULL (chain root) is the honest fallback.
+                    row_copy["parent_id"] = None
+                    unresolved_parents += 1
+            # 2026-12-20: carry the source's stamps verbatim — a row from
+            # another machine was not piloted by THIS process's Forge, and an
+            # unstamped row must stay unstamped (owner decision BR-D1).
+            row_copy.update(carried_stamps(row))
+            new_id = _insert_iteration(conn, Iteration(**row_copy))
+            inserted += 1
             if source_id is not None:
-                id_map[source_id] = matched_local_id
-            continue
-
-        # Insert path: strip the machine-local columns; sqlite assigns a
-        # fresh id. NEVER insert with the source id — on a merge it very
-        # likely belongs to an unrelated local row.
-        row_copy = {k: v for k, v in row.items() if k not in _LOCAL_ONLY_COLUMNS}
-        source_parent = row.get("parent_id")
-        if source_parent is not None:
-            if source_parent in id_map:
-                row_copy["parent_id"] = id_map[source_parent]
-            else:
-                # Parent isn't in this export and didn't match anything
-                # local. Carrying the foreign id over would point the FK
-                # at whatever unrelated local row happens to own that
-                # number — NULL (chain root) is the honest fallback.
-                row_copy["parent_id"] = None
-                unresolved_parents += 1
-        # 2026-12-20: carry the source's stamps verbatim — a row from
-        # another machine was not piloted by THIS process's Forge, and an
-        # unstamped row must stay unstamped (owner decision BR-D1).
-        row_copy.update(carried_stamps(row))
-        new_id = record_iteration(Iteration(**row_copy), db_path=db_path)
-        inserted += 1
-        if source_id is not None:
-            id_map[source_id] = new_id
-            if new_id != source_id:
-                id_remapped += 1
-        # Register the fresh row so a duplicate later in this same file
-        # dedupes against it.
-        by_key.setdefault(key, []).append((new_id, row_hash))
+                id_map[source_id] = new_id
+                if new_id != source_id:
+                    id_remapped += 1
+            # Register the fresh row so a duplicate later in this same file
+            # dedupes against it.
+            by_key.setdefault(key, []).append((new_id, row_hash))
+            by_moved.setdefault(_moved_key(row), []).append(
+                (new_id, row.get("deck_id")))
 
     return {
         "imported_from": str(in_path),
@@ -281,10 +342,14 @@ def import_knowledge_log(
         "id_remapped": id_remapped,
         "skipped_identical": skipped_identical,
         "skipped_existing_variant": skipped_existing_variant,
+        "skipped_deck_id_migrated": skipped_deck_id_migrated,
         # Legacy aggregate kept so older callers/scripts reading "skipped"
-        # keep working; it is now the sum of the two skip reasons.
-        "skipped": skipped_identical + skipped_existing_variant,
+        # keep working; it is the sum of the skip reasons, so
+        # ``inserted + skipped == rows_in_export`` still holds.
+        "skipped": (skipped_identical + skipped_existing_variant
+                    + skipped_deck_id_migrated),
         "unresolved_parents": unresolved_parents,
+        "ignored_columns": ignored_columns,
         "schema_version": payload.get("schema_version"),
     }
 

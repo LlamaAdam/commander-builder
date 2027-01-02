@@ -552,3 +552,206 @@ def test_revert_snapshot_without_moxfield_id_falls_back_to_by_name(tmp_path):
     assert result.restored_path == target
     assert "1 Old Card" in target.read_text(encoding="utf-8")
     assert "1 Other Card" in other.read_text(encoding="utf-8")
+
+
+# --- review round 5, F05 / F06 (2026-12-31) ---------------------------------
+# Rows as the real writers store them: auto-curate and the bandit store the
+# new deck's STEM as deck_name and the PROPOSED deck as deck_snapshot. The
+# decks are the owner's Hakbal lists (fixtures/hakbal_*_2026-12-27.dck).
+
+_FIX = Path(__file__).parent / "fixtures"
+_HAKBAL_V1 = (_FIX / "hakbal_original_2026-12-27.dck").read_text(encoding="utf-8")
+_HAKBAL_V2 = (_FIX / "hakbal_v2_2026-12-27.dck").read_text(encoding="utf-8")
+
+
+def _hakbal(folder: Path, name: str, text: str, *, moxfield: bool) -> Path:
+    from commander_builder.dck_meta import rewrite_name
+    if not moxfield:
+        text = "\n".join(ln for ln in text.splitlines()
+                         if not ln.startswith("Moxfield=")) + "\n"
+    path = folder / name
+    path.write_text(rewrite_name(text, path.stem), encoding="utf-8")
+    return path
+
+
+def _curate_round(folder: Path, db: Path, *, moxfield: bool, verdict: str,
+                  base_name="[USER] Hakbal [B3].dck",
+                  new_name="[USER] Hakbal v2 [B3].dck"):
+    from commander_builder._proposer_sim import _log_auto_curate_iteration
+    from commander_builder.knowledge_log import update_iteration_sim
+    from commander_builder.proposer import Proposal
+    from commander_builder import revert_to as rt
+    base = _hakbal(folder, base_name, _HAKBAL_V1, moxfield=moxfield)
+    new = _hakbal(folder, new_name, _HAKBAL_V2, moxfield=moxfield)
+    rid = _log_auto_curate_iteration(base, new, 3, Proposal(), db_path=db)
+    update_iteration_sim(iteration_id=rid, verdict=verdict, db_path=db)
+    return rt, base, new, rid
+
+
+def _files(folder: Path) -> set[str]:
+    return {p.name for p in folder.iterdir() if p.suffix != ".sqlite"}
+
+
+def test_stem_only_row_restores_the_real_file_and_creates_no_other(
+        tmp_path, monkeypatch):
+    """F05: deck_name has no .dck; the revert wrote an extensionless file
+    beside the deck and said 'Restored'."""
+    db = tmp_path / "kl.sqlite"
+    rt, base, new, rid = _curate_round(tmp_path, db, moxfield=False, verdict="kept")
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    kept_text = new.read_text(encoding="utf-8")
+    new.write_text("hand edit", encoding="utf-8")
+    before = _files(tmp_path)
+
+    result = revert_to_iteration(rid, db_path=db, record_revert=False)
+
+    assert result.restored_path == new
+    assert new.read_text(encoding="utf-8") == kept_text
+    assert result.backup_path.read_text(encoding="utf-8") == "hand edit"
+    assert _files(tmp_path) == before | {result.backup_path.name}
+    assert base.read_text(encoding="utf-8").count("Name=[USER] Hakbal [B3]") == 1
+
+
+def test_a_name_with_a_dot_keeps_its_tail(tmp_path, monkeypatch):
+    db = tmp_path / "kl.sqlite"
+    rt, _base, new, rid = _curate_round(
+        tmp_path, db, moxfield=False, verdict="kept",
+        base_name="[USER] Dr. Hakbal [B3].dck",
+        new_name="[USER] Dr. Hakbal v2 [B3].dck")
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    result = revert_to_iteration(rid, db_path=db, record_revert=False)
+    assert result.restored_path == new
+    assert "Name=[USER] Dr. Hakbal v2 [B3]\n" in new.read_text(encoding="utf-8")
+
+
+def test_a_row_that_matches_no_file_is_an_error_not_a_new_file(
+        tmp_path, monkeypatch):
+    """The web's saved rows store a display name ("Hakbal"): not a file."""
+    from commander_builder import revert_to as rt
+    db = tmp_path / "kl.sqlite"
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    rid = record_iteration(Iteration(
+        deck_id="hakbal", deck_name="Hakbal", bracket=3, audit_version="v3",
+        audit_manifest={"added": [], "removed": []}, verdict="kept",
+        deck_snapshot=_HAKBAL_V2), db_path=db)
+    before = _files(tmp_path)
+    with pytest.raises(ValueError, match="cannot tell which deck file"):
+        revert_to_iteration(rid, db_path=db, record_revert=False)
+    assert _files(tmp_path) == before
+
+
+def test_a_web_shaped_row_restores_the_file_its_snapshot_names(
+        tmp_path, monkeypatch):
+    from commander_builder import revert_to as rt
+    db = tmp_path / "kl.sqlite"
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    deck = _hakbal(tmp_path, "[USER] Hakbal [B3].dck", _HAKBAL_V2, moxfield=False)
+    rid = record_iteration(Iteration(
+        deck_id="hakbal", deck_name="Hakbal", bracket=3, audit_version="v3",
+        audit_manifest={"added": [], "removed": []}, verdict="kept",
+        deck_snapshot=deck.read_text(encoding="utf-8")), db_path=db)
+    before = _files(tmp_path)
+    result = revert_to_iteration(rid, db_path=db, record_revert=False)
+    assert result.restored_path == deck and _files(tmp_path) == before
+
+
+def test_an_explicit_path_without_dck_is_refused(tmp_path):
+    db = tmp_path / "kl.sqlite"
+    v1, _v2 = _seed_two_iterations(db)
+    with pytest.raises(ValueError, match="ends in .dck"):
+        revert_to_iteration(v1, deck_path=tmp_path / "[USER] Test [B3]",
+                            db_path=db, record_revert=False)
+    assert not (tmp_path / "[USER] Test [B3]").exists()
+
+
+@pytest.mark.parametrize("verdict", ["reverted", "neutral", "inconclusive", "pending"])
+def test_a_candidate_that_was_not_kept_is_never_written(tmp_path, monkeypatch,
+                                                        verdict):
+    """F06 scenario A: a Moxfield deck, one rejected round; the lineage
+    redirect used to put the rejected list over the live base file."""
+    db = tmp_path / "kl.sqlite"
+    rt, base, new, rid = _curate_round(tmp_path, db, moxfield=True, verdict=verdict)
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    base_text, before = base.read_text(encoding="utf-8"), _files(tmp_path)
+
+    with pytest.raises(ValueError, match="never written over a deck"):
+        revert_to_iteration(rid, db_path=db, record_revert=False)
+    with pytest.raises(ValueError, match="never written over a deck"):
+        revert_deck_to_version("wfWOfj2sMU6FTaXco2D2wQ", 1, db_path=db,
+                               record_revert=False)
+    assert base.read_text(encoding="utf-8") == base_text
+    assert _files(tmp_path) == before
+
+
+def test_version_zero_is_the_original_baseline(tmp_path, monkeypatch):
+    db = tmp_path / "kl.sqlite"
+    rt, base, new, rid = _curate_round(tmp_path, db, moxfield=True, verdict="reverted")
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    original = base.read_text(encoding="utf-8")
+    base.write_text(new.read_text(encoding="utf-8"), encoding="utf-8")  # pushed v2
+
+    result = revert_deck_to_version("wfWOfj2sMU6FTaXco2D2wQ", 0, db_path=db)
+
+    assert result.restored_path == base
+    assert base.read_text(encoding="utf-8") == original
+    assert result.backup_path is not None and result.backup_path.exists()
+    # The revert row can itself be undone: it holds what it replaced.
+    row = iterations_for_deck("wfWOfj2sMU6FTaXco2D2wQ", db_path=db)[-1]
+    assert row.audit_manifest["reverted_to_state"] == "before"
+    assert row.audit_manifest["src_deck_snapshot"].count("Name=") == 1
+
+
+def test_undo_restores_the_deck_as_it_stood_before_the_iteration(
+        tmp_path, monkeypatch):
+    db = tmp_path / "kl.sqlite"
+    rt, base, new, rid = _curate_round(tmp_path, db, moxfield=False, verdict="reverted")
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    original = base.read_text(encoding="utf-8")
+    base.write_text("overwritten by hand", encoding="utf-8")
+    result = revert_to_iteration(rid, db_path=db, record_revert=False, before=True)
+    assert result.restored_path == base
+    assert base.read_text(encoding="utf-8") == original
+    assert new.read_text(encoding="utf-8").count("Name=[USER] Hakbal v2 [B3]") == 1
+
+
+def test_iterate_loop_shaped_row_never_puts_v2_into_v1(tmp_path, monkeypatch):
+    """F06 scenario B: the iterate loop stores the OLD file name and the
+    NEW deck's text. A row written before 2026-12-31 has nothing else."""
+    from commander_builder import revert_to as rt
+    db = tmp_path / "kl.sqlite"
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    v1 = _hakbal(tmp_path, "[USER] Hakbal v1 [B3].dck", _HAKBAL_V1, moxfield=False)
+    v2 = _hakbal(tmp_path, "[USER] Hakbal v2 [B3].dck", _HAKBAL_V2, moxfield=False)
+    rid = record_iteration(Iteration(
+        deck_id="hakbal", deck_name=v1.name, bracket=3, audit_version="v3",
+        audit_manifest={"added": [], "removed": []}, verdict="reverted",
+        deck_snapshot=v2.read_text(encoding="utf-8")), db_path=db)
+    v1_text = v1.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="never written over a deck"):
+        revert_to_iteration(rid, db_path=db, record_revert=False)
+    with pytest.raises(ValueError, match="no original to restore"):
+        revert_to_iteration(rid, db_path=db, record_revert=False, before=True)
+    assert v1.read_text(encoding="utf-8") == v1_text
+
+
+def test_a_kept_iterate_row_goes_into_the_file_its_snapshot_came_from(
+        tmp_path, monkeypatch):
+    from commander_builder import revert_to as rt
+    db = tmp_path / "kl.sqlite"
+    monkeypatch.setattr(rt, "DECK_DIR", tmp_path)
+    v1 = _hakbal(tmp_path, "[USER] Hakbal v1 [B3].dck", _HAKBAL_V1, moxfield=False)
+    v2 = _hakbal(tmp_path, "[USER] Hakbal v2 [B3].dck", _HAKBAL_V2, moxfield=False)
+    rid = record_iteration(Iteration(
+        deck_id="hakbal", deck_name=v1.name, bracket=3, audit_version="v3",
+        audit_manifest={"added": [], "removed": []}, verdict="kept",
+        deck_snapshot=v2.read_text(encoding="utf-8")), db_path=db)
+    v1_text = v1.read_text(encoding="utf-8")
+    result = revert_to_iteration(rid, db_path=db, record_revert=False)
+    assert result.restored_path == v2
+    assert v1.read_text(encoding="utf-8") == v1_text
+
+
+def test_cli_to_deck_needs_an_explicit_version(capsys):
+    from commander_builder import revert_to as rt
+    assert rt.main(["--to-deck", "anything"]) == 2
+    assert "--version" in capsys.readouterr().out

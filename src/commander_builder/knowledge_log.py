@@ -267,13 +267,32 @@ MEASUREMENT_ERAS: dict[int, str] = {
         "2026-12-28, before this era existed, were stamped 4 and keep "
         "it (a stored stamp is never rewritten): that tail of era 4 is "
         "played-only scored. A run with "
-        "COMMANDER_BUILDER_NO_RESULT_SCORING=credit is still stamped 5 "
-        "by its date."
+        "COMMANDER_BUILDER_NO_RESULT_SCORING=credit was still stamped 5 "
+        "by its date (era 6 closed that: see CREDIT_SCORED_ERA). Ends "
+        "2026-12-31."
+    ),
+    6: (
+        "seat-position results (from 2027-01-01, owner decision of that "
+        "date). Same denominator, significance test and played-only "
+        "scoring as era 5, but what counts as a game result changed in "
+        "four ways: (1) a win is mapped to its deck by SEAT POSITION and "
+        "no longer by the deck's Name= line; (2) when Forge's clock "
+        "stops a game, a player still at 40 life is no longer ignored; "
+        "(3) a game that crashes inside Forge is a draw and gives nobody "
+        "credit; (4) true draws are counted. An era-5 win count can "
+        "differ from an era-6 count of the same games on each of those, "
+        "so the two do not pool. Rows written on 2027-01-01 before this "
+        "era existed were stamped 5 and keep it (a stored stamp is never "
+        "rewritten). A run scored with "
+        "COMMANDER_BUILDER_NO_RESULT_SCORING=credit or no_timeout_wins "
+        "is NOT stamped 6: its wins hold credits, so it is stamped "
+        "CREDIT_SCORED_ERA (4, the credited-wins era) and stays out of "
+        "every comparable figure."
     ),
 }
 
 #: Stamped on every row written from now on.
-CURRENT_MEASUREMENT_ERA = 5
+CURRENT_MEASUREMENT_ERA = 6
 
 #: Lowest era whose ``win_rate_old`` / ``win_rate_new`` may be pooled or
 #: differenced with a current row's. Era 3 is where every writer landed on
@@ -293,7 +312,20 @@ MIN_COMPARABLE_RATE_ERA = 3
 #: only, so an era-4 verdict can rest on wins credited for a timed-out or
 #: clock-stopped game; older verdicts stay stored but leave the comparable
 #: figure until the deck is re-run.
-MIN_COMPARABLE_VERDICT_ERA = 5
+#: 2027-01-01 (owner decision): raised to 6. Era 6 changed what counts as
+#: a game result in four ways (seat-position wins, 40-life players at a
+#: clock stop, Forge crashes as draws, true draws counted: see
+#: MEASUREMENT_ERAS[6]); era-5 and older verdicts stay stored and leave
+#: the comparable figure until the deck is re-run.
+MIN_COMPARABLE_VERDICT_ERA = 6
+
+#: Era stamped on a row whose sim was scored with a non-default
+#: ``COMMANDER_BUILDER_NO_RESULT_SCORING`` mode (``credit`` or
+#: ``no_timeout_wins``) from era 6 on. Its win counts hold wins credited
+#: for timed-out or clock-stopped games, which is what era 4 means, so it
+#: carries era 4's stamp and never the comparable era's (owner decision,
+#: 2027-01-01). Before era 6 such a run was stamped by its date alone.
+CREDIT_SCORED_ERA = 4
 
 #: Key under which a sim_report carries the verdict parameters that
 #: produced its row's verdict (see ``verdict_provenance``).
@@ -343,6 +375,35 @@ _DECISIVE_MIXED_START = "2026-07-19"  # writers unified, denominators still mixe
 _DECISIVE_SETTLED = "2026-07-20"    # every writer on head-to-head decisive
 _SIGNIFICANCE_START = "2026-08-14"  # significance-based verdicts land
 _PLAYED_ONLY_START = "2026-12-26"   # only finished games score (sim_outcomes)
+_SEAT_POSITION_START = "2027-01-01"  # seat-position results (MEASUREMENT_ERAS[6])
+
+
+def _credit_scored() -> bool:
+    """True when this process scores no-result games as wins
+    (``COMMANDER_BUILDER_NO_RESULT_SCORING`` = ``credit`` or
+    ``no_timeout_wins``). An unreadable value counts as credit-scored:
+    a row must never reach the comparable era on a setting nobody can
+    name."""
+    from . import sim_outcomes
+
+    try:
+        return sim_outcomes.scoring_mode() != sim_outcomes.SCORING_PLAYED_ONLY
+    except ValueError:
+        return True
+
+
+def era_for_new_row(created_at: Optional[str]) -> Optional[int]:
+    """The era a writer stamps on a row it is storing now: the date's era
+    (``measurement_era_for``), except that a credit-scored process never
+    stamps the comparable era (see ``CREDIT_SCORED_ERA``)."""
+    era = measurement_era_for(created_at)
+    if (
+        era is not None
+        and era >= MIN_COMPARABLE_VERDICT_ERA
+        and _credit_scored()
+    ):
+        return CREDIT_SCORED_ERA
+    return era
 
 
 def measurement_era_for(
@@ -405,6 +466,8 @@ def measurement_era_for(
         ):
             return 1
         return None
+    if stamp >= _SEAT_POSITION_START:
+        return 6
     if stamp >= _PLAYED_ONLY_START:
         return 5
     if stamp >= significance_start:
@@ -485,6 +548,27 @@ CREATE INDEX IF NOT EXISTS idx_iterations_verdict ON iterations(verdict);
 # and v1 → v2 upgrades pick up the index.
 
 
+def _is_duplicate_column(exc: sqlite3.OperationalError) -> bool:
+    return "duplicate column name" in str(exc).lower()
+
+
+def _add_column(conn: sqlite3.Connection, column: str, decl: str) -> None:
+    """``ALTER TABLE iterations ADD COLUMN``, tolerating a lost race.
+
+    Every migration here is check-then-add: read ``table_info``, add what
+    is missing. Two processes upgrading the same old database can both
+    read "missing" and both ALTER; the second gets "duplicate column
+    name", which used to fail that caller's own write. The column being
+    there is the outcome the migration wanted, so that one error is
+    success. Anything else still raises.
+    """
+    try:
+        conn.execute(f"ALTER TABLE iterations ADD COLUMN {column} {decl}")
+    except sqlite3.OperationalError as exc:
+        if not _is_duplicate_column(exc):
+            raise
+
+
 def _migrate_to_v2(conn: sqlite3.Connection) -> None:
     """v1 → v2 migration: add the ``milestone`` column to existing
     iterations tables. Idempotent — checks pragma_table_info first
@@ -497,7 +581,7 @@ def _migrate_to_v2(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "milestone" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN milestone TEXT")
+        _add_column(conn, "milestone", "TEXT")
     # Partial index — safe to re-run via IF NOT EXISTS.
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_milestone "
@@ -531,9 +615,7 @@ def _migrate_to_v3(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "measurement_era" not in cols:
-        conn.execute(
-            "ALTER TABLE iterations ADD COLUMN measurement_era INTEGER"
-        )
+        _add_column(conn, "measurement_era", "INTEGER")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_measurement_era "
         "ON iterations(measurement_era)"
@@ -582,9 +664,9 @@ def _migrate_to_v4(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "judge_verdict" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN judge_verdict TEXT")
+        _add_column(conn, "judge_verdict", "TEXT")
     if "judge_report" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN judge_report TEXT")
+        _add_column(conn, "judge_report", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_judge_verdict "
         "ON iterations(judge_verdict) WHERE judge_verdict IS NOT NULL"
@@ -642,8 +724,10 @@ class Iteration:
         # actually measured. An era the caller set explicitly wins; None
         # means "you work it out", and an unclassifiable timestamp
         # stays None (NULL) rather than being rounded to an era.
+        # 2027-01-01: a credit-scored process never stamps the
+        # comparable era (``era_for_new_row``).
         if d.get("measurement_era") is None:
-            d["measurement_era"] = measurement_era_for(d["created_at"])
+            d["measurement_era"] = era_for_new_row(d["created_at"])
         # 2026-12-20: a row whose timestamp the writer left to the log
         # is live work, so this process's environment names its pilot.
         knowledge_stamps.stamp_row(d, live=self.created_at is None)
@@ -704,6 +788,27 @@ class Iteration:
         )
 
 
+#: Seconds a writer waits for another writer's lock before failing with
+#: "database is locked".
+BUSY_TIMEOUT_SEC = 30
+
+
+def _begin_write(conn: sqlite3.Connection) -> None:
+    """Take the write lock NOW, before a read that a later write in the
+    same call depends on.
+
+    Python's sqlite3 opens a transaction only in front of a write, so a
+    SELECT followed by an UPDATE on one connection is NOT one
+    transaction: another writer can commit between the two and its
+    change is then overwritten from the stale read. ``BEGIN IMMEDIATE``
+    makes the read part of the write transaction. A connection that
+    already wrote (a migration on this call) holds the lock already.
+    ``_connect``'s commit / rollback ends it either way.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+
+
 @contextmanager
 def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     """Context-managed connection with row-factory for column access by name.
@@ -716,11 +821,13 @@ def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     never reaches commit.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=30)
+    # ``timeout`` IS the busy handler (sqlite3_busy_timeout). A separate
+    # ``PRAGMA busy_timeout=5000`` used to follow and replaced it, so a
+    # second writer gave up after 5 s, not the 30 s asked for here.
+    conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
         yield conn
         conn.commit()
     except Exception:
@@ -770,7 +877,18 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     _migrate_to_v2(conn)
     _migrate_to_v3(conn)
     _migrate_to_v4(conn)
-    knowledge_stamps.migrate_add_stamps(conn)
+    # The stamp migration lives in knowledge_stamps and is the same
+    # check-then-add shape. It re-reads table_info on every call, so a
+    # lost race ("duplicate column name", see ``_add_column``) is
+    # settled by running it again: one retry per column it could add.
+    for attempt in range(len(knowledge_stamps.STAMP_COLUMNS) + 1):
+        try:
+            knowledge_stamps.migrate_add_stamps(conn)
+            break
+        except sqlite3.OperationalError as exc:
+            if (not _is_duplicate_column(exc)
+                    or attempt == len(knowledge_stamps.STAMP_COLUMNS)):
+                raise
     cur = conn.execute("SELECT version FROM schema_version")
     rows = cur.fetchall()
     if len(rows) > 1:
@@ -829,13 +947,19 @@ def _connect_ready(db_path: Path) -> Iterator[sqlite3.Connection]:
 def record_iteration(it: Iteration, db_path: Optional[Path] = None) -> int:
     """Insert one Iteration. Returns the new row id. Mutates `it.id`."""
     db_path = _resolve_db_path(db_path)
+    with _connect_ready(db_path) as conn:
+        return _insert_iteration(conn, it)
+
+
+def _insert_iteration(conn: sqlite3.Connection, it: Iteration) -> int:
+    """``record_iteration`` on a connection the caller holds, so several
+    inserts (an import) can share one transaction. Mutates ``it.id``."""
     row = it.to_row()
     cols = list(row.keys())
     placeholders = ",".join("?" for _ in cols)
     sql = f"INSERT INTO iterations ({','.join(cols)}) VALUES ({placeholders})"
-    with _connect_ready(db_path) as conn:
-        cur = conn.execute(sql, [row[c] for c in cols])
-        it.id = cur.lastrowid
+    cur = conn.execute(sql, [row[c] for c in cols])
+    it.id = cur.lastrowid
     return it.id
 
 
@@ -990,11 +1114,13 @@ def update_iteration_sim(
     db_path = _resolve_db_path(db_path)
     with _connect(db_path) as conn:
         # Read-modify-write for the append/merge modes happens on THIS
-        # connection, so the SELECT and the UPDATE share one transaction
-        # and the row can't be half-written -- the same reason this
-        # function writes every sim field in one statement.
+        # connection AND inside one write transaction (``_begin_write``):
+        # sharing a connection alone does not make the SELECT and the
+        # UPDATE atomic, and two second writers appending at once used
+        # to lose one note or one sim_report key.
         existing: Optional[sqlite3.Row] = None
         if notes_append or sim_report_merge is not None:
+            _begin_write(conn)
             cur = conn.execute(
                 "SELECT verdict_notes, sim_report FROM iterations WHERE id = ?",
                 (iteration_id,),
@@ -1043,6 +1169,26 @@ def update_iteration_sim(
             f"UPDATE iterations SET {', '.join(set_clauses)} WHERE id = ?",
             params,
         )
+        # 2027-01-01 (owner decision): a sim scored with credited wins
+        # must not sit under the comparable era's stamp. The row was
+        # stamped when it was still pending (nothing measured), so when
+        # the numbers folded in here are credit-scored the stamp moves
+        # down to CREDIT_SCORED_ERA. Only ever down, and only from a
+        # comparable era: an older or unknown stamp is left alone.
+        if sim_report is not None and _credit_scored():
+            try:
+                conn.execute(
+                    "UPDATE iterations SET measurement_era = ? "
+                    "WHERE id = ? AND measurement_era >= ?",
+                    (CREDIT_SCORED_ERA, iteration_id,
+                     MIN_COMPARABLE_VERDICT_ERA),
+                )
+            except sqlite3.OperationalError as exc:
+                # A database from before schema v3 has no era column
+                # yet (this function does not migrate); it then has no
+                # comparable stamp to take back either.
+                if "measurement_era" not in str(exc):
+                    raise
 
 
 def get_iteration(iteration_id: int, db_path: Optional[Path] = None) -> Optional[Iteration]:
@@ -1117,6 +1263,9 @@ def migrate_legacy_deck_ids(
     details: list[dict] = []
 
     with _connect_ready(db_path) as conn:
+        if not dry_run:
+            # The new deck_id is derived from what this SELECT reads.
+            _begin_write(conn)
         cur = conn.execute(
             "SELECT id, deck_id, deck_snapshot FROM iterations ORDER BY id"
         )
@@ -1197,7 +1346,11 @@ FP013_MIN_GAMES = 40
 #: of neutral swaps confidently at 20 decisive games (see
 #: MEASUREMENT_ERAS[3]). Training on those teaches the model to be
 #: confident exactly where the evidence isn't.
-FP013_MIN_TRAINING_ERA = 4
+#: 2027-01-01 (owner decision): the floor IS the comparable verdict era,
+#: by definition and no longer by a second number. It sat at 4 while the
+#: comparable era moved to 5, so training would have pooled verdicts the
+#: reports already refused to compare; deriving it means it cannot lag.
+FP013_MIN_TRAINING_ERA = MIN_COMPARABLE_VERDICT_ERA
 
 #: Era 3 is not lost, just mislabelled: its measurement is sound (same
 #: decisive denominator as era 4), so a row can be recovered by
@@ -1245,7 +1398,10 @@ def fp013_gate_progress(
         promotes them; they are a backlog, not a loss.
     ``excluded_by_era``
         Rows that meet the triple but whose labels are unrecoverable
-        (eras 1-2) or unknown (NULL).
+        (eras 1-2), unknown (NULL), or from an era between the
+        relabelable one and the floor (eras 4-5 since the floor moved
+        to the comparable era: their game results were counted
+        differently, see MEASUREMENT_ERAS[6]).
     """
     db_path = _resolve_db_path(db_path)
     with _connect_ready(db_path) as conn:
@@ -1518,9 +1674,18 @@ def _node_price_from_manifest(manifest: Optional[dict]) -> Optional[float]:
 
 
 def iteration_graph_for_deck(
-    deck_id: str, db_path: Optional[Path] = None,
+    deck_id: "str | list[str] | tuple[str, ...]",
+    db_path: Optional[Path] = None,
 ) -> dict:
     """Project one deck's iteration chain as a JSON-friendly graph.
+
+    ``deck_id`` is one id, or every id the deck's rows may be stored
+    under (2027-01-01). A deck's rows can sit under two keys: the
+    filename stem (older web saves) and the stable deck id (CLI writers,
+    newer web saves). Each row's ``parent_id`` may point at a row under
+    the other key, so the graph of one key alone shows a connected
+    history as unconnected boxes. Given both keys the rows are merged
+    (each row once, by row id) and the edges join across them.
 
     Returns ``{"nodes": [...], "edges": [...]}`` ready for the SVG
     renderer. Empty graph (both lists empty) when the deck has no
@@ -1544,10 +1709,17 @@ def iteration_graph_for_deck(
     db_path = _resolve_db_path(db_path)
     nodes_by_id: dict[int, dict] = {}
     iterations: list[Iteration] = []
+    if isinstance(deck_id, str):
+        deck_ids = [deck_id]
+    else:
+        deck_ids = list(dict.fromkeys(d for d in deck_id if d))
+    if not deck_ids:
+        return {"nodes": [], "edges": []}
     with _connect_ready(db_path) as conn:
         cur = conn.execute(
-            "SELECT * FROM iterations WHERE deck_id = ? ORDER BY id ASC",
-            (deck_id,),
+            "SELECT * FROM iterations WHERE deck_id IN "
+            f"({','.join('?' for _ in deck_ids)}) ORDER BY id ASC",
+            deck_ids,
         )
         iterations = [Iteration.from_row(r) for r in cur.fetchall()]
 

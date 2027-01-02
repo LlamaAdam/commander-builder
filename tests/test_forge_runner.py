@@ -1025,6 +1025,9 @@ def test_per_game_draw_with_unique_life_leader_credits_that_seat(tmp_path):
         "Life: Life: Ai(1)-DeckA 40 > 31\n"   # unique top
         "Life: Life: Ai(2)-DeckB 40 > 14\n"
         "Life: Life: Ai(3)-filler1 40 > 6\n"
+        # Forge logs Life only on a change: a seat with no line is still
+        # at the starting 40 and would be the leader.
+        "Life: Life: Ai(4)-filler2 40 > 3\n"
         "Stopping slow match as draw\n"
         "Game Outcome: Turn 50\n"
         "Game Result: Game 1 ended in 240000 ms\n"

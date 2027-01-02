@@ -121,13 +121,17 @@ from typing import Callable, Iterable, Optional
 from . import bracket_rules as _bracket_rules
 from .lift_analysis import MIN_CORPUS_DECKS
 from .staples import (
+    LAND_FLOOR,
     POLITICS_SHIELD_REASON,
+    ROLE_FLOORS,
     ROLE_SATURATION_THRESHOLDS,
     classify_role_extended,
     is_basic_land,
     is_land,
+    is_protected_staple,
     politics_guard_enabled,
     politics_tags,
+    protected_staple_reason,
     role_target_report,
 )
 
@@ -306,10 +310,11 @@ DEFAULT_PRICE_SOFT_CAP = 25.0
 REDUNDANCY_THRESHOLD = 3
 
 # --- cut guard rails -------------------------------------------------------
-#: Effective-land floor. Mirrors ``deck_health._LAND_BAND[0]``: MDFC
-#: spell fronts count 0.5 lands each, and 33 is the bottom of the band
-#: an MDFC-heavy deck is allowed to reach.
-EFFECTIVE_LAND_FLOOR = 33.0
+#: Effective-land floor: the owner's land floor (``staples.LAND_FLOOR``,
+#: 35), counted in effective lands (an MDFC spell front is 0.5). It was a
+#: private 33 until 2027-01-01, two below the floor every other guard
+#: holds.
+EFFECTIVE_LAND_FLOOR = float(LAND_FLOOR)
 
 
 # ---------------------------------------------------------------------------
@@ -476,7 +481,14 @@ def _clamp(x: float, lo: float = 0.0, hi: float = 1.0) -> float:
 
 
 def _key(name: str) -> str:
-    return (name or "").strip().lower()
+    """``collection.match_key`` (2027-01-01; was ``strip().lower()``): the
+    case-folded FRONT FACE with apostrophes and accents folded, so a
+    double-faced card held as ``A`` and offered as ``A // B`` is one card
+    for the singleton gate, ``Protect=`` and every per-name table here.
+    Every table in this module is keyed through this function on both
+    sides, so the change is consistent by construction."""
+    from .collection import match_key
+    return match_key(name or "")
 
 
 def _default_lookup(name: str) -> Optional[dict]:
@@ -1794,6 +1806,10 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     key = _key(card_name)
     if key in ctx.protected_keys:
         return f"{card_name} is a Protect= line - the user locked it"
+    # The owner's standing rule (2026-12-28), in every colour count.
+    # Since 2027-01-01: Sol Ring, Arcane Signet and Command Tower.
+    if is_protected_staple(card_name):
+        return protected_staple_reason(card_name)
     # Politics rail (decision C2, 2026-08-17). The one rail here that is
     # NOT about the deck's own arithmetic: it is about the MEASURING
     # INSTRUMENT. Every cut this module ranks is ultimately validated by
@@ -1826,13 +1842,20 @@ def _cut_block_reason(card_name: str, ctx: DeckContext) -> str:
     role = ctx.role_of(card_name)
     if role == "win_condition":
         role = "finisher"
+    # Owner decision 2027-01-01: a FLOOR blocks a cut, a target does not
+    # (``staples.ROLE_FLOORS``: ramp 8, draw 10, removal 8, wipe 2). The
+    # targets (10 / 12 / 10 / 3) are what adds aim at. Until this date the
+    # rail read the target, so a deck with 11 draw cards could not give
+    # one up. A role with no floor (protection, finisher) is not held by
+    # this rail; the combo rail above holds a win route's pieces.
     report = ctx.role_report or {}
     entry = (report.get("roles") or {}).get(role)
-    if entry is not None:
-        if int(entry["count"]) - 1 < int(entry["target"]):
+    floor = ROLE_FLOORS.get(role)
+    if entry is not None and floor is not None:
+        if int(entry["count"]) - 1 < int(floor):
             return (f"cutting {card_name} drops {role} to "
-                    f"{int(entry['count']) - 1}, below its target of "
-                    f"{int(entry['target'])}")
+                    f"{int(entry['count']) - 1}, below its floor of "
+                    f"{int(floor)}")
     return ""
 
 

@@ -60,6 +60,8 @@ from typing import Optional
 from . import bracket_rules as _bracket_rules
 from . import dck_utils  # R3 W-04: the one tolerant .dck reader
 from .archetype import classify as _classify_archetype_path
+from .card_text import text_and_types
+from .mana_cost import front_mana_cost, mana_value as _cost_mana_value
 from .price_status import REASON_NO_PRICES, price_status, report_unpriced
 from .scryfall_client import lookup_card, _parse_commander_names_from_dck
 from .staples import (
@@ -73,6 +75,7 @@ from .staples import (
     _LAND_PAYOFF_PATTERNS,
     _WIN_CONDITION_PATTERNS,
     detect_tribal_type,
+    front_types,
 )
 
 
@@ -235,29 +238,18 @@ def match_score(
 # --- Deck reading helpers ----------------------------------------------
 
 def _read_main_with_quantities(deck_path: Path) -> list[tuple[str, int]]:
-    """Parse the [Main] section, returning (name, qty) pairs."""
-    out: list[tuple[str, int]] = []
+    """Parse the [Main] section, returning (name, qty) pairs.
+
+    Goes through the shared card-line parser (``dck_utils``). The regex
+    that used to be here kept Forge's foil marker on the name
+    (``Rhystic Study+``), so a foil card was never matched against the
+    Game Changers list, the ban list, prices or card data."""
     if not deck_path.exists():
-        return out
-    in_main = False
-    for raw in dck_utils.read_deck_text(deck_path).splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.lower() == "[main]":
-            in_main = True
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            in_main = False
-            continue
-        if not in_main:
-            continue
-        m = re.match(r"^(\d+)\s+(.+?)(?:\|.*)?$", line)
-        if m:
-            qty = int(m.group(1))
-            name = m.group(2).strip()
-            out.append((name, qty))
-    return out
+        return []
+    return [
+        (name, qty) for qty, name in
+        dck_utils.iter_main_cards(dck_utils.read_deck_text(deck_path))
+    ]
 
 
 # --- Top-level dashboard builder --------------------------------------
@@ -338,7 +330,11 @@ def build_dashboard(
         color_identity = list(commander_data.get("color_identity") or [])
 
     # Stat tiles: avg_cmc, lands, power_level, est_price_usd.
-    cmcs: list[float] = []
+    # The average mana value is a running sum and a count. It used to be
+    # a list holding one entry per COPY, so a deck line such as
+    # "999999999 Sol Ring" allocated a list of that length (gigabytes).
+    cmc_sum = 0.0
+    cmc_count = 0
     lands = 0
     total_price = 0.0
     cards_with_price = 0
@@ -366,9 +362,14 @@ def build_dashboard(
         except Exception:
             data = None
         # Lands count
-        type_line = (data or {}).get("type_line", "") if data else ""
-        oracle_text = (data or {}).get("oracle_text", "") if data else ""
-        is_land = "land" in (type_line or "").lower()
+        # Every face's text and a type line built from the faces when
+        # the top level has none (``card_text``): a double-faced card
+        # stored without merged text had no role here.
+        oracle_text, type_line = text_and_types(data)
+        # A card is a land when its FRONT face is one. "Sorcery // Land"
+        # (Sea Gate Restoration) is a seven-mana spell: read as a land it
+        # was left out of the average mana value and the curve.
+        is_land = "land" in front_types(type_line)
         if is_land:
             lands += qty
             # R4-FU A-11 (2026-10-02): lands stay out of the tile's price
@@ -387,12 +388,17 @@ def build_dashboard(
             continue
         # CMC bucketing for non-lands.
         cmc = (data or {}).get("cmc") if data else None
+        if cmc is None and data and front_mana_cost(data):
+            # No mana value on the record: count the front face's printed
+            # cost with the shared reader (``mana_cost``).
+            cmc = _cost_mana_value(front_mana_cost(data))
         if cmc is not None:
             try:
                 cmc_val = float(cmc)
             except (TypeError, ValueError):
                 cmc_val = 0.0
-            cmcs.extend([cmc_val] * qty)
+            cmc_sum += cmc_val * qty
+            cmc_count += qty
             bucket = int(cmc_val) if cmc_val < 6 else 6
             curve_buckets[bucket] = curve_buckets.get(bucket, 0) + qty
         # Price.
@@ -428,8 +434,13 @@ def build_dashboard(
 
     report_unpriced(unpriced_cards, where="dashboard tile")
 
-    avg_cmc = round(sum(cmcs) / len(cmcs), 2) if cmcs else 0.0
-    n_game_changers = _count_game_changers(deck_card_names)
+    avg_cmc = round(cmc_sum / cmc_count, 2) if cmc_count else 0.0
+    # The commander is part of the deck: a Game Changer in the command
+    # zone counts toward the bracket limits like one in the 99. Counting
+    # the mainboard alone under-read the bracket of exactly the decks
+    # whose commander is the strongest card in them.
+    gc_names = list(dict.fromkeys(list(commander_names) + deck_card_names))
+    n_game_changers = _count_game_changers(gc_names)
     try:
         archetype = _classify_archetype_path(deck_path)
     except Exception:
@@ -454,10 +465,7 @@ def build_dashboard(
     # helper. This wires it in.
     tribe: Optional[str] = None
     if commander_data:
-        tribe = detect_tribal_type(
-            commander_data.get("oracle_text", "") or "",
-            commander_data.get("type_line", "") or "",
-        )
+        tribe = detect_tribal_type(*text_and_types(commander_data))
     if not tribe and subtype_counts:
         # Pick the canonical tribe with the most deck-creature
         # representation. Canonical-list filtering rules out
@@ -541,7 +549,7 @@ def build_dashboard(
         # deck line's original casing.
         gc_lc = {g.lower() for g in gc_set}
         in_deck_gcs = sorted({
-            n for n in deck_card_names
+            n for n in gc_names
             if n.lower() in gc_lc and n.lower() not in UNIVERSAL_STAPLES_LC
         })
     except Exception as exc:  # noqa: BLE001 — dashboard must not fail on legality probes

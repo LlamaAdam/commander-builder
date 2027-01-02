@@ -28,6 +28,15 @@ def _build_suggested_adds(deck_path: Path, bracket: int) -> list[dict]:
     Pulled out as a helper so both `/api/dashboard?advise=1` and
     `/api/advise` reuse the same projection.
     """
+    return _build_advise_payload(deck_path, bracket)["suggestions"]
+
+
+def _build_advise_payload(deck_path: Path, bracket: int) -> dict:
+    """``/api/advise``'s data: the suggested adds (the shape above, plus
+    an additive ``popular`` flag) and ``popular_missing``, the cards in
+    60%+ of this commander's decks that the deck lacks, read against the
+    same recommendation list (2027-01-01: this endpoint and the dashboard
+    never listed them)."""
     from ..improvement_advisor import advise
     report = advise(deck_path, bracket=bracket)
     out: list[dict] = []
@@ -41,8 +50,13 @@ def _build_suggested_adds(deck_path: Path, bracket: int) -> list[dict]:
             "synergy_pct": float(ev.get("synergy_pct") or 0),
             "rationale": rec.reason or "",
             "price_usd": ev.get("price_usd"),
+            "popular": bool(ev.get("popular")),
         })
-    return out
+    try:
+        popular = report.popular_missing_now()
+    except Exception:  # noqa: BLE001 - stub reports in tests
+        popular = list(getattr(report, "popular_missing", []) or [])
+    return {"suggestions": out, "popular_missing": popular}
 
 
 # ---------------------------------------------------------------------------
@@ -58,12 +72,15 @@ def _build_suggested_adds(deck_path: Path, bracket: int) -> list[dict]:
 
 
 def _user_deck_card_names(deck_text: str) -> set[str]:
-    """Extract the lowercase set of card names from a Forge .dck blob.
+    """Extract the set of card-name KEYS from a Forge .dck blob
+    (``collection.match_key``: case-folded front face, so a held
+    double-faced card matches EDHREC's ``A // B`` spelling of it).
 
     Handles both bare ``1 Sol Ring`` and ``1 Sol Ring|CLB|871`` lines
     by stripping the optional edition tail. Section headers, metadata,
     and blank lines are ignored — only quantity-prefixed cards count.
     """
+    from ..collection import match_key
     out: set[str] = set()
     for raw in deck_text.splitlines():
         stripped = raw.strip()
@@ -71,7 +88,7 @@ def _user_deck_card_names(deck_text: str) -> set[str]:
             continue
         m = CARD_LINE_RE.match(stripped)
         if m:
-            out.add(m.group(2).strip().lower())
+            out.add(match_key(m.group(2)))
     return out
 
 
@@ -120,6 +137,7 @@ def project_average_deck_preview(
     user_names = _user_deck_card_names(user_deck_text)
     # Categories map is keyed lowercase already (the advisor builds it
     # that way); fold the average-deck card name for the lookup.
+    from ..collection import match_key
     projected = []
     for entry in cards:
         key = (entry.name or "").lower()
@@ -127,7 +145,7 @@ def project_average_deck_preview(
             "name": entry.name,
             "inclusion_pct": float(getattr(entry, "inclusion_pct", 0.0) or 0.0),
             "category": edhrec_categories.get(key),
-            "in_user_deck": key in user_names,
+            "in_user_deck": match_key(entry.name or "") in user_names,
         })
 
     return {

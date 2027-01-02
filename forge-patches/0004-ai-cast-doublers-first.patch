@@ -1,8 +1,8 @@
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index 0d9fcd14..272cc2bc 100644
+index 6b7c5e5a..00c2f381 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
-@@ -9,6 +9,8 @@ import java.util.Set;
+@@ -11,6 +11,8 @@ import java.util.Set;
  import forge.game.Game;
  import forge.game.card.Card;
  import forge.game.phase.PhaseHandler;
@@ -11,7 +11,7 @@ index 0d9fcd14..272cc2bc 100644
  import forge.game.player.Player;
  import forge.game.spellability.SpellAbility;
  
-@@ -106,6 +108,33 @@ public final class CbAi {
+@@ -139,6 +141,33 @@ public final class CbAi {
          }
      }
  
@@ -42,9 +42,9 @@ index 0d9fcd14..272cc2bc 100644
 +        return false;
 +    }
 +
-     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
-     public static List<String> drain() {
-         synchronized (lines) {
+     /**
+      * Hands over and forgets the lines of one game (called by the sim after that game). Lines recorded for any
+      * other game are dropped: games run one after the other, so they can only come from a game that was stopped.
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 index b7c7666e..3f48eb06 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java

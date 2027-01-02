@@ -28,6 +28,7 @@ from ._advisor_role_helpers import _role_for_card
 from .staples import (
     is_basic_land,
     is_land,
+    is_protected_staple,
     is_universal_staple,
     render_frequency_label,
 )
@@ -52,6 +53,13 @@ DEFAULT_BRACKET_PEERS_N = 5
 # the same surface-size as heuristic / claude.
 _DEFAULT_ADD_LIMIT = 8
 _DEFAULT_CUT_LIMIT = 8
+
+#: Fewest reference decks WITH A CARD LIST that may carry advice. With one
+#: reference the add floor (2) can never be met, yet eight cards were cut
+#: as "absent from all 1 reference decks"; references whose JSON yields no
+#: cards (a shape change upstream) would cut from the whole deck. Below
+#: this the source reports nothing and the caller falls back.
+MIN_USABLE_REFERENCES = 2
 
 
 def _extract_main_cards_from_moxfield_json(deck_json: dict) -> list[str]:
@@ -142,8 +150,9 @@ def _bracket_peers_recommendations(
     at this bracket consider essential.
 
     Returns ``(recommendations, ref_count)``. Empty list + ``0``
-    when no references could be fetched (caller falls back to a
-    sparser source).
+    when no references could be fetched, empty list + the usable count
+    when fewer than ``MIN_USABLE_REFERENCES`` list any cards (caller
+    falls back to a sparser source either way).
 
     Frequency thresholds:
       - **Adds** include cards present in any reference but missing
@@ -160,6 +169,15 @@ def _bracket_peers_recommendations(
     )
     if not decks:
         return [], 0
+    # Only references that actually list cards count (see
+    # ``MIN_USABLE_REFERENCES``). The count returned with an empty list
+    # tells the caller how many usable references there were.
+    decks = [d for d in decks if _extract_main_cards_from_moxfield_json(d)]
+    # A caller that sets ``min_refs`` itself has said how many references
+    # it will act on; the default floor is for everyone else.
+    needed = MIN_USABLE_REFERENCES if min_refs is None else 1
+    if len(decks) < needed:
+        return [], len(decks)
 
     # Shared frequency helper — counts each deck at most once per
     # card, so basics don't inflate the signal. case_map preserves
@@ -241,14 +259,14 @@ def _bracket_peers_recommendations(
 
     recs: list[SwapRecommendation] = list(add_recs[:add_limit])
 
-    # Cuts: user cards absent from every reference, with the
-    # universal-staples filter applied so we don't recommend cutting
-    # Sol Ring.
+    # Cuts: user cards absent from every reference. Sol Ring, Arcane
+    # Signet and Command Tower are never cut; the other universal
+    # staples may be (owner decision 2027-01-01).
     cut_candidates = [
         case_map[lc] for lc in deck_cards_lc
         if lc in case_map
         and match_key(case_map[lc]) not in ref_card_keys
-        and not is_universal_staple(case_map[lc])
+        and not is_protected_staple(case_map[lc])
         # Skip ALL lands (basic + nonbasic + fetch + shock + MDFC).
         # Regression caught 2026-05-13: bracket_peers recommended
         # cutting Savannah from a 5-color Ur-Dragon deck because

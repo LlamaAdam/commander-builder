@@ -1675,3 +1675,41 @@ def test_cli_preferences_survive_a_failed_intent_learn(pairing, monkeypatch,
     assert seen["intent"].pilot_preferences == "I love tokens"
     err = capsys.readouterr().err
     assert "could not learn intent" in err and "--preferences only" in err
+
+
+# --- review round 5, F17 (2026-12-31): the diff sees quantities --------------
+
+def _basics_deck(plains: int, forest: int, extra=()) -> str:
+    lines = ["[metadata]", "Name=x", "[Commander]", "1 Trostani, Selesnya's Voice",
+             "[Main]", f"{plains} Plains", f"{forest} Forest", "1 Sol Ring", *extra]
+    return "\n".join(lines) + "\n"
+
+
+def test_a_basic_for_basic_change_is_shown_to_the_judge():
+    from commander_builder._deck_judge_prompt import (
+        build_judge_prompt, changed_cards, quantity_changes)
+    a, b = _basics_deck(10, 7), _basics_deck(9, 8)
+    assert changed_cards(a, b)[:2] == ([], [])          # names alone: no diff
+    assert quantity_changes(a, b) == [("Plains", 10, 9), ("Forest", 7, 8)]
+    prompt = build_judge_prompt(
+        deck_a_text=a, deck_b_text=b, intent=None, lookup=_no_lookup)
+    assert "COPIES THAT DIFFER (2 card(s)" in prompt
+    assert "  Plains: 10 x in deck A, 9 x in deck B" in prompt
+    assert "  Forest: 7 x in deck A, 8 x in deck B" in prompt
+
+
+def test_a_land_traded_for_a_held_basic_shows_what_came_in():
+    from commander_builder._deck_judge_prompt import build_judge_prompt, changed_cards
+    a = _basics_deck(10, 7, ["1 Temple Garden"])
+    b = _basics_deck(11, 7)
+    assert changed_cards(a, b)[:2] == (["Temple Garden"], [])
+    prompt = build_judge_prompt(
+        deck_a_text=a, deck_b_text=b, intent=None, lookup=_no_lookup)
+    assert "  Plains: 10 x in deck A, 11 x in deck B" in prompt
+
+
+def test_the_prompt_has_no_copies_block_when_no_quantity_differs(pairing):
+    from commander_builder._deck_judge_prompt import build_judge_prompt
+    a, b = (p.read_text(encoding="utf-8") for p in pairing)
+    assert "COPIES THAT DIFFER" not in build_judge_prompt(
+        deck_a_text=a, deck_b_text=b, intent=None, lookup=_no_lookup)

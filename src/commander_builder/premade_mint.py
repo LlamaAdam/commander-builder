@@ -38,7 +38,7 @@ Usage:
 """
 
 from __future__ import annotations
-from .dck_utils import list_deck_files
+from .dck_utils import list_deck_files, read_deck_text
 
 import argparse
 import shutil
@@ -129,12 +129,21 @@ def mint_v2_for_premades(
     print(f"Minting heuristic v2s for {len(bases)} [PREMADE] base deck(s)...")
     for base in bases:
         bracket = _tagged_bracket(base)
+        bracket_error = None
         if bracket is None:
-            bracket = estimate_bracket(
-                base.read_text(encoding="utf-8"))["estimate"]
+            # Tolerant read, inside the per-deck containment: one base
+            # with a bad byte or a locked file must not end the batch.
+            try:
+                bracket = estimate_bracket(read_deck_text(base))["estimate"]
+            except Exception as exc:  # noqa: BLE001
+                bracket_error = f"{type(exc).__name__}: {exc}"
         row = {"deck": base.name, "bracket": bracket, "swaps": 0,
                "v2": None, "skipped": None, "staged": False}
         rows.append(row)
+        if bracket_error is not None:
+            row["skipped"] = f"bracket unknown: {bracket_error}"
+            print(f"  SKIP {base.name}: {row['skipped']}")
+            continue
         try:
             recs = (advise_fn(base, bracket) if advise_fn is not None
                     else _default_advise(base, bracket, deck_dir))
@@ -189,7 +198,8 @@ def _print_summary(rows: list[dict]) -> None:
         result = r["v2"] if r["v2"] else f"SKIPPED: {r['skipped']}"
         if r["staged"]:
             result += "  [staged]"
-        print(f"  {r['deck']:<{name_w}}  B{r['bracket']}       "
+        bracket = "?" if r["bracket"] is None else r["bracket"]
+        print(f"  {r['deck']:<{name_w}}  B{bracket}       "
               f"{r['swaps']:<5}  {result}")
 
 

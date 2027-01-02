@@ -90,9 +90,9 @@ def _corpus_deck(key: str) -> str:
 def real_combos(monkeypatch):
     """The shipped combo list and its two-card supplement (conftest pins
     every other test to the 20-entry fallback)."""
-    monkeypatch.setattr(cd, "SHIPPED_COMBO_PATH", REPO / "data" / "combos_top1500.json")
+    monkeypatch.setattr(cd, "SHIPPED_COMBO_PATH", REPO / "src" / "commander_builder" / "data" / "combos_top1500.json")
     monkeypatch.setattr(cd, "SUPPLEMENT_COMBO_PATH",
-                        REPO / "data" / "combos_two_card_supplement.json")
+                        REPO / "src" / "commander_builder" / "data" / "combos_two_card_supplement.json")
     monkeypatch.setattr(cd, "_COMBOS_CACHE", None)
 
 
@@ -185,6 +185,9 @@ def test_looting_cards_in_the_58_primer_decks():
         "Soul of Windgrace", "The Locust God", "Three Steps Ahead",
         "Thrill of Possibility", "Transpose", "Traumatic Critique",
         "Troyan, Gutsy Explorer", "Unexpected Windfall", "Óin the Brave",
+        # Read as looting since 2027-01-01: "discard up to two cards,
+        # then draw that many cards".
+        "Cathartic Pyre", "Daretti, Scrap Savant",
     }
     # Draws more than it discards, or an unreadable number, or a choice.
     for name in ("Relic of Sauron", "Shorikai, Genesis Engine", "Demand Answers",
@@ -197,20 +200,25 @@ def test_looting_cards_in_the_58_primer_decks():
 def test_how_many_corpus_decks_hold_looting_that_is_not_counted():
     look = _lookup(CORPUS_ORACLE)
     per_deck = [bs.draw_line(_corpus_deck(key), look)["filtering"] for key in CORPUS]
-    assert sum(1 for n in per_deck if n) == 20
+    # 20 decks and 43 cards until 2027-01-01: Cathartic Pyre and Daretti,
+    # Scrap Savant ("discard up to two cards, then draw that many") are
+    # read as looting.
+    assert sum(1 for n in per_deck if n) == 21
     # 37 before Sazacap's Brew (2) and Fateful Showdown; 40 before the
     # third-person discards (Prismari Command in two decks, Dack Fayden).
-    assert sum(per_deck) == 43
+    assert sum(per_deck) == 45
     assert max(per_deck) == 7
 
 
 def test_draw_line_gives_the_count_and_names_the_looting_left_out():
     out = bs.draw_line(_corpus_deck(AZULA), _lookup(CORPUS_ORACLE))
     assert out["line"] == (
-        "draw: 11 (7 looting cards not counted: Thrill of Possibility; Baral, "
+        # 11 until 2027-01-01: Narset, Parter of Veils puts a card from
+        # the top four into your hand, which the owner counts as draw.
+        "draw: 12 (7 looting cards not counted: Thrill of Possibility; Baral, "
         "Chief of Compliance; Unexpected Windfall; Frantic Search; Prismari "
         "Command; Sazacap's Brew; Big Score)")
-    assert (out["tagged"], out["filtering"], out["net"]) == (11, 7, 11)
+    assert (out["tagged"], out["filtering"], out["net"]) == (12, 7, 12)
     assert out["state"] == "checked"
 
 
@@ -229,7 +237,8 @@ def test_the_draw_line_count_is_what_the_floors_count():
     # player discards their hand, then draws cards equal to ...") and
     # Will of the Jeskai ("draw five cards") were not counted, and Long
     # River's Pull (the gift reminder's "they draw a card") was.
-    assert (counted, unknown) == (11, 0)
+    # 11 until 2027-01-01 (Narset, Parter of Veils: see above).
+    assert (counted, unknown) == (12, 0)
     assert bs.draw_line(text, look)["tagged"] == counted
 
 
@@ -241,7 +250,9 @@ def test_miku_current_four_lines(miku_snapshots):
     shape = bs.build_shape(text)
     assert shape["lines"] == [
         "lands: 35 (comparison 37-38, 36 fine)",
-        "draw: 9 (no looting cards left out)",
+        # 9 until 2027-01-01: Break Down's only card was in the Junk
+        # token's reminder text, which is no longer read.
+        "draw: 8 (no looting cards left out)",
         "mana value 6 or more (nonland, [Main]): 9, above the comparison's 3 to 4",
         "win routes: 1 clears its bar (go-wide combat), 1 thin (alternate win "
         "card). Single win-condition cards: not counted (the comparison's 3 to 4 "
@@ -297,7 +308,12 @@ def test_missing_mana_values_are_not_guessed():
     shape = bs.build_shape(_sent_deck(SISAY), _lookup(CORPUS_ORACLE))
     assert shape["lands"]["state"] == "checked" and shape["lands"]["count"] == 31
     assert shape["draw"]["line"] == (
-        "draw: 15 (2 looting cards not counted: Jace, Vryn's Prodigy // Jace, "
+        # 15 until 2027-01-01: Dark Confidant and Narset, Parter of Veils
+        # put cards into the hand without the word "draw" (and two more
+        # cards the rules review of that day read). It said 19 while
+        # Demonic Consultation and Tainted Pact counted too; the owner's
+        # decision (card selection is not draw) takes those two out.
+        "draw: 17 (2 looting cards not counted: Jace, Vryn's Prodigy // Jace, "
         "Telepath Unbound; Dack Fayden)")
     assert shape["high_mana_value"]["state"] == "not_checked"
     assert shape["high_mana_value"]["count"] is None
@@ -330,7 +346,8 @@ def test_one_missing_card_reads_at_least(miku_snapshots):
         "lands: at least 35 (1 card not in the local oracle cache, so not "
         "compared; comparison 37-38, 36 fine)")
     assert shape["lands"]["state"] == "partial" and shape["lands"]["note"] is None
-    assert shape["draw"]["line"].startswith("draw: at least 8 (no looting cards left out); 1 card")
+    # 8 until 2027-01-01 (Break Down: see test_miku_current_four_lines).
+    assert shape["draw"]["line"].startswith("draw: at least 7 (no looting cards left out); 1 card")
     assert shape["high_mana_value"]["line"].startswith(
         "mana value 6 or more (nonland, [Main]): at least 8 (1 card with no mana value")
 
@@ -394,7 +411,7 @@ def test_audit_prints_the_lines_for_listed_decks_only(miku_snapshots):
             "2026-12-26; EDHREC 2022 card-frequency mean land count 35.9") in text
     section = text.split("  Build shape (report only")[1]
     assert f"  {MIKU_CURRENT}\n      - lands: 35 (comparison 37-38, 36 fine)\n" \
-           f"      - draw: 9 (no looting cards left out)\n" in section
+           f"      - draw: 8 (no looting cards left out)\n" in section
     listed = [f["deck"] for f in ba.listed_decks(report)]
     assert listed == [MIKU_CURRENT]
     assert MIKU_BATCH1 not in section and TROSTANI_REF not in section

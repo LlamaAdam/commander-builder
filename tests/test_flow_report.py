@@ -379,3 +379,82 @@ def test_an_ability_activated_on_an_opponents_turn_is_recorded():
     report = flow_report.build_report([FLOW_LOG], deck="Filler Muxus 2")
     cards = {c["name"]: c for c in report["cards"]}
     assert cards["Goblin Trashmaster"]["activations"] == 1
+
+
+# -- a card played as its other face (2027-01-01) ---------------------------
+
+def _rewrite_flow_lines(log, change):
+    """The real fixture log with ``change(flow_dict)`` applied to each Flow
+    payload of the deck under test; every other byte is kept."""
+    out = []
+    for line in log.splitlines():
+        if line.startswith(flow_report.FLOW_PREFIX):
+            d = json.loads(line[len(flow_report.FLOW_PREFIX):])
+            if d.get("player") == DECK:
+                change(d)
+                line = flow_report.FLOW_PREFIX + json.dumps(d, separators=(",", ":"))
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def _first_cast_and_land(report_log):
+    cast = land = None
+    for line in report_log.splitlines():
+        if not line.startswith(flow_report.FLOW_PREFIX):
+            continue
+        d = json.loads(line[len(flow_report.FLOW_PREFIX):])
+        if d.get("player") != DECK:
+            continue
+        if cast is None and d.get("casts"):
+            cast = d["casts"][0]
+        if land is None and d.get("land_played"):
+            land = d["land_played"]
+    return cast, land
+
+
+def test_a_spell_cast_as_its_other_face_counts_for_the_card_in_the_list():
+    # Forge logs the cast under the face that was cast; the hand (and the
+    # deck list) carry the front name. Same card id in both places.
+    cast, _ = _first_cast_and_land(FLOW_LOG)
+    front, card_id = cast["name"], cast["id"]
+
+    def as_back_face(d):
+        for c in d.get("casts", []):
+            if c.get("id") == card_id:
+                c["name"] = "Some Back Face"
+
+    log = _rewrite_flow_lines(FLOW_LOG, as_back_face)
+    decklist = {"commanders": DECKLIST["commanders"], "main": [front]}
+    before = flow_report.build_report([FLOW_LOG], decklist=decklist)
+    after = flow_report.build_report([log], decklist=decklist)
+    assert before["never_cast"] == []
+    assert after["never_cast"] == [] and after["drawn_never_cast"] == []
+    assert "Some Back Face" not in {row["name"] for row in after["cards"]}
+
+
+def test_front_field_of_a_newer_jar_wins_over_the_played_face():
+    cast, land = _first_cast_and_land(FLOW_LOG)
+    front = cast["name"]
+
+    def newer_jar(d):
+        for c in d.get("casts", []):
+            if c["name"] == front:
+                c["name"], c["front"] = "Some Back Face", front
+                c.pop("id", None)          # proves the field alone is enough
+        if d.get("land_played") == land:
+            d["land_played"], d["land_front"], d["land_id"] = "Some Land Face", land, 1
+
+    log = _rewrite_flow_lines(FLOW_LOG, newer_jar)
+    decklist = {"commanders": DECKLIST["commanders"], "main": [front, land]}
+    report = flow_report.build_report([log], decklist=decklist)
+    assert report["never_cast"] == []
+    names = {row["name"] for row in report["cards"]}
+    assert "Some Back Face" not in names and "Some Land Face" not in names
+
+
+def test_truncation_marker_of_the_decision_log_is_not_a_verdict():
+    # The patched jar ends a game's block with this line when it dropped
+    # verdicts at its cap; it has no "player" and must not be counted.
+    marker = 'AiDecision: {"v":1,"truncated":true,"kept":20000}'
+    base = flow_report.parse_decisions([FLOW_LOG], DECK)
+    assert flow_report.parse_decisions([FLOW_LOG + marker + "\n"], DECK) == base

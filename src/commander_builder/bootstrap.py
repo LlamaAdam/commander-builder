@@ -327,6 +327,13 @@ def _pick_jre_asset(release: dict, system: str, machine: str) -> Optional[dict]:
     if os_token is None or arch_token is None:
         return None
 
+    # The whole "_<arch>_<os>_" token, not the two words anywhere in the
+    # name: "linux" is also inside "alpine-linux" (the musl build, which
+    # does not run on a glibc system). And only the archive extract_jre
+    # can unpack: the same release lists .msi / .pkg installers and
+    # .json / .sig / .sha256.txt companions under the same prefix.
+    platform_token = f"_{arch_token}_{os_token}_"
+    extension = ".zip" if os_token == "windows" else ".tar.gz"
     assets = release.get("assets") or []
     for a in assets:
         if not isinstance(a, dict):
@@ -336,7 +343,7 @@ def _pick_jre_asset(release: dict, system: str, machine: str) -> Optional[dict]:
             continue
         if "jre" not in name:
             continue
-        if os_token in name and arch_token in name:
+        if platform_token in name and name.endswith(extension):
             return a
     return None
 
@@ -588,6 +595,11 @@ def extract_jre(archive: Path, jre_dir: Optional[Path] = None) -> Path:
         # Flatten the single nested top-level dir, if present.
         entries = list(tmp_path.iterdir())
         src = entries[0] if (len(entries) == 1 and entries[0].is_dir()) else tmp_path
+        # A macOS bundle keeps the runtime one level further down, under
+        # Contents/Home. Only taken when there is no bin/ at this level.
+        mac_home = src / "Contents" / "Home"
+        if not (src / "bin").is_dir() and (mac_home / "bin").is_dir():
+            src = mac_home
 
         jre_dir.mkdir(parents=True, exist_ok=True)
         for child in src.iterdir():

@@ -44,6 +44,16 @@ only defined on a pair. The proposer's lists are index-paired at apply
 time, so ``filter_swaps`` works on the same pairing and returns lists
 that are still index-aligned.
 
+  standing guards (2026-12-31, ``STANDING_GUARDS``)
+    ``sol_ring`` (Sol Ring, Arcane Signet and Command Tower are never
+    cut: ``staples.PROTECTED_STAPLES``) and the three questions of
+    ``swap_legality`` about the card coming in: ``unknown_card`` (the
+    name resolves to a real card), ``banned`` (not on the Commander ban
+    list) and ``off_colour`` (inside the commander's colour identity).
+    They are not selectable: they run whatever ``guards`` is, because
+    they are what makes a deck legal, and the deck writer is the one
+    place every path into a deck file passes.
+
 A SIM GAIN NEVER OVERRIDES A GUARD (the owner's ``sim_is_not_the_table``
 rule). That holds structurally: nothing in this module accepts a
 simulation result, and the proposer calls it before any sim is run and
@@ -55,6 +65,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable, Iterable, Optional
 
 from .collection import match_key
+from .staples import is_protected_staple, protected_staple_reason
 
 CODE_ENFORCED = ("bracket_legal", "no_land_for_spell", "protected_cards", "combo_check")
 ADVISOR_ONLY = ("no_gift_removal", "no_sidegrades", "engine_pieces")
@@ -64,20 +75,32 @@ SPEC_GUARDS = ("category_floor", "fixing_rock", "multi_role_cut",
 DEFAULT_GUARDS = CODE_ENFORCED + SPEC_GUARDS
 
 #: The owner's standing rule (handoff 2026-12-28): Sol Ring is never cut.
+#: Since 2027-01-01 the rule covers the three protected staples
+#: (``staples.PROTECTED_STAPLES``: Sol Ring, Arcane Signet, Command
+#: Tower) and nothing else: the other universal staples may be cut.
 #: Not one of the selectable guards: it runs whatever ``guards`` is, in
-#: every colour count, and is filed as guard ``sol_ring`` when no other
-#: guard already refused the swap.
+#: every colour count, and is filed as guard ``sol_ring`` (the id is
+#: kept so stored refusals still read) when no other guard already
+#: refused the swap.
 SOL_RING_GUARD = "sol_ring"
-_SOL_RING_KEY = "sol ring"
 
 
-def cuts_sol_ring(cut: Optional[str]) -> bool:
-    return bool(cut) and match_key(cut) == _SOL_RING_KEY
+#: Guards that run on every swap, whatever ``guards`` was narrowed to.
+#: The last three are ``swap_legality.GUARDS``.
+STANDING_GUARDS = (SOL_RING_GUARD, "unknown_card", "banned", "off_colour")
+
+
+def cuts_protected_staple(cut: Optional[str]) -> bool:
+    """True when ``cut`` is Sol Ring, Arcane Signet or Command Tower."""
+    return is_protected_staple(cut)
+
+
+#: The name this check had while Sol Ring was the only protected card.
+cuts_sol_ring = cuts_protected_staple
 
 
 def _sol_ring_refusal(add: Optional[str], cut: str) -> "Refusal":
-    return Refusal(SOL_RING_GUARD, add, cut,
-                   "Sol Ring is never cut (the owner's standing rule)")
+    return Refusal(SOL_RING_GUARD, add, cut, protected_staple_reason(cut))
 
 #: True / False, or None for "cannot tell" (see ``default_is_land``).
 IsLand = Callable[[str], Optional[bool]]
@@ -211,8 +234,9 @@ def _bracket_refusal(names_after_cut: list[str], add: str, bracket: int) -> Opti
     )
     if not dropped:
         return None
-    gc_lower = {g.lower() for g in pf._load_game_changers()}
-    have = [n for n in names_after_cut if n.lower() in gc_lower]
+    gc_names = pf._game_changer_names()
+    have = [gc_names[match_key(n)] for n in names_after_cut
+            if match_key(n) in gc_names]
     return bracket_rules.adding_breaks_cap(add, bracket, have) or (
         f"{add} is a Game Changer that bracket {bracket} does not allow"
     )
@@ -230,15 +254,27 @@ def check_swap(
     guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
     card_lookup=None,
+    network: bool = False,
+    legality=None,
 ) -> list[Refusal]:
     """Every code-enforced guard this ONE swap breaks against
-    ``deck_text`` (commander + main). Empty list = allowed."""
+    ``deck_text`` (commander + main). Empty list = allowed.
+
+    ``network``: may the standing legality questions ask Scryfall about
+    an add this machine has no snapshot of (``swap_legality``)?
+    ``legality`` injects a ``swap_legality.LegalityChecker``."""
     guards = frozenset(guards)
     return _check(_deck_names(deck_text), add, cut, bracket=bracket,
                   protected_keys={match_key(p) for p in protected},
                   is_land=_two_valued(is_land, unknown_add_may_be_land),
                   combos=combos, guards=guards,
-                  spec=_spec_checker(deck_text, bracket, guards, card_lookup, combos))[0]
+                  spec=_spec_checker(deck_text, bracket, guards, card_lookup, combos),
+                  legality=legality or _legality_checker(deck_text, network))[0]
+
+
+def _legality_checker(deck_text: str, network: bool):
+    from .swap_legality import LegalityChecker
+    return LegalityChecker(deck_text, network=network)
 
 
 def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup,
@@ -270,17 +306,31 @@ def _two_valued(is_land: Optional[IsLand], lenient: bool):
         if kind is None:
             return lenient and side == "add"
         return bool(kind)
+    # For the "not checked" note (review X05): was the answer a guess?
+    decided.unknown = lambda name: probe(name) is None
     return decided
 
 
+def _legality(legality, add, cut) -> tuple[list[Refusal], list]:
+    """The standing questions about the add (``swap_legality``) as
+    refusals and "not checked" notes for this pair."""
+    if legality is None or not add:
+        return [], []
+    from .swap_process_guards import NotChecked
+    found = legality.check(add)
+    return ([Refusal(guard, add, cut, reason) for guard, reason in found.refusals],
+            [NotChecked(guard, add, cut, reason) for guard, reason in found.notes])
+
+
 def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
-           guards, spec=None) -> tuple[list[Refusal], list]:
-    out: list[Refusal] = []
+           guards, spec=None, legality=None) -> tuple[list[Refusal], list]:
+    out, legality_notes = _legality(legality, add, cut)
     notes: list = []
     if spec is not None:
         spec_refusals, notes = spec.check(names, add, cut, guards)
     else:
         spec_refusals = []
+    notes = legality_notes + list(notes)
     if "protected_cards" in guards and match_key(cut) in protected_keys:
         out.append(Refusal("protected_cards", add, cut,
                            f"{cut} is on the deck's protect list"))
@@ -290,6 +340,18 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
             "no_land_for_spell", add, cut,
             f"{cut} is a land and {add} is not; land swaps are land for land only",
         ))
+    elif ("no_land_for_spell" in guards and cut and add
+            and getattr(is_land, "unknown", lambda _n: False)(cut)
+            and not is_land(add, "add")):
+        # A cut that cannot be read is taken as "not a land" (see
+        # ``default_is_land``). That is a guess, and it is said (review
+        # X05, 2026-12-31): on a cold cache a land could leave for a spell
+        # with nothing on the record.
+        from .swap_process_guards import NotChecked
+        notes = list(notes) + [NotChecked(
+            "no_land_for_spell", add, cut,
+            f"{cut} is not in the local card data, so it was not checked "
+            f"that a land is not leaving for {add}")]
     after_cut = _swap(names, None, cut)
     why = _bracket_refusal(after_cut, add, bracket) if "bracket_legal" in guards else None
     if why:
@@ -357,6 +419,8 @@ def filter_swaps(
     guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
     card_lookup=None,
+    network: bool = False,
+    legality=None,
 ) -> GuardOutcome:
     """Apply the code-enforced guards to a proposal's adds and cuts.
 
@@ -387,6 +451,12 @@ def filter_swaps(
     the four above plus the swap-process guards). The deck
     writer passes the three that read only local data; see its comment.
     ``unknown_add_may_be_land``: see ``default_is_land``.
+
+    THE STANDING GUARDS (``STANDING_GUARDS``) run whatever ``guards`` is:
+    Sol Ring is never cut, and the card coming in must be a real card,
+    not banned, and inside the commander's colour identity
+    (``swap_legality``). ``network`` lets those questions ask Scryfall
+    about an add with no local snapshot; ``legality`` injects the checker.
     """
     guards = frozenset(guards)
     is_land = _two_valued(is_land, unknown_add_may_be_land)
@@ -417,6 +487,7 @@ def filter_swaps(
 
     names = _deck_names(deck_text)
     spec = _spec_checker(deck_text, bracket, guards, card_lookup, combos)
+    legality = legality or _legality_checker(deck_text, network)
     main_qty, commander_keys, key_of, is_basic = _applier_view(deck_text)
     remaining = dict(main_qty)
     accepted_add_keys: set[str] = set()
@@ -429,7 +500,8 @@ def filter_swaps(
                                        or add_key in accepted_add_keys)))
         refusals, notes = _check(names, add, cut, bracket=bracket,
                                  protected_keys=protected_keys, is_land=is_land,
-                                 combos=combos, guards=guards, spec=spec)
+                                 combos=combos, guards=guards, spec=spec,
+                                 legality=legality)
         outcome.not_checked.extend(notes)
         if refusals:
             outcome.refusals.extend(refusals)
@@ -458,8 +530,11 @@ def filter_swaps(
 def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
     """File refusals on a ``Proposal`` so each lands in ONE bucket:
 
+      off_colour         -> ``dropped_for_color_identity`` (the add's name)
       bracket_legal      -> ``dropped_for_bracket``     (the add's name)
       protected_cards    -> ``dropped_for_protection``  (the cut's name)
+      unknown_card,
+      banned,
       no_land_for_spell,
       combo_check, and
       the swap-process
@@ -467,18 +542,23 @@ def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
                             reason; these had no bucket before)
 
     A swap refused by several guards is filed under the first, in the
-    order above — the "exactly one reason" invariant the dropped_*
+    order unknown_card, banned, off_colour, bracket_legal,
+    protected_cards, then the rest — the "exactly one reason" invariant the dropped_*
     fields document. Idempotent, because the proposer runs the guards at
     propose time and again when the deck is written.
     """
-    order = {"bracket_legal": 0, "protected_cards": 1}
+    order = {"unknown_card": -3, "banned": -2, "off_colour": -1,
+             "bracket_legal": 0, "protected_cards": 1}
     first: dict[tuple, Refusal] = {}
     for r in refusals:
         key = (r.add, r.cut)
         if key not in first or order.get(r.guard, 2) < order.get(first[key].guard, 2):
             first[key] = r
     for r in first.values():
-        if r.guard == "bracket_legal":
+        if r.guard == "off_colour":
+            if r.add and r.add not in proposal.dropped_for_color_identity:
+                proposal.dropped_for_color_identity.append(r.add)
+        elif r.guard == "bracket_legal":
             if r.add and r.add not in proposal.dropped_for_bracket:
                 proposal.dropped_for_bracket.append(r.add)
         elif r.guard == "protected_cards":
@@ -498,3 +578,32 @@ def record_not_checked(proposal, notes) -> None:
         entry = n.to_dict()
         if entry not in proposal.guard_not_checked:
             proposal.guard_not_checked.append(entry)
+
+
+class ProtectFileError(ValueError):
+    """A ``--protect-from`` file that cannot be used."""
+
+
+def read_protect_file(path) -> list[str]:
+    """Card names from a ``--protect-from`` file: one per line, blank
+    lines dropped.
+
+    ONE reader for every strategy (2026-12-31, review F07 / F08). A path
+    that does not exist raises ``ProtectFileError``: the swap search and
+    the bandit used to skip a mistyped path in silence and run a whole
+    night with no file protection. The file is read as ``utf-8-sig``: a
+    byte order mark (PowerShell 5.1 ``Set-Content -Encoding utf8``, old
+    Notepad) was kept as part of the first name, which then protected
+    nothing.
+    """
+    from pathlib import Path
+    target = Path(path)
+    if not target.is_file():
+        raise ProtectFileError(f"--protect-from file not found: {target}")
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ProtectFileError(
+            f"--protect-from file could not be read as UTF-8 text: "
+            f"{target} ({type(exc).__name__}: {exc})") from exc
+    return [line.strip() for line in text.splitlines() if line.strip()]

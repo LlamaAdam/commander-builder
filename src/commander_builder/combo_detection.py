@@ -27,26 +27,36 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from .collection import match_key
+
 # Resolves a card name to its Scryfall dict (or None when unknown) — the
 # injectable seam the mana-value/speed rule reads through.
 CardLookup = Callable[[str], Optional[dict]]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMBO_DATA_PATH = REPO_ROOT / "data" / "combos.json"
+# Where the committed combo files live: inside the package, beside the
+# other shipped data. 2027-01-01: they used to sit in the repo-root
+# ``data/`` folder, which only a source checkout has. A non-editable
+# install and the desktop EXE therefore loaded the 20-entry ``_FALLBACK``
+# and passed decks at Bracket 3 that a checkout flags (the 1,011 two-card
+# combos the bracket rule bars were missing). ``package-data`` ("*.json")
+# and the PyInstaller spec both ship this directory.
+PACKAGE_DATA_DIR = Path(__file__).resolve().parent / "data"
 # The COMMITTED top-1,500 capture (owner decision FP20-D4, 2026-12-20).
-# ``data/`` is gitignored, so before this file a fresh clone, CI and the
-# sandbox saw only the 20-entry ``_FALLBACK`` — no combo routes at all for
-# a new user. The file is Commander Spellbook's data, redistributed with
-# attribution (see its ``_provenance`` block and the README); a locally
+# Repo-root ``data/`` is gitignored, so before this file a fresh clone, CI
+# and the sandbox saw only the 20-entry ``_FALLBACK`` — no combo routes at
+# all for a new user. The file is Commander Spellbook's data, redistributed
+# with attribution (see its ``_provenance`` block and the README); a locally
 # refreshed ``data/combos.json`` still takes precedence over it.
-SHIPPED_COMBO_PATH = REPO_ROOT / "data" / "combos_top1500.json"
+SHIPPED_COMBO_PATH = PACKAGE_DATA_DIR / "combos_top1500.json"
 # 2026-12-26: two-card loop / lock / win combos from the top 5,000 that the
 # top-1,500 file does not hold (1,011 of them; see the file's
 # ``_provenance``). The bracket rule bars EVERY such two-card combo, and a
 # popularity cut at 1,500 hid them all: 31 are in today's top 1,500
 # (the committed file is from 2026-09-26), the other 980 rank 1,501 to 5,000.
 # Merged into whichever list ``load_combos`` reads.
-SUPPLEMENT_COMBO_PATH = REPO_ROOT / "data" / "combos_two_card_supplement.json"
+SUPPLEMENT_COMBO_PATH = PACKAGE_DATA_DIR / "combos_two_card_supplement.json"
 SPELLBOOK_API = "https://backend.commanderspellbook.com/variants/"
 USER_AGENT = "commander-builder/0.2 (+https://github.com/LlamaAdam/commander-builder)"
 
@@ -129,9 +139,9 @@ def combo_source() -> str:
 
 def load_combos(force_fallback: bool = False) -> list[dict]:
     """Load the combo list: the refreshed ``data/combos.json`` if present,
-    else the committed ``data/combos_top1500.json``, else the hand-curated
+    else the committed ``combos_top1500.json`` (package data), else the hand-curated
     fallback. A list read from a file also gets the two-card combos of
-    ``data/combos_two_card_supplement.json`` it does not already hold
+    ``combos_two_card_supplement.json`` (package data) it does not already hold
     (2026-12-26). Each combo is ``{cards, produces, [popularity], [identity]}``.
 
     COPY CONTRACT: every return hands back a fresh LIST (append/sort/del
@@ -180,14 +190,13 @@ def deck_name_keys(names: Iterable[str]) -> set[str]:
     Test membership with :func:`in_deck_keys`."""
     out: set[str] = set()
     for n in names:
-        out.add(str(n).lower())
-        out.add(front_face(n).lower())
+        out.update(_card_keys(n))
     return out
 
 
 def in_deck_keys(card: str, keys: set[str]) -> bool:
     """Is ``card`` (a combo's name for it) among :func:`deck_name_keys`?"""
-    return str(card).lower() in keys or front_face(card).lower() in keys
+    return any(key in keys for key in _card_keys(card))
 
 
 # Index of the cached combo list by card name, so a deck scan looks at
@@ -200,9 +209,13 @@ def in_deck_keys(card: str, keys: set[str]) -> bool:
 _COMBO_INDEX: tuple[list[dict], dict[str, list[int]], dict[str, list[int]]] | None = None
 
 
-def _card_keys(card) -> tuple[str, str]:
-    """The two names :func:`in_deck_keys` tests ``card`` under."""
-    return str(card).lower(), front_face(card).lower()
+def _card_keys(card) -> tuple[str, str, str]:
+    """The names :func:`in_deck_keys` tests ``card`` under: as written,
+    its front face, and ``collection.match_key`` (front face with
+    accents and apostrophes folded, 2026-12-31). A deck that spells
+    "Gilraen, Dunedain Protector" without the accent, or a card with a
+    typographic apostrophe, still finds its combos."""
+    return str(card).lower(), front_face(card).lower(), match_key(str(card))
 
 
 def _build_combo_index(pool: list[dict]) -> tuple[dict[str, list[int]], dict[str, list[int]]]:

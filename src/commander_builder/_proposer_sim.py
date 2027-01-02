@@ -103,6 +103,26 @@ def min_sim_games_for_verdict() -> int:
     return math.ceil(MIN_DECISIVE_GAMES_FOR_VERDICT / EXPECTED_DECISIVE_FRACTION)
 
 
+def cards_forge_dropped(report) -> list[str]:
+    """Cards Forge refused to load from one of the two COMPARED decks
+    ("An unsupported card was requested"): that deck was played short, so
+    the games do not measure the list on file. ``report`` is an
+    ``ABResult`` / ``ComparisonReport`` or its dict; entries are
+    ``forge_names.unsupported_report`` rows ``{"card", "decks",
+    "compared"}``."""
+    if isinstance(report, dict):
+        entries = report.get("unsupported_cards")
+    else:
+        entries = getattr(report, "unsupported_cards", None)
+    out: list[str] = []
+    for entry in entries or []:
+        if isinstance(entry, dict) and entry.get("compared"):
+            name = str(entry.get("card") or "?")
+            if name not in out:
+                out.append(name)
+    return out
+
+
 def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
                      min_decisive: int = MIN_DECISIVE_GAMES_FOR_VERDICT,
                      alpha: float = VERDICT_ALPHA,
@@ -122,7 +142,11 @@ def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
       'inconclusive' -- fewer than ``min_decisive`` decisive games, so the
                         result is below the noise floor regardless of margin
                         (a 3-2 at 5 games is a coin flip, not a tie)
-      'pending'      -- sim didn't complete (status='skipped' or 'failed')
+      'pending'      -- sim didn't complete (status='skipped' or 'failed'),
+                        or Forge dropped a card of one of the two compared
+                        decks (``cards_forge_dropped``, 2026-12-31 review
+                        F02): that deck played a card short, so no verdict
+                        -- least of all 'kept' -- is read from the games
 
     The split between 'neutral' and 'inconclusive' matters: 'neutral' is a
     real near-tie we can trust; 'inconclusive' is "not enough games to say."
@@ -151,6 +175,8 @@ def _verdict_from_ab(ab_result, *, margin: int = _DEFAULT_SIM_MARGIN,
 
     status = getattr(ab_result, "status", None)
     if status != "done":
+        return "pending"
+    if cards_forge_dropped(ab_result):
         return "pending"
     wins_a, wins_b = scored_wins(ab_result, scoring)
     decisive = wins_a + wins_b
@@ -654,6 +680,11 @@ def _run_sim_and_record(
             note += "; " + caution["text"]
         if card_use and card_use.get("not_tested"):
             note += "; " + card_use["text"]
+        _dropped = cards_forge_dropped(ab_result)
+        if _dropped:
+            note += ("; no verdict: Forge did not load "
+                     + ", ".join(_dropped)
+                     + " from a compared deck, which was played short")
     elif status == "skipped":
         note = f"A/B sim skipped: {ab_result.error or 'unknown reason'}"
     elif status == "failed":
@@ -678,6 +709,16 @@ def _run_sim_and_record(
         return sim_payload, f"{type(exc).__name__}: {exc}", verdict
 
     return sim_payload, None, verdict
+
+
+def read_source_snapshot(path) -> Optional[str]:
+    """The text of the deck a change was made FROM, for the iteration
+    row's ``src_deck_snapshot``; None when it cannot be read (the row is
+    still written, and a revert then says it has no original to restore)."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def _log_auto_curate_iteration(
@@ -755,6 +796,21 @@ def _log_auto_curate_iteration(
         "requested_adds": list(proposal.adds),
         "requested_cuts": list(proposal.cuts),
         "src_deck": src_deck_path.name,
+        # Guard refusals and "not checked" notes (2026-12-31, review F01):
+        # a banned, off-colour or unresolved add, a land cut for a spell.
+        "dropped_basic_for_spell": list(
+            getattr(proposal, "dropped_basic_for_spell", None) or []),
+        "dropped_for_user_guard": list(
+            getattr(proposal, "dropped_for_user_guard", None) or []),
+        "guard_not_checked": list(
+            getattr(proposal, "guard_not_checked", None) or []),
+        # What a revert needs (2026-12-31, review F05 / F06): the file the
+        # snapshot below was read from, and the list as it stood BEFORE
+        # this change. ``deck_snapshot`` is the PROPOSED deck, whether or
+        # not the round is later kept; without the source text no row
+        # held the original list.
+        "deck_file": new_deck_path.name,
+        "src_deck_snapshot": read_source_snapshot(src_deck_path),
     }
 
     it = Iteration(

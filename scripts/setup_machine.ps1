@@ -75,8 +75,20 @@ Write-Host "Forge OK: $($jar.Name) | $deckCount decks" -ForegroundColor Green
 Write-Host "Creating $Profiles Forge profiles ..."
 for ($i = 2; $i -le $Profiles; $i++) {
   & $venvPy scripts\setup_forge_profile.py vendor\forge "vendor\forge$i" | Out-Null
+  # A native command's exit code does not stop the script by itself
+  # (Windows PowerShell 5.1), so a failed junction used to end in a green
+  # "Profiles ready" line.
+  if ($LASTEXITCODE -ne 0) {
+    throw "setup_forge_profile.py failed for vendor\forge$i (exit $LASTEXITCODE). Run it by hand to see why: $venvPy scripts\setup_forge_profile.py vendor\forge vendor\forge$i"
+  }
 }
-$nProf = (Get-ChildItem -Directory "vendor\forge*").Count
+# Count profiles only: "forge", "forge2", ... and not forge-patched or
+# forge-src, and only those that have their res\ folder.
+$nProf = @(Get-ChildItem -Directory -LiteralPath "vendor" |
+  Where-Object { $_.Name -match '^forge\d*$' -and (Test-Path -LiteralPath (Join-Path $_.FullName "res")) }).Count
+if ($nProf -lt $Profiles) {
+  throw "Only $nProf of $Profiles Forge profiles are complete (a folder without res\ does not count)."
+}
 Write-Host "Profiles ready: $nProf (forge + forge2..$Profiles)" -ForegroundColor Green
 
 # 4. Launch (optional) or print the command.

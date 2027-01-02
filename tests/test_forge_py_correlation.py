@@ -365,3 +365,99 @@ def test_absent_everything_returns_none_quietly(
     assert captured.err == ""
     assert captured.out == ""
     assert sys.path == path_before
+
+
+# ---------------------------------------------------------------------------
+# DM-20: sample floor, undecided rows, share margins, forge_py game column.
+# ---------------------------------------------------------------------------
+
+_HDR = ("ts,old_deck,new_deck,bracket,mode,games_per_pod,forge_old_wins,"
+        "forge_new_wins,forge_draws,forge_duration_sec,py_old_wins,"
+        "py_new_wins,py_draws,py_duration_sec,py_error\n")
+_TWO = "t,a,b,3,pod,20,5,6,0,1,2,3,0,1,\nt,a,b,3,pod,20,9,3,0,1,4,1,0,1,\n"
+
+
+def _log(tmp_path, body):
+    path = tmp_path / "corr.csv"
+    path.write_text(_HDR + body, encoding="utf-8")
+    return path
+
+
+def test_two_rows_are_not_a_gate_verdict(tmp_path, capsys):
+    from commander_builder import forge_py_correlation as fc
+    path = _log(tmp_path, _TWO)
+    summary = fc.correlation_summary(path)
+    assert summary["pearson_n"] == 2 and summary["gate_ready"] is False
+    assert fc._cli_main(["--log", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "gate NOT EVALUATED" in out and "ok >= 0.90" not in out
+    assert "Need 30+ valid paired rows" in out
+    assert out.isascii()
+
+
+def test_errored_rows_do_not_hide_the_sample_note(tmp_path, capsys):
+    from commander_builder import forge_py_correlation as fc
+    path = _log(tmp_path, _TWO + "t,a,b,3,pod,20,1,1,0,1,0,0,0,1,boom\n" * 38)
+    summary = fc.correlation_summary(path)
+    assert summary["rows"] == 40 and summary["errors"] == 38
+    assert summary["gate_ready"] is False
+    fc._cli_main(["--log", str(path)])
+    assert "Need 30+ valid paired rows" in capsys.readouterr().out
+
+
+def test_row_without_decisive_games_is_undecided_not_agreement(tmp_path):
+    from commander_builder import forge_py_correlation as fc
+    summary = fc.correlation_summary(
+        _log(tmp_path, "t,a,b,3,pod,20,0,0,0,1,0,0,5,1,\n"))
+    assert summary["undecided"] == 1
+    assert summary["agree"] == 0 and summary["disagree"] == 0
+    assert summary["pearson_n"] == 0
+
+
+def test_margins_are_shares_of_decisive_games(tmp_path):
+    from commander_builder import forge_py_correlation as fc
+    # Forge 20 games, forge_py 5: identical shares (25%, 50%, 75% new)
+    # must correlate perfectly whatever the raw win counts are.
+    body = ("t,a,b,3,pod,20,15,5,0,1,3,1,0,1,\n"
+            "t,a,b,3,pod,20,10,10,0,1,1,1,0,1,\n"
+            "t,a,b,3,pod,20,4,12,0,1,1,3,0,1,\n")
+    assert fc.correlation_summary(_log(tmp_path, body))["pearson_r"] == 1.0
+    assert fc._normalized_margin(15, 5) == -0.5
+
+
+def test_thirty_valid_rows_print_the_gate(tmp_path, capsys):
+    from commander_builder import forge_py_correlation as fc
+    body = "".join(
+        f"t,a,b,3,pod,20,{20 - i % 19 - 1},{i % 19 + 1},0,1,"
+        f"{20 - i % 19 - 1},{i % 19 + 1},0,1,\n" for i in range(30))
+    path = _log(tmp_path, body)
+    assert fc.correlation_summary(path)["gate_ready"] is True
+    fc._cli_main(["--log", str(path)])
+    assert "ok >= 0.90" in capsys.readouterr().out
+
+
+def _row_kwargs():
+    return dict(old_deck="a", new_deck="b", bracket=3, mode="pod",
+                games_per_pod=20, forge_old_wins=5, forge_new_wins=6,
+                forge_draws=0, forge_duration_sec=1.0, py_old_wins=2,
+                py_new_wins=3, py_draws=0, py_duration_sec=1.0)
+
+
+def test_new_log_records_the_forge_py_game_count(tmp_path):
+    import csv
+    from commander_builder import forge_py_correlation as fc
+    path = tmp_path / "new.csv"
+    fc.log_correlation_row(path, py_games_per_pod=5, **_row_kwargs())
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    assert rows[0]["games_per_pod"] == "20"
+    assert rows[0]["py_games_per_pod"] == "5"
+    assert fc.correlation_summary(path)["pearson_n"] == 1
+
+
+def test_old_log_keeps_its_fifteen_columns(tmp_path):
+    from commander_builder import forge_py_correlation as fc
+    path = _log(tmp_path, _TWO)
+    fc.log_correlation_row(path, py_games_per_pod=5, **_row_kwargs())
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert {len(line.split(",")) for line in lines} == {15}
+    assert fc.correlation_summary(path)["pearson_n"] == 3

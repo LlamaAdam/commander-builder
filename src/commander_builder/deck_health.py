@@ -111,18 +111,11 @@ _MDFC_LANDS = frozenset(c.lower() for c in [
     "Barkchannel Pathway",
     "Blightstep Pathway",
     "Darkbore Pathway",
-    # Kamigawa Neon Dynasty -- Channel lands
-    "Boseiju, Who Endures",
-    "Eiganjo, Seat of the Empire",
-    "Otawara, Soaring City",
-    "Sokenzan, Crucible of Defiance",
-    "Takenuma, Abandoned Mire",
-    # Phyrexia: All Will Be One -- single MDFC cycle
-    "Mishra's Foundry",            # not MDFC; skip
-    # Dominaria United -- "Lair" cycle (Karoo MDFCs)
-    "Plaza of Heroes",             # not MDFC
-    # Brothers' War (Mishra MDFCs)
-    "Argoth, Sanctum of Nature",
+    # NOT here (removed 2027-01-01): the Kamigawa channel lands (Boseiju,
+    # Who Endures and the other four), Mishra's Foundry, Plaza of Heroes
+    # and Argoth, Sanctum of Nature. They are single-faced lands (Argoth
+    # melds), so a deck running all five channel lands was told it had
+    # five modal double-faced cards standing in for lands.
     "Urza's Sylex",                # spell, not MDFC
     "Mishra, Lost to Phyrexia",    # spell, not MDFC
     # The Lord of the Rings: Tales of Middle-earth
@@ -610,7 +603,8 @@ def consistency_signal(deck_text: str) -> Optional[dict]:
     A compact projection of ``consistency.opening_hand_stats`` -- the
     keepable-opener / mulligan / land-drop / commander-on-curve numbers
     the audit panel's tile renders, quoted at that module's documented
-    default convention (on the play, the harsher read). The commander
+    default convention (on the draw: in multiplayer nobody skips the
+    first draw, CR 103.8c). The commander
     comes from the deck's own ``[Commander]`` section; card data routes
     through the same disk-cached ``_lookup_card_safe`` path as every
     other Scryfall-typed signal here (it is ``opening_hand_stats``'s
@@ -696,9 +690,15 @@ def compute_deck_health(deck_text: str) -> dict:
         # Role target ratios (F2): flag roles below the gold-standard
         # template minimums (ramp/draw/removal/wipe/protection). The
         # complement of the saturation guard, which flags excess.
-        "role_targets": _role_targets_signal(
-            deck_text,
-            win_route_verdict=(win_routes or {}).get("verdict", "unknown")),
+        # Unresolved cards classify as role "other", so during a
+        # card-data outage every role would read "Ramp 0/10". The tile
+        # gets the documented empty shape instead.
+        "role_targets": (
+            {"roles": {}, "under_built": []}
+            if _card_data_outage(deck_text)
+            else _role_targets_signal(
+                deck_text,
+                win_route_verdict=(win_routes or {}).get("verdict", "unknown"))),
         # Opening-hand consistency (consistency.py, wired 2026-08).
         # Schema-additive: a new reported key, NOT a grade input --
         # compute_health_grade must keep ignoring it (see module
@@ -897,6 +897,19 @@ _GRADE_BANDS: tuple[tuple[int, str], ...] = (
 )
 
 
+def _is_basic_land_name(name: str) -> bool:
+    from .staples import is_basic_land
+    return is_basic_land(name)
+
+
+def _card_data_outage(deck_text: str) -> bool:
+    """True when [Main] has cards but most of them could not be looked
+    up (the same majority rule every Scryfall-typed signal here uses).
+    Such a deck cannot be graded: the answer is N/A, never F."""
+    has_cards = any(True for _ in _iter_main_cards(deck_text))
+    return has_cards and _mana_health_signal(deck_text) is None
+
+
 def _mana_health_signal(deck_text: str, lookup=None) -> Optional[dict]:
     """Land-count signal feeding the grade's ``mana_health`` component.
 
@@ -920,8 +933,15 @@ def _mana_health_signal(deck_text: str, lookup=None) -> Optional[dict]:
     mdfc_spell_fronts = 0
     lines = 0
     failed_lines = 0
+    basic_lines = 0          # land by name: no lookup made
     for qty, name in _iter_main_cards(deck_text):
         lines += 1
+        if _is_basic_land_name(name):
+            # A basic is a land by name: one failed "30 Plains" lookup
+            # must not remove thirty lands from the count.
+            lands += qty
+            basic_lines += 1
+            continue
         card = (lookup or _lookup_card_safe)(name)
         if card is None:
             failed_lines += 1
@@ -942,8 +962,8 @@ def _mana_health_signal(deck_text: str, lookup=None) -> Optional[dict]:
             mdfc_spell_fronts += qty
     if not lines:
         return None  # empty deck -> nothing to measure
-    if failed_lines * 2 > lines:
-        return None  # outage contract: majority of lookups failed
+    if failed_lines * 2 > lines - basic_lines:
+        return None  # outage contract: majority of LOOKUPS failed
     return {
         "lands": lands,
         "mdfc_spell_fronts": mdfc_spell_fronts,
@@ -1016,7 +1036,8 @@ def _commander_mana_value(deck_text: str) -> Optional[float]:
             continue
         mv = card.get("cmc")
         if not isinstance(mv, (int, float)):
-            cost = card.get("mana_cost") or ""
+            from .mana_cost import front_mana_cost
+            cost = front_mana_cost(card)
             if not cost.strip():
                 # No cmc AND no printed cost: the card resolved but its
                 # cost didn't. Skip rather than read it as a free
@@ -1200,6 +1221,10 @@ def compute_health_grade(
       - If EVERY component is unavailable (empty deck, or a degraded
         health payload during a total outage), the grade is 'N/A' --
         never 'F'. An outage is not a deck-construction failure.
+      - If most of the deck's cards could not be looked up
+        (``_card_data_outage``) the grade is 'N/A' outright, even though
+        the name-list components still report numbers: they are not
+        enough to grade a deck nobody could read.
 
     The reasons list is an exact decomposition of the points lost:
     each candidate's severity is the number of (renormalized-)weighted
@@ -1223,6 +1248,14 @@ def compute_health_grade(
     # No parseable [Main] cards -> nothing to grade. This also covers
     # garbage input handed to the route defensively.
     if not any(True for _ in _iter_main_cards(deck_text)):
+        return _na()
+
+    # Card-data outage -> N/A, whatever else is "available". The named
+    # wincon-protection list needs no lookups and so always reports a
+    # count; alone it graded an unreadable deck F at 30 points, and with
+    # every unresolved card filed under role "other" the role component
+    # added "Ramp 0/10" on top. An outage is not a construction failure.
+    if _card_data_outage(deck_text):
         return _na()
 
     if health is None:

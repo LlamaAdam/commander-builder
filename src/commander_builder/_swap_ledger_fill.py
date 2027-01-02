@@ -141,16 +141,26 @@ def post_swap_names(deck_text: str, rows: Iterable[Row]) -> list[str]:
     """Commander + main names of ``deck_text`` with the rows' swaps
     applied where the deck has not had them yet — so the bracket and
     combo cells describe the deck AFTER the batch whether the file given
-    is the old version or the new one."""
+    is the old version or the new one.
+
+    A row is applied as a SWAP or not at all (2026-12-31, review F14):
+    only when its ``card_out`` is in the list and its ``card_in`` is not
+    (a basic land may come in beside its own copies). The two halves used
+    to be applied separately, so two rounds that both cut the same card
+    turned ``{B, D}`` into ``{D, A, C}``: a deck one card larger that
+    never existed, whose bracket and combo cells were then written to
+    every row. The rows' sim verdicts are not consulted: the owner's
+    hand-kept cells describe the deck the batch PROPOSES, whatever the
+    sim later said of it."""
     from .deck_library_analyzer import iter_deck_cards
+    from .staples import is_basic_land
     names = [name for _qty, name in iter_deck_cards(deck_text)]
     for row in rows:
         keys = [match_key(n) for n in names]
         out_key, in_key = match_key(row["card_out"]), match_key(row["card_in"])
-        if out_key in keys:
-            del names[keys.index(out_key)]
-        if in_key not in {match_key(n) for n in names}:
-            names.append(row["card_in"])
+        if out_key in keys and (in_key not in keys
+                                or is_basic_land(row["card_in"])):
+            names[keys.index(out_key)] = row["card_in"]
     return names
 
 
@@ -161,8 +171,12 @@ def deck_cells(names: list[str], bracket: int, combos: Optional[list],
     from . import bracket_rules, combo_detection
     if game_changers is None:
         game_changers = pf._load_game_changers()
-    gc_lower = {g.lower() for g in game_changers}
-    gcs = [n for n in names if n.lower() in gc_lower]
+    # ``match_key`` on both sides and the list's own spelling handed on
+    # (review F04): a "Front // Back" or typographic-apostrophe spelling
+    # in the deck is still a Game Changer, and ``bracket_rules`` folds
+    # case only.
+    gc_names = {match_key(g): g for g in game_changers}
+    gcs = [gc_names[match_key(n)] for n in names if match_key(n) in gc_names]
     violations = bracket_rules.game_changer_violations(bracket, gcs)
     plural = "GC" if len(gcs) == 1 else "GCs"
     if violations:
@@ -429,7 +443,7 @@ def checklists_from_advice(path: Path) -> list[SwapChecklist]:
     """Checklists riding on an advisor report's recommendations
     (``evidence.checklist``), or a bare ``swaps`` list."""
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise LedgerError(f"--advice: cannot read {path} ({exc})") from exc
     from .advisor_checklist import parse_checklists
@@ -448,7 +462,7 @@ def owned_keys_from(path: Optional[str]) -> Optional[frozenset]:
     from . import collection
     if path:
         try:
-            text = Path(path).read_text(encoding="utf-8")
+            text = Path(path).read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise LedgerError(f"--collection: cannot read {path} ({exc})") from exc
         names = collection.parse_collection_text(text)
@@ -458,7 +472,7 @@ def owned_keys_from(path: Optional[str]) -> Optional[frozenset]:
             return None
         try:
             names = collection.parse_collection_lines(
-                target.read_text(encoding="utf-8"))
+                target.read_text(encoding="utf-8-sig"))
         except OSError:
             return None
     return frozenset(match_key(n) for n in names)
@@ -491,7 +505,7 @@ def build_context(rows: list[Row], *, iterations: list, dck_path: Optional[str],
         path = Path(dck_path)
         if not path.exists():
             raise LedgerError(f"--dck: no such file: {path}")
-        ctx.deck_text = path.read_text(encoding="utf-8")
+        ctx.deck_text = path.read_text(encoding="utf-8-sig")
         tag = _BRACKET_TAG_RE.search(path.name)
         ctx.bracket = bracket or (int(tag.group(1)) if tag else None)
     elif iterations:

@@ -58,7 +58,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from ._llm_json import LLMJsonError, extract_json_object, try_extract_json_object
+from ._llm_json import (
+    LLMJsonError,
+    extract_json_object,
+    string_list,
+    try_extract_json_object,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROMPTS_DIR = REPO_ROOT / "prompts"
@@ -192,7 +197,9 @@ def manual_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
             f"No manifest at {path}. Either run the Moxfield audit prompt and "
             f"save the result here, or set config.manifest_path to point at it."
         )
-    data = json.loads(path.read_text(encoding="utf-8"))
+    # utf-8-sig: a hand-saved manifest may carry a byte order mark, which
+    # json.loads refuses with a traceback (review X04).
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     return ProposerOutput(
         added=list(data.get("added", [])),
         removed=list(data.get("removed", [])),
@@ -268,6 +275,14 @@ def claude_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
             text += block.text
     if not text.strip():
         raise RuntimeError("claude_propose: empty response from API")
+    context = (f"claude_propose (model={config.claude_model}, "
+               f"response {len(text)} chars)")
+    # A reply that stopped at the token limit is a fragment, not a
+    # manifest (same check as the advisor path, 2027-01-01).
+    if getattr(response, "stop_reason", None) == "max_tokens":
+        raise LLMJsonError(
+            f"{context}: reply was cut off at max_tokens=4096 - "
+            f"truncated reply, not used")
 
     # Shared robust extractor (see _llm_json): handles fenced JSON, prose
     # preamble/trailer, and braces-in-strings. The old in-house strip only
@@ -278,16 +293,15 @@ def claude_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
     # this raises LLMJsonError carrying the model + response head/tail so
     # the failure is diagnosable from the log alone; propose() re-raises
     # it instead of falling back.
-    manifest = extract_json_object(
-        text,
-        context=(
-            f"claude_propose (model={config.claude_model}, "
-            f"response {len(text)} chars)"
-        ),
-    )
+    manifest = extract_json_object(text, context=context)
+    # SHAPE CHECK (2027-01-01): both keys must be lists. A string there
+    # used to become one entry per letter, and a reply cut off inside a
+    # nested object parsed as that inner object, with neither key.
+    added = string_list(manifest.get("added"), context=context, key="added")
+    removed = string_list(manifest.get("removed"), context=context, key="removed")
     return ProposerOutput(
-        added=list(manifest.get("added", []) or []),
-        removed=list(manifest.get("removed", []) or []),
+        added=added,
+        removed=removed,
         rationale=str(manifest.get("rationale", "")),
         audit_version=str(manifest.get("audit_version", "v3")),
         audit_timestamp=manifest.get("audit_timestamp"),
@@ -458,6 +472,10 @@ class Proposal:
     # local cache. Same entry shape as dropped_for_user_guard. A note is
     # not a refusal: the swap went ahead, unchecked on that point.
     guard_not_checked: list[dict] = field(default_factory=list)
+    # 2026-12-31: True when apply_proposal_to_deck wrote no file because
+    # no swap was applied and nothing was padded (it returns the source
+    # path then).
+    nothing_written: bool = False
     # Populated by apply_proposal_to_deck. Empty until that call.
     applied_adds: list[str] = field(default_factory=list)
     applied_cuts: list[str] = field(default_factory=list)
@@ -735,7 +753,9 @@ def auto_propose(
                 "(in the [claude] extras)."
             ) from exc
 
-    deck_text = deck_path.read_text(encoding="utf-8")
+    # utf-8-sig throughout the write path: a deck saved by an editor that
+    # writes a byte order mark must not carry it into "[metadata]".
+    deck_text = deck_path.read_text(encoding="utf-8-sig")
     candidates_added = list(advice_report.get("added", []) or [])
     # Sol Ring is never offered as a cut (the owner's standing rule), so
     # it is taken out of the advisor's cut candidates before the curator
@@ -850,6 +870,11 @@ def auto_propose(
         for block in response.content:
             if hasattr(block, "text"):
                 text += block.text
+        # A reply that stopped at the token limit is a fragment.
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            raise RuntimeError(
+                "auto_propose: reply was cut off at max_tokens=1024 - "
+                "truncated reply, not used")
     if not text.strip():
         raise RuntimeError("auto_propose: empty response from Claude")
 
@@ -860,8 +885,18 @@ def auto_propose(
             f"Raw payload (first 200 chars): {text[:200]!r}"
         )
 
-    raw_adds = list(payload.get("adds", []) or [])
-    raw_cuts = list(payload.get("cuts", []) or [])
+    # SHAPE CHECK (2027-01-01): ``adds`` and ``cuts`` must be lists of
+    # names. A string used to become one entry per letter, and a reply
+    # cut off inside a nested object parsed as that object, with neither
+    # key, which read as "the curator advises nothing".
+    try:
+        raw_adds = string_list(payload.get("adds"), context="auto_propose",
+                               key="adds")
+        raw_cuts = string_list(payload.get("cuts"), context="auto_propose",
+                               key="cuts")
+    except LLMJsonError as exc:
+        raise RuntimeError(
+            f"{exc}. Raw payload (first 200 chars): {text[:200]!r}") from exc
     rationale = str(payload.get("rationale", "")).strip()
 
     # Bracket-cap filter BEFORE applying max_adds so the cap counts only
@@ -996,6 +1031,9 @@ def auto_propose(
     guarded = user_guards.filter_swaps(
         deck_text, capped_adds, capped_cuts,
         bracket=bracket, protected=protected_list,
+        # The standing legality questions (``swap_legality``) may ask
+        # Scryfall: the colour filter above already did for every add.
+        network=True,
     )
     proposal = Proposal(
         adds=guarded.adds,
@@ -1140,14 +1178,30 @@ def promote_probe(probe_path: Path, src_path: Path) -> Path:
 
 
 def _write_new_file(path: Path, text: str) -> None:
-    """Create ``path`` with ``text``; refuse if it already exists."""
+    """Create ``path`` with ``text``; refuse if it already exists.
+
+    The exclusive create is what guarantees an existing version file is
+    never replaced. A write that fails part way (full disk, a kill) must
+    not leave half a deck under a version name (review X13): the partial
+    file is removed, and only a file this call created is ever removed.
+    """
     try:
-        with open(path, "x", encoding="utf-8") as fh:
-            fh.write(text)
+        fh = open(path, "x", encoding="utf-8")
     except FileExistsError as exc:
         raise RuntimeError(
             f"refusing to overwrite the existing deck file {path.name}"
         ) from exc
+    try:
+        with fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def apply_proposal_to_deck(
@@ -1163,8 +1217,10 @@ def apply_proposal_to_deck(
     """Write a new .dck file with ``proposal.adds`` appended and
     ``proposal.cuts`` removed from the [Main] section.
 
-    Returns the path of the new file. In ``dry_run`` mode returns the
-    path it WOULD have written without touching disk; the proposal's
+    Returns the path of the new file; when no swap was applied and no
+    basic was padded in, NO file is written and ``src_path`` is returned
+    with ``proposal.nothing_written`` set (2026-12-31). In ``dry_run``
+    mode returns the path it WOULD have written without touching disk; the proposal's
     ``applied_*`` fields are still populated so the CLI can show what
     would have landed. Dry-run runs the SAME main-target guard as a
     real run (invariant 4 below) — a preview that reports success on a
@@ -1265,7 +1321,7 @@ def apply_proposal_to_deck(
     # straight from disk -- no extra arg-passing needed.
     from .web._helpers import read_protected_cards
     from .collection import match_key as _match_key
-    src_text_for_protect = src_path.read_text(encoding="utf-8")
+    src_text_for_protect = src_path.read_text(encoding="utf-8-sig")
     # ``match_key`` on both sides (R4-FU B-18, 2026-10-02; see auto_propose).
     protected_lower = {
         _match_key(p) for p in read_protected_cards(src_text_for_protect)
@@ -1310,6 +1366,11 @@ def apply_proposal_to_deck(
             # miss must not refuse its land-for-land plan
             # (``default_is_land``).
             unknown_add_may_be_land=True,
+            # The standing legality questions (``swap_legality``: a real
+            # card, not banned, inside the colour identity) may ask
+            # Scryfall about an add with no local snapshot; the line
+            # writer below resolves the same names over the network.
+            network=True,
         )
     user_guards.record_refusals(proposal, guarded.refusals)
     user_guards.record_not_checked(proposal, guarded.not_checked)
@@ -1323,7 +1384,7 @@ def apply_proposal_to_deck(
         for c in cuts_to_apply
     ]
 
-    text = src_path.read_text(encoding="utf-8")
+    text = src_path.read_text(encoding="utf-8-sig")
     # drop_report collects the per-reason swap drops the helper's
     # decklist validation produced (unmatched cuts, singleton-violating
     # adds, commander adds, balance surplus) so each dropped swap can
@@ -1445,6 +1506,17 @@ def apply_proposal_to_deck(
             f"{len(applied_adds)}; cuts applied: {len(applied_cuts)}; "
             f"basics padded: {padded_count}."
         )
+
+    # Nothing applied, nothing written (2026-12-31, review F15). When
+    # every pair was refused or dropped and no basic was padded in, the
+    # "new version" was a copy of the source under the next version name:
+    # a v2 identical to v1, a 'pending' log row for a change never made,
+    # and a batch that then counted the deck as done. The SOURCE path is
+    # returned and ``proposal.nothing_written`` says why. A probe is
+    # still written: its caller reads the file back and discards it.
+    proposal.nothing_written = not (applied_adds or applied_cuts or padded_count)
+    if proposal.nothing_written and not is_probe:
+        return src_path
 
     if dry_run:
         return out_path

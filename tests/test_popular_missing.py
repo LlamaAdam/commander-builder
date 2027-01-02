@@ -160,7 +160,7 @@ def test_report_text_names_the_popular_cards(krenko):
                                    recommended_adds=["Goblin Warchief"])
     lines = format_popular_missing(entries)
     assert lines[0].startswith("Popular cards missing (9)")
-    assert any("Goblin Warchief" in ln and "88% of decks" in ln
+    assert any("Goblin Warchief" in ln and "87% of decks" in ln
                and "not in the adds" not in ln for ln in lines)
     assert any("Sol Ring" in ln and "not in the adds above" in ln
                for ln in lines)

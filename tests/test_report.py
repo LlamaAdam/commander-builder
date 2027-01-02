@@ -185,9 +185,34 @@ def test_render_deck_history_shows_win_rate_trajectory(tmp_path):
     _seed_iteration(db, win_rate_old=0.6, win_rate_new=0.7)
 
     md = render_deck_history("abc-123", db_path=db)
-    # Should show the journey from first measured (50%) to last (70%).
-    assert "50% -> 70%" in md
-    assert "+20%" in md
+    # Each iteration's share against ITS OWN predecessor is listed. The
+    # figures have different opponents, so no first-to-last delta.
+    line = _share_line(md)
+    assert "iteration 1/3 50%, iteration 2/3 60%, iteration 3/3 70%" in line
+    assert "50% -> 70%" not in md
+    assert "+20%" not in md
+    assert "Win-rate trajectory" not in md
+
+
+def _share_line(md: str) -> str:
+    return next(l for l in md.splitlines()
+                if l.startswith("**New share vs previous version**"))
+
+
+def test_two_improving_iterations_do_not_read_as_a_decline(tmp_path):
+    """DM-19: v2 beats v1 62-38 and v3 beats v2 55-45. Both improved;
+    the old line printed "62% -> 55% (-7% ...)"."""
+    db = tmp_path / "kl.sqlite"
+    _seed_iteration(db, win_rate_old=0.38, win_rate_new=0.62)
+    _seed_iteration(db, win_rate_old=0.45, win_rate_new=0.55)
+
+    md = render_deck_history("abc-123", db_path=db)
+    line = _share_line(md)
+    assert "iteration 1/2 62%, iteration 2/2 55%" in line
+    assert "-7%" not in md and "->" not in line
+    assert "not subtracted" in line
+    assert "2 measured iterations in era" in line
+    line.encode("ascii")
 
 
 def test_render_deck_history_handles_no_measured_win_rates(tmp_path):
@@ -220,9 +245,11 @@ def test_trajectory_baselines_on_the_first_era_3_plus_row(tmp_path):
                     measurement_era=4)
 
     md = render_deck_history("abc-123", db_path=db)
-    assert "50% -> 70%" in md          # baselined on the era-3 row
-    assert "20% -> 70%" not in md      # NOT on the era-1 artifact
-    assert "+20%" in md
+    line = _share_line(md)
+    # the era-3+ rows are listed (numbered by their place in the history)
+    assert "iteration 2/3 50%, iteration 3/3 70%" in line
+    assert "iteration 1/3" not in line  # NOT the era-1 artifact
+    assert "20%" not in line
     assert "2 measured iterations in era 3+" in md
     assert "1 earlier measured iteration excluded" in md
 
@@ -254,7 +281,7 @@ def test_trajectory_ignores_rows_with_an_unknown_era(tmp_path):
                     measurement_era=4)
 
     md = render_deck_history("abc-123", db_path=db)
-    assert "50% -> 80%" in md
+    assert "iteration 2/3 50%, iteration 3/3 80%" in _share_line(md)
     assert "1 earlier measured iteration excluded" in md
 
 
@@ -269,6 +296,9 @@ def test_history_names_the_eras_its_verdict_tally_pooled(tmp_path):
     assert "**Verdict tally**: kept: 2" in md
     assert "**Measurement eras**:" in md
     assert "era 3: 1" in md and "era 4: 1" in md
+    # Owner decision 2027-01-01: era 6 is the comparable era.
+    assert "era 6 = significance-tested" in md
+    assert "wins mapped by seat position" in md
 
 
 def test_history_omits_the_era_line_when_every_row_is_current(tmp_path):

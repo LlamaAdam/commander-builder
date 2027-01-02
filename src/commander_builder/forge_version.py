@@ -64,12 +64,30 @@ def detect_forge_version(forge_dir: Optional[Path] = None) -> ForgeVersionInfo:
     # monkeypatch.setattr("commander_builder.forge_runner._utcnow", ...)
     # keep working after the 2026-06-12 module split. VENDOR_FORGE is
     # resolved here (not as a default arg) for the same reason.
-    from .forge_runner import VENDOR_FORGE, _utcnow
-
-    if forge_dir is None:
-        forge_dir = VENDOR_FORGE
+    from .forge_runner import FORGE_JAR_ENV, VENDOR_FORGE, _utcnow
 
     info = ForgeVersionInfo()
+    override_jar: Optional[Path] = None
+    if forge_dir is None:
+        # The install the sims really use (2026-12-30): with
+        # COMMANDER_BUILDER_FORGE_JAR set, ForgeRunner.locate() runs THAT
+        # jar from its own folder, so reporting vendor/forge here named a
+        # version no game was played on. A set-but-missing path reports
+        # "not found" (locate() raises for it) instead of falling back.
+        import os
+
+        override = os.environ.get(FORGE_JAR_ENV, "").strip()
+        if override:
+            try:
+                override_jar = Path(override).expanduser().resolve()
+            except OSError:
+                return info
+            if not override_jar.is_file():
+                return info
+            forge_dir = override_jar.parent
+        else:
+            forge_dir = VENDOR_FORGE
+
     if not forge_dir.exists() or not forge_dir.is_dir():
         return info
 
@@ -90,11 +108,11 @@ def detect_forge_version(forge_dir: Optional[Path] = None) -> ForgeVersionInfo:
             continue
         is_fat = "jar-with-dependencies" in jar_path.name
         candidates.append((version_tuple, is_fat, jar_path))
-    if not candidates:
+    if not candidates and override_jar is None:
         return info
     # Highest version first; within a version, fat jar first.
     candidates.sort(key=lambda c: (c[0], c[1]), reverse=True)
-    _, _, jar = candidates[0]
+    jar = override_jar if override_jar is not None else candidates[0][2]
     info.jar_path = jar
     m = _FORGE_JAR_VERSION_RE.search(jar.name)
     if m:

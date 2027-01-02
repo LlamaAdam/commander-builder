@@ -137,6 +137,33 @@ def _check_package() -> CheckResult:
 
 
 def _check_forge() -> CheckResult:
+    # The jar the sims really use (2026-12-30): ForgeRunner.locate()
+    # honours COMMANDER_BUILDER_FORGE_JAR and, in vendor/forge, picks the
+    # highest version (fat jar first). This check used to look only at
+    # vendor/forge and name its first jar in directory order.
+    import os
+
+    from . import forge_runner as _fr
+    from .knowledge_stamps import jar_is_patched
+
+    override = os.environ.get(_fr.FORGE_JAR_ENV, "").strip()
+    if override:
+        jar = Path(override).expanduser()
+        if not jar.is_file():
+            return CheckResult(
+                "forge", RED,
+                f"{_fr.FORGE_JAR_ENV} points at a file that does not exist - "
+                f"every sim will fail.",
+                f"value: {override}",
+            )
+        patched = jar_is_patched(jar)
+        kind = ("patched build" if patched else
+                "stock build" if patched is False else "not readable as a jar")
+        return CheckResult(
+            "forge", GREEN if patched is not None else RED,
+            f"Forge jar from {_fr.FORGE_JAR_ENV}: {jar.name} ({kind})",
+            f"path: {jar}; size: {jar.stat().st_size // 1024 // 1024} MB",
+        )
     if not VENDOR_FORGE.exists():
         return CheckResult(
             "forge", YELLOW,
@@ -150,10 +177,18 @@ def _check_forge() -> CheckResult:
             "vendor/forge exists but no forge-gui-desktop-*.jar found.",
             f"checked: {VENDOR_FORGE}",
         )
+    from .forge_version import detect_forge_version
+
+    jar = detect_forge_version(VENDOR_FORGE).jar_path or sorted(jars)[-1]
+    patched = jar_is_patched(jar)
+    kind = (" (patched build)" if patched else
+            " (stock build)" if patched is False else "")
+    extra = (f"; {len(jars)} jars in the folder, the sims use this one"
+             if len(jars) > 1 else "")
     return CheckResult(
         "forge", GREEN,
-        f"Forge jar present: {jars[0].name}",
-        f"size: {jars[0].stat().st_size // 1024 // 1024} MB",
+        f"Forge jar present: {jar.name}{kind}",
+        f"size: {jar.stat().st_size // 1024 // 1024} MB{extra}",
     )
 
 
@@ -241,9 +276,11 @@ def _check_oracle_snapshots() -> CheckResult:
     ``scryfall_client.lookup_card`` serves snapshots from disk forever
     (no TTL), so ``deck_legality``'s ban sweep is only as current as
     the store's last refresh — and WotC now runs seven B&R windows a
-    year. Age is measured off the NEWEST snapshot mtime (the last
-    refresh activity, matching ``oracle_store.snapshot_age_days``'s
-    mtime convention); older than
+    year. Age is read from the last-full-refresh marker the refresh
+    commands write (``oracle_store.refresh_marker_path``). A store that
+    has no marker yet falls back to the NEWEST snapshot mtime; that
+    fallback is reset by any single newly cached card, which is why the
+    marker wins when it exists. Older than
     ``deck_legality.STALE_SNAPSHOT_DAYS`` goes YELLOW with the fix
     command. Cheap: one directory scan of stat calls, no JSON parsing,
     no network.
@@ -289,13 +326,20 @@ def _check_oracle_snapshots() -> CheckResult:
             f"path: {snap_dir}",
         )
     age_days = (time.time() - newest) / 86400.0
+    try:
+        from .oracle_store import read_refresh_marker_age_days
+        marker_age = read_refresh_marker_age_days()
+    except Exception:  # noqa: BLE001 - the mtime fallback still answers
+        marker_age = None
+    if marker_age is not None:
+        age_days = marker_age
     if age_days >= STALE_SNAPSHOT_DAYS:
         return CheckResult(
             "oracle_snapshots", YELLOW,
             f"Oracle snapshots last refreshed {age_days:.0f} days ago "
             f"(threshold {STALE_SNAPSHOT_DAYS:g}) - bans from newer B&R "
             f"windows may be invisible. Run `commander-oracle-refresh "
-            f"--from-bulk`.",
+            f"--from-bulk --everything`.",
             f"{count} snapshots at {snap_dir}",
         )
     return CheckResult(
@@ -415,7 +459,11 @@ def run_doctor(skip_ollama: bool = False) -> DoctorReport:
     report.checks.append(_check_java())
     report.checks.append(_check_decks_dir())
     report.checks.append(_check_knowledge_log())
-    report.checks.append(_check_cache_dir("scryfall_cache", SCRYFALL_CACHE))
+    # The store in use (MTG_CARDS_DIR / the shared cards folder), read
+    # at call time; SCRYFALL_CACHE is only the fallback location.
+    from . import scryfall_client
+    report.checks.append(
+        _check_cache_dir("scryfall_cache", scryfall_client.CACHE_DIR))
     report.checks.append(_check_oracle_snapshots())
     report.checks.append(_check_cache_dir("edhrec_cache", EDHREC_CACHE))
     report.checks.append(_check_anthropic_key())

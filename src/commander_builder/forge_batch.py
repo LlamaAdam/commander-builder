@@ -65,6 +65,51 @@ _AB_STATUS_LOOP_UNATTRIBUTED = "loop_unattributed"
 # a game Forge would have finished is credited by the salvage policy.
 _AB_TIMEOUT_PER_GAME_SEC = 360
 
+
+def _per_game_timeout(timeout_per_game: Optional[int]) -> int:
+    """The wall limit for one game's Forge call: the caller's, else the
+    default raised to sit above the CONFIGURED Forge clock
+    (``COMMANDER_BUILDER_FORGE_CLOCK``). With the clock at 600 s the fixed
+    360 s used to kill every game Forge would have finished after 360 s.
+    Raises ValueError for a malformed clock setting."""
+    if timeout_per_game:
+        return timeout_per_game
+    from .forge_runner import forge_game_clock_sec
+
+    return max(_AB_TIMEOUT_PER_GAME_SEC, forge_game_clock_sec() + 60)
+
+
+def _deck_dir_kwargs(runner, deck_dir: Path, game_format: str) -> dict:
+    """``deck_dir=`` for ``runner.run`` when the decks are not in the
+    runner's own Forge folder (see ``forge_runner.deck_dir_kwargs``)."""
+    from .forge_runner import deck_dir_kwargs
+
+    return deck_dir_kwargs(runner, deck_dir, game_format)
+
+
+def _no_game_reason(sim) -> str:
+    from .forge_runner import no_game_error
+
+    return (no_game_error(getattr(sim, "stdout", "") or "",
+                          getattr(sim, "stderr", "") or "")
+            or "Forge played no game")
+
+
+def _not_comparable_error(unsupported: list) -> Optional[str]:
+    """The error of a run whose deck under test was played WITHOUT a card
+    Forge refused to load, else None. Such a run measured another list
+    than the one on disk, so it is not a result (same rule as the
+    pre-run name check, ``forge_names.check_sim_decks``)."""
+    rows = [r for r in unsupported or [] if r.get("compared")]
+    if not rows:
+        return None
+    cards = "; ".join(f"{r['card']} ({', '.join(r.get('decks') or [])})"
+                      for r in rows)
+    return (f"not comparable: Forge refused {len(rows)} card(s) of a deck "
+            f"under test and played without them: {cards}. Remove or fix "
+            f"the card(s) (a 'Front // Back' name: "
+            f"commander-repair-forge-names --apply) and run again.")
+
 # A timed-out game no longer ends its batch (2026-12-28): every game starts
 # its own JVM, so the games after a hung one are unaffected by it. The
 # timeout is recorded and the batch goes on; this many timeouts IN A ROW
@@ -177,6 +222,18 @@ class ABResult:
     # names], "compared": True when deck A or deck B lists it}. A result
     # with a compared entry is suspect.
     unsupported_cards: list[dict] = field(default_factory=list)
+    # 2026-12-30, ADDITIVE. Games that gave no result and no credit:
+    #   crashed_games  ended by Forge after an exception inside the game
+    #                  (log_parser: two or more "has won" outcome lines
+    #                  and no clock-stop line); the winner Forge named is
+    #                  not counted
+    #   true_draws     Forge's own "ended in a Draw!" games
+    # Both are inside ``games`` and in neither wins_a nor wins_b.
+    # ``stopped_by_request`` is True when a ``should_stop`` hook ended the
+    # batch between games (a short row; ``games_requested`` says so).
+    crashed_games: int = 0
+    true_draws: int = 0
+    stopped_by_request: bool = False
 
     def to_dict(self) -> dict:
         from .sim_outcomes import outcome_breakdown
@@ -244,7 +301,7 @@ def _parallel_ab_profiles(
         return None
     try:
         every = _discover_profiles(skip_locked=False)
-        if Path(located.forge_dir) not in every:
+        if not _in_profiles(located.forge_dir, every):
             return None
         free = [p for p in every if not is_profile_locked(p)]
     except OSError:
@@ -266,6 +323,7 @@ def run_ab_simulation(
     game_format: str = "commander",
     timeout_per_game: Optional[int] = None,
     parallel: Optional[bool] = None,
+    should_stop: "Optional[Callable[[], bool]]" = None,
 ) -> ABResult:
     """Run a head-to-head between two decks; see ``_run_ab_serial`` for how
     each game is played and scored.
@@ -280,6 +338,16 @@ def run_ab_simulation(
 
     Never raises: every failure lands in the returned ABResult.
 
+    ``should_stop`` is asked before every game after the first; when it
+    returns True the batch ends there with the games played so far (a
+    short ``done`` row, ``stopped_by_request`` True).
+
+    The deck files are read from ``deck_a_path``'s folder (fillers too):
+    Forge is pointed there when it is not the profile's own deck folder.
+
+    A run in which Forge refused to load a card of deck A or B (an
+    "unsupported card" line) comes back ``failed``: it is not comparable.
+
     A compared deck holding a card line Forge would drop (a double-faced
     card written "Front // Back") fails here, before any game, with the
     repair command in ``error`` (2026-12-28, ``forge_names``).
@@ -290,7 +358,7 @@ def run_ab_simulation(
     result = _run_ab_checked(
         deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
         game_format=game_format, timeout_per_game=timeout_per_game,
-        parallel=parallel,
+        parallel=parallel, should_stop=should_stop,
     )
     from .forge_names import unsupported_lines
     for line in unsupported_lines(result.unsupported_cards):
@@ -331,8 +399,11 @@ def _run_ab_checked(
     game_format: str,
     timeout_per_game: Optional[int],
     parallel: Optional[bool],
+    should_stop: "Optional[Callable[[], bool]]" = None,
 ) -> ABResult:
     """``run_ab_simulation`` after its name check."""
+    stop_kw = {"should_stop": should_stop} if should_stop is not None else {}
+    locks: "list[ProfileLock]" = []
     if runner is None:
         plan = _parallel_ab_profiles(games, fillers, game_format, parallel)
         if plan is not None:
@@ -342,17 +413,49 @@ def _run_ab_checked(
                     deck_a_path, deck_b_path, games,
                     fillers=fillers, game_format=game_format,
                     timeout_per_game=timeout_per_game, profiles=profiles,
-                    max_workers=workers, _sim_fn=_run_ab_serial,
+                    max_workers=workers, _sim_fn=_run_ab_serial, **stop_kw,
                 )
             except Exception as exc:  # noqa: BLE001 - never raise from background
                 failed = ABResult(deck_a=deck_a_path.name, deck_b=deck_b_path.name,
                                   status=_AB_STATUS_FAILED, games_requested=games)
                 failed.error = f"{type(exc).__name__}: {exc}"
                 return failed
-    return _run_ab_serial(
-        deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
-        game_format=game_format, timeout_per_game=timeout_per_game,
-    )
+        # Not one of the vendor/forge* profiles (a jar override outside
+        # vendor): the games run in the located runner's own folder. Lock
+        # THAT folder, as compare() and run_match do, so a second run
+        # cannot start a JVM in it (2026-12-30; it used to run unlocked).
+        if not (game_format == "commander"
+                and (fillers is None or len(fillers) < 2)) and games >= 1:
+            try:
+                runner, locks = _locate_and_lock()
+            except ProfileLockError as exc:
+                failed = ABResult(deck_a=deck_a_path.name, deck_b=deck_b_path.name,
+                                  status=_AB_STATUS_FAILED, games_requested=games)
+                failed.error = str(exc)
+                return failed
+    try:
+        return _run_ab_serial(
+            deck_a_path, deck_b_path, games, runner=runner, fillers=fillers,
+            game_format=game_format, timeout_per_game=timeout_per_game,
+            **stop_kw,
+        )
+    finally:
+        release_profile_pool(locks)
+
+
+def _locate_and_lock() -> "tuple[Optional[ForgeRunner], list[ProfileLock]]":
+    """The located runner with its folder locked: ``(runner, locks)``.
+    ``(None, [])`` when Forge cannot be located (the caller's serial path
+    reports that). Raises ``ProfileLockError`` when another run holds the
+    folder. A stand-in with no ``forge_dir`` gets no lock."""
+    from . import forge_runner as _fr
+
+    try:
+        located = _fr.ForgeRunner.locate()
+    except Exception:  # noqa: BLE001 - reported by the serial path
+        return None, []
+    usable, locks = _lock_runner_pool([located])
+    return usable[0], locks
 
 
 def _run_ab_serial(
@@ -364,6 +467,7 @@ def _run_ab_serial(
     fillers: Optional[list[str]] = None,
     game_format: str = "commander",
     timeout_per_game: Optional[int] = None,
+    should_stop: "Optional[Callable[[], bool]]" = None,
 ) -> ABResult:
     """Run a 5-game (configurable) head-to-head between two decks.
 
@@ -411,6 +515,14 @@ def _run_ab_serial(
             result.error = f"Forge not available: {exc}"
             return result
 
+    if deck_a_path.name == deck_b_path.name:
+        # Seats are found by file name: two decks with one name would
+        # both be seat A and every win would go to deck A.
+        result.status = _AB_STATUS_FAILED
+        result.error = (f"deck A and deck B have the same file name "
+                        f"({deck_a_path.name}); an A/B needs two files")
+        return result
+
     if game_format == "commander":
         if fillers is None or len(fillers) < 2:
             result.status = _AB_STATUS_SKIPPED
@@ -427,12 +539,25 @@ def _run_ab_serial(
     a_turns: list[int] = []
     b_turns: list[int] = []
     started = time.monotonic()
-    result.status = _AB_STATUS_RUNNING
     result.games_requested = games
+    try:
+        per_game_timeout = _per_game_timeout(timeout_per_game)
+    except ValueError as exc:
+        result.status = _AB_STATUS_FAILED
+        result.error = str(exc)
+        return result
+    deck_dir = Path(deck_a_path).parent
+    dir_kw = _deck_dir_kwargs(runner, deck_dir, game_format)
+    result.status = _AB_STATUS_RUNNING
     timeout_notes: list[str] = []
     consecutive_timeouts = 0
 
     for i in range(games):
+        if should_stop is not None and i > 0 and _asked_to_stop(should_stop):
+            result.stopped_by_request = True
+            timeout_notes.append(
+                f"stopped on request after {result.games} of {games} games")
+            break
         # Alternate seat order — even iters: A first; odd iters: B first.
         # The filler pair stays in seats 3+4 in both cases; only the
         # head-to-head pair flips.
@@ -454,11 +579,12 @@ def _run_ab_serial(
                 deck_filenames=order,
                 num_games=1,
                 game_format=game_format,
-                timeout_sec=timeout_per_game or _AB_TIMEOUT_PER_GAME_SEC,
+                timeout_sec=per_game_timeout,
                 # Streaming capture: the timeout salvage below reads
                 # sim.stdout for the last Turn line, which the blocking
                 # path loses when the timed-out process is killed.
                 keep_partial_output=True,
+                **dir_kw,
             )
         except Exception as exc:  # noqa: BLE001 — never raise from background
             result.status = _AB_STATUS_FAILED
@@ -526,10 +652,16 @@ def _run_ab_serial(
 
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
+        if not parsed.games_completed:
+            # Forge ended by itself and played nothing (a deck it could
+            # not load): a failure, never "done, 0-0".
+            result.status = _AB_STATUS_FAILED
+            result.error = _no_game_reason(sim)
+            result.duration_sec = (time.monotonic() - started)
+            return result
         if parsed.unsupported_cards:
             # Forge loaded a deck WITHOUT these cards: keep which and whose.
             from . import forge_names as _fn
-            deck_dir = Path(deck_a_path).parent
             result.unsupported_cards = _fn.merge_unsupported(
                 result.unsupported_cards,
                 _fn.unsupported_report(
@@ -539,6 +671,15 @@ def _run_ab_serial(
                     compared=[Path(deck_a_path).name, Path(deck_b_path).name],
                 ),
             )
+            not_comparable = _not_comparable_error(result.unsupported_cards)
+            if not_comparable:
+                # Deck A or B was played without one of its cards: the
+                # games measured another list. Stop; nothing is scored.
+                result.status = _AB_STATUS_FAILED
+                result.error = not_comparable
+                result.games = i + 1
+                result.duration_sec = (time.monotonic() - started)
+                return result
 
         # What the NEW list drew / cast / activated this game, by SEAT for
         # the same reason as the wins (sim_card_use; never raises, None
@@ -552,6 +693,11 @@ def _run_ab_serial(
         # game_analyzer reports it as a draw, so the only way it can still
         # reach wins_a/wins_b is the life-leader policy below.
         result.clock_draws += parsed.clock_draws
+        # A game that crashed inside Forge, and a true draw: no result,
+        # no credit (log_parser / game_analyzer leave both without a
+        # winner, so nothing below counts them).
+        result.crashed_games += parsed.crashed_games
+        result.true_draws += parsed.true_draws
 
         # Attribute wins by SEAT (see seat_a/seat_b above). log_parser's
         # deck_results carry the decisive per-seat wins.
@@ -683,6 +829,24 @@ class GauntletResult:
     # rows) turns this into an ``added_card_use`` block. None when no game
     # left a log.
     card_use: Optional[dict] = None
+    # 2026-12-30, ADDITIVE (same meaning as on ABResult).
+    #   unsupported_cards  cards Forge refused to load, one dict per card
+    #                      ({"card", "decks", "compared": True when the
+    #                      TEST deck lists it}); a run with a compared
+    #                      entry is ``failed`` (not comparable)
+    #   crashed_games / true_draws  games with no result (inside ``draws``)
+    #   stopped_by_request  a ``should_stop`` hook ended the batch
+    unsupported_cards: list[dict] = field(default_factory=list)
+    crashed_games: int = 0
+    true_draws: int = 0
+    stopped_by_request: bool = False
+
+
+def _asked_to_stop(should_stop) -> bool:
+    try:
+        return bool(should_stop())
+    except Exception:  # noqa: BLE001 - a broken hook must not end a batch
+        return False
 
 
 def run_gauntlet_simulation(
@@ -693,8 +857,43 @@ def run_gauntlet_simulation(
     game_format: str = "commander",
     runner: "Optional[ForgeRunner]" = None,
     timeout_per_game: "Optional[int]" = None,
+    should_stop: "Optional[Callable[[], bool]]" = None,
 ) -> GauntletResult:
     """Run ``games`` 4-player pods of ``test_deck`` vs a fixed gauntlet.
+
+    With no ``runner`` the located runner's folder is locked for the run
+    (released on every exit); when another run holds it the result is
+    ``failed`` with the "all locked" message. ``should_stop`` is asked
+    before every game after the first (see ``run_ab_simulation``).
+    """
+    locks: "list[ProfileLock]" = []
+    if runner is None:
+        try:
+            runner, locks = _locate_and_lock()
+        except ProfileLockError as exc:
+            return GauntletResult(
+                test_deck=test_deck_path.name, gauntlet=list(gauntlet_filenames),
+                status=_AB_STATUS_FAILED, error=str(exc), games_requested=games)
+    try:
+        return _run_gauntlet(
+            test_deck_path, gauntlet_filenames, games, game_format=game_format,
+            runner=runner, timeout_per_game=timeout_per_game,
+            should_stop=should_stop)
+    finally:
+        release_profile_pool(locks)
+
+
+def _run_gauntlet(
+    test_deck_path: Path,
+    gauntlet_filenames: "list[str]",
+    games: int = 40,
+    *,
+    game_format: str = "commander",
+    runner: "Optional[ForgeRunner]" = None,
+    timeout_per_game: "Optional[int]" = None,
+    should_stop: "Optional[Callable[[], bool]]" = None,
+) -> GauntletResult:
+    """``run_gauntlet_simulation`` once the runner's folder is locked.
 
     ``gauntlet_filenames`` are three deck *filenames* already present in the
     Forge userdata commander/ dir. The test deck is rotated through all four
@@ -754,12 +953,25 @@ def run_gauntlet_simulation(
 
     win_turns: list[int] = []
     started = time.monotonic()
-    result.status = _AB_STATUS_RUNNING
     result.games_requested = games
+    try:
+        per_game_timeout = _per_game_timeout(timeout_per_game)
+    except ValueError as exc:
+        result.status = _AB_STATUS_FAILED
+        result.error = str(exc)
+        return result
+    deck_dir = Path(test_deck_path).parent
+    dir_kw = _deck_dir_kwargs(runner, deck_dir, game_format)
+    result.status = _AB_STATUS_RUNNING
     timeout_notes: list[str] = []
     consecutive_timeouts = 0
 
     for i in range(games):
+        if should_stop is not None and i > 0 and _asked_to_stop(should_stop):
+            result.stopped_by_request = True
+            timeout_notes.append(
+                f"stopped on request after {i} of {games} games")
+            break
         # Rotate the test deck through all four seats over every 4 games.
         seat_idx = i % 4
         order = list(gauntlet_filenames)
@@ -772,10 +984,11 @@ def run_gauntlet_simulation(
                 deck_filenames=order,
                 num_games=1,
                 game_format=game_format,
-                timeout_sec=timeout_per_game or _AB_TIMEOUT_PER_GAME_SEC,
+                timeout_sec=per_game_timeout,
                 # Streaming capture — same reason as run_ab_simulation: the
                 # salvage path needs the pre-kill stdout for seat attribution.
                 keep_partial_output=True,
+                **dir_kw,
             )
         except Exception as exc:  # noqa: BLE001 — never raise from a worker
             result.status = _AB_STATUS_FAILED
@@ -835,6 +1048,32 @@ def run_gauntlet_simulation(
 
         parsed = _parse_sim(sim.stdout)
         match = _analyze_match(sim.stdout)
+        if not parsed.games_completed:
+            # Forge ended by itself and played nothing (a deck it could
+            # not load): a failure, never a draw.
+            result.status = _AB_STATUS_FAILED
+            result.error = _no_game_reason(sim)
+            result.duration_sec = (time.monotonic() - started)
+            return result
+        if parsed.unsupported_cards:
+            result.unsupported_cards = _fn.merge_unsupported(
+                result.unsupported_cards,
+                _fn.unsupported_report(
+                    parsed.unsupported_cards,
+                    [test_deck_path,
+                     *[deck_dir / name for name in gauntlet_filenames]],
+                    compared=[Path(test_deck_path).name],
+                ),
+            )
+            not_comparable = _not_comparable_error(result.unsupported_cards)
+            if not_comparable:
+                result.status = _AB_STATUS_FAILED
+                result.error = not_comparable
+                result.duration_sec = (time.monotonic() - started)
+                print(f"ERROR: {not_comparable}", flush=True)
+                return result
+        result.crashed_games += parsed.crashed_games
+        result.true_draws += parsed.true_draws
         # Which cards the test deck cast in this game, by seat (never
         # raises; None when the output holds no game log). A timed-out
         # game returned above and adds nothing, as in run_ab_simulation.
@@ -1236,7 +1475,7 @@ def _reclaim_stale_lock(
         return False
 
     age = _lock_age_sec(tmp)
-    if age is None or age > stale_after:
+    if age is None or age > stale_after or _lock_owner_is_dead(tmp):
         # Genuinely abandoned (or it vanished under us) — drop the corpse.
         try:
             os.unlink(tmp)
@@ -1276,6 +1515,166 @@ def _restore_lock(tmp: Path, lock_path: Path) -> None:
         pass
 
 
+# ---------------------------------------------------------------------------
+# Dead-owner rule (2026-12-30).
+#
+# The stale policy above is mtime only, so after a hard kill of the app
+# (its Forge children die with it through the job object) every lock it
+# held stayed "live" until the 6-hour window ran out. The payload already
+# records pid, host and acquisition time; they were diagnostics only. They
+# now decide ONE case: a lock written on THIS host whose process is
+# provably gone is stale at once. Everything else keeps the mtime rule:
+#
+# * no pid / host / time in the file (a lock written by an older version,
+#   a half-written file), another host, or liveness that cannot be
+#   determined -> mtime rule, as before;
+# * pid reuse: a live process with that pid only counts as the owner when
+#   it was started BEFORE the lock was acquired (the owner existed when it
+#   wrote the file). A process started after the acquisition time is a
+#   different program that got the number; the owner is gone. Without
+#   a readable start time a live pid is taken as the owner (the safe
+#   direction for a fence: busy);
+# * this process's own pid is always alive (another thread here holds it).
+# ---------------------------------------------------------------------------
+
+#: Slack, in seconds, when comparing a process's start time with the
+#: lock's acquisition time (clock granularity; the payload holds whole
+#: seconds).
+_PID_START_SLACK_SEC = 2.0
+
+
+def _process_start_time(pid: int) -> "tuple[Optional[bool], Optional[float]]":
+    """``(alive, start_epoch)`` for ``pid`` on this host. ``alive`` is None
+    when it cannot be determined; ``start_epoch`` is None when unknown."""
+    try:
+        import psutil  # soft dependency (soak_pool uses it)
+    except Exception:  # noqa: BLE001
+        psutil = None
+    if psutil is not None:
+        try:
+            proc = psutil.Process(pid)
+            return True, float(proc.create_time())
+        except psutil.NoSuchProcess:
+            return False, None
+        except Exception:  # noqa: BLE001 - access denied etc.: it exists
+            try:
+                return (True if psutil.pid_exists(pid) else False), None
+            except Exception:  # noqa: BLE001
+                return None, None
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL,
+                                             wintypes.DWORD)
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED
+            if not handle:
+                err = ctypes.get_last_error()
+                if err == 87:      # ERROR_INVALID_PARAMETER: no such pid
+                    return False, None
+                if err == 5:       # ERROR_ACCESS_DENIED: it exists
+                    return True, None
+                return None, None
+            try:
+                code = wintypes.DWORD()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    return None, None
+                if code.value != 259:  # STILL_ACTIVE
+                    return False, None
+                created, exited, kern, user = (
+                    wintypes.FILETIME(), wintypes.FILETIME(),
+                    wintypes.FILETIME(), wintypes.FILETIME())
+                start = None
+                if kernel32.GetProcessTimes(
+                        handle, ctypes.byref(created), ctypes.byref(exited),
+                        ctypes.byref(kern), ctypes.byref(user)):
+                    ticks = (created.dwHighDateTime << 32) | created.dwLowDateTime
+                    start = ticks / 1e7 - 11644473600.0
+                return True, start
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            return None, None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False, None
+    except PermissionError:
+        return True, None
+    except Exception:  # noqa: BLE001
+        return None, None
+    return True, _procfs_start_time(pid)
+
+
+def _procfs_start_time(pid: int) -> Optional[float]:
+    """Start time (epoch seconds) of ``pid`` from Linux ``/proc``, or None.
+
+    Field 22 of ``/proc/<pid>/stat`` is the start time in clock ticks
+    since boot; ``btime`` in ``/proc/stat`` is the boot time. The command
+    name (field 2) may hold spaces and parentheses, so the fields are
+    counted from the last ``)``."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8",
+                                                    errors="replace")
+        after_comm = stat.rsplit(")", 1)[1].split()
+        ticks = int(after_comm[19])
+        hz = os.sysconf("SC_CLK_TCK")
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                return int(line.split()[1]) + ticks / hz
+    except Exception:  # noqa: BLE001 - no procfs (macOS), race with exit
+        return None
+    return None
+
+
+def _parse_lock_payload(text: str) -> dict:
+    out: dict = {}
+    for line in (text or "").splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            out[key.strip()] = value.strip()
+    return out
+
+
+def _lock_owner_is_dead(lock_path: Path) -> bool:
+    """True only when the lockfile names a process of THIS host that is
+    provably gone (see the dead-owner rule above). Never raises; every
+    doubt answers False, which leaves the mtime rule in charge."""
+    try:
+        fields = _parse_lock_payload(lock_path.read_text(encoding="utf-8"))
+        pid = int(fields["pid"])
+        host = fields["host"]
+        acquired = float(fields["acquired_epoch"])
+    except (OSError, KeyError, ValueError):
+        return False
+    if host != socket.gethostname() or pid <= 0:
+        return False
+    if pid == os.getpid():
+        return False
+    alive, started = _process_start_time(pid)
+    if alive is False:
+        return True
+    if alive is None or started is None:
+        return False
+    # A live process that started after the lock was taken is not the one
+    # that took it: the number was reused.
+    return started > acquired + _PID_START_SLACK_SEC
+
+
+def _lock_is_live(lock_path: Path, stale_after: float) -> "Optional[bool]":
+    """None when there is no lockfile; True when it is held by a live run;
+    False when it is stale (too old, or its owner is gone)."""
+    age = _lock_age_sec(lock_path)
+    if age is None:
+        return None
+    if age > stale_after:
+        return False
+    return not _lock_owner_is_dead(lock_path)
+
+
 def _lock_age_sec(lock_path: Path) -> "Optional[float]":
     """Seconds since ``lock_path`` was last written, or None if it's gone."""
     try:
@@ -1294,8 +1693,7 @@ def is_profile_locked(
     A cheap advisory peek for discovery/UI. It is NOT the fence — only
     :func:`_try_acquire_profile` is, since any check-then-act is racy.
     """
-    age = _lock_age_sec(_profile_lock_path(profile))
-    return age is not None and age <= stale_after
+    return _lock_is_live(_profile_lock_path(profile), stale_after) is True
 
 
 def _try_acquire_profile(
@@ -1325,9 +1723,10 @@ def _try_acquire_profile(
     if state:
         return _held_lock(profile, lock_path, payload)
 
-    # Busy. Stale?
+    # Busy. Stale? (Too old, or written by a process of this host that is
+    # gone: see the dead-owner rule.)
     age = _lock_age_sec(lock_path)
-    if age is not None and age <= stale_after:
+    if age is not None and _lock_is_live(lock_path, stale_after) is not False:
         return None
     # age is None -> the holder released it between our create and our stat;
     # fall through and let the O_EXCL retry decide (it is the real arbiter).
@@ -1370,7 +1769,8 @@ def _all_locked_message(
         f"{len(profiles)} Forge profile(s), all locked; another sim running? "
         f"{where}; delete if no sim is active. A running sim refreshes its "
         f"lock every {_PROFILE_LOCK_REFRESH_SEC // 60} min; locks untouched "
-        f"for {stale_after / 3600:.0f}h are reclaimed automatically."
+        f"for {stale_after / 3600:.0f}h, and locks whose process on this "
+        f"PC has ended, are reclaimed automatically."
     )
 
 
@@ -1578,6 +1978,21 @@ def _discover_profiles(max_n: int = 64, *, skip_locked: bool = True) -> "list[Pa
     return out
 
 
+def _in_profiles(forge_dir, profiles: "list[Path]") -> bool:
+    """Is ``forge_dir`` one of ``profiles``? Compared as resolved paths:
+    ``ForgeRunner.locate`` resolves an override jar's folder, so a
+    ``vendor`` reached through a junction or a relative path would
+    otherwise look like a folder outside the profiles."""
+    def _norm(p) -> str:
+        try:
+            return os.path.normcase(str(Path(p).resolve()))
+        except OSError:
+            return os.path.normcase(str(p))
+
+    target = _norm(forge_dir)
+    return any(_norm(p) == target for p in profiles)
+
+
 def _runner_for(profile: Path) -> "ForgeRunner":
     """ForgeRunner bound to ``profile``'s cwd (shares the located java + jar)."""
     # Lazy — forge_runner re-exports this module (see module docstring).
@@ -1646,7 +2061,7 @@ def checked_out_profile_runners(want: int, *, max_workers: Optional[int] = None)
         except Exception:  # noqa: BLE001 - _runner_for below reports it
             located = None
     if (isinstance(located, _fr.ForgeRunner)
-            and Path(located.forge_dir) not in profiles):
+            and not _in_profiles(located.forge_dir, profiles)):
         usable, own_locks = _lock_runner_pool([located])
         try:
             yield usable
@@ -1771,6 +2186,7 @@ def run_ab_parallel(
     max_workers: Optional[int] = None,
     profiles: "Optional[list[Path]]" = None,
     _sim_fn: "Callable[..., ABResult]" = run_ab_simulation,
+    should_stop: "Optional[Callable[[], bool]]" = None,
 ) -> ABResult:
     """Run a single ``games``-game A/B matchup in parallel across Forge profiles.
 
@@ -1867,6 +2283,8 @@ def run_ab_parallel(
         # waiting on its JVM, with the GIL released.
         chunk_results: "list[Optional[ABResult]]" = [None] * parts
 
+        stop_kw = {"should_stop": should_stop} if should_stop is not None else {}
+
         def _do(idx: int, size: int, runner: "ForgeRunner"):
             chunk_results[idx] = _sim_fn(
                 deck_a_path,
@@ -1876,6 +2294,7 @@ def run_ab_parallel(
                 fillers=fillers,
                 game_format=game_format,
                 timeout_per_game=timeout_per_game,
+                **stop_kw,
             )
 
         with ThreadPoolExecutor(max_workers=parts) as ex:
@@ -1913,6 +2332,11 @@ def run_ab_parallel(
         result.clock_draws += res.clock_draws
         result.clock_draw_wins_a += res.clock_draw_wins_a
         result.clock_draw_wins_b += res.clock_draw_wins_b
+        result.crashed_games += getattr(res, "crashed_games", 0) or 0
+        result.true_draws += getattr(res, "true_draws", 0) or 0
+        result.stopped_by_request = (
+            result.stopped_by_request
+            or bool(getattr(res, "stopped_by_request", False)))
         if getattr(res, "unsupported_cards", None):
             from .forge_names import merge_unsupported
             result.unsupported_cards = merge_unsupported(

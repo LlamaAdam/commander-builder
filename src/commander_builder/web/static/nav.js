@@ -121,8 +121,11 @@
       container.appendChild(navEl("p", { class: "muted" }, ["Enter a card name above."]));
       return;
     }
+    // "1 deck runs X" / "3 decks run X".
     const header = navEl("p", { style: "font-size:13px;font-weight:600;margin:0 0 6px;" },
-      [decks.length + " deck" + (decks.length !== 1 ? "s" : "") + " run " + card]);
+      [decks.length === 1
+        ? "1 deck runs " + card
+        : decks.length + " decks run " + card]);
     container.appendChild(header);
     if (!decks.length) {
       container.appendChild(navEl("p", { class: "muted" }, ["No decks run this card."]));
@@ -178,7 +181,7 @@
         results.innerHTML = '<p class="muted">Enter a card name to search.</p>';
         return;
       }
-      results.innerHTML = '<p class="muted" aria-live="polite">Loading…</p>';
+      results.innerHTML = '<p class="muted" aria-live="polite">Loading...</p>';
       try {
         const data = await navFetch("/api/library?card=" + encodeURIComponent(card));
         renderLibraryResults(results, data);
@@ -272,14 +275,27 @@
         const input = $id("combo-identity-input");
         const results = $id("rules-results");
         const identity = (input ? input.value : "").trim().toUpperCase();
-        results.innerHTML = '<p class="muted" aria-live="polite">Loading…</p>';
+        // Letters must be colors (WUBRG) or C for colorless. Anything
+        // else used to be dropped silently, which turned "C" (and any
+        // typo) into "no filter" and listed every combo.
+        const letters = identity.replace(/[^A-Z]/g, "");
+        if (/[^WUBRGC]/.test(letters)) {
+          results.innerHTML =
+            '<p class="muted" role="alert">Use the letters W, U, B, R, G '
+            + "(or C for colorless). Leave the box empty to list every combo.</p>";
+          return;
+        }
+        results.innerHTML = '<p class="muted" aria-live="polite">Loading...</p>';
         try {
           const url = "/api/rules/combo" + (identity ? "?identity=" + encodeURIComponent(identity) : "");
           const data = await navFetch(url);
           renderComboResults(results, data);
         } catch (err) {
-          results.innerHTML =
-            '<p class="muted" role="alert">Could not load combos. Please try again.</p>';
+          const bad = /-> 400$/.test(String(err && err.message));
+          results.innerHTML = bad
+            ? '<p class="muted" role="alert">That color identity was not understood. '
+              + "Use W, U, B, R, G, or C for colorless.</p>"
+            : '<p class="muted" role="alert">Could not load combos. Please try again.</p>';
         }
       });
     }
@@ -288,7 +304,7 @@
     if (gcBtn) {
       gcBtn.addEventListener("click", async () => {
         const results = $id("rules-results");
-        results.innerHTML = '<p class="muted" aria-live="polite">Loading…</p>';
+        results.innerHTML = '<p class="muted" aria-live="polite">Loading...</p>';
         try {
           const data = await navFetch("/api/rules/game_changers");
           renderGameChangers(results, data);

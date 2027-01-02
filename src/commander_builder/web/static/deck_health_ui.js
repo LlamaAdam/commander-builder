@@ -181,7 +181,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       const outlets = (r.outlets || []).length
         ? `\n   outlets: ${r.outlets.slice(0, 6).join(", ")}` : "";
       const note = r.note ? `\n   ${r.note}` : "";
-      return `${r.status === "present" ? "✓" : "~"} ${r.label}: ${pieces}`
+      return `${r.status === "present" ? "OK" : "~"} ${r.label}: ${pieces}`
         + outlets + note;
     });
     const wrCands = (wr.candidates || []).slice(0, 5).map((c) => `- ${c.text}`);
@@ -232,7 +232,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
   const under = rt.under_built || [];
   const roleLines = Object.entries(rt.roles || {})
     .map(([role, v]) => {
-      const flag = (v.deficit || 0) > 0 ? "  ⚠ -" + v.deficit : "  ✓";
+      const flag = (v.deficit || 0) > 0 ? "  ! -" + v.deficit : "  OK";
       return `${role}: ${v.count}/${v.target}${flag}`;
     });
   row.appendChild(renderHealthTile({
@@ -280,7 +280,7 @@ function renderDeckHealthTiles(health, grade, suggestion) {
       value: csPct(cs.p_keepable_7),
       sub: `mulligan ${csPct(cs.mulligan_rate)}`,
       tooltip: `Opening-hand consistency (seeded simulation, `
-        + `${cs.trials} trials, quoted on the play - the harsher read):\n`
+        + `${cs.trials} trials, everyone draws on turn 1, as in multiplayer):\n`
         + `Keepable 7 (2-5 lands): ${csPct(cs.p_keepable_7)}\n`
         + `Mulligan rate: ${csPct(cs.mulligan_rate)}\n`
         + `Avg lands in opening 7: ${(cs.avg_lands_in_7 || 0).toFixed(2)}\n`
@@ -482,7 +482,7 @@ function renderSaltWarningBanner(warning) {
     { style: "font-weight: 600; margin-bottom: 4px;" },
     `Salt warning: ${warning.count} `
     + (warning.count === 1 ? "card scores" : "cards score")
-    + ` ≥ ${warning.threshold} on EDHREC's salt list - `
+    + ` >= ${warning.threshold} on EDHREC's salt list - `
     + `consider cutting at B${warning.bracket}.`,
   );
   wrap.appendChild(headline);
@@ -535,7 +535,7 @@ function renderComboAssessment(assessment) {
     li.appendChild(el("span", { style: "font-weight: 500;" },
       (c.cards || []).join(" + ")));
     li.appendChild(document.createTextNode(
-      `  →  ${c.produces || "combo"} `));
+      `  ->  ${c.produces || "combo"} `));
     li.appendChild(el("span", {
       class: "pill",
       style: "padding: 1px 6px; border-radius: 4px; font-size: 11px; "

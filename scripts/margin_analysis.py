@@ -11,7 +11,12 @@ now has many high-confidence games vs its original, so we have a real, signed,
 continuous target (win-rate margin) AND -- crucially -- both winners and losers
 among the curated decks. This module:
 
-  1. Aggregates soak JSONL rows per deck pair (original `deck_a` vs `v2` `deck_b`).
+  1. Aggregates soak JSONL rows per deck pair, keyed on BOTH decks
+     (original `deck_a`, curated `deck_b`). Rows against a `[CONTROL]`
+     deck are left out, a row repeated across soak files counts once, and
+     when one original has several curated versions only the newest one
+     reaches the regression (versions of one deck are not independent
+     samples).
   2. Computes the **win-rate margin** = (wins_b - wins_a) / decisive_games,
      i.e. how much the curated version out- (or under-) performs the original.
   3. Extracts **pre-sim features of the ORIGINAL deck** via
@@ -41,7 +46,13 @@ candidate substrate:
     source describes bracket-5 humans and has never passed a gate.
   * all        -- every family, each reported with its own multiple-testing
     honesty line (features tested + expected false positives at p<.05),
-    because FP-002's history shows exactly how a lone |t|>=2 hit misleads.
+    because FP-002's history shows exactly how a lone hit misleads.
+
+Significance: a feature is flagged only when |t| reaches the two-sided 95%
+t critical value for its own df = n - 2 (12.706 at n=3, 2.776 at n=6,
+2.048 at n=30), not the large-sample shortcut |t| >= 2. A feature that is
+unavailable for a deck (card data down, no bracket tag) is None and is
+dropped for that feature only; it never enters a correlation as 0.0.
 
 Pure stdlib -- numpy / sklearn / scipy are NOT installed on the soak boxes.
 The unit of analysis is the *deck* (group-level), so n == unique decks, not
@@ -52,6 +63,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import importlib.util
 import json
 import math
 import os
@@ -68,7 +80,19 @@ from commander_builder.sim_outcomes import (  # noqa: E402
     sum_gauntlet_outcomes,
 )
 
-DEFAULT_INBOX = r"C:\Users\pilot\soak_inbox"
+# The t critical-value table lives in the sibling tier-3 script; load it
+# the way validate_card_score_perswap.py does instead of keeping a copy.
+_T3_SPEC = importlib.util.spec_from_file_location(
+    "validate_card_score",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                 "validate_card_score.py"))
+_t3 = importlib.util.module_from_spec(_T3_SPEC)
+_T3_SPEC.loader.exec_module(_t3)
+
+#: Where the soak rows live on this machine. No built-in default: the old
+#: one was one person's home directory, wrong everywhere else (2027-01-01).
+INBOX_ENV = "COMMANDER_BUILDER_SOAK_INBOX"
+DEFAULT_INBOX = os.environ.get(INBOX_ENV, "").strip()
 NEUTRAL_BAND = 0.05  # |margin| <= this -> "neutral"
 
 # Candidate feature substrates (FP-002 closure: reopening requires NEW
@@ -80,6 +104,15 @@ FEATURE_FAMILIES = ("deck_health", "clusters", "card_score", "tournament",
 # least this many member decks; thinner clusters lump into "other" (the
 # same small-N refusal corpus_themes.MIN_CLUSTER_FOR_NORMS encodes).
 CLUSTER_MIN_N = 5
+
+#: Filename prefix of the do-nothing control decks (make_control_decks.py,
+#: calibration_check.py). A row against one measures the harness, not a
+#: curated version, so it never joins a pair.
+CONTROL_PREFIX = "[CONTROL]"
+
+
+def is_control_deck(name: Optional[str]) -> bool:
+    return (name or "").lstrip().upper().startswith(CONTROL_PREFIX)
 
 
 # --------------------------------------------------------------------------- #
@@ -94,6 +127,7 @@ class Pair:
     wins_b: int = 0
     games: int = 0
     rows: int = 0
+    last_ts: str = ""           # newest row timestamp ("" = rows carry none)
 
     @property
     def decisive(self) -> int:
@@ -116,10 +150,47 @@ class Pair:
         return "neutral"
 
 
+def dedupe_rows(rows: list[dict]) -> tuple[list[dict], int]:
+    """(rows with exact repeats removed, how many were removed).
+
+    A soak file copied into the inbox ("x - Copy.jsonl", a merged file
+    next to its parts) repeats rows byte for byte, and counting them twice
+    doubles that pair's games. Two rows are the same row when every field
+    matches, timestamp and host included. A row with no ``ts`` is never
+    treated as a repeat: without a timestamp two equal results may be two
+    real sims."""
+    seen: set[str] = set()
+    unique: list[dict] = []
+    for r in rows:
+        if not r.get("ts"):
+            unique.append(r)
+            continue
+        key = json.dumps(r, sort_keys=True, default=str)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(r)
+    return unique, len(rows) - len(unique)
+
+
 def load_rows(inbox: str, pattern: str = "*throughput*.jsonl") -> list[dict]:
-    """Read every completed A/B row from the soak JSONL files in `inbox`."""
+    """Read every completed A/B row from the soak JSONL files in `inbox`.
+
+    Rows repeated across files count once (``dedupe_rows``); the number
+    dropped is warned on stderr."""
+    rows, dropped = dedupe_rows(read_rows(inbox, pattern))
+    if dropped:
+        print(f"WARNING: {dropped} duplicate soak row(s) ignored (the same "
+              f"row appears in more than one file, or twice in one file)",
+              file=sys.stderr)
+    return rows
+
+
+def read_rows(inbox: str, pattern: str = "*throughput*.jsonl") -> list[dict]:
+    """Every completed row of the soak JSONL files in `inbox`, repeats
+    included, files in name order."""
     rows: list[dict] = []
-    for path in glob.glob(os.path.join(inbox, pattern)):
+    for path in sorted(glob.glob(os.path.join(inbox, pattern))):
         try:
             with open(path, encoding="utf-8") as fh:
                 for line in fh:
@@ -158,8 +229,122 @@ def row_stamp_summary(rows: list[dict]) -> dict:
     return summarize(_shaped(r) for r in rows)
 
 
-def aggregate_pairs(rows: list[dict], min_games: int = 0) -> dict[str, Pair]:
-    """Group rows by original deck name, summing wins/games.
+def row_era(row: dict) -> Optional[int]:
+    """Measurement era of one soak row, from the moment its sim ran
+    (``ts``); ``None`` for a row with no usable timestamp. See
+    ``knowledge_log.MEASUREMENT_ERAS``."""
+    from commander_builder.knowledge_log import measurement_era_for
+
+    ts = row.get("ts")
+    return measurement_era_for(ts if isinstance(ts, str) else None)
+
+
+def is_comparable_era_row(row: dict) -> bool:
+    """True when the row was measured in the comparable era (era 6 since
+    2027-01-01: wins mapped by seat position, crashes and true draws
+    counted as draws)."""
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+
+    era = row_era(row)
+    return era is not None and era >= MIN_COMPARABLE_VERDICT_ERA
+
+
+def row_era_summary(rows: list[dict]) -> dict:
+    """Counts of soak rows by measurement era, with the sentence that
+    says when the pooled figures mix comparable rows with older ones
+    (2027-01-01). ``notes`` is empty when every row is on one side of
+    the line (all comparable, or none), so such a report is unchanged."""
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+
+    by_era: dict[str, int] = {}
+    comparable = 0
+    for r in rows:
+        era = row_era(r)
+        key = str(era) if era is not None else "undated"
+        by_era[key] = by_era.get(key, 0) + 1
+        if era is not None and era >= MIN_COMPARABLE_VERDICT_ERA:
+            comparable += 1
+    other = len(rows) - comparable
+    notes = []
+    if comparable and other:
+        notes.append(
+            f"the figures pool {comparable} row(s) of measurement era "
+            f"{MIN_COMPARABLE_VERDICT_ERA} with {other} older or undated "
+            f"row(s). What counts as a game result changed on 2027-01-01 "
+            f"(wins mapped by seat position, crashes and true draws "
+            f"counted as draws), so the two groups are not comparable; "
+            f"pass --comparable-era-only to leave the older rows out.")
+    return {
+        "comparable_era": MIN_COMPARABLE_VERDICT_ERA,
+        "by_era": dict(sorted(by_era.items())),
+        "comparable_rows": comparable,
+        "other_rows": other,
+        "notes": notes,
+    }
+
+
+def count_control_rows(rows: list[dict]) -> int:
+    """Rows that name a ``[CONTROL]`` deck on either side (left out of
+    every pair)."""
+    return sum(1 for r in rows if any(
+        is_control_deck(r.get(k))
+        for k in ("deck_a", "deck_b", "pair_base", "test_deck")))
+
+
+def _newer_ts(current: str, row: dict) -> str:
+    ts = str(row.get("ts") or "")
+    return ts if ts > current else current
+
+
+_VERSION_RE = re.compile(r"\bv(\d+)\b")
+
+
+def _version_number(name: str) -> int:
+    """The curated-version number in a deck filename ("X v3 [B4].dck" ->
+    3); 0 when the name carries none."""
+    found = _VERSION_RE.findall(name or "")
+    return int(found[-1]) if found else 0
+
+
+def newest_per_base(pairs: dict) -> tuple[dict, list[str]]:
+    """One pair per original deck: ``({base: pair}, superseded notes)``.
+
+    ``pairs`` is keyed ``(base, version)`` as ``aggregate_pairs`` /
+    ``aggregate_gauntlet`` return it. Several curated versions of one
+    original share its features and most of its cards, so they are not
+    independent samples; only the newest goes on. Newest = highest version
+    number in the filename, then the latest row timestamp, then the name
+    (so the choice is the same on every run)."""
+    by_base: dict[str, list[tuple[str, object]]] = {}
+    for key, pair in pairs.items():
+        base, version = key if isinstance(key, tuple) else (key, "")
+        by_base.setdefault(base, []).append((version, pair))
+
+    def recency(item):
+        version, pair = item
+        return (_version_number(version), getattr(pair, "last_ts", ""),
+                version)
+
+    chosen: dict = {}
+    superseded: list[str] = []
+    for base in sorted(by_base):
+        ranked = sorted(by_base[base], key=recency)
+        newest_version, chosen[base] = ranked[-1]
+        for version, pair in ranked[:-1]:
+            superseded.append(
+                f"{base} vs {version or '(unnamed version)'} (superseded: "
+                f"only the newest version, {newest_version}, is analysed)")
+    return chosen, superseded
+
+
+def aggregate_pairs(rows: list[dict],
+                    min_games: int = 0) -> dict[tuple[str, str], Pair]:
+    """Group rows by (original deck, curated deck), summing wins/games.
+
+    The key is BOTH deck names: keyed on the original alone, a row of the
+    original against any other deck (a second curated version, a control)
+    was summed into the first pair seen. Rows that name a ``[CONTROL]``
+    deck are left out.
 
     `min_games` filters to high-confidence rows (e.g. 40) BEFORE aggregation,
     so a pair's totals come only from trustworthy games.
@@ -168,21 +353,22 @@ def aggregate_pairs(rows: list[dict], min_games: int = 0) -> dict[str, Pair]:
     'played_only': a win credited for a timed-out or clock-stopped game is
     nobody's win), the same rule the gauntlet scorer applies. A row
     without the counters counts as stored."""
-    pairs: dict[str, Pair] = {}
+    pairs: dict[tuple[str, str], Pair] = {}
     for r in rows:
         if int(r.get("games", 0) or 0) < min_games:
             continue
         a, b = r.get("deck_a"), r.get("deck_b")
-        if not a or not b:
+        if not a or not b or is_control_deck(a) or is_control_deck(b):
             continue
-        p = pairs.get(a)
+        p = pairs.get((a, b))
         if p is None:
-            p = pairs[a] = Pair(deck_a=a, deck_b=b)
+            p = pairs[(a, b)] = Pair(deck_a=a, deck_b=b)
         wins_a, wins_b = scored_wins(r)
         p.wins_a += wins_a
         p.wins_b += wins_b
         p.games += int(r.get("games", 0) or 0)
         p.rows += 1
+        p.last_ts = _newer_ts(p.last_ts, r)
     return pairs
 
 
@@ -204,6 +390,8 @@ class GauntletPair:
     v2_l: int = 0
     v2_g: int = 0
     rows: int = 0                       # soak rows folded into this pair
+    v2_deck: str = ""                   # the curated deck file of this pair
+    last_ts: str = ""                   # newest v2 row timestamp
 
     @staticmethod
     def _wr(w: int, l: int) -> Optional[float]:
@@ -240,36 +428,64 @@ class GauntletPair:
         return "neutral"
 
 
-def aggregate_gauntlet(rows: list[dict], min_games: int = 0) -> dict[str, GauntletPair]:
-    """Group gauntlet rows by `pair_base`, summing each role's wins/losses."""
-    pairs: dict[str, GauntletPair] = {}
+def _gauntlet_totals(rows: list[dict]) -> dict:
+    """Summed wins / losses / games / row count / newest ts of some
+    gauntlet rows.
+
+    2026-12-26: wins / losses under the no-result scoring mode
+    (sim_outcomes; default 'played_only': a timed-out or clock-stopped
+    game is nobody's win). Only rows that carry the counters can differ;
+    an older row has no credits recorded and counts as stored.
+    COMMANDER_BUILDER_NO_RESULT_SCORING=credit restores the stored pair
+    for every row."""
+    scored = [gauntlet_scored(r) for r in rows]
+    last_ts = ""
+    for r in rows:
+        last_ts = _newer_ts(last_ts, r)
+    return {"w": sum(w for w, _l in scored), "l": sum(l for _w, l in scored),
+            "g": sum(int(r.get("games", 0) or 0) for r in rows),
+            "rows": len(rows), "last_ts": last_ts}
+
+
+def aggregate_gauntlet(
+        rows: list[dict],
+        min_games: int = 0) -> dict[tuple[str, str], GauntletPair]:
+    """Group gauntlet rows into (original deck, curated deck) pairs.
+
+    The key is ``(pair_base, test_deck of the v2 row)``: pooling every v2
+    row of a ``pair_base`` summed different curated versions into one
+    win rate. The base rows of a ``pair_base`` are shared by each of its
+    versions. A ``pair_base`` with base rows only comes back under
+    ``(pair_base, "")`` so it is still reported as incomplete; v2 rows
+    without a ``test_deck`` (none are known) pool under the same key.
+    Rows that name a ``[CONTROL]`` deck are left out."""
+    base_rows: dict[str, list[dict]] = {}
+    v2_rows: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
         if int(r.get("games", 0) or 0) < min_games:
             continue
-        key = r.get("pair_base")
-        role = r.get("role")
-        if not key or role not in ("base", "v2"):
+        base, role = r.get("pair_base"), r.get("role")
+        test_deck = r.get("test_deck") or ""
+        if not base or role not in ("base", "v2"):
             continue
-        p = pairs.get(key)
-        if p is None:
-            p = pairs[key] = GauntletPair(pair_base=key)
-        # 2026-12-26: wins / losses under the no-result scoring mode
-        # (sim_outcomes; default 'played_only': a timed-out or
-        # clock-stopped game is nobody's win). Only rows that carry the
-        # counters can differ; an older row has no credits recorded and
-        # counts as stored. COMMANDER_BUILDER_NO_RESULT_SCORING=credit
-        # restores the stored pair for every row.
-        w, l = gauntlet_scored(r)
-        g = int(r.get("games", 0) or 0)
-        p.rows += 1
+        if is_control_deck(base) or is_control_deck(test_deck):
+            continue
         if role == "base":
-            p.base_w += w
-            p.base_l += l
-            p.base_g += g
+            base_rows.setdefault(base, []).append(r)
         else:
-            p.v2_w += w
-            p.v2_l += l
-            p.v2_g += g
+            v2_rows.setdefault((base, test_deck), []).append(r)
+
+    keys = list(v2_rows) + [(b, "") for b in base_rows
+                            if not any(k[0] == b for k in v2_rows)]
+    pairs: dict[tuple[str, str], GauntletPair] = {}
+    for base, version in sorted(keys):
+        b = _gauntlet_totals(base_rows.get(base, []))
+        v = _gauntlet_totals(v2_rows.get((base, version), []))
+        pairs[(base, version)] = GauntletPair(
+            pair_base=base, base_w=b["w"], base_l=b["l"], base_g=b["g"],
+            v2_w=v["w"], v2_l=v["l"], v2_g=v["g"],
+            rows=b["rows"] + v["rows"], v2_deck=version,
+            last_ts=v["last_ts"])
     return pairs
 
 
@@ -331,7 +547,10 @@ def build_gauntlet_samples(
     """Join each complete gauntlet pair to its base deck file -> feature sample.
 
     Features describe the ORIGINAL (base) deck, same substrate as the A/B path,
-    so the two analyses are directly comparable.
+    so the two analyses are directly comparable. ``pairs`` is keyed
+    ``(pair_base, curated deck)``; one pair per base (the newest version,
+    ``newest_per_base``) becomes a sample and the others are listed in
+    ``skipped``.
 
     Returns ``(samples, skipped, missing_decks)`` where ``missing_decks``
     maps each deck filename that could NOT be found on disk to the number of
@@ -340,7 +559,8 @@ def build_gauntlet_samples(
     samples: list[Sample] = []
     skipped: list[str] = []
     missing: dict[str, int] = {}
-    for name, p in sorted(pairs.items()):
+    chosen, superseded = newest_per_base(pairs)
+    for name, p in sorted(chosen.items()):
         m = p.margin
         if m is None:
             skipped.append(f"{name} (incomplete: base or v2 has no decisive games)")
@@ -362,7 +582,7 @@ def build_gauntlet_samples(
             deck=name, margin=m, games=p.base_g + p.v2_g,
             features=feats, cluster=cluster,
         ))
-    return samples, skipped, missing
+    return samples, skipped + superseded, missing
 
 
 # --------------------------------------------------------------------------- #
@@ -391,35 +611,73 @@ FEATURE_NAMES: list[str] = [
 ]
 
 
-def deck_features(deck_text: str, filename: str = "") -> dict[str, float]:
-    """Pre-sim features of a deck. Pure-offline (regex + heuristic health)."""
-    feats = {name: 0.0 for name in FEATURE_NAMES}
+def _number(signal: Optional[dict], key: str) -> Optional[float]:
+    """``signal[key]`` as a float; None when the signal is unavailable
+    (deck_health's outage contract returns None for it) or has no such
+    number."""
+    if not isinstance(signal, dict):
+        return None
+    value = signal.get(key)
+    return None if value is None else float(value)
+
+
+def _role_features(health: dict) -> dict[str, Optional[float]]:
+    """under_built_roles / deficit_total, or None for both when the role
+    report cannot be trusted.
+
+    Role counts come from the same card lookups as ``spell_density``.
+    When those are down the role report still comes back, with every role
+    counted as 0 (5 roles under-built, deficit 35 for any deck), so
+    ``spell_density is None`` - deck_health's own outage signal - marks
+    the role features unavailable too. An empty roles dict is the role
+    report's documented degraded shape."""
+    rt = health.get("role_targets")
+    roles = (rt or {}).get("roles") or {}
+    if health.get("spell_density") is None or not roles:
+        return {"under_built_roles": None, "deficit_total": None}
+    return {
+        "under_built_roles": float(len(rt.get("under_built") or [])),
+        "deficit_total": float(
+            sum(int(v.get("deficit", 0) or 0) for v in roles.values())),
+    }
+
+
+def _health_features(health: dict) -> dict[str, Optional[float]]:
+    sd = health.get("spell_density")
+    return {
+        "spell_density": _number(sd, "ratio"),
+        "main_count": _number(sd, "total_main_count"),
+        "mana_sinks": _number(health.get("mana_sinks"), "count"),
+        "wincon_protection": _number(health.get("wincon_protection"), "count"),
+        "self_mill": _number(health.get("self_mill"), "count"),
+        "mdfc": _number(health.get("mdfc"), "count"),
+        **_role_features(health),
+    }
+
+
+def deck_features(deck_text: str,
+                  filename: str = "") -> dict[str, Optional[float]]:
+    """Pre-sim features of a deck. Pure-offline (regex + heuristic health).
+
+    A feature that could not be computed is None, never 0.0: no ``[Bn]``
+    tag in the filename, deck_health raising, or a signal deck_health
+    reports as unavailable (card data down). The analysis drops None per
+    feature; a 0.0 would be read as a real measurement."""
+    feats: dict[str, Optional[float]] = {name: None for name in FEATURE_NAMES}
 
     mb = _BRACKET_RE.search(filename)
-    feats["bracket"] = float(mb.group(1)) if mb else 0.0
+    feats["bracket"] = float(mb.group(1)) if mb else None
     feats["basic_lands"] = float(
         sum(int(m.group(1)) for m in _BASIC_RE.finditer(deck_text))
     )
 
     try:
         from commander_builder.deck_health import compute_deck_health
-        h = compute_deck_health(deck_text)
-        sd = h.get("spell_density", {}) or {}
-        feats["spell_density"] = float(sd.get("ratio", 0.0) or 0.0)
-        feats["main_count"] = float(sd.get("total_main_count", 0) or 0)
-        feats["mana_sinks"] = float((h.get("mana_sinks", {}) or {}).get("count", 0) or 0)
-        feats["wincon_protection"] = float(
-            (h.get("wincon_protection", {}) or {}).get("count", 0) or 0)
-        feats["self_mill"] = float((h.get("self_mill", {}) or {}).get("count", 0) or 0)
-        feats["mdfc"] = float((h.get("mdfc", {}) or {}).get("count", 0) or 0)
-        rt = h.get("role_targets", {}) or {}
-        under = rt.get("under_built", []) or []
-        feats["under_built_roles"] = float(len(under))
-        roles = rt.get("roles", {}) or {}
-        feats["deficit_total"] = float(
-            sum(int(v.get("deficit", 0) or 0) for v in roles.values()))
-    except Exception:
-        pass
+        feats.update(_health_features(compute_deck_health(deck_text) or {}))
+    except Exception as exc:
+        print(f"WARNING: deck_health features unavailable for "
+              f"{filename or '<deck>'}: {type(exc).__name__}: {exc}",
+              file=sys.stderr)
     return feats
 
 
@@ -663,6 +921,64 @@ def t_stat(r: float, n: int) -> Optional[float]:
     return r * math.sqrt((n - 2) / (1 - r * r))
 
 
+def t_crit_95(df: int) -> float:
+    """Two-sided 95% t critical value for ``df`` degrees of freedom (the
+    table shared with scripts/validate_card_score.py). ``inf`` for df <= 0:
+    nothing is significant without a degree of freedom."""
+    return _t3._t_crit(int(df))
+
+
+def is_significant(t: Optional[float], n: int) -> Optional[bool]:
+    """Whether a correlation's t-statistic over ``n`` points reaches the
+    two-sided p < .05 level (df = n - 2). None when there is no t."""
+    if t is None:
+        return None
+    return abs(t) >= t_crit_95(n - 2)
+
+
+def available_xy(samples: list["Sample"],
+                 feature: str) -> tuple[list[float], list[float]]:
+    """(feature values, margins) over the samples where the feature is
+    available. A missing key or a None value drops that sample for this
+    feature only."""
+    kept = [(float(v), s.margin) for s in samples
+            if (v := s.features.get(feature)) is not None]
+    return [x for x, _y in kept], [y for _x, y in kept]
+
+
+def feature_correlation(samples: list["Sample"], feature: str,
+                        min_n: int = 2) -> dict:
+    """One feature's correlation with margin over the decks where it is
+    available: n_avail, Pearson r, t (df = n_avail - 2), and whether t
+    reaches the two-sided p < .05 critical value (``sig_p05``) or only the
+    old |t| >= 2 mark (``abs_t_ge_2``)."""
+    xs, ys = available_xy(samples, feature)
+    n_avail = len(xs)
+    r = pearson(xs, ys) if n_avail >= min_n else None
+    t = t_stat(r, n_avail) if r is not None else None
+    return {
+        "feature": feature,
+        "n_avail": n_avail,
+        "pearson_r": None if r is None else round(r, 3),
+        "t_stat": None if t is None else round(t, 2),
+        "sig_p05": is_significant(t, n_avail),
+        "abs_t_ge_2": t is not None and abs(t) >= 2.0,
+    }
+
+
+def _family_honesty(rows: list[dict]) -> dict:
+    """``_honesty`` numbers for a family's ``feature_correlation`` rows."""
+    return _honesty(
+        sum(1 for f in rows if f["pearson_r"] is not None),
+        sum(1 for f in rows if f["abs_t_ge_2"]),
+        sum(1 for f in rows if f["sig_p05"]))
+
+
+def _public(row: dict) -> dict:
+    """A correlation row without the internal ``abs_t_ge_2`` mark."""
+    return {k: v for k, v in row.items() if k != "abs_t_ge_2"}
+
+
 def _ols_fit(xs: list[float], ys: list[float]) -> tuple[float, float]:
     """Ordinary least-squares slope + intercept of ys ~ xs.
 
@@ -687,8 +1003,11 @@ def single_feature_ols(samples: list["Sample"], feature: str) -> dict:
     """Pure-stdlib single-feature OLS fit of margin on `feature`, plus a
     leave-one-out cross-validated RMSE -- the honest out-of-sample error.
 
+    Samples where the feature is unavailable (None, or no such key) are
+    dropped; they are not fitted as 0.0.
+
     Returns a dict with:
-      "n"        : int   -- number of samples
+      "n"        : int   -- number of samples the feature is available for
       "slope"    : float -- OLS slope of margin ~ feature (0.0 when the
                             feature has no variance, so a constant column
                             is safe rather than a ZeroDivisionError)
@@ -699,9 +1018,8 @@ def single_feature_ols(samples: list["Sample"], feature: str) -> dict:
                             predictions (refit on n-1 points, predict the
                             held-out one)
     """
-    xs = [s.features.get(feature, 0.0) for s in samples]
-    ys = [s.margin for s in samples]
-    n = len(samples)
+    xs, ys = available_xy(samples, feature)
+    n = len(xs)
 
     slope, intercept = _ols_fit(xs, ys)
 
@@ -749,7 +1067,8 @@ class Sample:
     deck: str
     margin: float
     games: int
-    features: dict[str, float] = field(default_factory=dict)
+    # None = the feature is unavailable for this deck (never 0.0).
+    features: dict[str, Optional[float]] = field(default_factory=dict)
     cluster: Optional[str] = None   # corpus-theme label (--features clusters)
 
 
@@ -781,6 +1100,10 @@ def build_samples(
 ) -> tuple[list[Sample], list[str], dict[str, int]]:
     """Join each decided pair to its original deck file -> feature sample.
 
+    `pairs` is keyed (original, curated deck); one pair per original (the
+    newest version, `newest_per_base`) becomes a sample and the others are
+    listed in `skipped`.
+
     `decks_dirs` is a search path; the first dir containing the deck wins.
     Returns (samples, skipped, missing_decks) where `skipped` notes pairs we
     couldn't feature (missing deck file or no decisive games) and
@@ -790,7 +1113,8 @@ def build_samples(
     samples: list[Sample] = []
     skipped: list[str] = []
     missing: dict[str, int] = {}
-    for name, p in sorted(pairs.items()):
+    chosen, superseded = newest_per_base(pairs)
+    for name, p in sorted(chosen.items()):
         m = p.margin
         if m is None:
             skipped.append(f"{name} (no decisive games)")
@@ -812,30 +1136,27 @@ def build_samples(
             deck=name, margin=m, games=p.games,
             features=feats, cluster=cluster,
         ))
-    return samples, skipped, missing
+    return samples, skipped + superseded, missing
 
 
 def analyze(samples: list[Sample],
             feature_names: Optional[list[str]] = None) -> dict:
     """Per-feature correlation of deck traits with curator improvement margin.
 
-    ``feature_names`` defaults to the deck_health family (the original
-    behavior, byte-identical); pass ``[]`` when another substrate is the
-    only one under test so no all-NA deck_health table is emitted."""
+    ``feature_names`` defaults to the deck_health family; pass ``[]`` when
+    another substrate is the only one under test so no all-NA deck_health
+    table is emitted.
+
+    Each feature correlates over only the decks where it is available
+    (None is dropped, never read as 0.0); ``n_avail`` is that per-feature
+    n, and ``sig_p05`` says whether t reaches the two-sided 95% critical
+    value for df = n_avail - 2."""
     if feature_names is None:
         feature_names = FEATURE_NAMES
     margins = [s.margin for s in samples]
     n = len(samples)
-    out_feats = []
-    for fname in feature_names:
-        xs = [s.features.get(fname, 0.0) for s in samples]
-        r = pearson(xs, margins)
-        out_feats.append({
-            "feature": fname,
-            "pearson_r": None if r is None else round(r, 3),
-            "t_stat": None if r is None else (
-                None if (t := t_stat(r, n)) is None else round(t, 2)),
-        })
+    out_feats = [_public(feature_correlation(samples, fname))
+                 for fname in feature_names]
     out_feats.sort(key=lambda d: abs(d["pearson_r"] or 0.0), reverse=True)
 
     verdicts = {"kept": 0, "reverted": 0, "neutral": 0}
@@ -857,18 +1178,26 @@ def analyze(samples: list[Sample],
     }
 
 
-def _honesty(n_tested: int, n_hits: int) -> dict:
+def _honesty(n_tested: int, n_abs_t_ge_2: int, n_p05: int) -> dict:
     """Multiple-testing honesty numbers for one feature family.
 
     FP-002's own history is the reason this is mandatory: at n=66 a lone
     wincon_protection hit (1 of 10 features at p<.05, expected false
     positives 0.5) looked like signal and was refuted at n=93. Every
     family's report therefore states how many tests were run and how many
-    |t|>=2 hits pure chance would produce."""
+    hits pure chance would produce.
+
+    ``hits_p05_two_sided`` is the count to read: tests whose |t| reaches
+    the two-sided 95% t critical value for their own df = n - 2. It is the
+    one that matches ``expected_false_positives_p05``.
+    ``hits_abs_t_ge_2`` keeps its old meaning (|t| >= 2 at any n) for
+    readers of earlier reports; at small n that mark is far looser than
+    p < .05 (p = .14 at n = 5), so it overstates the hits."""
     return {
         "features_tested": n_tested,
         "expected_false_positives_p05": round(0.05 * n_tested, 2),
-        "hits_abs_t_ge_2": n_hits,
+        "hits_abs_t_ge_2": n_abs_t_ge_2,
+        "hits_p05_two_sided": n_p05,
     }
 
 
@@ -876,8 +1205,8 @@ def _honesty_line(family: str, h: dict) -> str:
     return (f"  multiple-testing honesty ({family}): "
             f"{h['features_tested']} feature(s) tested; expect "
             f"~{h['expected_false_positives_p05']:.2f} false positive(s) at "
-            f"p<.05 by chance alone; observed |t|>=2 hits: "
-            f"{h['hits_abs_t_ge_2']}")
+            f"p<.05 by chance alone; observed p<.05 hits (two-sided, t "
+            f"critical value for df=n-2): {h['hits_p05_two_sided']}")
 
 
 def analyze_clusters(samples: list[Sample],
@@ -907,7 +1236,8 @@ def analyze_clusters(samples: list[Sample],
 
     out: list[dict] = []
     n_tested = 0
-    n_hits = 0
+    n_abs_t_ge_2 = 0
+    n_p05 = 0
     for label in sorted(groups, key=lambda g: (-len(groups[g]), g)):
         members = groups[label]
         k = len(members)
@@ -919,20 +1249,21 @@ def analyze_clusters(samples: list[Sample],
             if r is not None:
                 n_tested += 1
                 t = t_stat(r, n)
-                if t is not None and abs(t) >= 2.0:
-                    n_hits += 1
+                n_abs_t_ge_2 += int(t is not None and abs(t) >= 2.0)
+                n_p05 += int(bool(is_significant(t, n)))
         out.append({
             "cluster": label,
             "n": k,
             "mean_margin": round(mean_m, 4),
             "pearson_r": None if r is None else round(r, 3),
             "t_stat": None if t is None else round(t, 2),
+            "sig_p05": is_significant(t, n),
         })
     return {
         "min_cluster_n": min_n,
         "lumped_into_other": lumped,
         "clusters": out,
-        "multiple_testing": _honesty(n_tested, n_hits),
+        "multiple_testing": _honesty(n_tested, n_abs_t_ge_2, n_p05),
     }
 
 
@@ -942,34 +1273,12 @@ def analyze_card_score(samples: list[Sample]) -> dict:
     A component can be None for some decks ("unavailable != bad"), so each
     feature correlates over only the decks where it computed, with that
     per-feature n reported honestly (r needs n>=3 for a t-stat anyway)."""
-    out: list[dict] = []
-    n_tested = 0
-    n_hits = 0
-    for fname in CARD_SCORE_FEATURES:
-        xs: list[float] = []
-        ys: list[float] = []
-        for s in samples:
-            v = s.features.get(fname)
-            if v is not None:
-                xs.append(float(v))
-                ys.append(s.margin)
-        n_avail = len(xs)
-        r = pearson(xs, ys) if n_avail >= 3 else None
-        t = t_stat(r, n_avail) if r is not None else None
-        if r is not None:
-            n_tested += 1
-            if t is not None and abs(t) >= 2.0:
-                n_hits += 1
-        out.append({
-            "feature": fname,
-            "n_avail": n_avail,
-            "pearson_r": None if r is None else round(r, 3),
-            "t_stat": None if t is None else round(t, 2),
-        })
-    out.sort(key=lambda d: abs(d["pearson_r"] or 0.0), reverse=True)
+    rows = [feature_correlation(samples, fname, min_n=3)
+            for fname in CARD_SCORE_FEATURES]
+    rows.sort(key=lambda d: abs(d["pearson_r"] or 0.0), reverse=True)
     return {
-        "features": out,
-        "multiple_testing": _honesty(n_tested, n_hits),
+        "features": [_public(f) for f in rows],
+        "multiple_testing": _family_honesty(rows),
     }
 
 
@@ -983,48 +1292,28 @@ def analyze_tournament(samples: list[Sample]) -> dict:
     Exploratory by construction -- see the module docstring."""
     n_b5 = sum(1 for s in samples
                if s.features.get("tt_coverage") is not None)
-    out: list[dict] = []
-    n_tested = 0
-    n_hits = 0
-    for fname in TOURNAMENT_FEATURES:
-        xs: list[float] = []
-        ys: list[float] = []
-        for s in samples:
-            v = s.features.get(fname)
-            if v is not None:
-                xs.append(float(v))
-                ys.append(s.margin)
-        n_avail = len(xs)
-        r = pearson(xs, ys) if n_avail >= 3 else None
-        t = t_stat(r, n_avail) if r is not None else None
-        if r is not None:
-            n_tested += 1
-            if t is not None and abs(t) >= 2.0:
-                n_hits += 1
-        out.append({
-            "feature": fname,
-            "n_avail": n_avail,
-            "pearson_r": None if r is None else round(r, 3),
-            "t_stat": None if t is None else round(t, 2),
-        })
-    out.sort(key=lambda d: abs(d["pearson_r"] or 0.0), reverse=True)
+    rows = [feature_correlation(samples, fname, min_n=3)
+            for fname in TOURNAMENT_FEATURES]
+    rows.sort(key=lambda d: abs(d["pearson_r"] or 0.0), reverse=True)
     return {
-        "features": out,
+        "features": [_public(f) for f in rows],
         "n_bracket5_decks": n_b5,
         "n_decks": len(samples),
         "scope_note": (
             "cEDH tournament data describes BRACKET-5 humans only; decks "
             "not tagged [B5] are excluded by design, not by accident. "
             "Exploratory source, not a validated predictor."),
-        "multiple_testing": _honesty(n_tested, n_hits),
+        "multiple_testing": _family_honesty(rows),
     }
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--inbox", default=DEFAULT_INBOX,
-                    help="dir holding the soak JSONL rows")
+    ap.add_argument("--inbox", default=DEFAULT_INBOX or None,
+                    required=not DEFAULT_INBOX,
+                    help=f"dir holding the soak JSONL rows (default: ${INBOX_ENV}; "
+                         f"required when that is not set)")
     ap.add_argument("--mode", choices=("ab", "gauntlet"), default="ab",
                     help="ab = v1-vs-v2-in-pod (*throughput*.jsonl); "
                          "gauntlet = each deck vs a fixed gauntlet, unconfounded "
@@ -1043,6 +1332,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                          "card_score (FP-015 deck-level components), "
                          "tournament (FP-017 cEDH card stats; BRACKET-5 decks "
                          "only, cache-only, exploratory), or all.")
+    ap.add_argument("--comparable-era-only", action="store_true",
+                    help="use only rows measured in the comparable era (era 6, "
+                         "sims run from 2027-01-01: wins mapped by seat "
+                         "position, crashes and true draws counted as draws). "
+                         "Older and undated rows are left out and counted. "
+                         "Default: every row is pooled, with a NOTE when the "
+                         "pool mixes the two.")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of text")
     args = ap.parse_args(argv)
 
@@ -1055,13 +1351,22 @@ def main(argv: Optional[list[str]] = None) -> int:
                       ("box2_decks", "popular_decks", "new_decks",
                        "gauntlet_decks", "control_decks")]
         decks_dirs.append(repo_decks)
+    pattern = ("*gauntlet*.jsonl" if args.mode == "gauntlet"
+               else "*throughput*.jsonl")
+    rows, duplicate_rows = dedupe_rows(read_rows(args.inbox, pattern))
+    # 2027-01-01. Era 6 changed what counts as a game result; a soak row
+    # is classified by when its sim ran. Opt-in filter, default unchanged.
+    era_dropped = 0
+    if args.comparable_era_only:
+        kept_rows = [r for r in rows if is_comparable_era_row(r)]
+        era_dropped = len(rows) - len(kept_rows)
+        rows = kept_rows
+    control_rows = count_control_rows(rows)
     if args.mode == "gauntlet":
-        rows = load_rows(args.inbox, "*gauntlet*.jsonl")
         pairs = aggregate_gauntlet(rows, min_games=args.min_games)
         samples, skipped, missing = build_gauntlet_samples(
             pairs, decks_dirs, features=args.features)
     else:
-        rows = load_rows(args.inbox)
         pairs = aggregate_pairs(rows, min_games=args.min_games)
         samples, skipped, missing = build_samples(
             pairs, decks_dirs, features=args.features)
@@ -1077,6 +1382,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         report["rows_below_min_games"] = below
     report["missing_deck_files"] = missing            # {deck: rows dropped}
     report["missing_deck_rows_dropped"] = sum(missing.values())
+    # Both added only when non-zero, like rows_below_min_games above.
+    if duplicate_rows:
+        report["duplicate_rows_ignored"] = duplicate_rows
+    if control_rows:
+        report["control_rows_excluded"] = control_rows
     if args.features != "deck_health":
         # New-substrate reports only; the default report keys stay pinned
         # byte-identical (tests assert this).
@@ -1086,7 +1396,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             report["deck_health_multiple_testing"] = _honesty(
                 sum(1 for f in fam if f["pearson_r"] is not None),
                 sum(1 for f in fam
-                    if f["t_stat"] is not None and abs(f["t_stat"]) >= 2.0))
+                    if f["t_stat"] is not None and abs(f["t_stat"]) >= 2.0),
+                sum(1 for f in fam if f["sig_p05"]))
         if args.features in ("clusters", "all"):
             report["cluster_analysis"] = analyze_clusters(samples)
         if args.features in ("card_score", "all"):
@@ -1100,6 +1411,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     stamps = row_stamp_summary(rows)
     if stamps["notes"]:
         report["row_stamps"] = stamps
+
+    # 2027-01-01. Same contract for measurement eras: the key is added
+    # ONLY when the pool mixes comparable rows with older ones, or when
+    # the era filter was asked for.
+    eras = row_era_summary(rows)
+    if eras["notes"]:
+        report["measurement_eras"] = eras
+    if args.comparable_era_only:
+        report["era_filter"] = {
+            "comparable_era": eras["comparable_era"],
+            "dropped_rows": era_dropped,
+        }
 
     # 2026-12-26. Timeouts and Forge clock draws of the gauntlet rows.
     # The key is added ONLY when a row carries the counters, so a report
@@ -1128,8 +1451,18 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"  min_games={args.min_games} dropped {below['rows']} row(s) "
               f"({below['games']} games), {below['rows_with_timeouts']} of "
               f"them with a recorded timeout")
+    if duplicate_rows:
+        print(f"  {duplicate_rows} duplicate soak row(s) ignored (the same "
+              f"row in more than one file)")
+    if control_rows:
+        print(f"  {control_rows} row(s) against a [CONTROL] deck left out")
     for note in stamps["notes"]:
         print(f"  NOTE: {note}")
+    for note in eras["notes"]:
+        print(f"  NOTE: {note}")
+    if args.comparable_era_only:
+        print(f"  --comparable-era-only: {era_dropped} row(s) from before "
+              f"measurement era {eras['comparable_era']} (or undated) left out")
     if no_result is not None:
         for line in no_result["lines"]:
             print(f"  {line}")
@@ -1154,11 +1487,18 @@ def main(argv: Optional[list[str]] = None) -> int:
             t = f["t_stat"]
             bar = ""
             if r is not None:
-                star = "*" if (t is not None and abs(t) >= 2.0) else " "
+                star = "*" if f["sig_p05"] else " "
                 bar = f"r={r:+.3f}  t={t if t is not None else 'NA':>6}  {star}"
+            elif f["n_avail"] == 0:
+                bar = "unavailable (computed for 0 decks)"
             else:
                 bar = "r=  NA   (no variance)"
-            print(f"    {f['feature']:<20} {bar}")
+            # Said only when the feature is missing for some decks, so a
+            # fully-available table reads as before.
+            partial = ("" if f["n_avail"] in (0, report["n_decks"])
+                       else f"  (n={f['n_avail']}: unavailable for "
+                            f"{report['n_decks'] - f['n_avail']} deck(s))")
+            print(f"    {f['feature']:<20} {bar}{partial}")
         if "deck_health_multiple_testing" in report:
             print(_honesty_line("deck_health",
                                 report["deck_health_multiple_testing"]))
@@ -1170,7 +1510,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         for c in ca["clusters"]:
             r, t = c["pearson_r"], c["t_stat"]
             if r is not None:
-                star = "*" if (t is not None and abs(t) >= 2.0) else " "
+                star = "*" if c["sig_p05"] else " "
                 stat = f"r={r:+.3f}  t={t if t is not None else 'NA':>6}  {star}"
             elif c["n"] < ca["min_cluster_n"]:
                 stat = "(below min n -- reported, not tested)"
@@ -1189,7 +1529,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         for f in cs["features"]:
             r, t = f["pearson_r"], f["t_stat"]
             if r is not None:
-                star = "*" if (t is not None and abs(t) >= 2.0) else " "
+                star = "*" if f["sig_p05"] else " "
                 stat = f"r={r:+.3f}  t={t if t is not None else 'NA':>6}  {star}"
             elif f["n_avail"] == 0:
                 stat = "unavailable (computed for 0 decks)"
@@ -1207,7 +1547,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         for f in ta["features"]:
             r, t = f["pearson_r"], f["t_stat"]
             if r is not None:
-                star = "*" if (t is not None and abs(t) >= 2.0) else " "
+                star = "*" if f["sig_p05"] else " "
                 stat = f"r={r:+.3f}  t={t if t is not None else 'NA':>6}  {star}"
             elif f["n_avail"] == 0:
                 stat = "unavailable (computed for 0 decks)"
@@ -1223,7 +1563,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"\n  WARNING: {len(missing)} deck file(s) missing from disk -> "
               f"{report['missing_deck_rows_dropped']} soak row(s) EXCLUDED "
               f"(see stderr for per-file detail)")
-    print("\n  note: |t|>=2 (~p<.05, df=n-2) flagged with *. With ~30 decks this "
+    print("\n  note: * = two-sided p<.05: |t| reaches the t critical value "
+          "for that row's df = n-2 (12.706 at n=3, 2.776 at n=6, 2.228 at "
+          "n=12, 2.048 at n=30), not the |t|>2 shortcut. With ~30 decks this "
           "is exploratory.")
     return 0
 

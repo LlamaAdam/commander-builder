@@ -378,3 +378,20 @@ def test_env_flag_literal_matches_improve_search_copy():
     never drift."""
     from commander_builder import improve_search
     assert improve_search._SCREEN_ENV_FLAG == SCREEN_ENV_FLAG
+
+
+def test_one_lucky_decisive_game_does_not_outrank_a_real_result(tmp_path):
+    # 1-0 with 19 draws has a raw share of 1.0 from ONE game; 18-2 is 0.9
+    # from twenty. The ranking shrinks toward 0.5 by sample size.
+    cands = _candidates(tmp_path, ["Lucky", "Solid", "Weak", "Poor"])
+    runner = _fake_runner({
+        "Lucky": _result(0, 1, total=20), "Solid": _result(2, 18),
+        "Weak": _result(12, 8), "Poor": _result(15, 5),
+    })
+    rep = screen_candidates(tmp_path / "base.dck", cands,
+                            keep_fraction=0.25, min_kept=1, runner=runner)
+    assert rep.kept_keys == ["Solid"]
+    by_key = {s.key: s for s in rep.scores}
+    assert by_key["Lucky"].score == 1.0            # raw share unchanged
+    assert by_key["Lucky"].rank_score == pytest.approx(2 / 3)
+    assert by_key["Solid"].rank_score == pytest.approx(19 / 22)

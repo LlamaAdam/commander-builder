@@ -48,9 +48,14 @@ jobs:
       - uses: actions/checkout@v5
       - name: Materialise a dispatch request
         if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.request != '' }}
+        # The input reaches the shell as an environment variable, never as
+        # text pasted into the script: a request holding a quote, $( ) or
+        # a backtick is data, not a command (this job can push).
+        env:
+          REQUEST: ${{ github.event.inputs.request }}
         run: |
           mkdir -p tests/fixtures/_captures
-          printf '%s\n' "${{ github.event.inputs.request }}" > tests/fixtures/_captures/request.txt
+          printf '%s\n' "$REQUEST" > tests/fixtures/_captures/request.txt
       - name: Fetch deck JSON
         run: |
           # Deleting the request file (the consume step) also matches

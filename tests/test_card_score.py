@@ -173,7 +173,10 @@ _UNIVERSE: list[dict] = [
 _UNIVERSE += [
     _card(f"Filler Draw {i}", type_line="Sorcery", ci="U", cmc=3,
           mana_cost="{2}{U}", oracle="Draw two cards.")
-    for i in range(1, 10)
+    # 11 filler cards since 2027-01-01 (9 before): the draw target went
+    # from 10 to the owner's 12, and the tests that saturate draw need
+    # the role clear of it.
+    for i in range(1, 12)
 ]
 
 _INDEX = {c["name"].lower(): c for c in _UNIVERSE}
@@ -983,22 +986,29 @@ def test_protect_lines_are_read_off_the_deck_text():
 
 
 def test_cut_guard_rail_never_cuts_below_a_role_target():
-    """One removal spell in the deck against a target of 8 — cutting it
-    would deepen a deficit the advisor is supposed to close."""
+    """One removal spell in the deck against a floor of 8 — cutting it
+    would deepen a deficit the advisor is supposed to close. (The rail
+    read the target until 2027-01-01; owner decision: floors block a cut,
+    targets do not.)"""
     deck = ["Island"] * 33 + ["Swords to Plowshares", "Divination"]
     ctx = _ctx(deck)
     blocked = cs.cut_score("Swords to Plowshares", ctx)
     assert blocked.blocked
-    assert "below its target" in blocked.block_reason
+    assert "below its floor of 8" in blocked.block_reason
     assert "Swords to Plowshares" not in cs.cut_order(deck, ctx)
 
 
-def test_cut_guard_rail_never_drops_effective_lands_below_33():
-    at_floor = _ctx(["Island"] * 33 + ["Divination"])
+def test_cut_guard_rail_never_drops_effective_lands_below_the_land_floor():
+    """The owner's land floor, ``staples.LAND_FLOOR`` (35). The rail held
+    a private 33 until 2027-01-01."""
+    from commander_builder import staples
+    assert cs.EFFECTIVE_LAND_FLOOR == staples.LAND_FLOOR == 35
+    at_floor = _ctx(["Island"] * 35 + ["Divination"])
     assert cs.cut_score("Island", at_floor).blocked
-    assert "effective lands" in cs.cut_score("Island", at_floor).block_reason
-    spare = _ctx(["Island"] * 38 + ["Divination"])
-    assert not cs.cut_score("Island", spare).blocked
+    assert ("34.0 effective lands, below the 35 floor"
+            in cs.cut_score("Island", at_floor).block_reason)
+    one_over = _ctx(["Island"] * 36 + ["Divination"])
+    assert not cs.cut_score("Island", one_over).blocked
 
 
 def test_effective_land_floor_counts_mdfcs_as_half_a_land():
@@ -1029,7 +1039,7 @@ def test_cut_respects_the_like_for_like_role_constraint():
     assert cs.like_for_like("draw", "ramp") is False
     assert cs.like_for_like("win_condition", "finisher") is True
     assert cs.like_for_like("unknown", "unknown") is False
-    deck = (["Island"] * 34 + [f"Filler Draw {i}" for i in range(1, 10)]
+    deck = (["Island"] * 34 + [f"Filler Draw {i}" for i in range(1, 12)]
             + ["Divination", "Rhystic Study", "Cultivate"])
     ctx = _ctx(deck)
     draw_only = cs.cut_order(deck, ctx, for_role="draw")
@@ -1040,7 +1050,7 @@ def test_cut_respects_the_like_for_like_role_constraint():
 def test_cut_score_surfaces_the_weakest_member_of_a_saturated_role():
     """The whole point of cut scoring: with draw saturated, the cheapest
     signal separates the weakest draw spell from the strongest."""
-    deck = (["Island"] * 33 + [f"Filler Draw {i}" for i in range(1, 10)]
+    deck = (["Island"] * 33 + [f"Filler Draw {i}" for i in range(1, 12)]
             + ["Divination", "Rhystic Study"])
     ctx = _ctx(deck, lift_scores={"rhystic study": 3.0, "divination": 1.0},
                corpus_decks=50)

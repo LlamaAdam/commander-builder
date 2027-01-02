@@ -66,7 +66,7 @@ def test_check_errata_not_cached(cache_dir):
 def test_check_errata_detects_drift(cache_dir, monkeypatch):
     _write_snapshot("Sol Ring", "Add {C}{C}.")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"name": name, "oracle_text": "{T}: Add {C}{C}."})
+                        lambda name, cache=True, **_: {"name": name, "oracle_text": "{T}: Add {C}{C}."})
     res = oracle_store.check_errata("Sol Ring")
     assert res["status"] == "ok"
     assert res["changed"] is True
@@ -77,7 +77,7 @@ def test_check_errata_detects_drift(cache_dir, monkeypatch):
 def test_check_errata_no_drift(cache_dir, monkeypatch):
     _write_snapshot("Sol Ring", "{T}: Add {C}{C}.")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"name": name, "oracle_text": "{T}: Add {C}{C}."})
+                        lambda name, cache=True, **_: {"name": name, "oracle_text": "{T}: Add {C}{C}."})
     res = oracle_store.check_errata("Sol Ring")
     assert res["status"] == "ok"
     assert res["changed"] is False
@@ -85,7 +85,7 @@ def test_check_errata_no_drift(cache_dir, monkeypatch):
 
 def test_check_errata_upstream_404(cache_dir, monkeypatch):
     _write_snapshot("Phantom", "old text")
-    monkeypatch.setattr(scryfall_client, "lookup_card", lambda name, cache=True: None)
+    monkeypatch.setattr(scryfall_client, "lookup_card", lambda name, cache=True, **_: None)
     res = oracle_store.check_errata("Phantom")
     assert res["status"] == "upstream_404"
     assert res["before"] == "old text"
@@ -104,7 +104,7 @@ def test_bulk_refresh_reports_without_writing(cache_dir, monkeypatch):
     _write_snapshot("B", "same-b")
     fresh = {"A": "new-a", "B": "same-b"}
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"name": name, "oracle_text": fresh[name]})
+                        lambda name, cache=True, **_: {"name": name, "oracle_text": fresh[name]})
     refreshed_calls = []
     monkeypatch.setattr(scryfall_client, "refresh_card",
                         lambda name: refreshed_calls.append(name))
@@ -119,10 +119,10 @@ def test_bulk_refresh_reports_without_writing(cache_dir, monkeypatch):
 def test_bulk_refresh_writes_when_drifted(cache_dir, monkeypatch):
     _write_snapshot("A", "old-a")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"name": name, "oracle_text": "new-a"})
+                        lambda name, cache=True, **_: {"name": name, "oracle_text": "new-a"})
     refreshed_calls = []
     monkeypatch.setattr(scryfall_client, "refresh_card",
-                        lambda name: refreshed_calls.append(name))
+                        lambda name: refreshed_calls.append(name) or {"name": name})
 
     summary = oracle_store.bulk_refresh(["A"], write=True)
     assert summary["changed"] == 1
@@ -135,7 +135,7 @@ def test_bulk_refresh_stale_days_skips_fresh(cache_dir, monkeypatch):
     _write_snapshot("Fresh", "x")  # just written -> age ~0
     called = []
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: called.append(name) or {"oracle_text": "y"})
+                        lambda name, cache=True, **_: called.append(name) or {"oracle_text": "y"})
     summary = oracle_store.bulk_refresh(["Fresh"], stale_days=7)
     assert summary["skipped"] == 1
     assert summary["results"][0]["status"] == "skipped_fresh"
@@ -146,7 +146,7 @@ def test_bulk_refresh_walks_whole_store_when_names_none(cache_dir, monkeypatch):
     _write_snapshot("A", "a")
     _write_snapshot("B", "b")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"oracle_text": "a" if name == "A" else "b"})
+                        lambda name, cache=True, **_: {"oracle_text": "a" if name == "A" else "b"})
     summary = oracle_store.bulk_refresh(None)
     assert summary["checked"] == 2
 
@@ -196,7 +196,7 @@ def test_cli_deck_not_found(capsys):
 def test_cli_name_mode_json(cache_dir, monkeypatch, capsys):
     _write_snapshot("Sol Ring", "old")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: {"oracle_text": "new"})
+                        lambda name, cache=True, **_: {"oracle_text": "new"})
     rc = oracle_store.main(["--name", "Sol Ring", "--json"])
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
@@ -213,7 +213,7 @@ def test_check_errata_flags_a_stored_token_even_when_the_text_matches(
     scryfall_client._cache_path("Ornithopter").write_text(
         json.dumps(fx["stored_token"]), encoding="utf-8")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: fx["card"])
+                        lambda name, cache=True, **_: fx["card"])
 
     res = oracle_store.check_errata("Ornithopter")
 
@@ -234,7 +234,7 @@ def test_check_errata_flags_a_short_record_when_the_full_card_is_available(
     scryfall_client._cache_path("Ornithopter").write_text(
         json.dumps(short), encoding="utf-8")
     monkeypatch.setattr(scryfall_client, "lookup_card",
-                        lambda name, cache=True: full)
+                        lambda name, cache=True, **_: full)
 
     res = oracle_store.check_errata("Ornithopter")
 

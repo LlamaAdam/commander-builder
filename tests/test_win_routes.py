@@ -33,7 +33,7 @@ from commander_builder.win_routes import (
 
 REPO = Path(__file__).resolve().parents[1]
 FIXTURES = REPO / "tests" / "fixtures"
-SHIPPED = REPO / "data" / "combos_top1500.json"
+SHIPPED = REPO / "src" / "commander_builder" / "data" / "combos_top1500.json"
 
 
 # --------------------------------------------------------------------------- #
@@ -123,9 +123,19 @@ def test_shipped_combos_file_carries_provenance_and_attribution():
 
 
 def test_shipped_combos_file_is_not_gitignored():
-    text = (REPO / ".gitignore").read_text(encoding="utf-8")
-    assert "!data/combos_top1500.json" in text
-    assert "\ndata/*\n" in text  # the rest of data/ stays ignored
+    # Since 2027-01-01 the file lives in the package (so an installed copy
+    # has it). Git must keep it there; repo-root data/ stays ignored.
+    import shutil
+    import subprocess
+    if not shutil.which("git"):
+        pytest.skip("git is not on PATH")
+
+    def ignored(path):
+        return subprocess.run(["git", "check-ignore", "-q", str(path)],
+                              cwd=REPO).returncode == 0
+
+    assert not ignored(SHIPPED)
+    assert ignored(REPO / "data" / "combos.json")
 
 
 def test_load_combos_tiers_refreshed_then_shipped_then_fallback(tmp_path, monkeypatch):
@@ -384,7 +394,12 @@ def test_gate_g3_finisher_deficit_falls_below_ten(corpus, detected, lookup, monk
     # Deathrite Shaman ("Exile target instant or sorcery card from a
     # graveyard. Each opponent loses 2 life.") read as removal because of
     # the graveyard exile; it now reads as the finisher it is.
-    assert before == 46
+    # 45 since 2027-01-01: Etali, Primal Conqueror // Etali, Primal
+    # Sickness counted as protection for its own keyword line (its back
+    # face's indestructible); a card's own keywords are no longer
+    # protection, so it reads as the poison win condition it is and the
+    # Henzie list reaches three.
+    assert before == 45
     assert after == 7            # G3: must fall below 10
     assert sorted(set(still_short)) == ["none", "thin"]
 

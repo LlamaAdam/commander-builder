@@ -86,6 +86,7 @@ from ._helpers import (
     _iteration_to_dict,
     _resolve_deck_path,
     atomic_write_text,
+    deck_lock,
 )
 from .deck_pricing import printing_savings_for_deck_text
 
@@ -357,10 +358,33 @@ def _sim_coverage(path: Path) -> dict:
 # an overridden bracket would let "show me this as a B5" clear a [B3]
 # deck's marker.
 
+def _card_signature(deck_text: str) -> tuple:
+    """What a bracket estimate depends on: the commander(s) and the
+    mainboard quantities. Two texts with the same signature estimate the
+    same; metadata-only differences do not change it."""
+    from .. import dck_utils
+    return (
+        tuple(sorted(n.lower() for n in dck_utils.section_card_names(
+            deck_text, "Commander"))),
+        tuple(sorted(dck_utils.main_card_quantities(deck_text).items())),
+    )
+
+
 def _clear_verified_bracket_marker(
-    path: Path, estimate: Optional[dict],
+    path: Path, estimate: Optional[dict], basis: Optional[tuple] = None,
 ) -> None:
     """Drop the ``BracketUnverified=`` marker when ``estimate`` confirms.
+
+    ``basis`` is the ``_card_signature`` of the deck text the caller read
+    BEFORE the estimate was computed. The estimate describes that text.
+    Building the dashboard takes a while (the sim-coverage probe alone can
+    take seconds), and a save that lands in that time may add stronger
+    cards and set the marker again; clearing it then would retire a
+    warning the estimate never looked at. So the marker is cleared only
+    when the deck on disk still has that signature, and the
+    check-and-write runs under the deck's lock so no save can land
+    between the two. ``basis=None`` skips the comparison (callers that
+    hold no pre-image).
 
     No-ops unless all of: the filename carries a ``[B<n>]`` tag, the deck
     actually holds a marker for THAT bracket, and ``estimate`` is an
@@ -382,10 +406,15 @@ def _clear_verified_bracket_marker(
         return
     try:
         from .. import dck_meta
-        text = read_deck_text(path)
-        if dck_meta.read_bracket_unverified(text) != declared:
-            return
-        atomic_write_text(path, dck_meta.clear_bracket_unverified(text))
+        with deck_lock(path):
+            text = read_deck_text(path)
+            if dck_meta.read_bracket_unverified(text) != declared:
+                return
+            if basis is not None and _card_signature(text) != basis:
+                # The deck changed after the estimate was taken: the
+                # estimate says nothing about what is on disk now.
+                return
+            atomic_write_text(path, dck_meta.clear_bracket_unverified(text))
     except Exception as exc:  # noqa: BLE001 — never break a dashboard load
         current_app.logger.warning(
             "bracket marker clear failed for %s: %s", path.name, exc,
@@ -503,6 +532,14 @@ def make_dashboard_blueprint(
                 suggested = None
                 current_app.logger.warning("advise failed: %s", exc)
 
+        # The card content the estimate below is about, read BEFORE the
+        # dashboard is built (see _clear_verified_bracket_marker). None
+        # when the deck cannot be read: then nothing is cleared.
+        try:
+            basis = _card_signature(read_deck_text(path))
+        except OSError:
+            basis = None
+
         data = build_dashboard(path, bracket=bracket, suggested=suggested)
         payload = data.to_dict()
         # Forge sim coverage (roadmap #4): additive key on BOTH the full
@@ -514,7 +551,10 @@ def make_dashboard_blueprint(
         # measurement behind it again. That is the re-verification the
         # editor's "NOT re-verified" warning asks for, so retire the
         # marker here (see _clear_verified_bracket_marker).
-        _clear_verified_bracket_marker(path, payload.get("bracket_estimate"))
+        if basis is not None:
+            _clear_verified_bracket_marker(
+                path, payload.get("bracket_estimate"), basis,
+            )
         return payload
 
     @bp.route("/api/dashboard")
@@ -693,27 +733,17 @@ def make_dashboard_blueprint(
         deck_id = request.args.get("deck")
         if not deck_id:
             return jsonify({"error": "deck is required"}), 400
-        # Same filename-stem / publicId resolution as /api/iterations:
-        # auto-curate writes rows under the Moxfield publicId; the
-        # frontend queries by filename stem. Resolve the .dck's
-        # publicId and prefer that when it has data, so the verdict
-        # UI panel actually surfaces pending rows for Moxfield decks.
+        # Same filename-stem / stable-id pair as /api/iterations,
+        # /api/pricing_series and /api/verdict_breakdown (_ids_for_stem).
+        # 2027-01-01: the rows under BOTH keys are merged into one graph.
+        # The route used to read the stem alone and fall back to the
+        # stable id only when the stem had no rows, so a deck whose web
+        # saves sit under the stem while their parents sit under the
+        # stable id (or the other way round) showed as unconnected boxes.
         try:
-            graph = iteration_graph_for_deck(deck_id, db_path=knowledge_db)
-            if not graph.get("nodes"):
-                candidate = _resolve_deck_path(deck_dir, deck_id, None)
-                if candidate is not None:
-                    from ..iteration_loop import resolve_deck_id
-                    try:
-                        public_id = resolve_deck_id(
-                            candidate, fallback=None,
-                        )
-                    except Exception:
-                        public_id = None
-                    if public_id and public_id != deck_id:
-                        graph = iteration_graph_for_deck(
-                            public_id, db_path=knowledge_db,
-                        )
+            graph = iteration_graph_for_deck(
+                _ids_for_stem(deck_id), db_path=knowledge_db,
+            )
         except Exception as exc:  # pragma: no cover - sqlite errors
             return jsonify({"error": str(exc)}), 500
         return jsonify({
@@ -740,14 +770,22 @@ def make_dashboard_blueprint(
 
         Errors:
           400  verdict missing or not in the allowed set
+          404  no iteration has this id
           500  sqlite update failed (rare; surfaced for debugging)
+
+        ``notes``: a string replaces the stored notes, ``null`` clears
+        them, and leaving the key out keeps them as they are.
 
         Idempotent — calling with the same verdict twice is a no-op
         at the SQL level (single UPDATE row write). 'pending' is
         accepted explicitly so the UI can clear a verdict that was
         set by mistake.
         """
-        body = request.get_json(silent=True) or {}
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            # Missing, malformed or non-object body: nothing to read a
+            # verdict from (a JSON array used to raise into an HTML 500).
+            body = {}
         verdict = body.get("verdict")
         if not isinstance(verdict, str) or verdict not in _VALID_VERDICTS:
             return jsonify({
@@ -757,6 +795,23 @@ def make_dashboard_blueprint(
         if notes is not None and not isinstance(notes, str):
             return jsonify({"error": "notes must be a string"}), 400
         try:
+            # NOTES. ``update_verdict`` always writes the notes column,
+            # so a body without a ``notes`` key (the iteration graph's
+            # "Kept" button sends only the verdict) erased the notes the
+            # user had saved with the iteration. An ABSENT key now keeps
+            # the stored notes; an explicit ``"notes": null`` still
+            # clears them, and a string replaces them.
+            #
+            # UNKNOWN ID. The row is read first, so an id that names no
+            # iteration is a 404 instead of a 200 that changed nothing.
+            current = get_iteration(iteration_id, db_path=knowledge_db)
+            if current is None:
+                return jsonify({
+                    "error": "iteration not found",
+                    "iteration_id": iteration_id,
+                }), 404
+            if "notes" not in body:
+                notes = current.verdict_notes
             update_verdict(
                 iteration_id, verdict=verdict, notes=notes,
                 db_path=knowledge_db,
@@ -785,12 +840,16 @@ def make_dashboard_blueprint(
 
         Errors:
           400  milestone wrong type (must be string or null)
+          404  no iteration has this id
           500  sqlite update failed (rare; surfaced for debugging)
 
-        Idempotent. Unknown iteration_id returns 200 silently —
-        same fail-quiet contract as ``update_verdict``.
+        Idempotent. An id that names no iteration is a 404 (2027-01-01),
+        the same as the verdict PATCH: it used to answer 200 for a
+        request that changed nothing.
         """
-        body = request.get_json(silent=True) or {}
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            body = {}
         if "milestone" not in body:
             return jsonify({"error": "milestone field required"}), 400
         label = body.get("milestone")
@@ -799,6 +858,11 @@ def make_dashboard_blueprint(
                 "error": "milestone must be a string or null",
             }), 400
         try:
+            if get_iteration(iteration_id, db_path=knowledge_db) is None:
+                return jsonify({
+                    "error": "iteration not found",
+                    "iteration_id": iteration_id,
+                }), 404
             set_milestone(iteration_id, label, db_path=knowledge_db)
         except Exception as exc:  # pragma: no cover - sqlite errors
             return jsonify({"error": str(exc)}), 500
@@ -830,7 +894,8 @@ def make_dashboard_blueprint(
         outright when the pooled number mixes label conventions —
         an era-3 'kept' means |margin| >= 4, an era-4 'kept' means a
         significant binomial test. ``comparable_era`` is the era whose
-        verdicts mean what the current pipeline writes.
+        verdicts mean what the current pipeline writes (6 since
+        2027-01-01: see ``knowledge_log.MEASUREMENT_ERAS``).
         """
         deck_id = request.args.get("deck")
         if not deck_id:

@@ -201,26 +201,36 @@ def test_compare_reports_a_filler_but_runs(cards, tmp_path, monkeypatch, capsys)
         in capsys.readouterr().out
 
 
-def test_compare_surfaces_what_forge_refused(tmp_path, monkeypatch, capsys):
+def test_compare_refuses_a_run_in_which_forge_dropped_a_compared_card(
+        tmp_path, monkeypatch, capsys):
     """No card data (so the pre-run check cannot tell), and Forge's own
-    output says it dropped a card of the NEW list: the report keeps it
-    and the summary says the result is suspect."""
+    output says it dropped a card of the NEW list: the pod played another
+    list than the one on disk. Until 2026-12-30 the report was written
+    with a "suspect" note; now the run is refused like the pre-run check
+    refuses (ForgeNameError), with the warning printed and no report."""
     cv = _compare_world(tmp_path, monkeypatch,
                         new_lines=(f"1 {VIRTUE}|PWOE|157",),
                         filler_lines=(f"1 {STUMP}|MH3|259",))
-    report = _run_compare(cv, tmp_path, _Runner(stdout=FORGE_LOG + _POD))
-    assert report.unsupported_cards == [
-        {"card": VIRTUE, "decks": ["[USER] New [B3].dck"], "compared": True},
-        {"card": STUMP, "decks": ["Filler0 [B3].dck"], "compared": False},
-        {"card": BRIDGE, "decks": [], "compared": False},
-    ]
-    assert report.forge_name_check["unresolved"] == {
-        "[USER] New [B3].dck": [VIRTUE], "Filler0 [B3].dck": [STUMP]}
+    with pytest.raises(fn.ForgeNameError) as exc:
+        _run_compare(cv, tmp_path, _Runner(stdout=FORGE_LOG + _POD))
+    assert "not comparable" in str(exc.value) and VIRTUE in str(exc.value)
     out = capsys.readouterr().out
     assert "WARNING: Forge refused 1 card(s) of a compared deck" in out
     assert f"  - {VIRTUE} ([USER] New [B3].dck)" in out
-    summary = cv._format_summary(report)
-    assert "!! WARNING: Forge refused 1 card(s) of a compared deck" in summary
+    assert not list((tmp_path / "_compare").glob("*.json"))
+
+
+def test_compare_keeps_a_card_forge_refused_in_a_filler_deck(
+        tmp_path, monkeypatch, capsys):
+    """A refused card of a FILLER deck does not stop the run: it is said
+    and kept in the report."""
+    cv = _compare_world(tmp_path, monkeypatch,
+                        filler_lines=(f"1 {STUMP}|MH3|259",))
+    report = _run_compare(cv, tmp_path, _Runner(stdout=FORGE_LOG + _POD))
+    assert {"card": STUMP, "decks": ["Filler0 [B3].dck"],
+            "compared": False} in report.unsupported_cards
+    assert not any(row["compared"] for row in report.unsupported_cards)
+    assert "NOTE: Forge refused" in capsys.readouterr().out
     assert report.old_stats.wins == 1 and report.new_stats.wins == 1
 
 
@@ -272,7 +282,10 @@ def test_ab_sim_keeps_what_forge_refused(tmp_path, capsys):
     runner = _AbRunner(prefix=FORGE_LOG)
     result = run_ab_simulation(a, b, games=2, runner=runner,
                                fillers=["f1.dck", "f2.dck"])
-    assert runner.calls == 2 and result.games == 2
+    # Deck B was played without a card: not comparable. The batch stops
+    # after the game that showed it and is failed (no verdict).
+    assert runner.calls == 1 and result.games == 1
+    assert result.status == "failed" and "not comparable" in result.error
     assert result.unsupported_cards == [
         {"card": VIRTUE, "decks": ["DeckB.dck"], "compared": True},
         {"card": STUMP, "decks": ["f1.dck"], "compared": False},

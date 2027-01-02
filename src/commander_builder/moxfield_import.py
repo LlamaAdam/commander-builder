@@ -34,7 +34,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import time
 import sys
 import urllib.error
@@ -55,6 +57,9 @@ USER_AGENT = "commander-builder/0.1 (+https://github.com/LlamaAdam/commander-bui
 
 # Be polite to Moxfield — sequential fetches with a small sleep avoid 429s.
 FETCH_SLEEP_SEC = 1.0
+#: Times a failed deck-search page is tried again before that search leg
+#: is given up.
+SEARCH_PAGE_RETRIES = 2
 
 # Default harvest recipe per bracket: ~60 decks across three discovery axes.
 # Categories overlap (a salty deck is often well-liked); the dedupe-by-publicId
@@ -188,11 +193,51 @@ def lookup_moxfield_card_id(card_name: str) -> Optional[str]:
             file=sys.stderr, flush=True,
         )
         return None
+    rows = [c for c in (resp.get("data", []) or []) if isinstance(c, dict)]
     target = card_name.lower().strip()
-    for card in resp.get("data", []) or []:
+    for card in rows:
         if (card.get("name") or "").lower() == target:
             return card.get("id")
+    # A deck file names a double-faced card by its front face alone
+    # ("Esika, God of the Tree"); Moxfield names the whole card
+    # ("Esika, God of the Tree // The Prismatic Bridge"). The exact pass
+    # above found nothing for every such commander. match_key folds to
+    # the front face (and apostrophes, accents, spacing). The exact
+    # pass runs first so a full-name match always wins.
+    from .collection import match_key
+    target_key = match_key(card_name)
+    for card in rows:
+        if target_key and match_key(card.get("name") or "") == target_key:
+            return card.get("id")
     return None
+
+
+def _request_failure_delay(exc: BaseException) -> float:
+    """Seconds to wait after a failed Moxfield request before the next
+    one: the server's Retry-After when it sent one (capped), else twice
+    the normal gap between requests."""
+    from .edhrec_client import MAX_RETRY_AFTER_SEC, _parse_retry_after
+    headers = getattr(exc, "headers", None)
+    try:
+        hint = _parse_retry_after(
+            headers.get("Retry-After") if headers is not None else None)
+    except Exception:  # noqa: BLE001 - a bad header is no hint
+        hint = None
+    if hint is not None:
+        return float(min(hint, MAX_RETRY_AFTER_SEC))
+    return FETCH_SLEEP_SEC * 2
+
+
+def _is_rate_limited(exc: BaseException) -> bool:
+    return getattr(exc, "code", None) == 429
+
+
+def _note_no_decks(commander_name: str, why: str) -> None:
+    """Say on stderr that Moxfield gave no decks for a commander. Always
+    printed: the callers (bracket-peer advice, the meta test) otherwise
+    see only an empty result and carry on as if there were no peers."""
+    print(f"  [moxfield] no decks for {commander_name!r}: {why}",
+          file=sys.stderr, flush=True)
 
 
 def _like_count(entry: dict) -> int:
@@ -308,9 +353,8 @@ def find_top_liked_deck_for_commander(
     so users can diagnose why it didn't find a deck."""
     card_id = lookup_moxfield_card_id(commander_name)
     if not card_id:
-        if verbose:
-            print(f"  [moxfield] could not resolve card ID for {commander_name!r}.",
-                  file=sys.stderr, flush=True)
+        _note_no_decks(commander_name, "Moxfield's card search has no "
+                       "card of that name")
         return None
     if verbose:
         print(f"  [moxfield] commander card ID: {card_id}", file=sys.stderr, flush=True)
@@ -330,6 +374,7 @@ def find_top_liked_deck_for_commander(
         print(f"  [moxfield] search returned {len(results)} deck(s).", file=sys.stderr, flush=True)
 
     target_lower = commander_name.lower()
+    fetch_failures = 0
     for entry in results:
         row_names = _entry_commander_names(entry)
         if _other_commander(target_lower, row_names):
@@ -340,8 +385,12 @@ def find_top_liked_deck_for_commander(
         try:
             deck_json = fetch_deck(pid)
         except Exception as exc:
+            fetch_failures += 1
             if verbose:
                 print(f"  [moxfield] fetch_deck({pid}) failed: {exc}", file=sys.stderr, flush=True)
+            if _is_rate_limited(exc):
+                break  # rate limited: more requests only make it worse
+            time.sleep(_request_failure_delay(exc))
             continue
         if _other_commander(target_lower, row_names, deck_json):
             continue
@@ -355,12 +404,12 @@ def find_top_liked_deck_for_commander(
                 )
             continue
         return deck_json
-    if verbose and results:
-        print(
-            f"  [moxfield] no usable deck for {commander_name!r} among "
-            f"{len(results)} result(s).",
-            file=sys.stderr, flush=True,
-        )
+    _note_no_decks(
+        commander_name,
+        f"none of {len(results)} search result(s) was usable"
+        + (f" for bracket {bracket}" if bracket else "")
+        + (f" ({fetch_failures} deck fetch(es) failed)"
+           if fetch_failures else ""))
     return None
 
 
@@ -393,9 +442,8 @@ def find_top_liked_decks_for_commander(
         return []
     card_id = lookup_moxfield_card_id(commander_name)
     if not card_id:
-        if verbose:
-            print(f"  [moxfield] could not resolve card ID for {commander_name!r}.",
-                  file=sys.stderr, flush=True)
+        _note_no_decks(commander_name, "Moxfield's card search has no "
+                       "card of that name")
         return []
 
     try:
@@ -418,6 +466,7 @@ def find_top_liked_decks_for_commander(
     decks: list[dict] = []
     seen_ids: set[str] = set()
     target_lower = commander_name.lower()
+    fetch_failures = 0
     for entry in results:
         if len(decks) >= n:
             break
@@ -433,9 +482,13 @@ def find_top_liked_decks_for_commander(
         try:
             deck_json = fetch_deck(pid)
         except Exception as exc:
+            fetch_failures += 1
             if verbose:
                 print(f"  [moxfield] fetch_deck({pid}) failed: {exc}",
                       file=sys.stderr, flush=True)
+            if _is_rate_limited(exc):
+                break  # rate limited: more requests only make it worse
+            time.sleep(_request_failure_delay(exc))
             continue
         if _other_commander(target_lower, names, deck_json):
             continue
@@ -450,6 +503,13 @@ def find_top_liked_decks_for_commander(
             continue
         seen_ids.add(pid)
         decks.append(deck_json)
+    if not decks:
+        _note_no_decks(
+            commander_name,
+            f"none of {len(results)} search result(s) was usable"
+            + (f" for bracket {bracket}" if bracket else "")
+            + (f" ({fetch_failures} deck fetch(es) failed)"
+               if fetch_failures else ""))
     return decks
 
 
@@ -824,6 +884,12 @@ def safe_filename(name: str) -> str:
     cleaned = INVALID_FN.sub("_", name)
     cleaned = NON_ASCII.sub("", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip().rstrip(".")
+    # Never a leading "-" (2026-12-30): Forge's sim reads every argument
+    # that starts with "-" as an option, so a deck file called "-Foo.dck"
+    # (a name that began with an emoji followed by a dash) took itself
+    # and every deck after it out of the pod. forge_runner now passes
+    # such a name safely, but new files should not need that.
+    cleaned = re.sub(r"^[-\s]+", "", cleaned)
     if len(cleaned) > _MAX_STEM_LEN:
         # Re-strip after the cut: truncation can expose a trailing
         # space/dot that the first pass already scrubbed.
@@ -852,6 +918,62 @@ def resolve_bracket(deck_json: dict) -> int:
 UNKNOWN_BRACKET_TAG = " [B0]"
 
 
+#: Role tags this tool puts at the FRONT of a filename. A deck name from
+#: the web that starts with one would choose its own local role: a
+#: harvested deck named "[USER] ..." was filed as the owner's own deck.
+_ROLE_TAG_PREFIX = re.compile(
+    r"^(?:\s*\[(?:USER|PREMADE|REF|CONTROL)\]\s*)+", re.IGNORECASE)
+
+
+def strip_role_tags(deck_name: str) -> str:
+    """``deck_name`` without leading ``[USER]`` / ``[PREMADE]`` / ``[REF]``
+    / ``[CONTROL]`` tags. The role prefix is added by this tool from how
+    the deck was imported, never taken from the deck's own name."""
+    return _ROLE_TAG_PREFIX.sub("", str(deck_name)).strip()
+
+
+def _deck_card_count(dck_text: str) -> int:
+    """Card lines in the [Commander] and [Main] sections of a render."""
+    from . import dck_utils
+    return (len(dck_utils.section_card_names(dck_text, "Commander"))
+            + len(dck_utils.section_card_names(dck_text, "Main")))
+
+
+def write_deck_file(out_path: Path, dck_text: str) -> None:
+    """Write an imported deck: refuse an empty one, keep a backup of the
+    file being replaced, and replace it atomically.
+
+    - A render with no commander and no main-deck card is not written
+      (``ValueError``): a reply that lost its card list (a renamed key,
+      an error page that parsed) used to replace the owner's deck with
+      an empty file and report success.
+    - When ``out_path`` exists with different content it is first copied
+      to ``<name>.dck.bak`` (one backup, the previous content; the name
+      does not end in ``.dck`` so no deck listing picks it up).
+    - The new text goes to a temp file and is renamed over the target,
+      so a crash or a full disk leaves the previous deck whole.
+
+    Line endings follow the platform, as the plain ``write_text`` this
+    replaces did.
+    """
+    if _deck_card_count(dck_text) == 0:
+        raise ValueError(
+            f"refusing to write {out_path.name}: the fetched deck has no "
+            f"commander and no main-deck cards (the source reply carried "
+            f"no card list). Nothing was changed.")
+    from .atomic_io import atomic_write_text
+    if os.linesep != "\n" and "\r" not in dck_text:
+        dck_text = dck_text.replace("\n", os.linesep)
+    if out_path.exists():
+        try:
+            unchanged = out_path.read_bytes() == dck_text.encode("utf-8")
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            shutil.copy2(out_path, out_path.with_name(out_path.name + ".bak"))
+    atomic_write_text(out_path, dck_text)
+
+
 def deck_destination(
     deck_name: str,
     bracket: int,
@@ -867,7 +989,9 @@ def deck_destination(
     """
     bracket_suffix = f" [B{bracket}]" if bracket else UNKNOWN_BRACKET_TAG
     prefix = "[USER] " if is_user else ""
-    return base / f"{prefix}{safe_filename(deck_name)}{bracket_suffix}.dck"
+    # The name is web-sourced: it must not carry a role tag of its own.
+    name = safe_filename(strip_role_tags(deck_name))
+    return base / f"{prefix}{name}{bracket_suffix}.dck"
 
 
 
@@ -1417,7 +1541,7 @@ def import_deck(
     # _merge_local_metadata so a re-import stamps the merged text, not a
     # soon-discarded render.
     dck = stamp_name_preserving_display(dck, out_path.stem)
-    out_path.write_text(dck, encoding="utf-8")
+    write_deck_file(out_path, dck)
 
     # FP-018.1 (2026-08-27): the deck's primer, stored as a sidecar
     # (`<stem>.primer.md`) beside the FINAL deck path — after every
@@ -1539,6 +1663,7 @@ def import_by_bracket(
     # per candidate.
     id_map = _existing_moxfield_ids(out_dir, is_user=False)
     page = 1
+    page_failures = 0
     while len(written) < count and page <= max_pages:
         try:
             results = search_decks(
@@ -1549,12 +1674,21 @@ def import_by_bracket(
                 since_iso=since_iso,
             )
         except Exception as exc:
-            # Network blips during search would otherwise abort the whole
-            # multi-bracket harvest. Log + try the next page; if the network is
-            # truly down, max_pages will run out and we move on cleanly.
+            # A network blip during search must not abort the whole
+            # multi-bracket harvest, but the next request must not follow
+            # at once either: wait (the server's Retry-After when given),
+            # try the SAME page again a bounded number of times, then
+            # give this leg up. Moving straight to the next page sent up
+            # to max_pages searches back to back into a rate limit.
+            page_failures += 1
             print(f"  ERROR searching B{bracket} page {page}: {type(exc).__name__}: {exc}")
-            page += 1
+            if page_failures > SEARCH_PAGE_RETRIES:
+                print(f"  giving up on B{bracket} [{sort_type}] after "
+                      f"{page_failures} failed searches of page {page}.")
+                break
+            time.sleep(_request_failure_delay(exc) * page_failures)
             continue
+        page_failures = 0
         if not results:
             break
         for entry in results:
@@ -1729,7 +1863,7 @@ def _write_deck(
     # matters most here. (Stamp after _uniquify: the counter is part of
     # the stem Forge reports.)
     dck = stamp_name_preserving_display(dck, out_path.stem)
-    out_path.write_text(dck, encoding="utf-8")
+    write_deck_file(out_path, dck)
     if public_id:
         # Refresh the shared map in place so later candidates in the same
         # bulk run see this write — without it, a deck appearing twice in
@@ -1932,7 +2066,9 @@ def bulk_import(
     # WITHIN the input list are surfaced (not silently dropped).
     seen_in_batch: set[str] = set()
 
-    valid_urls = [u.strip() for u in urls if u and u.strip()]
+    # U+FEFF: a file saved with a byte-order mark; str.strip keeps it.
+    valid_urls = [u.strip().lstrip("\ufeff").strip() for u in urls
+                  if u and u.strip().lstrip("\ufeff").strip()]
     out_dir.mkdir(parents=True, exist_ok=True)
     # Whole-dir Moxfield-id → path map, built ONCE per bulk run and
     # refreshed after each write — scoped to THIS batch's role
@@ -1952,6 +2088,15 @@ def bulk_import(
 
     for idx, url in enumerate(valid_urls):
         try:
+            from .archidekt_client import is_archidekt_url
+            if is_archidekt_url(url):
+                # This path fetches from Moxfield only. parse_deck_id would
+                # take the numeric Archidekt id for a Moxfield id and fetch
+                # some other deck, or a 404.
+                raise ValueError(
+                    "Archidekt URL: bulk import reads Moxfield only; "
+                    "import this one with commander-import --source "
+                    "archidekt")
             deck_id = parse_deck_id(url)
             if deck_id in seen_in_batch:
                 result.duplicates.append({
@@ -1961,9 +2106,17 @@ def bulk_import(
                 })
                 continue
 
-            deck_json = fetch_deck(deck_id)
-            # Politeness: sleep AFTER the fetch (so we wait BEFORE the next
-            # request) but not after the last one in the batch.
+            # Politeness: wait BEFORE the next request whether this fetch
+            # succeeds or fails (but not after the last URL). The wait
+            # used to follow a successful fetch only, so a run of errors
+            # (a rate limit) walked the rest of the list with no pause.
+            try:
+                deck_json = fetch_deck(deck_id)
+            except Exception as exc:
+                if idx < len(valid_urls) - 1:
+                    time.sleep(max(sleep_sec, _request_failure_delay(exc))
+                               if sleep_sec > 0 else 0)
+                raise
             if idx < len(valid_urls) - 1:
                 time.sleep(sleep_sec)
 
@@ -2023,7 +2176,7 @@ def bulk_import(
             # — see import_deck. Without it, a bulk-imported deck with a
             # non-ASCII/':' name is invisible to every name-keyed pipeline.
             dck = stamp_name_preserving_display(to_dck(deck_json), dest.stem)
-            dest.write_text(dck, encoding="utf-8")
+            write_deck_file(dest, dck)
             seen_in_batch.add(deck_id)
             if public_id:
                 # Refresh so a later URL resolving to the same publicId
@@ -2093,7 +2246,7 @@ def bulk_main(argv: Optional[list[str]] = None) -> int:
         if not in_path.exists():
             print(f"ERROR: input file not found: {in_path}")
             return 2
-        urls = in_path.read_text(encoding="utf-8").splitlines()
+        urls = in_path.read_text(encoding="utf-8-sig").splitlines()
     else:
         urls = sys.stdin.read().splitlines()
 

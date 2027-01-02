@@ -6,6 +6,7 @@ import pytest
 from commander_builder.moxfield_push import (
     _api_push,
     dck_to_textarea,
+    non_deck_section_counts,
     parse_dck_lines,
     prepare_push,
     to_moxfield_line,
@@ -62,7 +63,10 @@ def test_dck_to_textarea_orders_commander_then_main(tmp_path):
     assert lines == ["1 Atraxa, Praetors' Voice", "1 Sol Ring"]
 
 
-def test_dck_to_textarea_includes_sideboard_and_considering(tmp_path):
+def test_dck_to_textarea_leaves_out_sideboard_and_considering(tmp_path):
+    """Owner decision 2027-01-01: the paste text holds only the
+    commander(s) and the main deck. The bulk editor takes no section
+    headers, so these lines used to be added to the real deck."""
     p = _write(tmp_path, "x.dck", "\n".join([
         "[Commander]",
         "1 Foo",
@@ -74,14 +78,11 @@ def test_dck_to_textarea_includes_sideboard_and_considering(tmp_path):
         "1 Quux",
     ]))
     out = dck_to_textarea(p)
-    assert "1 Baz" in out
-    assert "1 Quux" in out
-    # Order: commander, main, sideboard, considering.
-    idx = lambda s: out.index(s)
-    assert idx("Foo") < idx("Bar") < idx("Baz") < idx("Quux")
+    assert out.splitlines() == ["1 Foo", "1 Bar"]
+    assert non_deck_section_counts(p) == {"sideboard": 1, "considering": 1}
 
 
-def test_dck_to_textarea_handles_unknown_sections(tmp_path):
+def test_dck_to_textarea_leaves_out_unknown_sections(tmp_path):
     p = _write(tmp_path, "x.dck", "\n".join([
         "[Main]",
         "1 Foo",
@@ -89,8 +90,9 @@ def test_dck_to_textarea_handles_unknown_sections(tmp_path):
         "1 Treasure Token",
     ]))
     out = dck_to_textarea(p)
-    # Unknown sections come last, but their cards are preserved.
-    assert "Treasure Token" in out
+    # Only the commander and main sections are the deck.
+    assert out == "1 Foo"
+    assert non_deck_section_counts(p) == {"tokens": 1}
 
 
 def test_prepare_push_returns_blob_even_without_clipboard(tmp_path, monkeypatch, capsys):

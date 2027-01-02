@@ -28,16 +28,26 @@ Safety, in order:
   engine pieces, legend-rule copies) run on every swap. A swap that
   breaks one is printed as ``OWNER RULE`` with the reason and its deck is
   left untouched, unless ``--override-owner-rules`` is given (the rules
-  are his, and a bracket fix can be a judgment call against them).
+  are his, and a bracket fix can be a judgment call against them). Each
+  rule the flag overrode is printed as ``OVERRIDDEN``. A deck with no
+  ``[B<n>]`` tag is judged as bracket 5 (2026-12-31: it used to skip
+  every owner rule).
+* Two rules no flag lifts: Sol Ring, Arcane Signet and Command Tower
+  are never cut, and a deck's
+  ``Protect=`` cards are never cut. They hold for an untagged deck and
+  under ``--override-owner-rules`` too.
+* A deck file that is not valid UTF-8 is refused and left untouched: the
+  undecodable bytes would be written back as U+FFFD and Forge would drop
+  the card.
 * ``--apply`` writes only decks whose every swap applied and whose card
   count is unchanged. A card on a line with a quantity above one
   (``36 Forest``) loses ONE copy; the line and its ``|SET|CN`` suffix
-  stay. All other lines are kept byte for byte.
+  stay. All other lines are kept as written, with the file's own line
+  ends (LF stays LF, CRLF stays CRLF), and the write is atomic.
 * The original is kept as ``<deck>.dck.bak``. A backup is never
   overwritten: when ``.bak`` already exists the copy is written as
   ``<deck>.dck.bak.<UTC time>``, so the first original survives every
   later ``--apply``.
-* A deck's ``Protect=`` cards are never cut.
 
     python scripts/apply_bracket_swaps.py scripts/bracket_downswaps_2026-12-22.csv
     python scripts/apply_bracket_swaps.py scripts/bracket_downswaps_2026-12-27.csv
@@ -55,6 +65,7 @@ import tempfile
 from collections import OrderedDict
 from pathlib import Path
 
+from commander_builder.atomic_io import atomic_write_text
 from commander_builder.dck_utils import backup_path, parse_card_line, read_deck_text
 from commander_builder.forge_names import forge_names_text
 
@@ -68,7 +79,10 @@ BASICS = {"plains", "island", "swamp", "mountain", "forest", "wastes"} | {
 
 
 def _key(name: str) -> str:
-    return name.split("//")[0].strip().lower()
+    """``collection.match_key``: case, apostrophes, diacritics and a
+    ``// Back`` face do not make two cards of one (review F09)."""
+    from commander_builder.collection import match_key
+    return match_key(name)
 
 
 _QTY_LINE = re.compile(r"^(\s*)(\d+)(\s+.*)$")
@@ -228,7 +242,9 @@ def incoming_findings(text: str, swaps: list[tuple[str, str]], *,
                 notes.append(line)
             else:
                 refusals.append(f"{line}; --allow-unresolved to apply anyway")
-        found = ban_list.check_banned([add], lookup=lambda n, c=card: (c, None))
+        from commander_builder.swap_legality import plain_name
+        found = ban_list.check_banned([plain_name(add)],
+                                      lookup=lambda n, c=card: (c, None))
         for kind, why in (("banned", "is banned in Commander"),
                           ("not_in_format", "is not legal in Commander")):
             for hit in found[kind]:
@@ -243,6 +259,37 @@ def incoming_findings(text: str, swaps: list[tuple[str, str]], *,
             refusals.append(f"{add} is outside the commander's colour identity "
                             f"({''.join(sorted(identity)) or 'colourless'}): it adds {outside}")
     return refusals, notes
+
+
+class _AlreadyChecked:
+    """Stands in for ``swap_legality.LegalityChecker`` in
+    ``owner_rule_findings``: the ban list, the colour identity and "is it
+    a card" were answered by ``incoming_findings`` (with this script's
+    ``card_lookup`` and ``--allow-unresolved``), so they are not asked a
+    second time under the name of an owner rule."""
+
+    def check(self, _add):
+        from commander_builder.swap_legality import Finding
+        return Finding()
+
+
+def never_cut_findings(text: str, swaps: list[tuple[str, str]]) -> list[str]:
+    """Cuts no flag and no missing bracket tag allows: Sol Ring, Arcane
+    Signet and Command Tower (``staples.PROTECTED_STAPLES``), and the
+    deck's own ``Protect=`` cards (2026-12-31, review F11: both were
+    skipped for a file with no ``[B<n>]`` tag, and lifted by
+    ``--override-owner-rules``)."""
+    from commander_builder import user_guards
+    from commander_builder.web._helpers import read_protected_cards
+    protected = {_key(p) for p in read_protected_cards(text)}
+    out: list[str] = []
+    for cut, _add in swaps:
+        if user_guards.cuts_protected_staple(cut):
+            from commander_builder.staples import protected_staple_reason
+            out.append(f"sol_ring: {protected_staple_reason(cut)}")
+        elif _key(cut) in protected:
+            out.append(f"protected_cards: {cut} is on the deck's protect list")
+    return out
 
 
 def owner_rule_findings(text: str, swaps: list[tuple[str, str]], bracket: int,
@@ -264,7 +311,7 @@ def owner_rule_findings(text: str, swaps: list[tuple[str, str]], bracket: int,
         for out, add in swaps:
             outcome = user_guards.filter_swaps(
                 running, [add], [out], bracket=bracket, card_lookup=card_lookup,
-                protected=protected)
+                protected=protected, legality=_AlreadyChecked())
             for r in outcome.refusals:
                 refusals.append(f"{r.guard}: {r.reason}")
             for n in outcome.not_checked:
@@ -360,7 +407,9 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
                     help="apply a swap whose incoming card is not in the local card "
                          "cache (its ban and colour checks are then not made)")
     ap.add_argument("--override-owner-rules", action="store_true",
-                    help="apply swaps even when one breaks the owner's own swap rules")
+                    help="apply swaps even when one breaks the owner's own swap "
+                         "rules; each overridden rule is printed. Never lifts "
+                         "'Sol Ring, Arcane Signet and Command Tower are never cut' or a deck's Protect= cards")
     args = ap.parse_args(argv)
     deck_dir = Path(args.deck_dir) if args.deck_dir else DECK_DIR
     if not deck_dir.is_dir():
@@ -387,6 +436,15 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
             print(f"    OUT {out}  ->  IN {add}")
         if not path.is_file():
             print("    REFUSED: deck file not found")
+            refused += 1
+            continue
+        try:
+            path.read_bytes().decode("utf-8")
+        except UnicodeDecodeError as exc:
+            # Review F19: read_deck_text would put U+FFFD in place of the
+            # bad byte and the script would write it back.
+            print(f"    REFUSED: the deck file is not valid UTF-8 (byte "
+                  f"{exc.start}); re-save it as UTF-8. Deck left unchanged")
             refused += 1
             continue
         text = read_deck_text(path, warn=False)
@@ -416,19 +474,32 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
             print("    deck left unchanged")
             refused += 1
             continue
+        never = never_cut_findings(text, swaps)
+        for line in never:
+            print(f"    OWNER RULE: {line}")
+        if never:
+            print("    deck left unchanged (no flag lifts this rule)")
+            refused += 1
+            continue
         from commander_builder.bracket_audit import declared_bracket
         declared = declared_bracket(out_name)
-        if declared is not None:
-            broken, notes = owner_rule_findings(text, swaps, declared,
-                                                card_lookup=card_lookup)
-            for b in broken:
-                print(f"    OWNER RULE: {b}")
-            for n in notes:
-                print(f"    owner rule not checked: {n}")
-            if broken and not args.override_owner_rules:
-                print("    deck left unchanged (--override-owner-rules to apply anyway)")
-                refused += 1
-                continue
+        if declared is None:
+            # As the deck writer does: an untagged file is bracket 5, where
+            # no Game Changer is barred and every other rule still runs.
+            print("    no [B<n>] tag: the owner's rules are judged as bracket 5")
+        broken, notes = owner_rule_findings(
+            text, swaps, declared if declared is not None else 5,
+            card_lookup=card_lookup)
+        for b in broken:
+            print(f"    OWNER RULE: {b}")
+        for n in notes:
+            print(f"    owner rule not checked: {n}")
+        if broken and not args.override_owner_rules:
+            print("    deck left unchanged (--override-owner-rules to apply anyway)")
+            refused += 1
+            continue
+        for b in broken:
+            print(f"    OVERRIDDEN by --override-owner-rules: {b}")
         with tempfile.TemporaryDirectory() as tmp, offline_game_changers():
             probe = Path(tmp) / out_name
             probe.write_text(new_text, encoding="utf-8")
@@ -476,7 +547,11 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
             backup = backup_path(path)
             shutil.copy2(path, backup)
             print(f"    original kept as {backup.name}")
-            dest.write_text(new_text, encoding="utf-8")
+            # The file's own line ends, written atomically (a crash leaves
+            # the original, which is also in the backup).
+            eol = "\r\n" if "\r\n" in text else "\n"
+            atomic_write_text(
+                dest, new_text.replace("\r\n", "\n").replace("\n", eol))
             if dest != path:
                 path.unlink()
         written += 1

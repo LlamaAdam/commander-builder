@@ -83,7 +83,7 @@
     const parts = [];
     if (round != null) parts.push("round " + round);
     if (pturns != null) parts.push(pturns + " player turns");
-    if (parts.length) return parts.join(" · ");
+    if (parts.length) return parts.join(" - ");
     return src.end_turn != null ? src.end_turn + " turns" : "";
   }
 
@@ -138,8 +138,8 @@
       }, [
         el("span", {}, [fmtCreated(run.created) || run.run]),
         el("span", { class: "muted" }, [
-          " · " + run.count + " game" + (run.count !== 1 ? "s" : "")
-          + (run.cap_reached ? " · capped" : ""),
+          " - " + run.count + " game" + (run.count !== 1 ? "s" : "")
+          + (run.cap_reached ? " - capped" : ""),
         ]),
       ]);
       runBtn.addEventListener("click", () => {
@@ -155,7 +155,7 @@
   async function loadRuns() {
     const container = $id("replays-run-list");
     if (!container) return;
-    container.innerHTML = '<p class="muted">Loading…</p>';
+    container.innerHTML = '<p class="muted">Loading...</p>';
     try {
       const data = await fetchJSON("/api/replays");
       renderRunList(container, data);
@@ -173,7 +173,7 @@
     switch (ev.type) {
       case "life": {
         const delta = ev.to - ev.from;
-        return fmtDeck(ev.name) + ": " + ev.from + " → " + ev.to
+        return fmtDeck(ev.name) + ": " + ev.from + " -> " + ev.to
           + " (" + (delta > 0 ? "+" : "") + delta + ")";
       }
       case "elimination":
@@ -198,7 +198,7 @@
       const v = totals[String(p.seat)];
       if (v != null) parts.push(fmtDeck(p.name) + " " + v);
     });
-    return parts.join(" · ");
+    return parts.join(" - ");
   }
 
   function renderTimeline(main, run, game, body) {
@@ -258,9 +258,9 @@
     }
     // "ended round 12 · 22 player turns" — never a bare "ended turn N".
     const turnTxt = turnCountLabel(result);
-    if (turnTxt) resultTxt += " · ended " + turnTxt;
+    if (turnTxt) resultTxt += " - ended " + turnTxt;
     if (result.duration_ms != null) {
-      resultTxt += " · " + (result.duration_ms / 1000).toFixed(1) + "s";
+      resultTxt += " - " + (result.duration_ms / 1000).toFixed(1) + "s";
     }
     wrap.appendChild(el("p", { style: "font-weight:600;" }, [resultTxt]));
 
@@ -289,8 +289,8 @@
       // counter in the result line above. Say so in the label.
       const summary = el("summary", {}, [
         "Player turn " + t.turn + " - " + fmtDeck(t.active),
-        hasElim ? el("span", { class: "replay-elim" }, [" ☠ elimination"]) : null,
-        life ? el("span", { class: "muted" }, ["  ·  " + life]) : null,
+        hasElim ? el("span", { class: "replay-elim" }, [" - elimination"]) : null,
+        life ? el("span", { class: "muted" }, ["  -  " + life]) : null,
       ]);
       const list = el("ul", {}, []);
       (t.events || []).forEach((ev) => {
@@ -318,7 +318,7 @@
     const main = $id("replays-main");
     if (!main) return;
     const seq = ++loadGameSeq;
-    main.innerHTML = '<p class="empty-state" role="status">Loading replay…</p>';
+    main.innerHTML = '<p class="empty-state" role="status">Loading replay...</p>';
     try {
       const body = await fetchJSON(
         "/api/replay/" + encodeURIComponent(run) + "/" + encodeURIComponent(game));

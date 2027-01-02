@@ -7,7 +7,7 @@
   "checked_against": "WotC's Banned and Restricted page, Commander section, captured in the same run (tests/fixtures/wotc_banned_restricted_commander_2026-12-26.txt): its 40 named cards are all here; the other 41 are the categories that page describes without naming (25 Conspiracy cards, 9 ante cards, 7 cards banned in all formats as offensive).",
   "use": "The audit's banned-card check when the local oracle snapshots do not hold a card, or hold an older copy than this list (deck_legality.BundledBanList). A snapshot newer than as_of wins.",
   "not_listed": "Lutri, the Spellchaser is banned only as a companion, which a .dck file cannot express; Scryfall lists it as legal and so does this file.",
-  "refresh": "Capture https://api.scryfall.com/cards/search?q=banned%3Acommander through the capture lane and rebuild; or keep the oracle snapshots fresh (commander-oracle-refresh --from-bulk), which this list then never overrides."
+  "refresh": "Capture https://api.scryfall.com/cards/search?q=banned%3Acommander through the capture lane and rebuild; or keep the oracle snapshots fresh (commander-oracle-refresh --from-bulk --everything), which this list then never overrides."
  },
  "as_of": "2026-12-26",
  "banned": {

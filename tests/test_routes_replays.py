@@ -332,8 +332,8 @@ def test_replays_js_labels_turn_counters_unambiguously(client):
     assert '"round " + round' in js
     assert 'pturns + " player turns"' in js
     # The bare, ambiguous label is gone from the result line...
-    assert '" · ended turn "' not in js
-    assert '" · ended " + turnTxt' in js
+    assert '" - ended turn "' not in js
+    assert '" - ended " + turnTxt' in js
     # ...and from the per-turn disclosure summaries.
     assert '"Player turn " + t.turn' in js
     assert '"Turn " + t.turn' not in js

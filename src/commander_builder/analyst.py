@@ -432,13 +432,38 @@ def _parse_verdict_payload(text: str, backend: str) -> dict:
 
 
 def _safe_confidence(value: object) -> float:
-    """Coerce a model-supplied confidence to float, defaulting to 0.5 on a
-    non-numeric value (e.g. the model writes \"high\" instead of 0.9) so the
-    verdict doesn't crash with ValueError."""
+    """Coerce a model-supplied confidence to a float in [0, 1], defaulting
+    to 0.5 on a non-numeric value (e.g. the model writes \"high\" instead
+    of 0.9) so the verdict doesn't crash with ValueError. A number outside
+    the range (7, -1, NaN) is not a confidence: 7 is clamped to 1.0, NaN
+    becomes 0.5."""
+    if isinstance(value, bool):
+        return 0.5
     try:
-        return float(value)  # type: ignore[arg-type]
+        number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return 0.5
+    if number != number:  # NaN
+        return 0.5
+    return min(1.0, max(0.0, number))
+
+
+def _ascii_prose(value: object) -> str:
+    from ._llm_json import ascii_fold
+    return ascii_fold(value) if isinstance(value, str) else ""
+
+
+def _safe_lessons(value: object) -> list[str]:
+    """Model-supplied lessons as a list of ASCII strings. A bare string is
+    ONE lesson (``list("abc")`` made it three one-letter lessons);
+    non-string entries are dropped."""
+    from ._llm_json import ascii_fold
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [ascii_fold(v).strip() for v in value
+            if isinstance(v, str) and v.strip()]
 
 
 def _summarize_h2h(sim: dict) -> dict:
@@ -559,8 +584,8 @@ def claude_verdict(input_: AnalystInput, config: AnalystConfig) -> Verdict:
     return Verdict(
         label=label,
         confidence=_safe_confidence(parsed.get("confidence", 0.5)),
-        reasoning=str(parsed.get("reasoning", "")),
-        lessons=list(parsed.get("lessons", []) or []),
+        reasoning=_ascii_prose(parsed.get("reasoning", "")),
+        lessons=_safe_lessons(parsed.get("lessons")),
         source="claude",
     )
 

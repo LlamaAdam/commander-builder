@@ -240,6 +240,53 @@ def _fallback_warning(
     )
 
 
+def _guard_recommendations(original: str, recommendations, bracket):
+    """Run ``user_guards.filter_swaps`` over the recommendations' adds and
+    cuts and return ``(recs_to_apply, refusals, not_checked, error)``.
+
+    ``recs_to_apply`` holds the accepted adds and cuts in the guard's own
+    pair order (the writer pairs by position) plus the adds the advisor
+    holds back, which the writer lists and does not apply. When the guard
+    step itself fails nothing is applied and ``error`` says why: a page
+    that cannot check a swap must not write it.
+    """
+    from types import SimpleNamespace
+
+    from .._advisor_filters import hold_reason
+    from ..bracket_audit import offline_game_changers
+    from ..user_guards import filter_swaps
+    recs = list(recommendations or [])
+    held = [r for r in recs if r.action == "add" and hold_reason(r)]
+    adds = [r.card for r in recs if r.action == "add" and not hold_reason(r)]
+    cuts = [r.card for r in recs if r.action == "cut"]
+    if not adds and not cuts:
+        return held, [], [], None
+    try:
+        with offline_game_changers():
+            guarded = filter_swaps(
+                original, adds, cuts,
+                bracket=int(bracket) if bracket else 5,
+                protected=read_protected_cards(original),
+                # Lenient about an add this machine has no snapshot of,
+                # as the deck writer is: the manabase lands come through
+                # here (``user_guards.default_is_land``).
+                unknown_add_may_be_land=True,
+                # The advisor already resolved every name it recommends.
+                network=True,
+            )
+    except Exception as exc:  # noqa: BLE001 - fail closed, and say so
+        return held, [], [], f"{type(exc).__name__}: {exc}"
+    to_apply = ([SimpleNamespace(card=a, action="add", evidence=None)
+                 for a in guarded.adds]
+                + [SimpleNamespace(card=c, action="cut", evidence=None)
+                   for c in guarded.cuts]
+                + held)
+    refusals = [r.to_dict() for r in guarded.refusals]
+    notes = [n.to_dict() if hasattr(n, "to_dict") else {"reason": str(n)}
+             for n in guarded.not_checked]
+    return to_apply, refusals, notes, None
+
+
 def _build_audit_payload(
     report,
     *,
@@ -316,15 +363,38 @@ def _build_audit_payload(
             )
         except Exception:  # noqa: BLE001 — the audit must render regardless
             applied_mode = None
+    # 60% rule: both trims above keep popular adds, and the payload's
+    # ``popular_missing`` is read against the list AS TRIMMED, so
+    # ``in_recommendations`` always matches ``added`` below.
+    try:
+        from ..popular_missing import reconcile_with_recommendations
+        popular_missing = reconcile_with_recommendations(
+            getattr(report, "popular_missing", []) or [],
+            report.recommendations,
+            reason="trimmed by the change budget",
+        )
+    except Exception:  # noqa: BLE001 — the audit must render regardless
+        popular_missing = list(getattr(report, "popular_missing", []) or [])
     # ``is_land``: a basic land is not put in a spell's place
     # (2026-12-28, see ``_apply_swaps_to_dck``); the refused pairs are in
     # the payload as ``basic_for_spell_refused``.
     from ..user_guards import default_is_land
     swap_drops: dict = {}
+    # THE OWNER'S GUARDS (2027-01-01). The proposed deck on this page was
+    # written from the recommendations with none of ``user_guards`` run:
+    # the propose loop and the swap-list script refused a swap that broke
+    # a category floor, cut a protected card or brought in a banned or
+    # unverifiable card, and this page applied it. Same call, same
+    # guards, before the writer. Refusals and "not checked" notes are in
+    # the payload (``guard_refusals`` / ``guard_not_checked``).
+    recs_to_apply, guard_refusals, guard_not_checked, guard_error = (
+        _guard_recommendations(original, report.recommendations, bracket))
     proposed_text, added, removed, kept = _apply_swaps_to_dck(
-        original, report.recommendations, drop_report=swap_drops,
+        original, recs_to_apply, drop_report=swap_drops,
         is_land=default_is_land,
     )
+    held_reasons = {str(h.get("add", "")).lower(): h.get("reason")
+                    for h in swap_drops.get("held_adds", [])}
     # Pad sub-100 source decks with basics mirroring the deck's color
     # distribution so Forge will load the proposed deck; ``kept`` stays
     # truthful and ``padded_count`` is surfaced separately. The padder
@@ -365,6 +435,9 @@ def _build_audit_payload(
             "name_known": getattr(rec, "name_known", True),
             "source": (rec.evidence or {}).get("source"),
             "applied": rec.card.lower() in applied_add_set,
+            # Why a recommended add is not in the proposed deck, when the
+            # advisor held it back (a popular land). Additive key.
+            "unapplied_reason": held_reasons.get(rec.card.lower()),
             "salt": salt_map.get(rec.card.lower()),
             # Ownership flag from the collection filter: True/False
             # when a collection is registered (flag mode annotates
@@ -422,6 +495,14 @@ def _build_audit_payload(
         "basic_for_spell_refused": list(
             swap_drops.get("dropped_basic_for_spell", [])),
         "basics_padded_breakdown": padded_breakdown,
+        # Swaps the owner's guards refused before the proposed deck was
+        # written ({guard, add, cut, reason}), the checks that could not
+        # be made, adds recommended but held back, and the guard step's
+        # own failure (then no swap is applied). Additive keys.
+        "guard_refusals": guard_refusals,
+        "guard_not_checked": guard_not_checked,
+        "held_adds": list(swap_drops.get("held_adds", [])),
+        "guard_error": guard_error,
         "unknown_card_count": unknown_card_count,
         "skipped_for_saturation": list(
             getattr(report, "skipped_for_saturation", []) or []
@@ -437,8 +518,11 @@ def _build_audit_payload(
         ),
         # Cards in 60%+ of this commander's decks that the deck lacks
         # (owner rule, 2026-12-29). Never filtered; additive key.
-        "popular_missing": list(
-            getattr(report, "popular_missing", []) or []
+        "popular_missing": popular_missing,
+        # Recommendations the owner's standing rules refused, from any
+        # source: {card, action, reason, source}. Additive key.
+        "skipped_for_rules": list(
+            getattr(report, "skipped_for_rules", []) or []
         ),
         **pricing_fields,
         "average_deck_preview": project_average_deck_preview(
@@ -717,16 +801,26 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
             # global lock) across the entire SSE stream, which both
             # serialized all Claude requests and widened the window in
             # which other threads could observe the wrong key.
+            # CLIENT DISCONNECT. When the browser closes the stream (tab
+            # closed, audit cancelled) the WSGI server closes this
+            # generator, which raises GeneratorExit at the ``yield`` it is
+            # parked on. The ``finally`` below closes the advisor's own
+            # generator right then, so the audit stops at its current step
+            # and never goes on to the next one (the Claude call is the
+            # expensive one) for a reader that is gone. Without the
+            # explicit close that only happened whenever the garbage
+            # collector got to the abandoned generator.
+            steps = _advise_steps(
+                path, bracket=bracket,
+                source=requested,
+                use_claude=use_claude,
+                claude_model=claude_model or DEFAULT_CLAUDE_MODEL,
+                budget=budget,
+                api_key=(byo_key or None) if use_claude else None,
+                owned_only=owned_only,
+            )
             try:
-                for phase in _advise_steps(
-                    path, bracket=bracket,
-                    source=requested,
-                    use_claude=use_claude,
-                    claude_model=claude_model or DEFAULT_CLAUDE_MODEL,
-                    budget=budget,
-                    api_key=(byo_key or None) if use_claude else None,
-                    owned_only=owned_only,
-                ):
+                for phase in steps:
                     if phase.phase == "error":
                         yield _sse("error", {
                             "error": phase.data.get("reason", "unknown"),
@@ -764,6 +858,10 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
                     "error": "audit failed",
                     "detail": f"{type(exc).__name__}: {exc}",
                 })
+            finally:
+                close_steps = getattr(steps, "close", None)
+                if close_steps is not None:
+                    close_steps()
 
         return Response(
             stream_with_context(event_stream()),
@@ -803,8 +901,12 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
                 "path": explicit,
             }), 404
 
+        popular_missing: list = []
         try:
-            suggested = _build_suggested_adds(path, bracket)
+            from .deck_insights import _build_advise_payload
+            advised = _build_advise_payload(path, bracket)
+            suggested = advised["suggestions"]
+            popular_missing = advised["popular_missing"]
         except Exception as exc:
             return jsonify({
                 "error": "advise unavailable",
@@ -814,6 +916,9 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
         return jsonify({
             "deck": deck_id, "bracket": bracket,
             "suggestions": suggested,
+            # Additive: cards in 60%+ of this commander's decks that the
+            # deck lacks, each saying whether it is among ``suggestions``.
+            "popular_missing": popular_missing,
         })
 
     return bp

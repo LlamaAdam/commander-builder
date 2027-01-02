@@ -18,7 +18,9 @@ Notes:
   when the ``[web]`` extra is missing — only ``create_app`` raises.
 - All paths are validated against ``deck_dir`` to prevent traversal.
 - Every request must arrive with a loopback ``Host`` header (2026-08-17
-  DNS-rebinding gate, see ``_is_loopback_host``); anything else 403s.
+  DNS-rebinding gate, see ``_is_loopback_host``) AND from a loopback
+  peer address (``_is_loopback_peer``); anything else 403s. The one
+  exception is an explicit ``--allow-lan`` / ``create_app(allow_lan=True)``.
 """
 from __future__ import annotations
 
@@ -118,6 +120,9 @@ def _cleanup_stale_staged_files(
 # browsers and curl disagree about which one lands in the header.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
 
+#: ``--host`` values that bind loopback only.
+_LOOPBACK_BIND_HOSTS = ("127.0.0.1", "localhost", "::1")
+
 #: See the ``MAX_CONTENT_LENGTH`` note in ``create_app`` (R3 W-05).
 MAX_REQUEST_BYTES = 8 * 1024 * 1024
 
@@ -154,6 +159,64 @@ def _is_loopback_host(host_header: Optional[str]) -> bool:
     if port and not port[1:].isdigit():
         return False
     return hostname in _LOOPBACK_HOSTS
+
+
+def _is_loopback_peer(remote_addr: Optional[str]) -> bool:
+    """True when the TCP peer address is a loopback address.
+
+    The ``Host`` header is chosen by the client, so on its own it proves
+    nothing about where a request came from: with the server bound to
+    ``0.0.0.0`` any machine on the network could send ``Host: localhost``
+    and pass the Host check. The peer address is taken from the socket
+    and cannot be chosen that way.
+
+    Accepts ``127.0.0.0/8``, ``::1`` and the IPv4-mapped form
+    ``::ffff:127.0.0.1`` (what a dual-stack listener reports for an IPv4
+    loopback client). A missing or unparseable address is False.
+    """
+    if not remote_addr:
+        return False
+    import ipaddress
+    try:
+        # Drop an IPv6 zone id ("::1%lo0") before parsing.
+        ip = ipaddress.ip_address(remote_addr.split("%", 1)[0].strip())
+    except ValueError:
+        return False
+    mapped = getattr(ip, "ipv4_mapped", None)
+    if mapped is not None:
+        ip = mapped
+    return ip.is_loopback
+
+
+def _is_ip_literal_host(host_header: Optional[str]) -> bool:
+    """True when a ``Host`` header is an IP address literal (any port).
+
+    Used only in LAN mode. DNS rebinding needs a NAME the attacker
+    controls; an address literal cannot be rebound, so accepting
+    ``192.168.1.5:5000`` keeps that protection while ``evil.example``
+    is still refused.
+    """
+    if not host_header:
+        return False
+    import ipaddress
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        closing = host.find("]")
+        if closing < 0:
+            return False
+        literal, port = host[1:closing], host[closing + 1:]
+    elif host.count(":") == 1:
+        literal, _sep, rest = host.partition(":")
+        port = ":" + rest
+    else:
+        literal, port = host, ""
+    if port and not (port.startswith(":") and port[1:].isdigit()):
+        return False
+    try:
+        ipaddress.ip_address(literal)
+    except ValueError:
+        return False
+    return True
 
 
 def _list_decks(deck_dir: Path, user_only: bool = True) -> list[dict]:
@@ -212,9 +275,15 @@ def _list_decks(deck_dir: Path, user_only: bool = True) -> list[dict]:
 def create_app(
     deck_dir: Optional[Path] = None,
     knowledge_db: Optional[Path] = None,
+    allow_lan: bool = False,
 ):
     """Build the Flask app. Imports flask lazily so the rest of
-    commander_builder works without the ``[web]`` extra installed."""
+    commander_builder works without the ``[web]`` extra installed.
+
+    ``allow_lan`` (default False) is the owner's explicit opt-in to
+    serving other machines: it lifts the loopback-peer requirement and
+    accepts an IP-literal ``Host``. Nothing else turns it on -- no
+    environment variable, no config key."""
     try:
         from flask import Flask
     except ImportError as exc:
@@ -291,6 +360,7 @@ def create_app(
     app = Flask(__name__)
     app.config["DECK_DIR"] = deck_dir
     app.config["KNOWLEDGE_DB"] = knowledge_db
+    app.config["ALLOW_LAN"] = bool(allow_lan)
 
     # --- Request gate: Host validation + cross-origin mutation gate ---
     #
@@ -306,12 +376,23 @@ def create_app(
     #
     # The Host header is the one thing that still names the ORIGINAL
     # hostname the page asked for, so rejecting every Host that isn't a
-    # loopback name kills the rebinding path outright. Deliberately not
-    # configurable (owner's call): no env var, no allowlist, nothing to
-    # get wrong. Consequence to know about — ``--host 0.0.0.0`` still
-    # binds, but requests arriving with a LAN Host header (e.g.
-    # ``192.168.1.5:5000``) now 403. That surface was already
-    # unauthenticated and is not a use case this project supports.
+    # loopback name kills the rebinding path outright. No env var and
+    # no allowlist: nothing to get wrong.
+    #
+    # PEER CHECK. The Host header is written by the client. With
+    # ``--host 0.0.0.0`` a machine on the network could send
+    # ``Host: localhost`` and pass the Host check, so the Host check
+    # alone never refused LAN requests (an earlier version of this
+    # comment said it did). The peer address from the socket
+    # (``request.remote_addr``) must be loopback too. This API has no
+    # authentication: it deletes decks, stores and spends the Anthropic
+    # key and starts Forge.
+    #
+    # LAN MODE. ``--allow-lan`` (``create_app(allow_lan=True)``) is the
+    # only way to serve other machines. It accepts any peer and a Host
+    # that is a loopback name or an IP address literal. A DNS NAME is
+    # still refused, because rebinding needs a name. Everything a LAN
+    # client can reach is unauthenticated; the flag's help text says so.
     #
     # --- Cross-origin mutation gate (2026-07-19 adversarial review) ---
     # Every mutating endpoint used ``request.get_json(force=True)``,
@@ -334,6 +415,11 @@ def create_app(
     # charset-suffixed headers pass the check.
     from flask import jsonify as _jsonify, request as _request
 
+    def _host_allowed(host_header) -> bool:
+        if _is_loopback_host(host_header):
+            return True
+        return allow_lan and _is_ip_literal_host(host_header)
+
     @app.before_request
     def _gate_request():
         # Host first: a rebound request is hostile regardless of method,
@@ -341,7 +427,7 @@ def create_app(
         # ``request.host`` is the Host header verbatim (Werkzeug only
         # falls back to SERVER_NAME when the header is absent, which
         # this rejects anyway).
-        if not _is_loopback_host(_request.host):
+        if not _host_allowed(_request.host):
             return _jsonify({
                 "error": (
                     "Host header must be 127.0.0.1 / localhost / [::1] "
@@ -349,6 +435,15 @@ def create_app(
                     "loopback-only"
                 ),
                 "received": _request.host or None,
+            }), 403
+        # The peer address, from the socket. See the PEER CHECK note.
+        if not allow_lan and not _is_loopback_peer(_request.remote_addr):
+            return _jsonify({
+                "error": (
+                    "this server only answers requests from this "
+                    "computer (start it with --allow-lan to serve "
+                    "other machines)"
+                ),
             }), 403
         # R3 W-02 (2026-09-03): the method gate left GET side effects
         # open — ``/api/audit?source=claude`` (spends the stored key),
@@ -376,7 +471,7 @@ def create_app(
         origin = (_request.headers.get("Origin") or "").strip()
         if _request.path.startswith("/api/") and origin and origin.lower() != "null":
             from urllib.parse import urlsplit
-            if not _is_loopback_host(urlsplit(origin).netloc):
+            if not _host_allowed(urlsplit(origin).netloc):
                 return _jsonify({
                     "error": "cross-origin requests to /api/ are refused",
                     "received": origin,
@@ -413,10 +508,38 @@ def create_app(
         or _secrets.token_hex(32)
     )
 
+    # --- JSON errors for the API ---------------------------------------
+    # A wrong-typed request field raises ``BadField`` (see ``_http``): a
+    # client error, answered as a JSON 400. Any other exception out of an
+    # /api/ route used to render Flask's HTML 500 page, which the page's
+    # ``fetch().json()`` cannot read; it is now a JSON 500. The body
+    # names the exception TYPE only. The message and traceback go to the
+    # server log, never to the client (a message can quote a path or a
+    # request value).
+    from werkzeug.exceptions import HTTPException as _HTTPException
+    from ._http import BadField as _BadField
+
+    @app.errorhandler(_BadField)
+    def _bad_field(exc):
+        return _jsonify({"error": str(exc)}), 400
+
+    @app.errorhandler(Exception)
+    def _unhandled(exc):
+        if isinstance(exc, _HTTPException):
+            return exc
+        if not _request.path.startswith("/api/"):
+            raise exc
+        app.logger.exception("unhandled error in %s %s",
+                             _request.method, _request.path)
+        return _jsonify({
+            "error": "internal server error",
+            "detail": type(exc).__name__,
+        }), 500
+
     @app.after_request
     def _security_headers(response):
         # Defense-in-depth for the localhost UI (and anyone who opts
-        # into --host 0.0.0.0): no framing, no MIME sniffing, no
+        # into --allow-lan): no framing, no MIME sniffing, no
         # referrer leakage.
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -494,17 +617,50 @@ def main() -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--debug", action="store_true")
+    ap.add_argument(
+        "--allow-lan", action="store_true",
+        help="Answer requests from OTHER machines on the network. Off by "
+             "default: without it every request must come from this "
+             "computer, whatever --host says. The API has no login: "
+             "anyone who can reach the port can read, change and delete "
+             "decks, replace or spend the stored Anthropic key and start "
+             "Forge. Use only on a network you trust. Needs a "
+             "non-loopback --host (for example 0.0.0.0) to have any "
+             "effect.",
+    )
     args = ap.parse_args()
 
     # The Werkzeug debugger is arbitrary code execution from the browser.
     # Refuse the footgun combination outright rather than warn-and-hope.
-    if args.debug and args.host not in ("127.0.0.1", "localhost", "::1"):
+    if args.debug and args.host not in _LOOPBACK_BIND_HOSTS:
         ap.error(
             "--debug exposes the Werkzeug debugger (remote code "
             "execution); it is only allowed with a loopback --host."
         )
 
-    app = create_app(deck_dir=args.deck_dir)
+    is_loopback_bind = args.host in _LOOPBACK_BIND_HOSTS
+    if args.allow_lan and args.debug:
+        ap.error("--allow-lan cannot be combined with --debug.")
+    if not is_loopback_bind and not args.allow_lan:
+        print(
+            f"[startup] WARN: --host {args.host} binds a network address, "
+            f"but requests from other machines are REFUSED (403) unless "
+            f"you also pass --allow-lan.",
+            flush=True,
+        )
+    if args.allow_lan:
+        print(
+            "[startup] WARN: --allow-lan is on. This API has no login: any "
+            "machine that can reach this port can read, change and delete "
+            "decks, use the stored Anthropic key and start Forge.",
+            flush=True,
+        )
+
+    app = create_app(deck_dir=args.deck_dir, allow_lan=args.allow_lan)
+    # Stop Forge and release its profile locks when the server stops
+    # mid-sim (Ctrl-C, SIGTERM, a closed console). See process_guard.
+    from . import process_guard
+    process_guard.install()
     app.run(host=args.host, port=args.port, debug=args.debug)
     return 0
 

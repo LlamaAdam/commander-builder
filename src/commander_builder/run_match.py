@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import forge_names
-from .forge_runner import ForgeRunner, VENDOR_FORGE
+from .forge_runner import ForgeRunner, VENDOR_FORGE, deck_dir_kwargs, no_game_error
 from .game_analyzer import MatchAnalysis, analyze
 from .log_parser import _normalize, parse
 
@@ -75,6 +75,11 @@ class MatchupReport:
     timed_out_pods: int = 0
     excluded_games: int = 0
     pod_failures: list[dict] = field(default_factory=list)
+    # 2026-12-30, ADDITIVE. Games with no result, inside ``draws``: ended
+    # by Forge after an exception inside the game (the winner it named is
+    # not counted), and Forge's own "ended in a Draw!" games.
+    crashed_games: int = 0
+    true_draws: int = 0
     # Draw-policy label (2026-07-19): turn-cap draws are counted in
     # ``draws`` as plain draws — never resolved to a surviving life leader
     # the way forge_runner's A/B harness does ('resolve_survivor_leader').
@@ -203,6 +208,9 @@ def _build_pods(user_deck: str, opponents: list[str], num_pods: int) -> list[lis
     """Build `num_pods` pods of 4 (user + 3 opponents). Rotates opponents so
     different opponents see the user across pods. With 6 opponents and 2 pods,
     each opponent appears in exactly 1 pod."""
+    # A name listed twice (a hand-edited pool file) must not count twice:
+    # with fewer than 3 DISTINCT names the loop below would never end.
+    opponents = list(dict.fromkeys(opponents))
     if len(opponents) < 3:
         raise ValueError(f"need at least 3 opponents, got {len(opponents)}")
     pods: list[list[str]] = []
@@ -263,6 +271,10 @@ def run_matchup(
     for pod in pods:
         assert_no_name_collision(pod, [user_deck])
     user_norm = _normalize(user_deck)
+    # Seats are attributed by POSITION (2026-12-30): Forge seats decks in
+    # command-line order and names each player after the deck's Name=
+    # line, which need not match the file name. Matching on that name
+    # reported a deck that won every game as 0 wins.
     opponent_paths = [DECK_DIR / name for pod in pods for name in pod
                       if name != user_deck]
     name_check = forge_names.check_sim_decks([], opponent_paths)
@@ -290,7 +302,8 @@ def run_matchup(
         # on every platform, and a silent multi-game run is cut short
         # (forge_runner's stall watchdog).
         return pod_runner.run(pod, num_games=games_per_pod,
-                              keep_partial_output=True)
+                              keep_partial_output=True,
+                              **deck_dir_kwargs(pod_runner, DECK_DIR))
 
     pod_results = run_over_profiles(list(enumerate(pods)), _play_pod,
                                     runner=runner)
@@ -334,6 +347,12 @@ def run_matchup(
         elif result.timed_out and not parsed.deck_results:
             pod_failed = True
             failure_reason = result.error or "timed out with no attributable game results"
+        elif not parsed.games_completed:
+            # Forge ended by itself without playing (a deck it could not
+            # load, exit code 0): a failed pod, not "0 games, no error".
+            pod_failed = True
+            failure_reason = (no_game_error(result.stdout or "", result.stderr or "")
+                              or "Forge played no game")
 
         report.pods.append({
             "pod_index": i + 1,
@@ -379,21 +398,38 @@ def run_matchup(
                 flush=True,
             )
 
-        # Aggregate user wins from log_parser (the authoritative match line).
+        # Aggregate user wins from log_parser (the authoritative match
+        # line), by seat.
+        user_seat = pod.index(user_deck) + 1
         for d in parsed.deck_results:
-            if d.normalized_name == user_norm:
+            if d.seat == user_seat:
                 report.user_wins += d.wins
 
         report.games_played += parsed.games_completed
         report.draws += parsed.draws
         report.clock_draws += parsed.clock_draws
+        report.crashed_games += parsed.crashed_games
+        report.true_draws += parsed.true_draws
+        if parsed.crashed_games:
+            print(
+                f"WARNING: pod {i + 1}/{len(pods)}: {parsed.crashed_games} "
+                f"game(s) crashed inside Forge; counted as draws, the winner "
+                f"Forge named gets no win.", flush=True)
         report.confirm_action_count += len(parsed.confirm_action_cards)
-        report.unsupported_cards.extend(parsed.unsupported_cards)
+        # Forge prints each refused card twice (with its set, then with
+        # "[N.A.]"): one entry per card.
+        seen_cards = {forge_names.unsupported_name(e)
+                      for e in report.unsupported_cards}
+        for entry in parsed.unsupported_cards:
+            card = forge_names.unsupported_name(entry)
+            if card not in seen_cards:
+                seen_cards.add(card)
+                report.unsupported_cards.append(entry)
 
         # Per-game user telemetry from game_analyzer.
         for game in ma.games:
             user_stats = next(
-                (d for d in game.deck_stats if _normalize(d.name) == user_norm),
+                (d for d in game.deck_stats if d.seat == user_seat),
                 None,
             )
             if user_stats is None:
@@ -401,7 +437,7 @@ def run_matchup(
             if user_stats.ending_life is not None:
                 ending_lives.append(user_stats.ending_life)
             damages.append(user_stats.damage_taken)
-            if game.winner_normalized == user_norm and game.end_turn is not None:
+            if game.winner_seat == user_seat and game.end_turn is not None:
                 won_turns.append(game.end_turn)
             # `is not None` guard: a drawn game has winner_normalized None,
             # which satisfies `!= user_norm` — without the guard the draw's
@@ -409,8 +445,8 @@ def run_matchup(
             # LOSS turn and inflated avg_turns_when_lost. Draws are neither
             # wins nor losses here (mirrors compare_versions._aggregate_pod).
             elif (
-                game.winner_normalized is not None
-                and game.winner_normalized != user_norm
+                game.winner_seat is not None
+                and game.winner_seat != user_seat
                 and game.end_turn is not None
             ):
                 lost_turns.append(game.end_turn)
@@ -422,27 +458,20 @@ def run_matchup(
                     )
 
         # Per-opponent record: which decks beat the user, which ones fell.
-        for d in parsed.deck_results:
-            if _normalize(d.name) == user_norm:
+        # One row per opponent SEAT, keyed by the seated file's name
+        # (2026-12-30; it was keyed by the name Forge printed, so an
+        # opponent whose Name= differs from its file name got two rows).
+        wins_by_seat = {d.seat: d.wins for d in parsed.deck_results}
+        for seat, deck in enumerate(pod, start=1):
+            if seat == user_seat:
                 continue
             row = report.per_opponent_record.setdefault(
-                d.normalized_name,
-                {"games": 0, "wins_vs_user": 0},
+                _normalize(deck), {"games": 0, "wins_vs_user": 0},
             )
             row["games"] += parsed.games_completed
-            row["wins_vs_user"] += d.wins
-        # A Match Result rebuilt for a killed pod names only the seats
-        # that won a game. Every other opponent seated here played those
-        # games too: list it with the pod's game count and no win.
-        named = {d.normalized_name for d in parsed.deck_results}
-        for deck in pod:
-            norm = _normalize(deck)
-            if norm == user_norm or norm in named:
-                continue
-            row = report.per_opponent_record.setdefault(
-                norm, {"games": 0, "wins_vs_user": 0},
-            )
-            row["games"] += parsed.games_completed
+            # A Match Result rebuilt for a killed pod names only the
+            # seats that won a game; the others played those games too.
+            row["wins_vs_user"] += wins_by_seat.get(seat, 0)
 
     # User wins are a subset of games_played; losses = decisive - wins.
     # games_played only counts ATTRIBUTED games — failed pods were excluded
@@ -478,6 +507,18 @@ def run_matchup(
     )
     for line in forge_names.unsupported_lines(report.unsupported_detail):
         print(line, flush=True)
+    refused = [row for row in report.unsupported_detail if row.get("compared")]
+    if refused:
+        # The deck under test was played WITHOUT a card Forge refused to
+        # load (seen only once Forge has loaded it): the record describes
+        # another list. Same refusal as the pre-run name check; nothing
+        # is written.
+        raise forge_names.ForgeNameError(
+            "not comparable: Forge refused "
+            + "; ".join(row["card"] for row in refused)
+            + f" of {user_deck} and played the deck without it. No matchup "
+            f"report is written. Remove or fix the card(s) (a 'Front // "
+            f"Back' name: {forge_names.REPAIR_COMMAND} --apply) and run again.")
 
     # Persist.
     out_dir.mkdir(parents=True, exist_ok=True)

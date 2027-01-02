@@ -153,7 +153,7 @@ def test_bandit_pull_row_carries_the_weak_evidence_caution(tmp_path, monkeypatch
     monkeypatch.setattr(sim_evidence, "_default_lookup",
                         lambda n: oracle.get(n.lower()) or oracle.get(n.split(" // ")[0].lower()))
     monkeypatch.setattr(combo_detection, "SHIPPED_COMBO_PATH",
-                        REPO / "data" / "combos_top1500.json")
+                        REPO / "src" / "commander_builder" / "data" / "combos_top1500.json")
     base, cand = _goblin_decks(tmp_path)
     ab = ABResult(deck_a=base.name, deck_b=cand.name, wins_a=8, wins_b=24,
                   games=40, status="done")
@@ -490,7 +490,12 @@ def test_merge_soak_fold_scores_an_ab_row_on_played_out_games(tmp_path, monkeypa
     multi = (FIXTURES / "replays" / "multi_game.log").read_text(encoding="utf-8").splitlines()
     g1 = next(i for i, l in enumerate(multi) if l.startswith("Game Result: Game 1"))
     g2 = next(i for i, l in enumerate(multi) if l.startswith("Game Result: Game 2"))
-    clock_draw_seat1_leads = "\n".join(multi[g1 + 1:g2 + 1]) + "\n"
+    # Seat 4 has no Life line in that game (still at 40): its real line
+    # from game 3 of the capture keeps seat 1 (39) the sole leader.
+    seat4 = "Life: Life: Ai(4)-Delta Combo [B3] 40 > 37"
+    assert seat4 in multi
+    game2 = multi[g1 + 1:g2 + 1]
+    clock_draw_seat1_leads = "\n".join([game2[0], seat4, *game2[1:]]) + "\n"
     # Game 1: A in seat 1 -> A is credited the clock draw.
     ab = run_ab_simulation(base, v2, games=1, fillers=GAUNTLET[:2],
                            runner=_SeqRunner([_ok(clock_draw_seat1_leads)]))
@@ -505,12 +510,14 @@ def test_merge_soak_fold_scores_an_ab_row_on_played_out_games(tmp_path, monkeypa
     # scored columns count only played-out wins (default played_only): 0-0.
     assert (it.sim_report["wins_a"], it.sim_report["wins_b"]) == (1, 0)
     assert it.sim_report["clock_draw_wins_a"] == 1
-    assert it.margin == 0 and it.win_rate_old is None and it.win_rate_new is None
-    # That one logged game never played the added cards, so the 'neutral'
-    # the maths gives is stored as 'inconclusive' (not tested), as every
-    # other writer does.
+    # Nothing decisive was scored: the margin column is NULL, the one
+    # convention of knowledge_log.decisive_margin (this fold wrote 0).
+    assert it.margin is None and it.win_rate_old is None and it.win_rate_new is None
+    # No decisive game was scored, so the shared verdict rule already says
+    # 'inconclusive' (this fold's own rule used to say 'neutral' here);
+    # the not-tested stamp keeps it, as every other writer does.
     assert it.verdict == "inconclusive"
-    assert it.sim_report[use.REPORT_KEY]["verdict_before"] == "neutral"
+    assert it.sim_report[use.REPORT_KEY]["verdict_before"] == "inconclusive"
     # 'credit' restores the old scoring, and a refold of the same row is
     # still recognised as the same sim.
     monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
@@ -520,8 +527,10 @@ def test_merge_soak_fold_scores_an_ab_row_on_played_out_games(tmp_path, monkeypa
     merge_soak.fold_to_knowledge_log(_tag(_rows(s.args.out)), db2, margin=1)
     (credited,) = all_iterations(db_path=db2)
     assert credited.margin == -1
-    assert credited.sim_report[use.REPORT_KEY]["verdict_before"] == "reverted"
-    assert credited.verdict == "inconclusive"         # still not tested
+    # One credited game is one decisive game: far below the 20 the shared
+    # verdict rule needs (this fold's own rule called 1-0 'reverted').
+    assert credited.sim_report[use.REPORT_KEY]["verdict_before"] == "inconclusive"
+    assert credited.verdict == "inconclusive"
 
 
 def test_merge_soak_fold_of_an_older_ab_row_is_unchanged(tmp_path):
@@ -532,8 +541,19 @@ def test_merge_soak_fold_of_an_older_ab_row_is_unchanged(tmp_path):
     db = tmp_path / "kl.sqlite"
     merge_soak.fold_to_knowledge_log([row], db, margin=1)
     (it,) = all_iterations(db_path=db)
-    assert it.sim_report == {"wins_a": 12, "wins_b": 15, "games": 40}
-    assert it.margin == 3 and it.verdict == "kept"
+    stored = dict(it.sim_report)
+    assert stored.pop("verdict_params")["min_decisive"] == 20
+    assert stored == {"wins_a": 12, "wins_b": 15, "games": 40}
+    # 12-15 is inside binomial noise: 'neutral' under the shared verdict
+    # rule (this fold used to call any non-tied split kept / reverted).
+    assert it.margin == 3 and it.verdict == "neutral"
+
+
+def _gauntlet_key(row):
+    # Since 2027-01-01 a gauntlet pair is keyed on BOTH decks: the base
+    # and the version tested against it (two versions of one base used to
+    # be pooled into one "v2" side).
+    return (row["pair_base"], row["test_deck"])
 
 
 def test_margin_analysis_scores_gauntlet_rows_on_played_out_games(tmp_path, monkeypatch):
@@ -543,15 +563,20 @@ def test_margin_analysis_scores_gauntlet_rows_on_played_out_games(tmp_path, monk
     multi = (FIXTURES / "replays" / "multi_game.log").read_text(encoding="utf-8").splitlines()
     g1 = next(i for i, l in enumerate(multi) if l.startswith("Game Result: Game 1"))
     g2 = next(i for i, l in enumerate(multi) if l.startswith("Game Result: Game 2"))
-    res = _gauntlet(v2, [_ok("\n".join(multi[g1 + 1:g2 + 1]) + "\n")])
+    # Seat 4 has no Life line in that game (still at 40): its real line
+    # from game 3 of the capture keeps seat 1 (39) the sole leader.
+    seat4 = "Life: Life: Ai(4)-Delta Combo [B3] 40 > 37"
+    assert seat4 in multi
+    game2 = multi[g1 + 1:g2 + 1]
+    res = _gauntlet(v2, [_ok("\n".join([game2[0], seat4, *game2[1:]]) + "\n")])
     assert (res.wins, res.clock_draw_wins) == (1, 1)
     s = _soak_stub(tmp_path)
     soak_pool.Soak._record_gauntlet(s, res, None, v2)
     rows = _rows(s.args.out)
-    pair = margin_analysis.aggregate_gauntlet(rows)[rows[0]["pair_base"]]
+    pair = margin_analysis.aggregate_gauntlet(rows)[_gauntlet_key(rows[0])]
     assert (pair.v2_w, pair.v2_l, pair.v2_g) == (0, 0, 1)      # the credit is not a win
     monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
-    pair = margin_analysis.aggregate_gauntlet(rows)[rows[0]["pair_base"]]
+    pair = margin_analysis.aggregate_gauntlet(rows)[_gauntlet_key(rows[0])]
     assert (pair.v2_w, pair.v2_l) == (1, 0)                    # the 2026-05 policy
 
 

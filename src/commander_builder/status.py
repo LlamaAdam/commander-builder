@@ -334,8 +334,12 @@ def _parse_dck_metadata(deck_path: Path) -> tuple[Optional[str], Optional[str], 
     Each component is independently optional — the file may have no
     metadata block (legacy hand-built), no Moxfield line, or no
     [Commander] section yet. Callers must handle Nones."""
+    # The tolerant reader (BOM removed, undecodable bytes replaced with a
+    # warning). A strict utf-8 read raised UnicodeDecodeError for one
+    # cp1252-saved deck and took the whole listing down with it.
     try:
-        text = deck_path.read_text(encoding="utf-8")
+        from .dck_utils import read_deck_text
+        text = read_deck_text(deck_path)
     except OSError:
         return None, None, None
 
@@ -356,21 +360,15 @@ def _parse_dck_metadata(deck_path: Path) -> tuple[Optional[str], Optional[str], 
 
     # [Commander] section is one or more lines like "1 The Ur-Dragon|CMM|361".
     # We grab the first card line and strip the qty + |set|num suffix.
+    # Through the shared card-line parser, which also drops Forge's foil
+    # marker ("1 The Ur-Dragon+|CMM|361" is The Ur-Dragon).
+    from .dck_utils import iter_section_lines, parse_card_line
     commander: Optional[str] = None
-    in_section = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.lower() == "[commander]":
-            in_section = True
-            continue
-        if in_section:
-            if not stripped or stripped.startswith("["):
-                break
-            # "1 The Ur-Dragon|CMM|361" → drop qty + |set suffix.
-            m = re.match(r"^\d+\s+(.+?)(?:\|.*)?$", stripped)
-            if m:
-                commander = m.group(1).strip()
-            break
+    for line in iter_section_lines(text, "Commander"):
+        parsed = parse_card_line(line)
+        if parsed is not None and parsed[1]:
+            commander = parsed[1]
+        break
 
     return name, mox_id, commander
 

@@ -112,11 +112,15 @@ MODELLING ASSUMPTIONS (all deliberate, all conservative)
   bar on lands alone genuinely clears it.
 * **One land drop per turn**, no extra-land effects, no fetch/bounce
   timing.
-* **On the play by default** (``CONVENTION``) — the harsher read.
-  Both conventions are always returned (``on_play`` / ``on_draw``
-  sub-dicts, evaluated on the SAME shuffles so the pair is directly
-  comparable), because at a 4-player table you are on the draw three
-  seats out of four and the difference is a full extra card by turn 3.
+* **Everyone draws on turn 1** (``CONVENTION = "on_draw"``). In a
+  multiplayer game nobody skips the first draw (CR 103.8c), so by turn
+  t you have seen 7 + t cards whichever seat you are in; this is the
+  same rule the goldfish plays by. The headline numbers were the 1v1
+  "on the play" ones until 2027-01-01, which understated a 37-land
+  deck's on-curve commander by about eleven points. Both conventions
+  are still returned (``on_play`` / ``on_draw`` sub-dicts, evaluated on
+  the SAME shuffles so the pair is directly comparable); ``on_play`` is
+  the two-player read.
 
 Public API: ``hypergeom_pmf``, ``hypergeom_at_least``,
 ``opening_hand_stats``, ``format_consistency_report``.
@@ -130,7 +134,8 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
 
 from . import dck_utils
-from .deck_builder_manabase import _parse_cost, land_color_sources
+from . import mana_cost as _mana_cost
+from .deck_builder_manabase import land_color_sources
 from .staples import is_basic_land
 
 __all__ = [
@@ -202,7 +207,7 @@ MDFC_LAND_WEIGHT = 0.5
 DEFAULT_TRIALS = 10_000
 
 #: Which sub-dict the top-level convenience keys alias.
-CONVENTION = "on_play"
+CONVENTION = "on_draw"
 
 
 # ---------------------------------------------------------------------------
@@ -329,7 +334,7 @@ class _Card:
     is_land: bool
     is_true_land: bool
     sources: frozenset
-    pips: tuple  # ((color, count), ...) -- tuple so the card stays frozen
+    pips: tuple  # (frozenset of paying colours, ...) -- one per pip
     mv: float
     resolved: bool
 
@@ -357,16 +362,21 @@ def _front_type_line(card: dict) -> str:
 
 
 def _front_mana_cost(card: dict) -> str:
-    """Front-face mana cost. Same per-face fallback shape as the type
-    line: an MDFC/adventure carries its cost only on ``card_faces``,
-    and the FRONT face is the one you cast."""
-    cost = card.get("mana_cost") or ""
-    if cost.strip():
-        return cost
-    faces = card.get("card_faces") or []
-    if faces:
-        return (faces[0] or {}).get("mana_cost") or ""
-    return ""
+    """Front-face mana cost (``mana_cost.front_mana_cost``): a modal
+    double-faced card carries its cost only on ``card_faces``, and an
+    adventure or split card carries ``"A // B"`` at the top level. The
+    FRONT half is the one you cast."""
+    return _mana_cost.front_mana_cost(card)
+
+
+def _spell_cost(card: dict) -> tuple:
+    """``(pips, mana value)`` of a card as a spell, PAYMENT model: each
+    pip is the set of colours that can pay it, so a hybrid ``{G/W}`` is
+    one pip a Forest OR a Plains pays (it used to be read as one green
+    AND one white pip, which made Rhys the Redeemed uncastable)."""
+    cost = _front_mana_cost(card)
+    pips, _generic, _has_x = _mana_cost.payment_cost(cost)
+    return pips, _mana_cost.mana_value(cost)
 
 
 def _card_identity(card: Optional[dict]) -> set:
@@ -452,11 +462,8 @@ def _build_deck(
             else:
                 mdfc_lands += qty
         else:
-            pips, mv = _parse_cost(_front_mana_cost(card or {}))
-            entry = _Card(
-                name, False, False, frozenset(),
-                tuple(sorted(pips.items())), mv, True,
-            )
+            pips, mv = _spell_cost(card or {})
+            entry = _Card(name, False, False, frozenset(), pips, mv, True)
         cards.extend([entry] * qty)
 
     if not lines:
@@ -476,6 +483,19 @@ def _build_deck(
 # Layer 2 -- mana feasibility
 # ---------------------------------------------------------------------------
 
+def _pip_demands(pips: Iterable) -> list:
+    """Normalise pips to one colour set per pip. Accepts the payment
+    model's colour sets and the older ``(colour, count)`` pairs."""
+    demands: list = []
+    for pip in pips:
+        if (isinstance(pip, tuple) and len(pip) == 2
+                and isinstance(pip[1], int)):
+            demands.extend([frozenset(pip[0])] * pip[1])
+        else:
+            demands.append(frozenset(pip))
+    return demands
+
+
 def _pips_payable(pips: Iterable, land_sources: list) -> bool:
     """Can these lands in play pay these COLORED pips simultaneously?
 
@@ -483,46 +503,16 @@ def _pips_payable(pips: Iterable, land_sources: list) -> bool:
     of each of its colors, so ``{W}{U}`` off a single Hallowed Fountain
     is NOT castable. That makes this a bipartite matching -- pips on
     one side, untapped lands on the other, an edge where the land taps
-    for that color -- and the question is whether a PERFECT matching of
-    the pips exists. Kuhn's augmenting-path algorithm, pure stdlib;
-    the graph is tiny (<=8 pips, <=10 lands) so the simple form is
-    faster than anything cleverer.
+    for a colour the pip accepts (a hybrid pip accepts either of its
+    colours) -- and the question is whether a PERFECT matching of the
+    pips exists. The matcher is ``mana_cost.match_pips``, shared with
+    the goldfish.
 
     Generic pips are NOT modelled here -- the caller pairs this with a
     ``lands_in_play >= mana_value`` check, which is exactly what
     generic costs require.
     """
-    demands: list[str] = []
-    for color, count in pips:
-        demands.extend([color] * count)
-    if not demands:
-        return True
-    if len(demands) > len(land_sources):
-        return False
-    if len(demands) == 1:
-        # One pip: any land that taps for it. Same answer the matching
-        # below gives, without building it.
-        color = demands[0]
-        for sources in land_sources:
-            if color in sources:
-                return True
-        return False
-    assigned = [-1] * len(land_sources)  # land index -> demand index
-
-    def _augment(demand_idx: int, seen: set) -> bool:
-        for li, sources in enumerate(land_sources):
-            if li in seen or demands[demand_idx] not in sources:
-                continue
-            seen.add(li)
-            if assigned[li] < 0 or _augment(assigned[li], seen):
-                assigned[li] = demand_idx
-                return True
-        return False
-
-    for d in range(len(demands)):
-        if not _augment(d, set()):
-            return False
-    return True
+    return _mana_cost.pips_payable(_pip_demands(pips), land_sources)
 
 
 # ---------------------------------------------------------------------------
@@ -766,9 +756,9 @@ def _resolve_commander(
     card = lookup(name)
     if not card:
         return name, None, set(), None, ()
-    pips, mv = _parse_cost(_front_mana_cost(card))
+    pips, mv = _spell_cost(card)
     identity = _card_identity(card)
-    return name, card, identity, mv, tuple(sorted(pips.items()))
+    return name, card, identity, mv, pips
 
 
 def _resolve_commanders(
@@ -847,7 +837,7 @@ def opening_hand_stats(
           "mulligan_rate": float,      # P(at least one London mulligan)
           "avg_lands_in_7": float,
           "avg_opening_hand_size": float,
-          "convention": "on_play",
+          "convention": "on_draw",
           "on_play": {...}, "on_draw": {...},   # both, same shuffles
           # aliases of the CONVENTION sub-dict, for callers that want
           # one number rather than a pair:
@@ -1116,9 +1106,13 @@ def format_consistency_report(stats: Optional[dict]) -> str:
                     f"{_pct(other.get('on_draw')):>14s}"
                 )
     lines.append("")
-    quoted = "on the play" if CONVENTION == "on_play" else "on the draw"
+    if CONVENTION == "on_play":
+        quoted = "on the play (the two-player read)"
+    else:
+        quoted = ("on the draw (in multiplayer nobody skips the first "
+                  "draw, CR 103.8c)")
     lines.append(
-        f"Headline figures are quoted {quoted} (the harsher read); the "
+        f"Headline figures are quoted {quoted}; the "
         "Commander free mulligan (CR 103.5c) is modelled; ramp is not, "
         "so the commander and land figures are floors."
     )

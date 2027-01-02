@@ -1054,7 +1054,12 @@ def test_partner_none_path_byte_identical_to_golden(monkeypatch):
 
     tests/fixtures/golden_single_commander_build.dck was captured from the
     pre-partner assembler (master @ PR #25, 38d96da) with exactly this
-    fixture; the partner=None path must reproduce it byte for byte."""
+    fixture; the partner=None path must reproduce it byte for byte.
+
+    2027-01-01: the golden gained one line, ``BasicsPadded=24 (Mountain
+    24)``. The fixture's seed has 40 spells for a 64-spell plan, so 24 of
+    its 58 Mountains are padding, and a build now records that instead
+    of padding silently. Every other byte is the pre-partner capture."""
     monkeypatch.setattr(
         "commander_builder.scryfall_client.lookup_card", _fake_lookup,
     )

@@ -82,6 +82,9 @@ def test_snapshot_overwrite_replaces_existing(tmp_path):
     dst = snapshot("Foo [B3].dck", "v1", base=tmp_path, overwrite=True)
     assert "v1-modified" in dst.read_text(encoding="utf-8")
     assert "v1-content" not in dst.read_text(encoding="utf-8")
+    # 2026-12-31: the replaced snapshot is kept beside it, never lost.
+    kept = dst.with_name(dst.name + ".bak")
+    assert "v1-content" in kept.read_text(encoding="utf-8")
 
 
 # --- Name= alignment (regression) ------------------------------------------

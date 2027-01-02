@@ -326,6 +326,7 @@ def launch(
     webview=None,
     serve: Optional[Callable[[Optional[str], str, int], _ServerHandle]] = None,
     _acquire_lock: Optional[Callable[[], _InstanceLock]] = None,
+    _stop_sims: Optional[Callable[[], object]] = None,
 ) -> str:
     """Start the app server and open a native window at its URL.
 
@@ -353,7 +354,16 @@ def launch(
       for tests).
     - A ``closing`` event on the webview window signals the Flask server to
       shut down gracefully before the process exits.
+    - The same event first stops any running Forge sim (``_stop_sims``,
+      by default ``web.process_guard.shutdown``): it ends the Forge
+      processes, releases their profile locks and removes the staged
+      decks. Without it, closing the window mid-sim left Forge running
+      and every later sim refused until the lock aged out. With the real
+      pywebview the exit hooks are registered as well
+      (``process_guard.install``), so a window that goes away without a
+      ``closing`` event is covered too. Injectable for tests.
     """
+    is_real_window = webview is None
     if webview is None:
         try:
             import webview as _wv  # type: ignore
@@ -367,6 +377,15 @@ def launch(
     # --- single-instance guard ---
     acquire = _acquire_lock or _acquire_instance_lock
     instance_lock = acquire()
+
+    if _stop_sims is None:
+        from .web import process_guard
+        if is_real_window:
+            # Exit hooks and signal handlers belong to the real app only;
+            # a caller that injects its own webview (tests) keeps its
+            # process untouched.
+            process_guard.install()
+        _stop_sims = process_guard.shutdown
 
     serve_fn = serve or _default_serve
     if port is None:
@@ -411,6 +430,12 @@ def launch(
 
     # Graceful Flask shutdown on window close.
     def _on_closing():
+        # Forge first: the server thread is a daemon and the sim threads
+        # are too, so nothing else ends the Java processes they started.
+        try:
+            _stop_sims()
+        except Exception:  # noqa: BLE001 - closing must always complete
+            pass
         if hasattr(server_handle, "shutdown"):
             server_handle.shutdown()
         instance_lock.close()

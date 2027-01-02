@@ -68,11 +68,11 @@ index 02dae740..3cc79c04 100644
              } catch (AITimeoutTracker.Expired e) {
                  return approvedPlays; // whatever was approved before time ran out
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
-index f3f6d529..85979efc 100644
+index 78ced678..bd47d856 100644
 --- a/forge-ai/src/main/java/forge/ai/CbAi.java
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
-@@ -6,9 +6,13 @@ import java.util.HashSet;
- import java.util.List;
+@@ -8,9 +8,14 @@ import java.util.List;
+ import java.util.Map;
  import java.util.Set;
  
 +import forge.card.CardType;
@@ -80,12 +80,13 @@ index f3f6d529..85979efc 100644
  import forge.game.Game;
 +import forge.game.ability.ApiType;
  import forge.game.card.Card;
++import forge.game.mana.ManaCostBeingPaid;
  import forge.game.phase.PhaseHandler;
 +import forge.game.phase.PhaseType;
  import forge.game.replacement.ReplacementEffect;
  import forge.game.replacement.ReplacementType;
  import forge.game.player.Player;
-@@ -176,6 +180,232 @@ public final class CbAi {
+@@ -209,6 +214,276 @@ public final class CbAi {
          return Math.max(0, Math.min(life / 3, life - 10));
      }
  
@@ -101,6 +102,8 @@ index f3f6d529..85979efc 100644
 +
 +    /** How many approved plays, and how many held-for-later permanents, one plan looks at. */
 +    public static final int PLAN_WIDTH = 7;
++    /** How many sets are tried for payment before the plan gives up and keeps the stock choice. */
++    private static final int PLAN_PAY_TRIES = 4;
 +    private static final ThreadLocal<Boolean> ASK_MAIN2 = ThreadLocal.withInitial(() -> Boolean.FALSE);
 +    /** Ramp counts for more than its cost only while it speeds the deck up: below this many lands. */
 +    private static final int RAMP_UNTIL_LANDS = 6;
@@ -214,8 +217,41 @@ index f3f6d529..85979efc 100644
 +    }
 +
 +    /**
++     * Whether the AI's mana sources can pay for every member of a set together: the members' costs (cost changes
++     * and a chosen X included) are added shard by shard and the sum is put to the payment code as one cost.
++     * WHY: a total of mana values says nothing about colours; two green spells do not fit two Forests and two
++     * Plains however the numbers add up. A set of one approved play needs no check: the AI has just paid for it
++     * in a test.
++     */
++    private static boolean jointlyPayable(final Player ai, final List<SpellAbility> all, final int nowCount,
++            final int n, final int mask) {
++        if (Integer.bitCount(mask) == 1 && Integer.numberOfTrailingZeros(mask) < nowCount) {
++            return true;
++        }
++        final ManaCostBeingPaid total = new ManaCostBeingPaid(ManaCost.ZERO);
++        SpellAbility first = null;
++        for (int i = 0; i < n; i++) {
++            if ((mask & (1 << i)) == 0) {
++                continue;
++            }
++            final SpellAbility sa = all.get(i);
++            if (sa.getPayCosts() == null) {
++                continue;
++            }
++            total.addManaCost(ComputerUtilMana.calculateManaCost(sa.getPayCosts(), sa, ai, true, 0, false).toManaCost());
++            if (first == null) {
++                first = sa;
++            }
++        }
++        return first == null || ComputerUtilMana.canPayManaCost(total, first, ai, false);
++    }
++
++    /**
 +     * Picks the set of plays with the highest total value whose mana fits what the AI has, and returns the member
-+     * to play now ({@code null}: everything in the set waits for the second main phase).
++     * to play now ({@code null}: everything in the set waits for the second main phase). The best set by numbers
++     * must also be payable with the AI's real sources, colours included ({@link #jointlyPayable}); when the best
++     * few are not, the stock choice stands. A stock choice that is not a permanent (removal before combat, a
++     * pump) is part of every set: only a permanent may be put off or left out.
 +     *
 +     * @param now   plays the AI approves of right now, in stock order (the first is the stock choice)
 +     * @param later permanents it would approve of in its second main phase
@@ -243,32 +279,46 @@ index f3f6d529..85979efc 100644
 +                    budget = Math.max(budget, cost[i]); // approved means payable, whatever the estimate says
 +                }
 +            }
++            final Card stockHost = stock.getHostCard();
++            final boolean stockMayWait = stock.isSpell() && stockHost != null && stockHost.isPermanent();
++            final Set<Integer> unpayable = new HashSet<>();
 +            int best = 1; // the stock choice alone
-+            int bestValue = value[0];
-+            for (int mask = 1; mask < (1 << n); mask++) {
-+                int c = 0;
-+                int v = 0;
-+                boolean ok = true;
-+                for (int i = 0; i < n && ok; i++) {
-+                    if ((mask & (1 << i)) == 0) {
++            for (int attempt = 0; attempt <= PLAN_PAY_TRIES; attempt++) {
++                best = 1;
++                int bestValue = value[0];
++                for (int mask = 1; attempt < PLAN_PAY_TRIES && mask < (1 << n); mask++) {
++                    if (unpayable.contains(mask) || ((mask & 1) == 0 && !stockMayWait)) {
 +                        continue;
 +                    }
-+                    if (!fills[i]) {
-+                        ok = false;
-+                    }
-+                    c += cost[i];
-+                    v += value[i];
-+                    for (int j = 0; j < i; j++) {
-+                        if ((mask & (1 << j)) != 0 && host[j] == host[i]) {
-+                            ok = false; // two ways to play one card
++                    int c = 0;
++                    int v = 0;
++                    boolean ok = true;
++                    for (int i = 0; i < n && ok; i++) {
++                        if ((mask & (1 << i)) == 0) {
++                            continue;
++                        }
++                        if (!fills[i]) {
++                            ok = false;
++                        }
++                        c += cost[i];
++                        v += value[i];
++                        for (int j = 0; j < i; j++) {
++                            if ((mask & (1 << j)) != 0 && host[j] == host[i]) {
++                                ok = false; // two ways to play one card
++                            }
 +                        }
 +                    }
++                    // on equal value the earlier set wins: masks count up, so sets with the stock choice come first
++                    if (ok && c <= budget && v > bestValue) {
++                        best = mask;
++                        bestValue = v;
++                    }
 +                }
-+                // on equal value the earlier set wins: masks count up, so sets with the stock choice come first
-+                if (ok && c <= budget && v > bestValue) {
-+                    best = mask;
-+                    bestValue = v;
++                // the numbers fit; the colours and the sources must fit too, or the next best set is looked at
++                if (best == 1 || jointlyPayable(ai, all, now.size(), n, best)) {
++                    break;
 +                }
++                unpayable.add(best);
 +            }
 +            SpellAbility play = null;
 +            for (int i = 0; i < now.size() && i < n; i++) {
@@ -299,25 +349,20 @@ index f3f6d529..85979efc 100644
 +                set.append(set.length() > 0 ? "," : "").append(item);
 +            }
 +        }
-+        synchronized (lines) {
-+            if (lines.size() >= MAX_LINES) {
-+                return;
-+            }
-+            lines.add("AiPlan: {\"v\":1,\"turn\":" + ph.getTurn()
-+                    + ",\"phase\":\"" + ph.getPhase().name() + "\""
-+                    + ",\"player\":\"" + esc(ai.getName()) + "\""
-+                    + ",\"mana\":" + budget
-+                    + ",\"stock\":\"" + esc(stock.getHostCard().getName()) + "\""
-+                    + ",\"play\":" + (play == null ? "null" : "\"" + esc(play.getHostCard().getName()) + "\"")
-+                    + ",\"changed\":" + (play != stock)
-+                    + ",\"set\":[" + set + "]"
-+                    + ",\"candidates\":[" + seen + "]}");
-+        }
++        record(ai.getGame(), null, "AiPlan: {\"v\":1,\"turn\":" + ph.getTurn()
++                + ",\"phase\":\"" + ph.getPhase().name() + "\""
++                + ",\"player\":\"" + esc(ai.getName()) + "\""
++                + ",\"mana\":" + budget
++                + ",\"stock\":\"" + esc(stock.getHostCard().getName()) + "\""
++                + ",\"play\":" + (play == null ? "null" : "\"" + esc(play.getHostCard().getName()) + "\"")
++                + ",\"changed\":" + (play != stock)
++                + ",\"set\":[" + set + "]"
++                + ",\"candidates\":[" + seen + "]}");
 +    }
 +
-     /** Hands over and forgets everything recorded so far (called by the sim after each game). */
-     public static List<String> drain() {
-         synchronized (lines) {
+     /**
+      * Hands over and forgets the lines of one game (called by the sim after that game). Lines recorded for any
+      * other game are dropped: games run one after the other, so they can only come from a game that was stopped.
 diff --git a/forge-ai/src/main/java/forge/ai/ComputerUtil.java b/forge-ai/src/main/java/forge/ai/ComputerUtil.java
 index 5faafc9e..7d6a2eaa 100644
 --- a/forge-ai/src/main/java/forge/ai/ComputerUtil.java

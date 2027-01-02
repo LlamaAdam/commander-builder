@@ -943,12 +943,117 @@ def test_played_only_rows_get_their_own_era_and_stored_stamps_stay(db):
     assert eras == [4, 5, 4]
 
 
+# --- Era 6 (owner decision 2027-01-01): seat-position results -------------
+
+def test_era_6_starts_on_2027_01_01_and_is_the_comparable_era():
+    from commander_builder import knowledge_log as kl
+    assert kl.measurement_era_for("2026-12-31T23:59:59+00:00") == 5
+    assert kl.measurement_era_for("2027-01-01T00:00:00+00:00") == 6
+    assert kl.measurement_era_for("2027-06-01T00:00:00+00:00") == 6
+    assert kl.CURRENT_MEASUREMENT_ERA == 6
+    assert kl.MIN_COMPARABLE_VERDICT_ERA == 6
+    text = kl.MEASUREMENT_ERAS[6]
+    assert "2027-01-01" in text
+    for changed in ("SEAT POSITION", "40 life", "crashes inside Forge",
+                    "true draws"):
+        assert changed in text
+    assert text.isascii()
+
+
+def test_era_6_bump_never_rewrites_a_stored_stamp(db):
+    """Old rows stay stored with the stamp they were written under: a row
+    stamped 5 on a date that now reads as era 6 keeps 5, and no row is
+    lost by re-running the migration."""
+    from commander_builder.knowledge_log import (
+        Iteration, all_iterations, get_iteration, init_db, record_iteration,
+    )
+    old = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-12-30T10:00:00+00:00"), db_path=db)
+    new = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2027-01-02T10:00:00+00:00"), db_path=db)
+    stored = record_iteration(Iteration(
+        deck_id="d", deck_name="d", bracket=3, measurement_era=5,
+        created_at="2027-01-01T08:00:00+00:00"), db_path=db)
+    init_db(db)
+    eras = [get_iteration(i, db_path=db).measurement_era
+            for i in (old, new, stored)]
+    assert eras == [5, 6, 5]
+    assert len(all_iterations(db_path=db)) == 3
+
+
+@pytest.mark.parametrize("mode", ["credit", "no_timeout_wins"])
+def test_credit_scored_row_is_not_stamped_the_comparable_era(
+    db, monkeypatch, mode,
+):
+    """A run scored with credited wins is stamped CREDIT_SCORED_ERA (4),
+    never the comparable era; the default mode stamps the comparable
+    era."""
+    from commander_builder import knowledge_log as kl
+    plain = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", mode)
+    credited = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    assert kl.get_iteration(plain, db_path=db).measurement_era == 6
+    row = kl.get_iteration(credited, db_path=db)
+    assert row.measurement_era == kl.CREDIT_SCORED_ERA == 4
+    assert row.measurement_era < kl.MIN_COMPARABLE_VERDICT_ERA
+
+
+def test_unreadable_scoring_mode_never_reaches_the_comparable_era(
+    db, monkeypatch,
+):
+    from commander_builder import knowledge_log as kl
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "bogus")
+    iid = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    assert kl.get_iteration(iid, db_path=db).measurement_era == 4
+
+
+def test_credit_scoring_leaves_an_older_dated_row_on_its_own_era(
+    db, monkeypatch,
+):
+    """Only the comparable era is withheld; a backdated row keeps the
+    era of its date."""
+    from commander_builder import knowledge_log as kl
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "credit")
+    iid = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3,
+        created_at="2026-08-01T00:00:00+00:00"), db_path=db)
+    assert kl.get_iteration(iid, db_path=db).measurement_era == 3
+
+
+def test_folding_a_credit_scored_sim_moves_the_stamp_off_the_comparable_era(
+    db, monkeypatch,
+):
+    """A pending row is stamped before anything is measured. When the sim
+    folded into it is credit-scored the stamp drops to CREDIT_SCORED_ERA;
+    a played-only fold leaves it alone, and so does any older stamp."""
+    from commander_builder import knowledge_log as kl
+    a = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    b = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3), db_path=db)
+    c = kl.record_iteration(kl.Iteration(
+        deck_id="d", deck_name="d", bracket=3, measurement_era=3),
+        db_path=db)
+    kl.update_iteration_sim(a, "kept", sim_report={"games": 40}, db_path=db)
+    monkeypatch.setenv("COMMANDER_BUILDER_NO_RESULT_SCORING", "credit")
+    kl.update_iteration_sim(b, "kept", sim_report={"games": 40}, db_path=db)
+    kl.update_iteration_sim(c, "kept", sim_report={"games": 40}, db_path=db)
+    eras = [kl.get_iteration(i, db_path=db).measurement_era
+            for i in (a, b, c)]
+    assert eras == [6, 4, 3]
+
+
 def test_measurement_eras_mapping_documents_every_stamped_value():
     from commander_builder.knowledge_log import (
         CURRENT_MEASUREMENT_ERA,
         MEASUREMENT_ERAS,
     )
-    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4, 5}
+    assert set(MEASUREMENT_ERAS) == {1, 2, 3, 4, 5, 6}
     assert CURRENT_MEASUREMENT_ERA in MEASUREMENT_ERAS
     assert all(v.strip() for v in MEASUREMENT_ERAS.values())
 
@@ -1224,12 +1329,31 @@ def test_fp013_gate_reports_era_3_as_relabelable_not_counted(db):
 
 
 def test_fp013_gate_counts_current_era(db):
-    _era_row(db, 4)
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+    _era_row(db, MIN_COMPARABLE_VERDICT_ERA)
     progress = _gate_progress(db_path=db)
     assert progress["count"] == 1
-    assert progress["min_era"] == 4
+    assert progress["min_era"] == MIN_COMPARABLE_VERDICT_ERA == 6
     assert progress["relabelable"] == 0
     assert progress["excluded_by_era"] == 0
+
+
+def test_fp013_training_floor_is_the_comparable_era():
+    """Owner decision 2027-01-01: the training floor is derived from the
+    comparable verdict era, so it cannot lag behind it again."""
+    from commander_builder import knowledge_log as kl
+    assert kl.FP013_MIN_TRAINING_ERA == kl.MIN_COMPARABLE_VERDICT_ERA
+
+
+@pytest.mark.parametrize("era", [4, 5])
+def test_fp013_gate_excludes_eras_below_the_comparable_one(db, era):
+    """Eras 4 and 5 counted game results differently from era 6 (see
+    MEASUREMENT_ERAS[6]); they stay stored and leave the gate count."""
+    _era_row(db, era)
+    progress = _gate_progress(db_path=db)
+    assert progress["count"] == 0
+    assert progress["excluded_by_era"] == 1
+    assert progress["relabelable"] == 0
 
 
 def test_fp013_gate_unstamped_row_fails_closed(db):
@@ -1400,3 +1524,177 @@ def test_a_read_refuses_a_two_row_schema_version_table_like_init_db(db):
     with pytest.raises(RuntimeError, match="schema_version has 2 rows"):
         recent_iterations(5, db_path=db)
 
+
+
+# --- round 5: transactions, busy timeout, concurrent schema upgrade --------
+
+def _trace_statements(monkeypatch):
+    """Record every SQL statement and whether a transaction was open when
+    it ran, across all knowledge_log connections."""
+    import sqlite3
+
+    from commander_builder import knowledge_log as kl
+
+    seen: list[tuple[str, bool]] = []
+    real_connect = sqlite3.connect
+
+    class Tracing(sqlite3.Connection):
+        def execute(self, sql, *args):
+            seen.append((" ".join(str(sql).split()), self.in_transaction))
+            return super().execute(sql, *args)
+
+    def connect(*args, **kwargs):
+        kwargs["factory"] = Tracing
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(kl.sqlite3, "connect", connect)
+    return seen
+
+
+def test_update_iteration_sim_reads_inside_the_write_transaction(
+        db, monkeypatch):
+    """The append/merge read must hold the write lock: two second writers
+    that both read before either wrote would lose one note."""
+    iid = record_iteration(
+        Iteration(deck_id="d", deck_name="D", bracket=3,
+                  verdict_notes="first"), db_path=db)
+    seen = _trace_statements(monkeypatch)
+
+    update_iteration_sim(iteration_id=iid, verdict="kept", notes="second",
+                         notes_append=True, db_path=db)
+
+    selects = [(s, tx) for s, tx in seen
+               if s.startswith("SELECT verdict_notes")]
+    assert selects and all(tx for _, tx in selects)
+    assert any(s.upper().startswith("BEGIN IMMEDIATE") for s, _ in seen)
+    assert get_iteration(iid, db_path=db).verdict_notes == "first\nsecond"
+
+
+def test_concurrent_note_appends_both_survive(db):
+    """Two writers appending to one row at once: both notes are kept."""
+    import threading
+
+    iid = record_iteration(
+        Iteration(deck_id="d", deck_name="D", bracket=3,
+                  verdict_notes="base"), db_path=db)
+    start = threading.Barrier(8)
+    errors: list[BaseException] = []
+
+    def writer(n):
+        try:
+            start.wait()
+            update_iteration_sim(
+                iteration_id=iid, verdict="kept", notes=f"note-{n}",
+                notes_append=True, sim_report_merge={f"k{n}": n},
+                db_path=db)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    row = get_iteration(iid, db_path=db)
+    assert sorted(row.verdict_notes.split("\n")) == sorted(
+        ["base"] + [f"note-{n}" for n in range(8)])
+    assert row.sim_report == {f"k{n}": n for n in range(8)}
+
+
+def test_busy_timeout_is_not_lowered_below_the_connect_timeout(db):
+    """connect(timeout=30) already sets a 30 s busy handler; a later
+    PRAGMA must not shorten it."""
+    from commander_builder import knowledge_log as kl
+
+    with kl._connect(db) as conn:
+        waited_ms = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+
+    assert waited_ms == 30_000
+
+
+@pytest.mark.parametrize("with_old_row", [True, False])
+def test_schema_upgrade_tolerates_a_column_added_by_another_process(
+        tmp_path, monkeypatch, with_old_row):
+    """Two processes upgrading an old database at once: the loser of the
+    check-then-ALTER race sees "duplicate column name" and must carry on,
+    not fail its caller's write."""
+    import sqlite3
+
+    from commander_builder import knowledge_log as kl
+
+    db = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE iterations (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "deck_id TEXT NOT NULL, deck_name TEXT NOT NULL, "
+        "bracket INTEGER NOT NULL, parent_id INTEGER, audit_version TEXT, "
+        "audit_manifest TEXT, sim_report TEXT, "
+        "verdict TEXT NOT NULL DEFAULT 'pending', verdict_notes TEXT, "
+        "win_rate_old REAL, win_rate_new REAL, margin INTEGER, "
+        "created_at TEXT NOT NULL, deck_snapshot TEXT)")
+    if with_old_row:
+        # With a row to backfill, the era migration opens a write
+        # transaction and the later ALTERs can no longer be raced; with
+        # none, every ALTER (the stamp columns too) can be.
+        conn.execute(
+            "INSERT INTO iterations (deck_id, deck_name, bracket, "
+            "created_at) VALUES ('d', 'D', 3, '2026-09-01T00:00:00+00:00')")
+    conn.commit()
+    conn.close()
+
+    real_connect = sqlite3.connect
+    raced: list[str] = []
+
+    class Racing(sqlite3.Connection):
+        """Every ALTER ... ADD COLUMN loses the race: another connection
+        adds the same column first."""
+        def execute(self, sql, *args):
+            if (str(sql).lstrip().upper().startswith("ALTER TABLE")
+                    and not self.in_transaction):
+                raced.append(sql)
+                other = real_connect(str(db))
+                try:
+                    other.execute(sql)
+                    other.commit()
+                finally:
+                    other.close()
+            return super().execute(sql, *args)
+
+    def connect(*args, **kwargs):
+        kwargs["factory"] = Racing
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(kl.sqlite3, "connect", connect)
+
+    new_id = record_iteration(
+        Iteration(deck_id="d2", deck_name="D2", bracket=3), db_path=db)
+
+    monkeypatch.undo()
+    rows = kl.all_iterations(db_path=db)
+    expected = ["d", "d2"] if with_old_row else ["d2"]
+    assert [r.deck_id for r in rows] == expected
+    assert rows[-1].id == new_id
+    assert len(raced) >= (2 if with_old_row else 6)
+    cols = {r[1] for r in real_connect(str(db)).execute(
+        "PRAGMA table_info(iterations)")}
+    assert {"milestone", "measurement_era", "judge_verdict", "judge_report",
+            "bracket_rules_as_of", "sim_pilot"} <= cols
+
+
+def test_migrate_legacy_deck_ids_reads_inside_the_write_transaction(
+        db, monkeypatch):
+    from commander_builder.knowledge_log import migrate_legacy_deck_ids
+
+    record_iteration(
+        Iteration(deck_id="[USER] Foo [B3].dck", deck_name="Foo", bracket=3,
+                  deck_snapshot="[metadata]\nMoxfield=abc123\n"),
+        db_path=db)
+    seen = _trace_statements(monkeypatch)
+
+    assert migrate_legacy_deck_ids(db_path=db)["updated"] == 1
+
+    selects = [(s, tx) for s, tx in seen
+               if s.startswith("SELECT id, deck_id, deck_snapshot")]
+    assert selects and all(tx for _, tx in selects)

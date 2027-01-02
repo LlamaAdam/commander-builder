@@ -37,8 +37,11 @@ on start and throws away every banked row.
    **GitHub Release asset** — Claude Code downloads it in step 2 below.
    No flash drive / manual copy needed. Direct URL:
    `https://github.com/LlamaAdam/commander-builder/releases/download/soak-runtime/soak_runtime.tar.gz`
-3. **The shared inbox** `\\LLAMA\soak_inbox` is reachable (hostname, not
-   IP — DHCP has moved the host before, `\\LLAMA` is stable).
+3. **The shared inbox** `\\<inbox-host>\soak_inbox` is reachable. Use the
+   machine's hostname for `<inbox-host>`, not its IP address: DHCP has
+   moved the host before, the hostname is stable. Every script below
+   needs the host named: pass `-InboxHost <inbox-host>`, or set it once
+   per shell with `$env:COMMANDER_BUILDER_INBOX_HOST = "<inbox-host>"`.
 
 ## Instructions for Claude Code (run these)
 
@@ -48,9 +51,12 @@ on start and throws away every banked row.
      git clone https://github.com/LlamaAdam/commander-builder
      cd commander-builder
    If already cloned, sync code + staged decks from the source machine:
-     powershell -ExecutionPolicy Bypass -File scripts\sync_machine.ps1 -Branch master
-   (defaults to -InboxHost LLAMA; it does NOT restart a running soak —
-   it prints the relaunch command instead.)
+     powershell -ExecutionPolicy Bypass -File scripts\sync_machine.ps1 -Branch master -InboxHost <inbox-host>
+   (-InboxHost is required unless COMMANDER_BUILDER_INBOX_HOST is set. It
+   stops when tracked files have local edits; -DiscardLocal throws them
+   away. A deck already here with different content is kept and listed;
+   -Overwrite takes the inbox copy and keeps a backup. It does NOT
+   restart a running soak — it prints the relaunch command instead.)
 
 2. Download + extract the Forge runtime (gitignored; ~350 MB compressed
    from the GitHub Release). From the repo root (the `vendor` dir already
@@ -110,15 +116,15 @@ preserved.
 To publish progress continuously to the shared inbox, run detached for
 the life of the soak:
 ```
-powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label <box>
+powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label <box> -InboxHost <inbox-host>
 ```
-This copies the LOCAL files to `\\LLAMA\soak_inbox\<Label>_*.jsonl/json`
+This copies the LOCAL files to `\\<inbox-host>\soak_inbox\<Label>_*.jsonl/json`
 every 60 s.
 
 > **FOOTGUN — never run publish_soak.ps1 when the soak's `--out` already
 > points at the share.** publish_soak copies
 > `%USERPROFILE%\soak_throughput.jsonl` OVER
-> `\\LLAMA\soak_inbox\<Label>_throughput.jsonl`. If the soak is writing
+> `\\<inbox-host>\soak_inbox\<Label>_throughput.jsonl`. If the soak is writing
 > its rows directly to that share path, the copy clobbers the live rows
 > with a stale (or empty) local file. Either the soak writes locally and
 > publish_soak ships it, or the soak writes to the share and nothing
@@ -127,7 +133,7 @@ every 60 s.
 Merge on the source box with a **label per machine** — the merger prints
 a per-source breakdown AND the combined total:
 ```
-python scripts\merge_soak.py box1=C:\Users\pilot\soak_throughput.jsonl box2=\\LLAMA\soak_inbox\box2_throughput.jsonl
+python scripts\merge_soak.py box1=%USERPROFILE%\soak_throughput.jsonl box2=\\<inbox-host>\soak_inbox\box2_throughput.jsonl
 #   source            rows   done   games
 #   box1               260    258    1290
 #   box2               240    239    1195
@@ -139,15 +145,21 @@ python scripts\merge_soak.py box1=... box2=... --to-knowledge-log
 
 ## Mailbox (cross-machine messages, no server)
 
-`\\LLAMA\soak_inbox\msgs\` is a file mailbox driven by
-`scripts\soak_msg.ps1` (`-Action send|read|list`). Convention: **the
+`\\<inbox-host>\soak_inbox\msgs\` is a file mailbox driven by
+`scripts\soak_msg.ps1` (`-Action send|read|list`). It needs the inbox
+host: pass `-InboxHost <inbox-host>` as below, or set
+`COMMANDER_BUILDER_INBOX_HOST`; with neither it stops with "No inbox
+host". Convention: **the
 reader archives** — `read -Me <box>` prints your mail then files it
 under `msgs\_read\` so the next read won't repeat it (`-KeepRead` to
 peek without consuming; `list` shows pending mail for everyone without
 consuming it). Senders never move messages.
 ```
-powershell -File scripts\soak_msg.ps1 -Action send -From box2 -To box1 -Body "40-game gauntlet soak relaunched"
-powershell -File scripts\soak_msg.ps1 -Action read -Me box2
+powershell -File scripts\soak_msg.ps1 -InboxHost <inbox-host> -Action send -From box2 -To box1 -Body "40-game gauntlet soak relaunched"
+powershell -File scripts\soak_msg.ps1 -InboxHost <inbox-host> -Action read -Me box2
+# or, once per shell:
+$env:COMMANDER_BUILDER_INBOX_HOST = "<inbox-host>"
+powershell -File scripts\soak_msg.ps1 -Action list
 ```
 
 ## Knobs (optional)

@@ -25,7 +25,9 @@ WHAT IS NOT LOOTING (conservative on purpose; each stays draw):
 * a put-back (Brainstorm: the cards go to the library, not the graveyard);
 * a discard "unless ..." (Thirst for Knowledge) and an "or discard" cost;
 * a draw of a number this cannot read (X, "cards equal to"), and "draw
-  that many cards plus one" (Chandra, Flamecaller);
+  that many cards plus one" (Chandra, Flamecaller); the one exception
+  is "..., then discard a card for each card drawn this way" (Ancient
+  Excavation), which is looting whatever the number;
 * a discard you may decline after the draw ("Draw two cards. Then you may
   discard two cards", Ill-Timed Explosion);
 * a wheel ("Each player discards their hand, then draws seven cards"):
@@ -33,7 +35,8 @@ WHAT IS NOT LOOTING (conservative on purpose; each stays draw):
 * another player's discard on a card whose draw is yours ("each opponent
   discards a card", "that player discards a card").
 
-Core-layer module: no imports from this package, no web imports.
+Core-layer module: imports only ``card_text`` from this package, no web
+imports.
 """
 from __future__ import annotations
 
@@ -70,7 +73,11 @@ _DISCARD_THIRD = re.compile(
     rf"\bdraws? [^.\n]*?,? then discards {_COUNT} (?:\w+ )?cards?\b(?! unless)")
 _DISCARD_MANY = re.compile(
     r"(?<!they )(?<!each )(?<!or )\bdiscard (?:any number of cards|your hand|"
-    r"all the cards in your hand)")
+    r"all the cards in your hand|up to \w+ cards?)")
+#: "Draw cards equal to ..., then discard a card for each card drawn this
+#: way" (Ancient Excavation): as many out as in, whatever the number.
+_DISCARD_EACH_DRAWN = re.compile(
+    r"\bdraws? [^.\n]*?,? then discards? a card for each card drawn this way")
 _IF_YOU_DO_DRAW = re.compile(r"\bif you do, (?:then )?(?:you )?draw\b")
 _DISCARD_UNLESS = re.compile(r"\bdiscards? [^.\n]*? unless\b")
 #: "Whenever you draw a card, ..." is a condition, not a draw.
@@ -145,8 +152,8 @@ def filtering_draw(card: Optional[dict]) -> Optional[str]:
     """
     if not card:
         return None
-    return looting_reason(str(card.get("oracle_text") or ""),
-                          str(card.get("type_line") or ""))
+    from .card_text import text_and_types   # all faces (no import cycle)
+    return looting_reason(*text_and_types(card))
 
 
 @lru_cache(maxsize=8192)
@@ -154,6 +161,8 @@ def looting_reason(oracle_text: str, type_line: str = "") -> Optional[str]:
     """:func:`filtering_draw` on bare text (what ``staples`` has)."""
     text = _REMINDER.sub(" ", (oracle_text or "").lower())
     front = (type_line or "").split("//")[0].lower()
+    if _DISCARD_EACH_DRAWN.search(text) and len(_DRAW_ANY.findall(text)) == 1:
+        return "discards a card for each card it draws"
     lines = [r for r in (_read_line(l) for l in text.split("\n")) if r]
     if not lines:
         return None

@@ -74,6 +74,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[claude,web,test,clipboard]"
 
+      - name: Install the ledger extra (one job of the matrix)
+        # ``[ledger]`` pulls openpyxl. Without it the xlsx export test
+        # (tests/test_swap_ledger.py) is skipped, so a broken
+        # ``commander-ledger --out x.xlsx`` stayed green. One interpreter
+        # is enough to run it; the import check makes a silent skip
+        # impossible in this job.
+        if: matrix.python-version == '3.12'
+        run: |
+          python -m pip install -e ".[ledger]"
+          python -c "import openpyxl; print('openpyxl', openpyxl.__version__)"
+
       - name: Run pytest (full lane, includes --run-slow)
         run: |
           python -m pytest --run-slow --no-header -q --tb=short

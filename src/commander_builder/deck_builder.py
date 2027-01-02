@@ -63,6 +63,7 @@ from . import (
     dck_meta,
     deck_builder_personalize as personalize,
     lift_analysis,
+    staples as _staples,
 )
 from ._proposer_filters import enforce_color_identity
 from .bracket_estimator import derive_signals, estimate_bracket
@@ -76,13 +77,16 @@ from .deck_builder_manabase import (
     pip_stats,
     target_land_count,
 )
+from .card_text import card_type_line, face_readings, rules_text, text_and_types
 from .edhrec_client import fetch_average_deck, fetch_commander_page
+from .mana_cost import front_mana_cost
 from .moxfield_import import DECK_OUT_DIR, safe_filename
 from .scryfall_client import lookup_card, normalize_color_identity
 from .staples import (
     ROLE_TARGETS,
     classify_role_extended,
     detect_tribal_type,
+    front_types,
     is_basic_land,
     role_bucket,
 )
@@ -105,7 +109,7 @@ MAIN_SIZE = COMMANDER_DECK_SIZE - 1
 # When we seed from an average deck we instead MATCH that deck's own land
 # count (see ``_count_lands``), which is a better per-commander signal than
 # any fixed number.
-DEFAULT_LAND_TARGET = 37
+DEFAULT_LAND_TARGET = _staples.LAND_TARGET
 
 # WUBRG pip letter → the basic land that produces it. Colorless decks get
 # Wastes (see ``_distribute_basics_by_pips``).
@@ -164,6 +168,15 @@ class BuildResult:
     # cluster — the absent-data path is a clean no-op by contract.
     corpus_cluster: Optional[str] = None
     corpus_notes: list[str] = field(default_factory=list)
+    # ---- 2027-01-01: what the build had to give up or make up -------------
+    # Basics added because the source had too few spells for the land
+    # plan (a thin commander page). 0 for a normal build. The same count
+    # is stamped into the file as ``BasicsPadded=``.
+    padded_basics: int = 0
+    # Plain-ASCII lines the CLI prints after the summary.
+    warnings: list[str] = field(default_factory=list)
+    # Cards trimmed to fit the nonland budget, lowest priority first.
+    trimmed: list[str] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------
@@ -209,7 +222,13 @@ def _is_land(name: str, lookup: Callable[[str], Optional[dict]]) -> bool:
         return False
     if not card:
         return False
-    return "land" in (card.get("type_line") or "").lower()
+    # FRONT face decides (``staples.front_types``): "Sorcery // Land"
+    # (Bala Ged Recovery) is a spell you may play as a land and
+    # "Legendary Enchantment // Legendary Land" (Search for Azcanta)
+    # enters as an enchantment. Reading the whole type line filed both
+    # under lands: they took a land slot on the seed path and were
+    # dropped outright on the commander-page fallback.
+    return "land" in front_types(card_type_line(card))
 
 
 def _pip_weights(
@@ -230,7 +249,7 @@ def _pip_weights(
             continue
         if not card:
             continue
-        cost = card.get("mana_cost") or ""
+        cost = front_mana_cost(card)   # front face / front half only
         for letter in _PIP_RE.findall(cost.upper()):
             weights[letter] += 1
     return weights
@@ -300,6 +319,249 @@ def _distribute_basics_by_pips(
 
 
 # --------------------------------------------------------------------------
+# Targets, land counting, priority, trimming
+# --------------------------------------------------------------------------
+
+#: Oracle wording of a card the singleton rule does not bind.
+_ANY_NUMBER = "a deck can have any number of cards named"
+
+
+def _build_quotas() -> tuple[dict[str, int], dict[str, int]]:
+    """``(targets, floors)`` the builder fills toward, read at call time.
+
+    Nothing is restated here and nothing else is consulted (owner
+    decision 2027-01-01: one source for the numbers). Targets are
+    ``staples.ROLE_TARGETS`` (ramp 10, draw 12, removal 10, wipe 3,
+    protection 4, finisher 3) plus ``GRAVEYARD_HATE_TARGET`` (1) under
+    ``"graveyard_hate"`` and ``LAND_TARGET`` (37) under ``"land"``.
+    Floors are ``staples.ROLE_FLOORS`` (ramp 8, draw 10, removal 8,
+    wipe 2, graveyard_hate 1, land 35).
+    """
+    targets = dict(_staples.ROLE_TARGETS)
+    targets["graveyard_hate"] = _staples.GRAVEYARD_HATE_TARGET
+    targets["land"] = _staples.LAND_TARGET
+    floors = dict(_staples.ROLE_FLOORS)
+    floors["land"] = _staples.LAND_FLOOR
+    return targets, floors
+
+
+def _land_floor() -> int:
+    """The fewest lands a build may have (the owner's land floor)."""
+    _targets, floors = _build_quotas()
+    return int(floors.get("land", 0) or 0)
+
+
+def _oracle_of(name: str, lookup) -> str:
+    try:
+        card = lookup(name) or {}
+    except Exception:  # noqa: BLE001
+        return ""
+    # Every face (``card_text``): a split or adventure card's second
+    # face was not read here until 2027-01-01.
+    return rules_text(card, keep_reminder=True)
+
+
+def _is_any_number_card(name: str, lookup) -> bool:
+    """Rat Colony, Relentless Rats: the deck may run any number."""
+    return _ANY_NUMBER in _oracle_of(name, lookup).lower()
+
+
+def _seed_land_count(
+    raw_names: list[str], cmdr_keys: set[str], main_size: int, lookup,
+) -> Optional[int]:
+    """How many LAND CARDS the average deck runs - copies, not names.
+
+    EDHREC lists each basic once with no quantity, so counting names read
+    a 35-land Krenko deck as 6 lands and none of the 26 cached average
+    decks was counted right. The rule is the one
+    ``edhrec_client.AverageDeck.to_moxfield_shape`` already uses: every
+    nonbasic entry is one card, and the basics make up whatever is left
+    of the main deck. When the list names no basic at all nothing fills
+    the rest, and only the nonbasic lands are counted.
+
+    None when the list holds an "any number of copies" card: its real
+    quantity is not in the data, so the remainder cannot be attributed
+    to basics (the curve model sets the land count instead).
+    """
+    nonbasic: list[str] = []
+    seen: set[str] = set()
+    basics_listed = False
+    for nm in raw_names:
+        if not nm or not nm.strip():
+            continue
+        if is_basic_land(nm):
+            basics_listed = True
+            continue
+        k = name_key(nm)
+        if k in cmdr_keys or k in seen:
+            continue
+        seen.add(k)
+        nonbasic.append(nm)
+    if any(_is_any_number_card(nm, lookup) for nm in nonbasic):
+        return None
+    lands = _count_lands(nonbasic, lookup)
+    if basics_listed:
+        lands += max(0, main_size - len(nonbasic))
+    return lands
+
+
+class _PagePriority:
+    """How many decks of this commander run a card (EDHREC's commander
+    page), fetched at most once and only when something asks.
+
+    WHY THE PAGE: an average deck's own entries carry no inclusion data
+    (``inclusion_pct`` and ``num_decks`` are 0 on every one), and its
+    ORDER is by card type then alphabet. Trimming "the tail" therefore
+    removed planeswalkers, then enchantments from the bottom of the
+    alphabet: Giada lost Land Tax, Smothering Tithe and Serra the
+    Benevolent. The page is the only ranking there is.
+    """
+
+    def __init__(self, fetch_page, commander: str, page=None):
+        self._fetch = fetch_page
+        self._commander = commander
+        self._page = page
+        self._rank: Optional[dict] = None
+        self._tried = page is not None
+
+    def _table(self) -> dict:
+        if self._rank is not None:
+            return self._rank
+        if not self._tried:
+            self._tried = True
+            try:
+                self._page = self._fetch(self._commander)
+            except Exception:  # noqa: BLE001 - no page means no ranking.
+                self._page = None
+        rank: dict[str, tuple] = {}
+        page = self._page
+        if page is not None:
+            buckets = [getattr(page, "top_cards", None) or [],
+                       getattr(page, "high_synergy_cards", None) or [],
+                       getattr(page, "new_cards", None) or []]
+            buckets += list((getattr(page, "category_lists", None) or {}).values())
+            for bucket in buckets:
+                for entry in bucket:
+                    score = (float(getattr(entry, "inclusion_pct", 0) or 0),
+                             int(getattr(entry, "num_decks", 0) or 0))
+                    key = name_key(entry.name)
+                    if score > rank.get(key, (-1.0, -1)):
+                        rank[key] = score
+        self._rank = rank
+        return rank
+
+    def available(self) -> bool:
+        """True when the page has inclusion numbers to rank by."""
+        return any(score > (0.0, 0) for score in self._table().values())
+
+    def of(self, name: str) -> tuple:
+        """Sort key, larger = run by more decks; a card the page does
+        not list ranks below every card it does."""
+        return self._table().get(name_key(name), (-1.0, -1))
+
+    def scorer(self) -> Optional[Callable[[str], tuple]]:
+        return self.of if self.available() else None
+
+
+def _trim_to_budget(
+    nonlands: list[str],
+    budget: int,
+    priority_of: Optional[Callable[[str], tuple]] = None,
+    keep: Optional[Callable[[str], bool]] = None,
+    owned: Optional[Callable[[str], bool]] = None,
+) -> tuple[list[str], list[str]]:
+    """Cut ``nonlands`` down to ``budget`` cards; returns (kept, dropped).
+
+    The cards dropped are the LOWEST PRIORITY ones: unowned before owned
+    (when a collection is registered), then the fewest decks running
+    them, then the later list position. Without a ranking it is the tail
+    of the list, as before. Survivors keep their order. The protected
+    staples (Sol Ring, Arcane Signet) and anything ``keep`` names are
+    never dropped
+    (``personalize.never_cut``) unless nothing else is left to drop.
+    """
+    over = len(nonlands) - max(0, budget)
+    if over <= 0:
+        return list(nonlands), []
+    eligible = [i for i, nm in enumerate(nonlands)
+                if not personalize.never_cut(nm, keep)]
+    if len(eligible) < over:
+        eligible = list(range(len(nonlands)))
+    if priority_of is None:
+        drop = eligible[-over:]
+    else:
+        def key(i: int) -> tuple:
+            nm = nonlands[i]
+            return (1 if (owned is not None and owned(nm)) else 0,
+                    priority_of(nm), -i)
+        drop = sorted(eligible, key=key)[:over]
+    gone = set(drop)
+    kept = [nm for i, nm in enumerate(nonlands) if i not in gone]
+    return kept, [nonlands[i] for i in sorted(drop, key=lambda i: -i)]
+
+
+def _quota_first(
+    nonlands: list[str], lookup, quotas: dict[str, int],
+    priority_of: Optional[Callable[[str], tuple]] = None,
+) -> list[str]:
+    """Reorder a commander-PAGE pool so role quotas are filled first.
+
+    A commander page lists its "Creatures" section (50 cards) ahead of
+    everything else, so the first 62 cards of the pool were a creature
+    pile: Giada built with 52 creatures, 3 ramp and 2 removal. Here the
+    pool is first ranked (by how many decks run each card, when the page
+    says; otherwise in the order given), then each role in ``quotas``
+    (``staples.ROLE_TARGETS``) takes its best-ranked cards up to its
+    target, and everything else follows in rank order. The caller trims
+    the tail, so the quota cards survive. Roles are read with
+    ``staples.role_bucket``, the taxonomy the role targets are defined
+    in (a ``win_condition`` counts toward ``finisher``). Graveyard hate
+    is not a role bucket: a ``"graveyard_hate"`` quota is filled by the
+    cards ``interaction.oracle_categories`` reads as graveyard hate,
+    whatever their role.
+    """
+    from .interaction import oracle_categories
+    order = {name_key(nm): i for i, nm in enumerate(nonlands)}
+    ranked = list(nonlands)
+    if priority_of is not None:
+        ranked.sort(key=lambda nm: (tuple(-x for x in priority_of(nm)),
+                                    order[name_key(nm)]))
+    picked: list[str] = []
+    taken: set[str] = set()
+    counts: dict[str, int] = {}
+    for nm in ranked:
+        try:
+            card = lookup(nm) or {}
+        except Exception:  # noqa: BLE001
+            card = {}
+        text, type_line = text_and_types(card)
+        role = role_bucket(text, type_line)
+        role = "finisher" if role == "win_condition" else role
+        fills = [role]
+        if ("graveyard_hate" in quotas and "land" not in front_types(type_line)
+                and "graveyard_hate" in oracle_categories(text, type_line)):
+            fills.append("graveyard_hate")
+        if not any(quotas.get(r) is not None and counts.get(r, 0) < quotas[r]
+                   for r in fills):
+            continue
+        for r in fills:
+            counts[r] = counts.get(r, 0) + 1
+        taken.add(name_key(nm))
+        picked.append(nm)
+    return picked + [nm for nm in ranked if name_key(nm) not in taken]
+
+
+def _padding_breakdown(planned: dict, actual: dict, count: int) -> dict:
+    """Which basics the ``count`` padded slots became: the per-name
+    excess of the built manabase over the planned one."""
+    extra = {name: n - planned.get(name, 0) for name, n in actual.items()
+             if n - planned.get(name, 0) > 0}
+    if sum(extra.values()) != count:
+        return {}
+    return extra
+
+
+# --------------------------------------------------------------------------
 # Seed / fallback card sourcing
 # --------------------------------------------------------------------------
 
@@ -317,14 +579,12 @@ def _page_has_cards(page) -> bool:
 def _fallback_candidates(page) -> list[str]:
     """Ordered nonland-candidate names from a commander PAGE (no average deck).
 
-    Priority: most-included cards first (``top_cards``), then the commander's
-    signature ``high_synergy_cards``, then the per-category sections. That
-    ordering biases the eventual trim toward cards the community actually
-    runs. Role balancing toward ``ROLE_TARGETS`` happens implicitly — the
-    top-cards list for any real commander already spans ramp/draw/removal —
-    and finer per-role quotas are left to the improve-loop rather than
-    hand-tuned here (the FP-014 "hard 20%"). ``ROLE_TARGETS`` is imported so
-    the intent is greppable and the nonland budget below is sized against it.
+    This is only the candidate ORDER the page gives (``top_cards``, the
+    commander's ``high_synergy_cards``, then the per-category sections,
+    "Creatures" first). It is not a priority order and it is not used as
+    one: ``_assemble`` re-ranks the legal pool and fills the role quotas
+    of ``staples.ROLE_TARGETS`` first (``_quota_first``), because taking
+    this order as it comes built a creature pile.
     """
     ordered: list[str] = []
     seen: set[str] = set()
@@ -458,7 +718,9 @@ def _partner_status(
     if not card:
         return "unknown", None
     keywords = card.get("keywords")
-    oracle = card.get("oracle_text")
+    # A double-faced commander's text is in its faces (``card_text``).
+    oracle = (rules_text(card, keep_reminder=True)
+              if face_readings(card) is not None else None)
     if keywords is None and oracle is None:
         # Card resolved but the local snapshot carries no ability data at
         # all — we genuinely cannot judge, and claiming "no" here would
@@ -468,7 +730,7 @@ def _partner_status(
         k.lower() for k in (keywords or []) if isinstance(k, str)
     )
     text = (oracle or "").lower()
-    type_line = (card.get("type_line") or "").lower()
+    type_line = card_type_line(card).lower()
     has_marker = (
         any(p in kw_blob for p in _PAIRING_PHRASES)
         or _PARTNER_WORD_RE.search(text) is not None
@@ -512,7 +774,7 @@ def _validate_partner_pair(
     # face should appear in that oracle text. Name matching across DFC faces
     # and nicknames is fuzzy, so a miss is a warning, never an error (policy).
     for card, other in ((card_a, partner), (card_b, commander)):
-        text = ((card or {}).get("oracle_text") or "").lower()
+        text = rules_text(card, keep_reminder=True).lower()
         if "partner with" in text:
             other_front = other.split("//")[0].strip().lower()
             if other_front and other_front not in text:
@@ -685,16 +947,20 @@ def _assemble(
 
     cmdr_keys = {name_key(c) for c in commanders}
     seed_land_count: Optional[int] = None
+    warnings: list[str] = []
+    # The commander page's inclusion numbers: the only card ranking there
+    # is. Fetched lazily (first use), so a build that neither trims nor
+    # steers a power card in makes no extra request.
+    priority = _PagePriority(fetch_page, commander)
     if avg is not None and getattr(avg, "cards", None):
         source = "average-deck seed"
         # The average deck IS the coherence for this first cut — take its
         # cardlist verbatim as the base (commanders + lands stripped below).
         raw_names = [c.name for c in avg.cards]
-        # Match the seed's own land ratio rather than a fixed target.
-        seed_land_count = _count_lands(
-            [n for n in raw_names if name_key(n) not in cmdr_keys],
-            lookup,
-        )
+        # Match the seed's own land ratio rather than a fixed target:
+        # counted in CARDS (a basic is listed once but stands for many).
+        seed_land_count = _seed_land_count(
+            raw_names, cmdr_keys, main_size, lookup)
     else:
         # ---- 2. FALLBACK — no published average deck for this commander --
         # For a partner pair this is the PRIMARY commander's page: EDHREC's
@@ -713,6 +979,7 @@ def _assemble(
                 f"cannot build: no EDHREC data for {commander}"
             )
         source = "commander-page fallback"
+        priority = _PagePriority(fetch_page, commander, page=page)
         raw_names = _score_ordered_fallback(
             _fallback_candidates(page), commander, bracket,
         )
@@ -770,6 +1037,18 @@ def _assemble(
     # priority within each group. Basics always count as owned. This is the
     # ONLY owned-awareness in this slice — real owned-aware fill is deferred.
     coll = load_collection(collection_path) if collection_path else None
+    if not keep_seed_lands:
+        # FALLBACK PATH: fill the role quotas before anything else, so the
+        # trim below (which drops this list's tail) cannot leave a
+        # creature pile. With CardScore ordering on, its order is the
+        # ranking; otherwise the page's inclusion numbers are.
+        from .card_score import is_enabled as _card_score_on
+        role_targets, _floors = _build_quotas()
+        nonlands = _quota_first(
+            nonlands, lookup,
+            {r: n for r, n in role_targets.items() if r != "land"},
+            None if _card_score_on() else priority.scorer(),
+        )
     if coll is not None:
         nonlands.sort(key=lambda nm: 0 if owns(coll, nm) else 1)
 
@@ -812,7 +1091,20 @@ def _assemble(
     # ``target_land_count``. We compute pip/curve stats once and reuse them
     # for both the count and the per-color source targets.
     stats = pip_stats(nonlands, lookup)
-    land_target = target_land_count(stats.avg_mana_value, seed_land_count)
+    # Spell-front modal lands among the spells (Bala Ged Recovery) stand
+    # in for half a land each in the curve model, as the health grade
+    # counts them.
+    from .deck_health import is_mdfc_land as _is_mdfc_land
+    mdfc_fronts = 0
+    for nm in nonlands:
+        try:
+            if _is_mdfc_land(nm, lookup(nm)):
+                mdfc_fronts += 1
+        except Exception:  # noqa: BLE001
+            continue
+    land_target = target_land_count(
+        stats.avg_mana_value, seed_land_count, mdfc_spell_fronts=mdfc_fronts,
+    )
     # Corpus-norms curve/land steering: blend the model's land count 50/50
     # with the matched cluster's measured median (corpus_themes documents
     # the blend rationale). Only when a measured cluster matched above.
@@ -832,18 +1124,61 @@ def _assemble(
     # exactly the FP-014.1 behavior). Never trim below the kept lands: the
     # tuned base is not up for negotiation, so widen the land budget if the
     # kept lands alone already exceed it.
+    # THE LAND FLOOR (owner's rule, read from the targets table): no build
+    # goes below it, whether the count came from the seed (an average
+    # deck with 33 lands used to be trusted as-is), the curve model, or
+    # the corpus blend.
+    land_floor = _land_floor()
+    if land_floor and land_target < land_floor:
+        if corpus_cluster is not None:
+            corpus_notes.append(
+                f"land target {land_target} held at the land floor "
+                f"{land_floor}")
+        land_target = land_floor
     nonland_target = main_size - land_target
-    if len(nonlands) > nonland_target:
-        # More spells than the budget leaves room for — trim the tail
-        # (lowest EDHREC priority / least-owned) so lands + spells hit the
-        # main-size target exactly (99 single / 98 partner).
-        nonlands = nonlands[:nonland_target]
-    land_slots = main_size - len(nonlands)
-    if land_slots < len(seed_lands):
+    if len(seed_lands) > land_target:
         # Kept base is bigger than the budget — keep it all, shed spells.
-        land_slots = len(seed_lands)
-        nonlands = nonlands[:main_size - land_slots]
-        land_slots = main_size - len(nonlands)
+        nonland_target = main_size - len(seed_lands)
+
+    # "Any number of copies" cards (Rat Colony): the list names the card
+    # once, so the slots the average deck leaves unaccounted for are its
+    # copies, not basic lands.
+    any_number = [nm for nm in nonlands if _is_any_number_card(nm, lookup)]
+    any_keys = {name_key(nm) for nm in any_number}
+
+    def keep(nm: str) -> bool:
+        return name_key(nm) in any_keys
+
+    # Trim spells to the nonland budget by PRIORITY (how many decks of
+    # this commander run the card), never by list position: an average
+    # deck is listed by card type, then alphabet. The fallback pool is
+    # already in priority order with its role quotas first, so its tail
+    # is the right thing to drop. Sol Ring and the other universal
+    # staples are never trimmed.
+    trimmed: list[str] = []
+    if len(nonlands) > nonland_target:
+        scorer = priority.scorer() if keep_seed_lands else None
+        nonlands, trimmed = _trim_to_budget(
+            nonlands, nonland_target, scorer, keep,
+            (lambda nm: owns(coll, nm)) if coll is not None else None,
+        )
+        if not keep_seed_lands:
+            trimmed = []  # a page pool is a candidate list, not a deck.
+    copies: dict[str, int] = {}
+    spare = nonland_target - len(nonlands)
+    if spare > 0 and any_number:
+        copies[any_number[0]] = 1 + spare
+        spare = 0
+    # Read the ACTUAL land count off what's left. A source with too few
+    # spells leaves ``spare`` slots that can only become basic lands;
+    # that is padding, and it is recorded and warned about below.
+    spell_cards = len(nonlands) + sum(n - 1 for n in copies.values())
+    land_slots = main_size - spell_cards
+    # One or two spare slots is ordinary slack (a card dropped for colour
+    # identity); more than ``basic_padding.PADDING_REFUSE_ABOVE`` is the
+    # size at which the write path itself calls a list padded.
+    from .basic_padding import PADDING_REFUSE_ABOVE
+    padded_basics = spare if spare > PADDING_REFUSE_ABOVE else 0
 
     # Colors to fix for: the commander's identity. When identity is
     # unresolved or colorless, fall back to the colors that actually appear
@@ -863,10 +1198,7 @@ def _assemble(
         try:
             cmdr_card = lookup(cmdr_name)
             if cmdr_card:
-                tribe = detect_tribal_type(
-                    cmdr_card.get("oracle_text") or "",
-                    cmdr_card.get("type_line") or "",
-                )
+                tribe = detect_tribal_type(*text_and_types(cmdr_card))
         except Exception:  # noqa: BLE001 — tribal detection is a nicety, not load-bearing.
             tribe = None
         if tribe:
@@ -876,7 +1208,26 @@ def _assemble(
         ci_colors, nonlands, seed_lands, land_slots,
         lookup=lookup, tribe=tribe, stats=stats,
         collection=coll,  # FP-014.3 hook — accepted, not yet consumed.
+        # A colourless commander (ci == "") is a resolved identity: its
+        # utility lands are kept and nothing is "degraded".
+        identity_resolved=ci is not None,
     )
+    padding_breakdown: dict[str, int] = {}
+    if padded_basics:
+        planned = build_manabase(
+            ci_colors, nonlands, seed_lands, land_slots - padded_basics,
+            lookup=lookup, tribe=tribe, stats=stats, collection=coll,
+            identity_resolved=ci is not None,
+        )
+        padding_breakdown = _padding_breakdown(
+            planned.basics, manabase.basics, padded_basics)
+        warnings.append(
+            f"WARNING: the {source} gave only {len(nonlands)} usable "
+            f"nonland cards for a plan of {nonland_target}; the other "
+            f"{padded_basics} slots were filled with basic lands "
+            f"({manabase.summary.land_count} lands in all). This is a "
+            f"padded list, not a tuned deck."
+        )
 
     # ---- 4b. PERSONALIZATION (FP-014.3) ----------------------------------
     # Three independent, individually-toggleable passes over the NONLAND
@@ -898,6 +1249,7 @@ def _assemble(
         corpus_swap_notes,
     ) = _personalize(
         commanders, bracket, nonlands, manabase, ci, lookup, cmdr_keys,
+        priority=priority, keep=keep, copies=copies,
         coll=coll,
         collection_path=collection_path,
         enable_lift=enable_lift,
@@ -925,8 +1277,12 @@ def _assemble(
     # Stem the dashboard/improve loop and the win-attribution pipeline key
     # on: "[USER] <name> [B<n>]". Name= is stamped to match it (dck_meta).
     stem = f"[USER] {safe_filename(display_name)} [B{bracket}]"
-    text = _render_dck(commanders, nonlands, manabase.lands, manabase.basics)
+    text = _render_dck(commanders, nonlands, manabase.lands, manabase.basics,
+                       copies)
     text = dck_meta.rewrite_name(text, stem)
+    if padded_basics:
+        from .basic_padding import stamp_record as _stamp_padding
+        text = _stamp_padding(text, padded_basics, padding_breakdown)
 
     # Guarantee exactly ``main_size``. The manabase sums to ``land_slots``
     # and ``land_slots + len(nonlands) == main_size`` by construction, so we
@@ -964,8 +1320,11 @@ def _assemble(
         name=display_name,
         stem=stem,
         colors=(ci if ci is not None else "?"),
-        nonland_count=len(nonlands),
+        nonland_count=spell_cards,
         land_count=manabase.summary.land_count,
+        padded_basics=padded_basics,
+        warnings=warnings,
+        trimmed=trimmed,
         source=source,
         dropped_off_color=dropped_off_color,
         manabase=manabase.summary,
@@ -982,8 +1341,16 @@ def _assemble(
     )
 
 
-def _revalidate_swaps(prev, new, reserved_keys, ci_ok):
-    """Re-check the three invariants after a personalization stage.
+def _revalidate_swaps(prev, new, reserved_keys, ci_ok, is_land=None,
+                      keep=None):
+    """Re-check the invariants after a personalization stage.
+
+    On top of the three below, THE HARD GUARD (``personalize.never_cut``
+    / ``is_incoming_land``): the stage is discarded if it removed a
+    protected staple (Sol Ring, Arcane Signet) or a card ``keep`` names,
+    or if a card
+    it added is a land - a land in the nonland list raises the deck's
+    land count above the plan.
 
     A stage is *supposed* to make net-zero, in-color, singleton swaps — but
     "supposed to" is not "the emitted file may break it". This guard proves
@@ -995,6 +1362,12 @@ def _revalidate_swaps(prev, new, reserved_keys, ci_ok):
     emits an illegal deck. Returns ``(list_to_use, ok)``.
     """
     if len(new) != len(prev):
+        return prev, False
+    if any(personalize.never_cut(nm, keep)
+           for nm in personalize.removed_cards(prev, new)):
+        return prev, False
+    if is_land is not None and any(
+            is_land(nm) for nm in personalize.removed_cards(new, prev)):
         return prev, False
     seen: set[str] = set()
     for nm in new:
@@ -1009,7 +1382,8 @@ def _revalidate_swaps(prev, new, reserved_keys, ci_ok):
 
 def _personalize(
     commanders, bracket, nonlands, manabase, ci, lookup, cmdr_keys,
-    *, coll, collection_path, enable_lift, enable_steer, owned_bias,
+    *, priority=None, keep=None, copies=None,
+    coll, collection_path, enable_lift, enable_steer, owned_bias,
     deck_dir, lift_matrix, estimate_fn, is_game_changer, is_fast_mana,
     power_pool, owned_names, corpus_label=None, corpus_cluster=None,
 ):
@@ -1047,6 +1421,19 @@ def _personalize(
     reserved |= {name_key(b) for b in manabase.basics}
 
     # --- shared closures (all route through the injected ``lookup``) -------
+    _land_cache: dict[str, bool] = {}
+
+    def is_land(nm: str) -> bool:
+        # The hard guard's land test (front face): no stage may put a
+        # land into the nonland list.
+        k = name_key(nm)
+        if k not in _land_cache:
+            _land_cache[k] = _is_land(nm, lookup)
+        return _land_cache[k]
+
+    def revalidate(prev, new):
+        return _revalidate_swaps(prev, new, reserved, ci_ok, is_land, keep)
+
     _role_cache: dict[str, str] = {}
 
     def role_of(nm: str) -> str:
@@ -1056,10 +1443,7 @@ def _personalize(
                 card = lookup(nm) or {}
             except Exception:  # noqa: BLE001
                 card = {}
-            _role_cache[k] = classify_role_extended(
-                card.get("oracle_text", "") or "",
-                card.get("type_line", "") or "",
-            )
+            _role_cache[k] = classify_role_extended(*text_and_types(card))
         return _role_cache[k]
 
     _corpus_role_cache: dict[str, str] = {}
@@ -1080,10 +1464,7 @@ def _personalize(
                 card = lookup(nm) or {}
             except Exception:  # noqa: BLE001
                 card = {}
-            _corpus_role_cache[k] = role_bucket(
-                card.get("oracle_text", "") or "",
-                card.get("type_line", "") or "",
-            )
+            _corpus_role_cache[k] = role_bucket(*text_and_types(card))
         return _corpus_role_cache[k]
 
     def ci_ok(nm: str) -> bool:
@@ -1101,7 +1482,11 @@ def _personalize(
             return None
         if not card:
             return None
-        _pips, mv = _parse_cost(card.get("mana_cost") or "")
+        cost = front_mana_cost(card)
+        if not cost.strip() and "land" not in front_types(
+                card.get("type_line") or ""):
+            return None  # cost unresolved: unknown, not free.
+        _pips, mv = _parse_cost(cost)
         return mv
 
     # Resolve the lift matrix once (both lift + steer read it). None when
@@ -1128,8 +1513,9 @@ def _personalize(
                     commanders[1] if len(commanders) > 1 else None
                 ),
                 reserved_keys=reserved, role_of=role_of, ci_ok=ci_ok,
+                protect=keep, is_land=is_land,
             )
-            nonlands, ok = _revalidate_swaps(nonlands, new, reserved, ci_ok)
+            nonlands, ok = revalidate(nonlands, new)
             if not ok:
                 lift_notes = []
                 lift_skipped = "lift swaps discarded (invariant re-check)"
@@ -1147,9 +1533,9 @@ def _personalize(
             new, corpus_swap_notes = corpus_themes.norms_steer(
                 nonlands, label=corpus_label, cluster=corpus_cluster,
                 role_of=corpus_role_of, ci_ok=ci_ok, reserved_keys=reserved,
-                mv_of=mv_of,
+                mv_of=mv_of, is_land=is_land, keep=keep,
             )
-            nonlands, ok = _revalidate_swaps(nonlands, new, reserved, ci_ok)
+            nonlands, ok = revalidate(nonlands, new)
             if not ok:
                 corpus_swap_notes = [
                     "corpus norms steer discarded (invariant re-check)"
@@ -1199,8 +1585,16 @@ def _personalize(
 
             def render_fn(nl):
                 return _render_dck(
-                    commanders, nl, manabase.lands, manabase.basics,
+                    commanders, nl, manabase.lands, manabase.basics, copies,
                 )
+
+            class _LazyScorer:
+                """The page ranking, resolved the first time the steer
+                stage actually has to give a card up."""
+
+                def __call__(self, nm):
+                    scorer = priority.scorer() if priority else None
+                    return scorer(nm) if scorer else ()
 
             new, steer_notes, bracket_estimate = personalize.steer_bracket(
                 nonlands, target=bracket, render_fn=render_fn,
@@ -1208,8 +1602,10 @@ def _personalize(
                 is_fast_mana=_is_fm, candidate_pool=pool,
                 reserved_keys=reserved, ci_ok=ci_ok,
                 gc_cap=personalize.GC_CAP_BY_BRACKET.get(bracket, 10 ** 9),
+                is_land=is_land, keep=keep,
+                priority_of=_LazyScorer() if priority is not None else None,
             )
-            nonlands, ok = _revalidate_swaps(nonlands, new, reserved, ci_ok)
+            nonlands, ok = revalidate(nonlands, new)
             if not ok:
                 steer_notes = ["bracket steer discarded (invariant re-check)"]
         except Exception:  # noqa: BLE001
@@ -1231,13 +1627,14 @@ def _personalize(
             _is_fm = is_fast_mana or _default_is_fast_mana()
             # Never trade away a power card the steer stage placed — that
             # would silently re-open the bracket gap.
-            protect = lambda nm: _is_gc(nm) or _is_fm(nm)  # noqa: E731
+            protect = lambda nm: (  # noqa: E731
+                _is_gc(nm) or _is_fm(nm) or bool(keep and keep(nm)))
             new, owned_swaps = personalize.apply_collection_bias(
                 nonlands, collection=coll, owned_pool=names, ci_ok=ci_ok,
                 role_of=role_of, mv_of=mv_of, quality_of=quality_of,
-                reserved_keys=reserved, protect=protect,
+                reserved_keys=reserved, protect=protect, is_land=is_land,
             )
-            nonlands, ok = _revalidate_swaps(nonlands, new, reserved, ci_ok)
+            nonlands, ok = revalidate(nonlands, new)
             if not ok:
                 owned_swaps = []
         except Exception:  # noqa: BLE001
@@ -1309,13 +1706,41 @@ def _default_power_pool(matrix, commanders, nonlands, bracket) -> list[str]:
     return [c["card"] for c in cands]
 
 
+def _backup_existing(out_path: Path, new_text: str) -> Optional[Path]:
+    """Keep the file a build is about to replace.
+
+    ``commander-build`` writes ``[USER] <name> [B<n>].dck``; building the
+    same commander twice used to overwrite the first file with no copy,
+    hand edits included. The old file is copied to
+    ``dck_utils.backup_path`` (``<name>.bak``, or a timestamped name when
+    that is taken) unless its content is identical to the new build.
+    Returns the backup path, or None when nothing was backed up.
+    """
+    from .dck_utils import backup_path
+    try:
+        if not out_path.exists():
+            return None
+        old = out_path.read_bytes()
+        if old == new_text.encode("utf-8"):
+            return None
+        target = backup_path(out_path)
+        target.write_bytes(old)
+        return target
+    except OSError:
+        return None
+
+
 def _render_dck(
     commanders: list[str],
     nonlands: list[str],
     lands: list[str],
     basics: dict[str, int],
+    copies: Optional[dict[str, int]] = None,
 ) -> str:
     """Render the Forge ``.dck`` text: [metadata]/[Commander]/[Main].
+
+    ``copies`` gives the quantity of an "any number of copies" card
+    (``{"Rat Colony": 24}``); every other nonland is one copy.
 
     ``commanders`` is the full command zone — one line per commander, so a
     partner pair renders TWO ``1 <name>`` lines under [Commander] (which is
@@ -1334,7 +1759,8 @@ def _render_dck(
     lines = ["[metadata]", "Name=", "[Commander]"]
     lines.extend(f"1 {nm}" for nm in commanders)
     lines.append("[Main]")
-    lines.extend(f"1 {nm}" for nm in nonlands)
+    copies = copies or {}
+    lines.extend(f"{copies.get(nm, 1)} {nm}" for nm in nonlands)
     lines.extend(f"1 {nm}" for nm in lands)  # singleton nonbasic lands.
     lines.extend(f"{qty} {basic}" for basic, qty in basics.items() if qty > 0)
     # EDHREC and Scryfall name a double-faced card "Front // Back";
@@ -1487,10 +1913,13 @@ def main(argv=None) -> int:
 
     deck_dir.mkdir(parents=True, exist_ok=True)
     out_path = deck_dir / f"{result.stem}.dck"
+    backup = _backup_existing(out_path, result.text)
     out_path.write_text(result.text, encoding="utf-8")
 
     colors = result.colors or "colorless"
     print(f"Wrote {out_path}")
+    if backup is not None:
+        print(f"  the previous file was kept as {backup.name}")
     # Partner pair: name both commanders + the UNION identity explicitly —
     # the single-commander summary line below stays untouched so existing
     # output (and anything scraping it) is unchanged when --partner is off.
@@ -1510,6 +1939,11 @@ def main(argv=None) -> int:
         print(line)
     if result.dropped_off_color:
         print(f"  dropped off-color: {', '.join(result.dropped_off_color)}")
+    if result.trimmed:
+        print(f"  trimmed to fit ({len(result.trimmed)}, least-played "
+              f"first): {', '.join(result.trimmed)}")
+    for line in result.warnings:
+        print(f"  {line}")
 
     # ---- FP-014.3 personalization summary --------------------------------
     if result.lift_swaps:

@@ -57,6 +57,7 @@ collection would be pure noise.
 from __future__ import annotations
 
 import os
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Iterable, Optional
@@ -239,6 +240,10 @@ def parse_collection_text(text: str) -> list[str]:
     return parse_collection_lines(text)
 
 
+#: Files already warned about (one line per file per process).
+_DECODE_WARNED: set[str] = set()
+
+
 def load_collection(path: Optional[Path] = None) -> Optional[frozenset[str]]:
     """Load the registered collection as a frozenset of name-keys.
 
@@ -255,9 +260,30 @@ def load_collection(path: Optional[Path] = None) -> Optional[frozenset[str]]:
     if not target.exists():
         return None
     try:
-        text = target.read_text(encoding="utf-8")
+        raw = target.read_bytes()
     except OSError:
         return None
+    # A file that is not valid UTF-8 (a cp1252 save with one curly
+    # apostrophe) used to raise UnicodeDecodeError, a ValueError the
+    # ``except OSError`` above never caught, and every audit crashed
+    # (2027-01-01). Decode it anyway and say so, as
+    # ``dck_utils.read_deck_text`` does. NOT ``return None``: None means
+    # "no collection", which would silently turn owned-only mode into
+    # unfiltered advice.
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        text = raw.decode("cp1252", errors="replace")
+        key = str(target)
+        if key not in _DECODE_WARNED:
+            _DECODE_WARNED.add(key)
+            print(
+                f"[collection] WARN: {target.name} is not valid UTF-8 "
+                f"(byte {exc.start}: {exc.reason}); read as Windows-1252 "
+                f"instead. Re-save the file as UTF-8 - names with accents "
+                f"may not match until you do.",
+                file=sys.stderr, flush=True,
+            )
     return frozenset(name_key(n) for n in parse_collection_lines(text))
 
 

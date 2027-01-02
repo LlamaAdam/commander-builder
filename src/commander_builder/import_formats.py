@@ -202,8 +202,12 @@ def arena_to_dck(text: str) -> str:
             if current is None:
                 current = "main"
             continue
-        if s.lower() in _ARENA_HEADERS:
-            current = _ARENA_HEADERS[s.lower()]
+        # "SIDEBOARD:" (a text export's spelling) is the same header as
+        # "Sideboard": one trailing colon is ignored. No card line ends
+        # in a bare header word plus a colon.
+        header = s.lower().rstrip(":").rstrip()
+        if header in _ARENA_HEADERS:
+            current = _ARENA_HEADERS[header]
             continue
         if current is None:
             # Inside About: metadata like ``Name My Deck`` — not cards.

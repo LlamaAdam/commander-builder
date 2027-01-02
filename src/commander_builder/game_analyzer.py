@@ -76,10 +76,15 @@ _GAME_RESULT_WIN = re.compile(
     r"^Game Result:\s*Game\s+(\d+)\s+ended in\s+(\d+)\s*ms\.\s*Ai\((\d+)\)-(.+?)\s+has won!\s*$",
     re.IGNORECASE,
 )
+# Also matches Forge's true-draw form, "Game Result: Game N ended in a
+# Draw! Took X ms." (format string in SimulateMatch.java); group 2 is the
+# duration in ms for either form.
 _GAME_RESULT_NO_WIN = re.compile(
-    r"^Game Result:\s*Game\s+(\d+)\s+ended in\s+(\d+)\s*ms\b",
+    r"^Game Result:\s*Game\s+(\d+)\s+ended in\s+(?:a Draw!\s+Took\s+)?(\d+)\s*ms\b",
     re.IGNORECASE,
 )
+_GAME_RESULT_TRUE_DRAW = re.compile(
+    r"^Game Result:\s*Game\s+\d+\s+ended in\s+a Draw!", re.IGNORECASE)
 _DRAW = re.compile(r"^Stopping slow match as draw\b", re.IGNORECASE)
 # Per-seat loss line from the end-of-game Game Outcome block (see module
 # docstring for the full evidence). We match ONLY "has lost" — the "has won"
@@ -97,6 +102,9 @@ _LIFE = re.compile(
 # WHY: this module kept its own copy of the old wording, which reads zero on
 # Forge 2.0.16 ("default (ie. inherited from base class) implementation ...").
 from .log_parser import _CONFIRM_ACTION as _CONFIRM_ACTION_LINE  # noqa: E402
+# "has won" outcome lines: two or more in one game mean Forge ended the
+# game itself (clock, or a crash inside the game); see log_parser.
+from .log_parser import FORCED_END_MIN_WINNERS, _OUTCOME_WON  # noqa: E402
 
 
 @dataclass
@@ -150,6 +158,15 @@ class GameAnalysis:
     # clock-stopped game winner_seat/winner_name are None (is_draw True) and
     # the seat Forge named is kept here for the record only.
     clock_named_winner_seat: Optional[int] = None
+    # 2026-12-30, ADDITIVE. ``true_draw``: Forge's own "ended in a Draw!"
+    # game. ``crashed``: the game was ended by Forge after an exception
+    # inside it (two or more "has won" outcome lines, no clock-stop line);
+    # the winner Forge named is an artifact and is kept in
+    # ``crash_named_winner_seat`` for the record. Both are draws with NO
+    # resolved winner: only a clock-stopped game goes to the life leader.
+    true_draw: bool = False
+    crashed: bool = False
+    crash_named_winner_seat: Optional[int] = None
 
     @property
     def winner_normalized(self) -> Optional[str]:
@@ -195,11 +212,17 @@ class MatchAnalysis:
         return sum(g.duration_sec for g in self.games) / len(self.games)
 
     def per_deck_summary(self) -> dict[str, dict]:
-        """Aggregate per-deck stats across all games. Keyed by normalized name."""
+        """Aggregate per-deck stats across all games. Keyed by normalized
+        name; when two seats of one game carry the same name (two files
+        with one ``Name=``), each is keyed "<name> (seat N)" so they are
+        not merged. Wins are matched by seat."""
         agg: dict[str, dict] = {}
         for g in self.games:
+            names = [d.normalized_name for d in g.deck_stats]
             for d in g.deck_stats:
                 key = d.normalized_name
+                if names.count(key) > 1:
+                    key = f"{key} (seat {d.seat})"
                 row = agg.setdefault(key, {
                     "name": d.name,
                     "games": 0,
@@ -213,7 +236,7 @@ class MatchAnalysis:
                     "fastest_elimination_turn": None,
                 })
                 row["games"] += 1
-                if g.winner_normalized == key:
+                if g.winner_seat is not None and g.winner_seat == d.seat:
                     row["wins"] += 1
                 if d.eliminated:
                     row["eliminations"] += 1
@@ -330,6 +353,9 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
         return None
 
     is_draw = clock_stopped
+    true_draw = bool(_GAME_RESULT_TRUE_DRAW.match(end_line))
+    outcome_winners = 0
+    first_life: Optional[int] = None
     confirm_action_count = 0
     # seat -> DeckGameStats
     decks: dict[int, DeckGameStats] = {}
@@ -401,6 +427,11 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
 
         if _DRAW.search(s):
             is_draw = True
+            clock_stopped = True
+            continue
+
+        if _OUTCOME_WON.match(s):
+            outcome_winners += 1
             continue
 
         m_life = _LIFE.match(s)
@@ -410,6 +441,8 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
             before = int(m_life.group(3))
             after = int(m_life.group(4))
             d = decks.setdefault(seat, DeckGameStats(seat=seat, name=name))
+            if first_life is None:
+                first_life = before
             if d.starting_life is None:
                 d.starting_life = before
             d.ending_life = after
@@ -429,11 +462,37 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
             confirm_action_count += 1
             continue
 
+    # Forge logs "Life:" only when a life total CHANGES, so a seat nobody
+    # touched has no line. It is still at the starting life: the ``before``
+    # of the game's first Life line (every seat starts equal). Without
+    # this an untouched player at 40 was left out of the life-leader
+    # contest and a player at 5 was credited. With no Life line at all the
+    # starting life is unknown and the values stay None.
+    if first_life is not None:
+        for d in decks.values():
+            if d.ending_life is None:
+                d.starting_life = d.ending_life = first_life
+                d.life_min = d.life_max = first_life
+
     # A game Forge's clock stopped has no winner, whatever the Game Result
-    # line says (is_draw is only ever set by the clock-stop line).
+    # line says.
     clock_named_winner_seat: Optional[int] = None
-    if is_draw and winner_seat is not None:
+    crash_named_winner_seat: Optional[int] = None
+    crashed = (not clock_stopped and not true_draw
+               and outcome_winners >= FORCED_END_MIN_WINNERS)
+    if clock_stopped and winner_seat is not None:
         clock_named_winner_seat = winner_seat
+        winner_seat = None
+        winner_name = None
+    elif crashed:
+        # Ended by Forge after an exception inside the game: every player
+        # still in it was marked as the winner. Not a result.
+        is_draw = True
+        crash_named_winner_seat = winner_seat
+        winner_seat = None
+        winner_name = None
+    elif true_draw:
+        is_draw = True
         winner_seat = None
         winner_name = None
 
@@ -459,7 +518,9 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
     # leaves the game a real draw (resolved_winner_seat stays None).
     resolved_winner_seat = winner_seat
     resolved_winner_name = winner_name
-    if winner_seat is None and decks:
+    # A true draw and a crashed game stay without a resolved winner: the
+    # life-leader rule is for clock-stopped (and cut-off) games only.
+    if winner_seat is None and decks and not true_draw and not crashed:
         resolved_winner_seat, resolved_winner_name = _resolve_life_leader(
             list(decks.values())
         )
@@ -476,6 +537,9 @@ def _summarize_game(lines: list[str], end_line: str, game_index: int,
         resolved_winner_seat=resolved_winner_seat,
         resolved_winner_name=resolved_winner_name,
         clock_named_winner_seat=clock_named_winner_seat,
+        true_draw=true_draw,
+        crashed=crashed,
+        crash_named_winner_seat=crash_named_winner_seat,
     )
 
 
@@ -485,7 +549,8 @@ def _resolve_life_leader(
     """Return the (seat, name) of the deck with the STRICTLY-highest
     ending_life, or (None, None) if there's no unique maximum (tie at the
     top) or no usable life data. Decks with an unknown ending_life are
-    excluded from contention. Eliminated seats are also excluded — a player
+    excluded from contention (``_summarize_game`` gives an untouched seat
+    the starting life before calling this). Eliminated seats are also excluded — a player
     who already lost (life <= 0, or commander-damage/poison/mill while still
     at positive life) must never be crowned the winner of a turn-cap draw.
     Non-life eliminations are visible because _summarize_game parses the

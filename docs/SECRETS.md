@@ -269,6 +269,13 @@ That writes a small shim to `.git/hooks/pre-commit` that calls the
 scanner on every commit. To remove it: `python scripts/install_git_hooks.py
 --uninstall`.
 
+If a different `pre-commit` hook is already there, the installer refuses:
+it prints what it found, changes nothing and exits 1. Add the scanner
+line it prints to your own hook, or re-run with `--force` to replace the
+hook (the old one is kept beside it as `pre-commit.bak-<timestamp>`). A
+hook that already runs the scanner is left alone, and a hook this
+installer wrote earlier is updated in place without `--force`.
+
 **With the `pre-commit` framework** (nicer multi-hook orchestration):
 
 ```sh

@@ -22,6 +22,7 @@ three things.
 from __future__ import annotations
 
 import io
+import re
 import tokenize
 import unicodedata
 from pathlib import Path
@@ -38,8 +39,6 @@ LEFT_QUOTE = "\u2018"
 RIGHT_QUOTE = "\u2019"
 REVERSED_QUOTE = "\u201b"
 ELLIPSIS = "\u2026"
-GREATER_EQUAL = "\u2265"
-ALPHA = "\u03b1"
 
 TYPE_LINE = ("splits or matches a card type line, which uses a real em dash "
              "in Scryfall and Forge data")
@@ -77,10 +76,6 @@ ALLOWED: dict[str, tuple[str, int, str]] = {
         "normalisation: the Unicode minus Scryfall uses in loyalty costs"),
     "src/commander_builder/collection.py": (
         BOM, 1, "strips a byte-order mark from a pasted collection line"),
-    "src/commander_builder/web/_helpers.py": (
-        GREATER_EQUAL + ALPHA, 3,
-        "verdict reason shown in the browser only, never printed to a "
-        "console; neither a dash nor a quote"),
     "src/commander_builder/web/routes_audit.py": (
         ELLIPSIS, 1,
         "API-key hint shown in the browser only, never printed to a "
@@ -197,3 +192,214 @@ def test_scanner_reads_a_module_docstring_that_argparse_prints():
         "parser = argparse.ArgumentParser(description=__doc__)\n"
     )
     assert _non_ascii_in_literals(source) == [(1, dash)]
+
+
+# ---------------------------------------------------------------------------
+# The web page: static JavaScript and the HTML template.
+#
+# The Python scan above never saw the browser code, so two escapes
+# (an em dash and an en dash written as \uXXXX in app.js) reached the
+# deck verdict panel. Scanned here: everything in the static *.js files
+# and in the templates that is not a comment, i.e. code and string
+# literals; outside a comment a non-ASCII character can only be in a
+# string, a template literal or a regex. Both spellings are caught: the
+# character itself and its \uXXXX / \u{...} escape.
+#
+# What is banned (2027-01-01, the owner's ASCII rule applied to the page):
+# EVERY non-ASCII character, literal or escaped. The page used to keep
+# middle dots, ellipsis characters, check and cross marks, warning
+# signs, stars, triangles, a delta, a one-glyph ">=" and multiplication
+# signs; they are now " - ", "...", "OK", "x", "!", "*", "up"/"down",
+# "delta", ">=" and "x". ``PAGE_ALLOWED`` is the same allow-list
+# mechanism as ``ALLOWED`` above, for a character that truly cannot
+# change (card data, a parsing pattern): file -> (characters, how many,
+# why). It is empty: nothing on the page needs one today.
+# ---------------------------------------------------------------------------
+WEB = PACKAGE / "web"
+STATIC_JS = WEB / "static"
+TEMPLATES = WEB / "templates"
+
+_BANNED_SINGLE = {
+    0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015,   # hyphens and dashes
+    0x2018, 0x2019, 0x201A, 0x201B,                   # single curly quotes
+    0x201C, 0x201D, 0x201E, 0x201F,                   # double curly quotes
+}
+_JS_ESCAPE = re.compile(r"\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})")
+_HTML_ENTITY = re.compile(r"&#[xX]([0-9a-fA-F]+);|&#([0-9]+);")
+
+
+#: file (repo-relative) -> (characters it may hold, how many in total,
+#: why they cannot be ASCII). Same contract as ``ALLOWED``.
+PAGE_ALLOWED: dict[str, tuple[str, int, str]] = {}
+
+
+def _is_banned_in_page_text(codepoint: int) -> bool:
+    """Every non-ASCII code point is banned in page text. The dash, quote
+    and arrow sets the scan started with are a subset (``_BANNED_SINGLE``
+    is kept so the scanner's own test can name them)."""
+    return codepoint > 0x7F or codepoint in _BANNED_SINGLE
+
+
+def _strip_js_comments(source: str) -> str:
+    """``source`` with // and /* */ comments blanked, line count kept.
+
+    Knows string and template literals (so "https://..." is not a
+    comment) and ``${...}`` inside a template. It does not know regex
+    literals: a ``//`` inside one would hide the rest of that line, which
+    can only make this scan miss something, never flag something.
+    """
+    out: list[str] = []
+    stack: list[str] = []
+    state = ""
+    i, n = 0, len(source)
+    while i < n:
+        char, pair = source[i], source[i:i + 2]
+        if not state:
+            if pair == "//":
+                end = source.find("\n", i)
+                i = n if end < 0 else end
+                continue
+            if pair == "/*":
+                end = source.find("*/", i + 2)
+                end = n if end < 0 else end + 2
+                out.append("\n" * source.count("\n", i, end))
+                i = end
+                continue
+            if char in "'\"`":
+                state = char
+            elif char == "}" and stack:
+                state = stack.pop()
+            out.append(char)
+            i += 1
+            continue
+        if char == "\\":
+            out.append(pair)
+            i += 2
+            continue
+        if state == "`" and pair == "${":
+            stack.append(state)
+            state = ""
+            out.append(pair)
+            i += 2
+            continue
+        if char == state or (char == "\n" and state != "`"):
+            state = ""
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def _strip_html_comments(source: str) -> str:
+    return re.sub(
+        r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), source,
+        flags=re.S)
+
+
+def _banned_in_page_text(text: str, escapes: re.Pattern) -> list[tuple[int, str]]:
+    """(line, description) for each banned character or escape in ``text``."""
+    return [(number, what)
+            for number, _char, what in _page_text_hits(text, escapes)]
+
+
+def _page_text_hits(
+    text: str, escapes: re.Pattern,
+) -> list[tuple[int, str, str]]:
+    """(line, character, description) for each banned character or
+    escape in ``text``."""
+    found: list[tuple[int, str, str]] = []
+    for number, line in enumerate(text.split("\n"), 1):
+        for char in line:
+            if not char.isascii() and _is_banned_in_page_text(ord(char)):
+                found.append((number, char, _describe(char)))
+        for match in escapes.finditer(line):
+            digits = next(g for g in match.groups() if g)
+            base = 10 if match.re is _HTML_ENTITY and match.group(2) else 16
+            codepoint = int(digits, base)
+            if _is_banned_in_page_text(codepoint):
+                char = chr(codepoint)
+                found.append(
+                    (number, char, f"{match.group(0)} ({_describe(char)})"))
+    return found
+
+
+def _page_sources() -> list[tuple[Path, str, re.Pattern]]:
+    sources = []
+    for path in sorted(STATIC_JS.glob("*.js")):
+        sources.append((
+            path, _strip_js_comments(path.read_text(encoding="utf-8")),
+            _JS_ESCAPE))
+    for path in sorted(TEMPLATES.glob("*.html")):
+        sources.append((
+            path, _strip_html_comments(path.read_text(encoding="utf-8")),
+            _HTML_ENTITY))
+    return sources
+
+
+def test_page_text_is_ascii_unless_allow_listed():
+    sources = _page_sources()
+    assert len(sources) >= 2, "no static JS or template found to scan"
+    problems: list[str] = []
+    for path, text, escapes in sources:
+        rel = path.relative_to(REPO).as_posix()
+        hits = _page_text_hits(text, escapes)
+        if not hits:
+            continue
+        allowed_chars, allowed_count, _reason = PAGE_ALLOWED.get(
+            rel, ("", 0, ""))
+        unexpected = [h for h in hits if h[1] not in allowed_chars]
+        for line, _char, what in unexpected:
+            problems.append(f"{rel}:{line}: {what}")
+        if not unexpected and len(hits) > allowed_count:
+            problems.append(
+                f"{rel}: {len(hits)} allow-listed character(s), but "
+                f"PAGE_ALLOWED permits {allowed_count}: a new one was added")
+    assert not problems, (
+        "non-ASCII character in text the page shows (literal or escaped). "
+        "Use ' - ', '...', 'OK', 'x', '!', '*', '>=', '->' and straight "
+        "quotes, and no emoji. If the character truly cannot change, add "
+        "the file to PAGE_ALLOWED with a reason.\n  "
+        + "\n  ".join(problems))
+
+
+def test_page_allow_list_names_real_files_and_gives_reasons():
+    for rel, (chars, count, reason) in PAGE_ALLOWED.items():
+        assert (REPO / rel).is_file(), f"PAGE_ALLOWED names a missing file: {rel}"
+        assert chars and count > 0 and reason.strip(), rel
+        assert not chars.isascii(), rel
+
+
+def test_page_scanner_bans_every_non_ascii_symbol_the_page_used_to_show():
+    """Middle dot, ellipsis, check, cross, warning sign, star, triangles,
+    delta, one-glyph >=, multiplication sign, alpha: literal or escaped."""
+    symbols = ("\u00b7\u2026\u2713\u2717\u26a0\u2605\u25b2\u25bc"
+               "\u0394\u2265\u00d7\u03b1")
+    for char in symbols:
+        found = _banned_in_page_text(
+            _strip_js_comments(f'const a = "x {char} y";\n'), _JS_ESCAPE)
+        assert [line for line, _what in found] == [1], _describe(char)
+        escaped = f'const a = "x \\u{ord(char):04x} y";\n'
+        found = _banned_in_page_text(
+            _strip_js_comments(escaped), _JS_ESCAPE)
+        assert [line for line, _what in found] == [1], _describe(char)
+    assert _banned_in_page_text(
+        _strip_js_comments('const ok = "a - b ... OK x ! * >= x";\n'),
+        _JS_ESCAPE) == []
+    assert _banned_in_page_text("<p>&#9776; &#xb7;</p>\n", _HTML_ENTITY) != []
+
+
+def test_page_scanner_catches_literals_and_escapes_and_skips_comments():
+    dash, arrow = EM_DASH, "\u2192"
+    source = (
+        f"// comment {dash} skipped\n"
+        f"/* block {arrow}\n   still skipped {dash} */\n"
+        f'const a = "literal {dash}";\n'
+        'const b = "escaped \\u2013 dash";\n'
+        f"const c = `template ${{x}} {arrow} text`;\n"
+        'const url = "https://example.test/x"; // trailing \\u2014 comment\n'
+        'const ok = "a - b and ... are plain ASCII";\n'
+    )
+    found = _banned_in_page_text(_strip_js_comments(source), _JS_ESCAPE)
+    assert [line for line, _what in found] == [4, 5, 6]
+    html = f"<!-- note {dash} -->\n<p>shown {arrow}</p>\n<p>&#8212; &#x2192;</p>\n"
+    found = _banned_in_page_text(_strip_html_comments(html), _HTML_ENTITY)
+    assert [line for line, _what in found] == [2, 3, 3]

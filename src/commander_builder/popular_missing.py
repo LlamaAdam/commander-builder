@@ -13,7 +13,17 @@ mode. Whether the advisor also recommends the card is reported per entry
 
 Only two things are left out: cards already in the deck, and basic lands
 (EDHREC lists Forest at 99% for a green commander; that is not a card
-suggestion).
+suggestion). "In the deck" includes the command zone: callers pass the
+commander(s) with the main cards, so a partner listed at 74% on the other
+partner's page is not reported as missing.
+
+RECOMMENDED, NOT JUST LISTED (2026-12-29, made airtight 2027-01-01). Every
+card on this list is also an add recommendation. Only two filters may take
+one away, and each says so on the entry (``why_not_recommended``):
+owned-only mode, and the commander's colour identity. The role-saturation
+guard and every budget trim leave a popular add alone.
+``in_recommendations`` is always read off the FINAL recommendation list
+(:func:`reconcile_with_recommendations` after any trim).
 
 Pure data: no network, no Scryfall lookups beyond the role classifier's
 own cache-only path.
@@ -55,6 +65,23 @@ def _page_entries(page: CommanderPage) -> Iterable[tuple[str, CardEntry]]:
     for section, entries in (page.category_lists or {}).items():
         for entry in entries:
             yield section, entry
+
+
+def _whole(pct: float) -> int:
+    return int(f"{pct:.0f}")
+
+
+def _shown_pct(entry: dict) -> int:
+    whole = entry.get("inclusion_whole")
+    return whole if isinstance(whole, int) else _whole(entry["inclusion_pct"])
+
+
+def popular_keys(
+    deck_cards: Iterable[str], edhrec_page: Optional[CommanderPage],
+) -> set[str]:
+    """``match_key`` of every popular card the deck lacks."""
+    return {match_key(e["card"])
+            for e in find_popular_missing(deck_cards, edhrec_page)}
 
 
 def _role(card_name: str) -> str:
@@ -108,6 +135,11 @@ def find_popular_missing(
         {
             "card": entry.name,
             "inclusion_pct": round(entry.inclusion_pct, 1),
+            # Whole-number share as every rationale prints it. Formatting
+            # the 1-decimal value above could print one point more than
+            # the heuristic's own line for the same card (67.46 -> 67.5
+            # -> "68" against "67").
+            "inclusion_whole": _whole(entry.inclusion_pct),
             "synergy_pct": round(entry.synergy_pct, 1),
             "role": _role(entry.name),
             "game_changer": key in game_changer_keys,
@@ -136,7 +168,7 @@ def popular_add_recommendations(
         SwapRecommendation(
             card=entry["card"],
             action="add",
-            reason=(f"EDHREC popular_cards: in {entry['inclusion_pct']:.0f}% "
+            reason=(f"EDHREC popular_cards: in {_shown_pct(entry)}% "
                     f"of decks - popular: most decks for this commander "
                     f"run it"),
             evidence={
@@ -154,31 +186,80 @@ def popular_add_recommendations(
     ]
 
 
+OFF_COLOUR_REASON = "outside the commander's colours"
+UNOWNED_REASON = "not owned (owned-only mode)"
+TRIMMED_REASON = "trimmed from the recommendations"
+
+
 def explain_passed_over(
     entries: list[dict],
     skipped_for_saturation: Iterable[dict] = (),
     skipped_for_ownership: Iterable[dict] = (),
+    skipped_for_colour: Iterable[str] = (),
+    skipped_for_rules: Iterable[dict] = (),
 ) -> list[dict]:
     """Copies of ``entries`` with ``why_not_recommended`` filled in for
-    each card the advisor did not also recommend, where the reason is
-    known: the role-saturation guard or owned-only mode. (Since
-    2026-12-29 neither the saturation guard nor the universal-staple skip
-    drops a popular card, so the usual reason left is owned-only mode or
-    the card being outside the commander's colours.)"""
+    each card the advisor did not also recommend.
+
+    The two filters that are ALLOWED to drop a popular add are owned-only
+    mode and the commander's colour identity (``skipped_for_colour``: the
+    names the colour filter removed). The saturation and rule records are
+    read too, so that if either ever drops one the entry still says why
+    instead of showing no reason."""
     saturated = {match_key(s.get("card", "")): s for s in skipped_for_saturation}
     unowned = {match_key(s.get("card", "")) for s in skipped_for_ownership}
+    off_colour = {match_key(name) for name in skipped_for_colour}
+    ruled = {match_key(s.get("card", "")): s for s in skipped_for_rules
+             if s.get("action") == "add"}
     out: list[dict] = []
     for entry in entries:
         why: Optional[str] = None
         key = match_key(entry["card"])
         if not entry.get("in_recommendations"):
-            if key in saturated:
+            if key in unowned:
+                why = UNOWNED_REASON
+            elif key in off_colour:
+                why = OFF_COLOUR_REASON
+            elif key in saturated:
                 skip = saturated[key]
                 why = (f"deck already has {skip.get('deck_count')} "
                        f"{skip.get('role')} cards")
-            elif key in unowned:
-                why = "not owned (owned-only mode)"
+            elif key in ruled:
+                why = ruled[key].get("reason")
         out.append({**entry, "why_not_recommended": why})
+    return out
+
+
+def reconcile_with_recommendations(
+    entries: Iterable[dict], recommendations: Iterable,
+    reason: str = TRIMMED_REASON,
+) -> list[dict]:
+    """Copies of ``entries`` whose ``in_recommendations`` is read off
+    ``recommendations`` as they stand NOW.
+
+    The list is first built inside ``advise()``. A budget trim or a
+    verdict trim runs after that, on the CLI and in the web payload; any
+    surface that changes the recommendation list calls this afterwards so
+    the two can never disagree. (The trims keep popular adds, so this
+    normally changes nothing; it is the guarantee, not the mechanism.)
+    An entry that was recommended and no longer is gets ``reason`` as its
+    ``why_not_recommended``; an existing reason is kept.
+    """
+    final = {
+        match_key(getattr(rec, "card", "") or "")
+        for rec in recommendations
+        if getattr(rec, "action", None) == "add"
+    }
+    out: list[dict] = []
+    for entry in entries or []:
+        present = match_key(entry.get("card", "")) in final
+        why = entry.get("why_not_recommended")
+        if present:
+            why = None
+        elif not why:
+            why = reason if entry.get("in_recommendations") else None
+        out.append({**entry, "in_recommendations": present,
+                    "why_not_recommended": why})
     return out
 
 
@@ -199,7 +280,7 @@ def format_popular_missing(entries: list[dict]) -> list[str]:
                          or "not in the adds above")
         tail = f"  [{'; '.join(notes)}]" if notes else ""
         lines.append(
-            f"  ! {entry['card']}  ({entry['inclusion_pct']:.0f}% of decks, "
+            f"  ! {entry['card']}  ({_shown_pct(entry)}% of decks, "
             f"{entry.get('role', 'unknown')}){tail}"
         )
     return lines

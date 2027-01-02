@@ -194,7 +194,7 @@ def load_user_rules(path: Optional[Path] = None) -> UserRules:
     """Load the rules file (override env var, else the packaged copy)."""
     target = Path(path) if path is not None else rules_path()
     try:
-        text = target.read_text(encoding="utf-8")
+        text = target.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise UserRulesError(f"user rules: cannot read {target} ({exc})") from exc
     return parse_user_rules(text)

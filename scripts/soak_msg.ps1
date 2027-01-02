@@ -30,12 +30,16 @@ param(
   [string]$Body,
   [string]$BodyFile,
   [string]$Me,
-  # Hostname, not IP: DHCP moved the inbox host (192.168.4.49 -> .92)
-  # and broke UNC writes; \\LLAMA is stable.
-  [string]$InboxHost = 'LLAMA',
+  # The machine that shares \soak_inbox. No built-in default (2027-01-01):
+  # pass -InboxHost or set COMMANDER_BUILDER_INBOX_HOST. Use the host
+  # name, not an address: DHCP moves addresses and breaks UNC writes.
+  [string]$InboxHost = $env:COMMANDER_BUILDER_INBOX_HOST,
   [switch]$KeepRead
 )
 $ErrorActionPreference = 'Stop'
+if (-not $InboxHost) {
+  throw "No inbox host: pass -InboxHost <name> or set COMMANDER_BUILDER_INBOX_HOST."
+}
 $root = "\\$InboxHost\soak_inbox\msgs"
 $readDir = Join-Path $root '_read'
 New-Item -ItemType Directory -Path $root -Force | Out-Null

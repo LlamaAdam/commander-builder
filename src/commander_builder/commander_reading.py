@@ -494,11 +494,22 @@ _UNTAP = re.compile(
     r"\buntap all (?:permanents|creatures|nonland permanents) you control\b"
     r"|\buntap (?:another |up to \w+ )?target (?:creature|permanent|legendary)"
     r"|\buntap (?:a|an|two|three|\w+) tapped creatures? you control\b"
-    r"|\buntap each (?:other )?creature you control\b")
+    r"|\buntap each (?:other )?creature you control\b"
+    # 2026-12-31: "untap equipped creature" (Umbral Mantle), "untap
+    # enchanted creature" (Freed from the Real), an untap the Equipment
+    # gives its wearer ('Equipped creature has ... "Whenever a creature
+    # dies, untap this creature."', Thornbite Staff), "untap all
+    # creatures" (Awakening, Intruder Alarm).
+    r"|\buntap (?:equipped|enchanted) creature\b"
+    r"|\b(?:equipped|enchanted) creature has [^.\n]*\buntap this creature\b"
+    r"|\buntap all creatures\b(?! (?:target|that|an|each) (?:player|opponent))")
 _HASTE = re.compile(
     r"\b(?P<who>(?:other )?[a-z]+(?: creatures)?) you control (?:get [^.\n]*? and )?"
     r"(?:have|gain) haste\b"
-    r"|\b(?:equipped|enchanted) creature (?:gets [^.\n]*? and )?has haste\b")
+    # Haste after other keywords: "Equipped creature has hexproof and
+    # haste" (Swiftfoot Boots), "has haste and shroud" is the first form.
+    r"|\b(?:equipped|enchanted) creature (?:gets [^.\n]*? and )?has "
+    r"(?:[a-z ]+?(?:, | and ))*haste\b")
 _COPY_COMMANDER = re.compile(
     r"token that's a copy of (?:equipped creature|enchanted creature|"
     r"(?:another |up to one )?target (?P<restr>[a-z ]*?)creature you control)")
@@ -565,7 +576,9 @@ def _named_types(card: dict, text: str) -> list[str]:
     any type its triggers are restricted to."""
     out: list[str] = []
     for subtype in _own_subtypes(front_type_line(card)):
-        if re.search(rf"\b{re.escape(subtype.lower())}s?\b", text):
+        # Not "non-Human" (Kinnan, Bonder Prodigy): that names every
+        # type BUT this one.
+        if re.search(rf"(?<!non-)\b{re.escape(subtype.lower())}s?\b", text):
             out.append(subtype)
     return out
 
@@ -951,7 +964,7 @@ def _type_relations(text: str, type_line: str, cmd: CommanderReading) -> list[Re
     out: list[Relation] = []
     for wanted in cmd.types:
         low = wanted.lower()
-        m = re.search(rf"\b{re.escape(low)}s?\b", text)
+        m = re.search(rf"(?<!non-)\b{re.escape(low)}s?\b", text)
         if m:
             out.append(Relation("type", wanted, f"cares about {wanted}s",
                                 _sentence_with(text, m), repeatable=True))

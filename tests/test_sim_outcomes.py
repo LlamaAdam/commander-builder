@@ -35,7 +35,14 @@ SEAT2_WINS = (FIXTURES / "forge_flow_game_2026-12-19.txt").read_text(encoding="u
 _MULTI = (FIXTURES / "replays" / "multi_game.log").read_text(encoding="utf-8").splitlines()
 _G1_END = next(i for i, l in enumerate(_MULTI) if l.startswith("Game Result: Game 1"))
 _G2_END = next(i for i, l in enumerate(_MULTI) if l.startswith("Game Result: Game 2"))
-CLOCK_DRAW_SEAT1_LEADS = "\n".join(_MULTI[_G1_END + 1:_G2_END + 1]) + "\n"
+# Forge logs Life only on a change, so a seat with no Life line is still at
+# the starting 40 and would be the leader. Seat 4 has none in that game;
+# its real Life line from the same capture (game 3) is added so that seat 1
+# (39) stays the sole leader this test is about.
+_SEAT4_LIFE = "Life: Life: Ai(4)-Delta Combo [B3] 40 > 37"
+assert _SEAT4_LIFE in _MULTI
+_GAME2 = _MULTI[_G1_END + 1:_G2_END + 1]
+CLOCK_DRAW_SEAT1_LEADS = "\n".join([_GAME2[0], _SEAT4_LIFE, *_GAME2[1:]]) + "\n"
 
 
 def _killed_mid_game(active_seat: int) -> str:

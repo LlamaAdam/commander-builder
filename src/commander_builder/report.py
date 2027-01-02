@@ -74,6 +74,27 @@ def _format_sim_summary(sim_report: Optional[dict]) -> str:
             f"**Head-to-head**: OLD {old_w} - {new_w} NEW over {total} games "
             f"({draws} draws). Winner: **{winner}** (margin {margin})."
         )
+    if "old_wins" in sim_report or "new_wins" in sim_report:
+        # The web app's sim report (the /api/propose_swap response body,
+        # which /api/save_iteration stores): flat old_wins / new_wins.
+        # Its "margin" is the ABSOLUTE difference (a display value), so
+        # the signed lead is recomputed here and the winner named from it.
+        try:
+            old_w = int(sim_report.get("old_wins") or 0)
+            new_w = int(sim_report.get("new_wins") or 0)
+        except (TypeError, ValueError):
+            old_w = new_w = 0
+        if new_w > old_w:
+            winner = "new"
+        elif old_w > new_w:
+            winner = "old"
+        else:
+            winner = "tie"
+        return (
+            f"**Head-to-head**: OLD {old_w} - {new_w} NEW over {total} games "
+            f"({draws} draws). Winner: **{winner}** "
+            f"(margin {abs(new_w - old_w)})."
+        )
     if "user_wins" in sim_report:
         # MatchupReport
         wins = sim_report["user_wins"]
@@ -177,7 +198,9 @@ def render_deck_history(
     lines.append(f"**Verdict tally**: {', '.join(parts)}")
     # The tally above pools every era, and a 'kept' does not mean the
     # same thing in each (era 3: |margin| >= 4; era 4: a significant
-    # binomial test). Name the split rather than silently pooling.
+    # binomial test; era 5: finished games only; era 6: results counted
+    # by seat position, see MEASUREMENT_ERAS). Name the split rather
+    # than silently pooling.
     era_counts = Counter(
         it.measurement_era if it.measurement_era is not None else "unknown"
         for it in history
@@ -190,7 +213,9 @@ def render_deck_history(
             f"**Measurement eras**: {', '.join(era_parts)} "
             f"- verdicts are only comparable within an era "
             f"(era {MIN_COMPARABLE_VERDICT_ERA} = significance-tested, "
-            f"finished games only)"
+            f"finished games only, wins mapped by seat position; in "
+            f"force since 2027-01-01, older rows stay stored but are "
+            f"not compared)"
         )
     # 2026-12-20 (BR-D1): same idea for the two provenance stamps — the
     # tally and the trajectory below pool rows across the 2026-12-14
@@ -203,7 +228,14 @@ def render_deck_history(
         lines.append(f"**Note**: {note}")
     lines.append("")
 
-    # Win-rate trajectory (era-gated, 2026-08-20).
+    # New share vs previous version (era-gated, 2026-08-20; no longer a
+    # "trajectory" since 2027-01-01).
+    #
+    # WHY there is no first-to-last delta: win_rate_new is the share of
+    # decisive games an iteration's NEW deck won against THAT iteration's
+    # predecessor. v2's 62% is against v1 and v3's 55% is against v2, so
+    # "62% -> 55% (-7%)" reported a decline for a deck that improved
+    # twice. The figures are listed, one per iteration, and not subtracted.
     #
     # WHY the era filter: this used to baseline on the FIRST row with a
     # win_rate_new anywhere in the history, which on a long-lived deck is
@@ -226,10 +258,12 @@ def render_deck_history(
     measured = [it for it in with_rates if _rate_is_comparable(it)]
     excluded = [it for it in with_rates if not _rate_is_comparable(it)]
     if measured:
-        first_wr = measured[0].win_rate_new
-        last_wr = measured[-1].win_rate_new
-        delta = (last_wr or 0) - (first_wr or 0)
-        sign = "+" if delta >= 0 else ""
+        position = {id(it): i for i, it in enumerate(history, 1)}
+        shares = ", ".join(
+            f"iteration {position[id(it)]}/{len(history)} "
+            f"{it.win_rate_new:.0%}"
+            for it in measured
+        )
         note = ""
         if excluded:
             note = (
@@ -239,8 +273,12 @@ def render_deck_history(
                 f"(incomparable win-rate denominators)"
             )
         lines.append(
-            f"**Win-rate trajectory**: {first_wr:.0%} -> {last_wr:.0%} "
-            f"({sign}{delta:.0%} over {len(measured)} measured iterations "
+            f"**New share vs previous version**: {shares} "
+            f"(share of decisive games each new version won against the "
+            f"version before it; every figure has a different opponent, so "
+            f"they are not a trend and are not subtracted; "
+            f"{len(measured)} measured iteration"
+            f"{'' if len(measured) == 1 else 's'} "
             f"in era {MIN_COMPARABLE_RATE_ERA}+{note})"
         )
         lines.append("")

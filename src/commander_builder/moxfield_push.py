@@ -31,6 +31,7 @@ The `_api_push` stub raises NotImplementedError; flesh it out when auth lands.
 from __future__ import annotations
 
 import argparse
+import sys
 import re
 from pathlib import Path
 from typing import Optional
@@ -71,6 +72,11 @@ def to_moxfield_line(line: str) -> str:
     if not m:
         return line.rstrip()
     qty, name, set_code, cn = m.group(1), m.group(2).strip(), m.group(3), m.group(4)
+    # Forge marks a foil with "+" right after the name ("1 Sol Ring+|C21").
+    # It is not part of the card name and Moxfield does not know it. No
+    # card name ends in "+" (see dck_utils.CARD_LINE_RE).
+    if name.endswith("+"):
+        name = name[:-1].rstrip()
     if set_code and cn:
         return f"{qty} {name} ({set_code.upper()}) {cn.strip()}"
     if set_code:
@@ -117,22 +123,53 @@ def dck_to_textarea(deck_path: Path) -> str:
     before joining. That converter rewrites pipe form into Moxfield's
     parenthesized form and passes bare names through unchanged.
 
-    Includes commanders, mainboard, and any other sections found. Moxfield's
-    parser is permissive about the order; commanders auto-route by card type.
-    Output is newline-joined ready to paste."""
+    Holds ONLY the commander(s) and the main deck (owner decision,
+    2027-01-01). The bulk editor takes no section headers, so a sideboard
+    or "considering" line pasted there lands in the deck itself; those
+    lines, and any other section, are left out. ``non_deck_section_counts``
+    says how many. Commanders come first; Moxfield routes them by card
+    type. Output is newline-joined ready to paste."""
     sections = parse_dck_lines(deck_path)
     lines: list[str] = []
-    # Order matters for human readability of the resulting textarea, not for
-    # Moxfield's parser. Commanders first → mainboard → sideboard → considering.
-    for key in ("commander", "main", "sideboard", "considering"):
-        if key in sections:
-            lines.extend(to_moxfield_line(s) for s in sections[key])
-    # Anything Moxfield-recognized but not in the canonical order goes last.
-    for key, val in sections.items():
-        if key in {"commander", "main", "sideboard", "considering", "metadata"}:
-            continue
-        lines.extend(to_moxfield_line(s) for s in val)
+    for key in _DECK_SECTIONS:
+        lines.extend(to_moxfield_line(s) for s in sections.get(key, []))
     return "\n".join(lines)
+
+
+#: The sections that ARE the deck, in paste order.
+_DECK_SECTIONS = ("commander", "main")
+
+
+def non_deck_section_counts(deck_path: Path) -> dict[str, int]:
+    """Card-line counts of the sections that are NOT the deck itself
+    (sideboard, considering, anything else that is not the commander or
+    the main deck). Empty when the file has none. ``dck_to_textarea``
+    leaves those lines out of the paste blob."""
+    return {
+        key: len(lines)
+        for key, lines in parse_dck_lines(deck_path).items()
+        if key not in {*_DECK_SECTIONS, "metadata"} and lines
+    }
+
+
+def non_deck_note(counts: dict[str, int]) -> Optional[str]:
+    """One plain sentence naming what the paste text left out, or
+    ``None`` when nothing was. Shared by the CLI and the web route."""
+    if not counts:
+        return None
+    parts = ", ".join(f"{n} {key} line(s)" for key, n in counts.items())
+    return (
+        f"Left out of the paste text: {parts}. The text holds only the "
+        f"commander(s) and the main deck, so pasting it does not add "
+        f"those cards to the Moxfield deck.")
+
+
+def non_deck_warning(deck_path: Path) -> Optional[str]:
+    """The note to print beside the blob of ``deck_path``: how many
+    sideboard / considering lines were left out of it, or ``None`` when
+    the deck has only commander and main cards."""
+    note = non_deck_note(non_deck_section_counts(deck_path))
+    return f"NOTE: {note}" if note else None
 
 
 def _copy_to_clipboard(text: str) -> bool:
@@ -158,6 +195,10 @@ def prepare_push(
     """Generate the Moxfield-textarea blob for a .dck. Optionally copies to
     clipboard. Always returns the blob so callers can route it themselves."""
     text = dck_to_textarea(deck_path)
+    warning = non_deck_warning(deck_path)
+    if warning:
+        # stderr: stdout may be carrying the blob itself.
+        print(warning, file=sys.stderr, flush=True)
     if copy_to_clipboard:
         ok = _copy_to_clipboard(text)
         if ok:

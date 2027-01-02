@@ -1,27 +1,46 @@
-"""Roll back a deck to a previous iteration's state.
+"""Roll back a deck to a state the knowledge log recorded.
 
-When `analyst.analyze` returns `"reverted"`, the iteration loop logs the
-verdict but doesn't unwind the change — Moxfield is still showing the v2
-deck. `revert_to.py` reads the prior iteration's `deck_snapshot` blob from
-`knowledge_log` (which is exactly the v1 .dck text we preserved on insert)
-and:
+WHAT A ROW HOLDS. Every writer of an iteration row stores the PROPOSED
+deck as ``deck_snapshot``: the list as it stood AFTER that row's change,
+whether the change was later kept, rejected or never tested. Since
+2026-12-31 the row's manifest also holds ``src_deck_snapshot`` (the list
+BEFORE the change), ``src_deck`` and ``deck_file`` (the two file names).
+Older rows have only the proposed deck. (This docstring used to say the
+snapshot "is exactly the v1 .dck text"; no writer ever stored that, and
+``--to-deck ... --version 1`` wrote a rejected candidate over the live
+deck. Review round 5, F05 / F06.)
 
-  1. Writes the snapshot back to the `vendor/forge/.../commander/` directory
-     so local tooling sees the v1 state — restamping `[metadata] Name=` to
-     the destination filename stem on the way, because snapshots carry the
-     stem of the (usually versioned) file they were recorded FROM (see
-     `dck_meta` for the invariant and `revert_to_iteration` for the why).
-  2. Generates a clipboard-ready Moxfield textarea blob via `moxfield_push`.
+WHAT CAN BE RESTORED.
 
-The user still has to paste the blob into Moxfield (manual push). When
-`moxfield_push._api_push` is wired (auth-token availability), this module
-becomes fully automated.
+  the deck AFTER iteration N    ``--to-iteration N``, or
+                                ``--to-deck ID --version K`` (K >= 1, the
+                                K-th recorded iteration). Only when that
+                                iteration's verdict is 'kept': a rejected
+                                or untested candidate is never written
+                                over a deck.
+  the deck BEFORE iteration N   ``--undo-iteration N`` (what to run when
+                                the loop says "Recommended action:
+                                REVERT"), or ``--to-deck ID --version 0``
+                                (the original baseline: the list before
+                                the first recorded iteration). Needs
+                                ``src_deck_snapshot``; a row written
+                                before 2026-12-31 has none and the
+                                command says so and stops.
+
+WHERE IT IS WRITTEN. Into an existing ``.dck`` file only, found from the
+row (``_resolve_target``); a name that cannot be matched to a file is an
+error, never a new file. ``[metadata] Name=`` is restamped to the
+destination stem (see ``dck_meta``). The file being replaced is copied
+aside first, and the write is atomic.
+
+The restored list still has to be pasted into Moxfield (manual push); a
+clipboard-ready blob is produced through ``moxfield_push``.
 
 CLI:
 
-    commander-revert --to-iteration 7
-    # or:
-    commander-revert --to-deck "[USER] My Deck [B3].dck" --version 1
+    commander-revert --undo-iteration 7
+    commander-revert --to-iteration 6
+    commander-revert --to-deck <deck id> --version 0
 """
 
 from __future__ import annotations
@@ -34,7 +53,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from .dck_meta import rewrite_name
+from .atomic_io import atomic_write_text
+from .dck_meta import read_name, rewrite_name
 from .forge_runner import VENDOR_FORGE
 # ``db_path=None`` defaults below defer to knowledge_log's call-time
 # resolver — a ``= DEFAULT_DB_PATH`` def-time default would freeze the
@@ -132,26 +152,133 @@ def _backup_current_file(out_path: Path, snapshot: str) -> Optional[Path]:
     return backup
 
 
+#: Manifest keys the iteration writers add for this module (additive).
+SRC_SNAPSHOT_KEY = "src_deck_snapshot"
+SRC_FILE_KEY = "src_deck"
+DECK_FILE_KEY = "deck_file"
+#: The only verdict whose proposed deck may be written over a deck file.
+KEPT = "kept"
+
+
+def _bare_file_name(value) -> Optional[str]:
+    """``value`` as a plain file name, or None when it is empty or names
+    a path (a separator, a drive, ``..``): a row's text never chooses a
+    directory."""
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    if not name or name in (".", ".."):
+        return None
+    if any(ch in name for ch in ("/", "\\", ":")):
+        return None
+    return name
+
+
+def _resolve_target(deck_dir: Path, text: str, deck_name: Optional[str],
+                    recorded_file: Optional[str]) -> Path:
+    """The existing ``.dck`` file ``text`` belongs in.
+
+    Tried in order, and the first that names a real file wins:
+
+      1. ``recorded_file``: the file name the row's writer stored
+         (``deck_file`` / ``src_deck``);
+      2. the text's own ``Name=`` + ``.dck``: every deck writer stamps
+         ``Name=`` with the stem of the file it writes, so this is the
+         file the text was read from;
+      3. ``deck_name`` when it already ends in ``.dck`` (the iterate
+         loop and the tests store a file name there). A recorded file
+         name is used even when the file is gone, as it always was;
+      4. ``deck_name`` + ``.dck`` (auto-curate and the bandit store the
+         stem). ``+ ".dck"``, never ``with_suffix``: a name with a dot
+         in it ("Dr. Strange") must not lose its tail.
+
+    Nothing else is guessed. Before 2026-12-31 the target was
+    ``deck_dir / deck_name`` as stored, so a stem-only row wrote an
+    extensionless file beside the deck and reported success.
+    """
+    tried: list[str] = []
+    stamped = _bare_file_name(read_name(text or "") or "")
+    for candidate in (_bare_file_name(recorded_file),
+                      f"{stamped}.dck" if stamped else None):
+        if candidate and candidate.lower().endswith(".dck"):
+            tried.append(candidate)
+            if (deck_dir / candidate).is_file():
+                return deck_dir / candidate
+    name = _bare_file_name(deck_name)
+    if name and name.lower().endswith(".dck"):
+        return deck_dir / name
+    if name:
+        tried.append(f"{name}.dck")
+        if (deck_dir / f"{name}.dck").is_file():
+            return deck_dir / f"{name}.dck"
+    raise ValueError(
+        f"cannot tell which deck file this iteration belongs to: none of "
+        f"{tried or [deck_name]} exists in {deck_dir}. Nothing was written. "
+        f"Pass the deck file explicitly (--deck-file).")
+
+
 def revert_to_iteration(
     iteration_id: int,
     deck_path: Optional[Path] = None,
     db_path: Optional[Path] = None,
     record_revert: bool = True,
+    *,
+    before: bool = False,
 ) -> RevertResult:
-    """Restore the .dck file to the snapshot stored at the given iteration.
+    """Restore a deck file from the row of ``iteration_id``.
 
-    `deck_path` defaults to the iteration's `deck_name` resolved against
-    `DECK_DIR`. Pass an explicit path when reverting to a different filename
-    (e.g. user renamed the deck since)."""
+    ``before=False``: the deck as it stood AFTER that iteration (its
+    ``deck_snapshot``). Refused unless the iteration's verdict is 'kept':
+    the snapshot of a rejected or untested round is a candidate, and a
+    candidate is never written over a deck.
+
+    ``before=True``: the deck as it stood BEFORE that iteration (its
+    ``src_deck_snapshot``), which is what undoing a rejected change
+    means. Refused for a row that has none.
+
+    ``deck_path`` overrides where the text is written (it must end in
+    ``.dck``); by default the file is found from the row
+    (``_resolve_target``) in ``DECK_DIR``."""
     target = get_iteration(iteration_id, db_path=db_path)
     if target is None:
         raise ValueError(f"iteration {iteration_id} not found")
-    if not target.deck_snapshot:
-        raise ValueError(
-            f"iteration {iteration_id} has no deck_snapshot - cannot reconstruct .dck"
-        )
+    manifest = target.audit_manifest if isinstance(target.audit_manifest, dict) else {}
+    if before:
+        snapshot = manifest.get(SRC_SNAPSHOT_KEY)
+        if not isinstance(snapshot, str) or not snapshot.strip():
+            raise ValueError(
+                f"iteration {iteration_id} holds no copy of the deck as it "
+                f"stood before its change (rows written before 2026-12-31 "
+                f"stored only the proposed deck) - there is no original to "
+                f"restore from this row. Nothing was written.")
+        recorded_file = manifest.get(SRC_FILE_KEY)
+        state = f"the deck before iteration {iteration_id}"
+    else:
+        snapshot = target.deck_snapshot
+        if not snapshot:
+            raise ValueError(
+                f"iteration {iteration_id} has no deck_snapshot - cannot reconstruct .dck"
+            )
+        if target.verdict != KEPT:
+            raise ValueError(
+                f"iteration {iteration_id} has verdict "
+                f"{target.verdict or 'none'!r}: its snapshot is a proposed "
+                f"deck that was not kept, and a rejected or untested "
+                f"candidate is never written over a deck. To undo that "
+                f"iteration (restore the deck as it stood before it) use "
+                f"--undo-iteration {iteration_id}. Nothing was written.")
+        recorded_file = manifest.get(DECK_FILE_KEY)
+        state = f"iteration {iteration_id}"
 
-    out_path = deck_path or (DECK_DIR / target.deck_name)
+    if deck_path is not None:
+        out_path = Path(deck_path)
+    else:
+        out_path = _resolve_target(DECK_DIR, snapshot, target.deck_name,
+                                   recorded_file)
+    if out_path.suffix.lower() != ".dck":
+        raise ValueError(
+            f"refusing to write {out_path.name}: a deck file ends in .dck. "
+            f"Nothing was written.")
 
     # --- resolve-by-id when bracket drift renamed the deck ------------------
     # The iteration row records the deck_name FROM WHEN the snapshot was taken.
@@ -180,7 +307,7 @@ def revert_to_iteration(
     # when a drift rename left the base's bracket tag out of step with a
     # stale-named v2 sibling (lineage roots strip both the version token
     # and the bracket tag, so the pair still groups as one deck).
-    snapshot_id = _moxfield_id_from_text(target.deck_snapshot)
+    snapshot_id = _moxfield_id_from_text(snapshot)
     if snapshot_id:
         # out_path.parent is the deck dir for both the CLI (DECK_DIR) and the
         # explicit-path callers (tests point it at their tmp dir).
@@ -220,7 +347,7 @@ def revert_to_iteration(
     # DisplayName= present in the snapshot passes through untouched — same
     # choice as the other splice-existing-.dck writers (snapshot_deck,
     # proposer, meta_test, routes_sim staging).
-    restored_text = rewrite_name(target.deck_snapshot, out_path.stem)
+    restored_text = rewrite_name(snapshot, out_path.stem)
     # A snapshot taken before 2026-12-28 can name a double-faced card
     # "Front // Back", which Forge drops; restore it under the name
     # Forge accepts.
@@ -232,7 +359,13 @@ def revert_to_iteration(
     # snapshot, so "already identical → skip backup" answers the real
     # question about the post-restamp bytes.
     backup_path = _backup_current_file(out_path, restored_text)
-    out_path.write_text(restored_text, encoding="utf-8")
+    try:
+        previous_text: Optional[str] = out_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        previous_text = None
+    # Atomic (a crash mid-write leaves the old file), written byte for
+    # byte: the snapshot's own line ends, not the platform's.
+    atomic_write_text(out_path, restored_text)
 
     blob = dck_to_textarea(out_path)
 
@@ -253,9 +386,14 @@ def revert_to_iteration(
                 audit_manifest={
                     "added": [],
                     "removed": [],
-                    "rationale": f"Reverted to iteration {iteration_id} state.",
+                    "rationale": f"Reverted to {state}.",
                     "audit_version": "revert",
                     "reverted_to_iteration_id": iteration_id,
+                    "reverted_to_state": "before" if before else "after",
+                    # So this revert can itself be undone.
+                    DECK_FILE_KEY: out_path.name,
+                    SRC_FILE_KEY: out_path.name,
+                    SRC_SNAPSHOT_KEY: previous_text,
                 },
                 # Snapshot the RESTAMPED text — the knowledge log's contract
                 # (followed by iteration_loop) is "deck_snapshot mirrors the
@@ -264,7 +402,7 @@ def revert_to_iteration(
                 # identical bytes instead of re-deriving them.
                 deck_snapshot=restored_text,
                 verdict="kept",  # the revert action itself is "kept"
-                verdict_notes=f"Reverted to iteration {iteration_id}.",
+                verdict_notes=f"Reverted to {state}.",
             ),
             db_path=db_path,
         )
@@ -285,23 +423,32 @@ def revert_deck_to_version(
     db_path: Optional[Path] = None,
     record_revert: bool = True,
 ) -> RevertResult:
-    """Revert a specific deck to its Nth recorded iteration. `version` is
-    1-indexed; pass `1` for the original baseline."""
+    """Revert a deck by its place in the recorded history.
+
+    ``version`` 0 is the ORIGINAL BASELINE: the list as it stood before
+    the first recorded iteration. ``version`` K >= 1 is the deck after
+    the K-th recorded iteration, and is refused unless that iteration
+    was kept (``revert_to_iteration``).
+
+    Until 2026-12-31 this said "pass 1 for the original baseline", which
+    was never true: version 1 was the first PROPOSED deck, kept or not."""
     history = iterations_for_deck(deck_id, db_path=db_path)
     if not history:
         raise ValueError(f"no iteration history for deck_id={deck_id!r}")
-    if version < 1 or version > len(history):
+    if version < 0 or version > len(history):
         raise ValueError(
-            f"version {version} out of range - deck has {len(history)} recorded iteration(s)"
+            f"version {version} out of range - deck has {len(history)} "
+            f"recorded iteration(s); 0 is the original baseline"
         )
-    target_iteration_id = history[version - 1].id
-    if target_iteration_id is None:
-        raise ValueError(f"iteration at index {version - 1} has no id")
+    row = history[0] if version == 0 else history[version - 1]
+    if row.id is None:
+        raise ValueError(f"iteration at index {max(version - 1, 0)} has no id")
     return revert_to_iteration(
-        target_iteration_id,
+        row.id,
         deck_path=deck_path,
         db_path=db_path,
         record_revert=record_revert,
+        before=(version == 0),
     )
 
 
@@ -310,33 +457,64 @@ def main(argv: Optional[list[str]] = None) -> int:
                                 description="Roll back a deck to a logged iteration.")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--to-iteration", type=int,
-                   help="Iteration ID from knowledge_log to revert to.")
-    g.add_argument("--to-deck", help="Deck publicId or filename to revert.")
-    p.add_argument("--version", type=int, default=1,
-                   help="When using --to-deck, which iteration version to restore (1-indexed).")
+                   help="Restore the deck as it stood AFTER this iteration "
+                        "(knowledge_log id). Only for an iteration that was "
+                        "kept.")
+    g.add_argument("--undo-iteration", type=int,
+                   help="Restore the deck as it stood BEFORE this iteration: "
+                        "undo a rejected change. Needs a row written on or "
+                        "after 2026-12-31.")
+    g.add_argument("--to-deck",
+                   help="Deck id as the knowledge log stores it: the "
+                        "Moxfield / Archidekt id of the deck, or for a deck "
+                        "with neither its file name without the version, "
+                        "bracket tag and .dck. Use with --version.")
+    p.add_argument("--version", type=int, default=None,
+                   help="With --to-deck: 0 = the original baseline (the list "
+                        "before the first recorded iteration); K >= 1 = the "
+                        "deck after the K-th recorded iteration, which must "
+                        "have been kept. Required with --to-deck.")
+    p.add_argument("--deck-file",
+                   help="Write into this .dck file (a name in the deck "
+                        "folder, or a path) when the row cannot be matched "
+                        "to a file.")
     p.add_argument("--no-clipboard", action="store_true",
                    help="Skip clipboard write of the Moxfield push blob.")
     p.add_argument("--no-record", action="store_true",
                    help="Don't record the revert as a new iteration.")
     args = p.parse_args(argv)
 
+    deck_path: Optional[Path] = None
+    if args.deck_file:
+        given = Path(args.deck_file)
+        deck_path = given if given.parent != Path(".") else DECK_DIR / given.name
+    if args.to_deck is not None and args.version is None:
+        print("ERROR: --to-deck needs --version: 0 for the original baseline, "
+              "K >= 1 for the deck after the K-th recorded iteration.")
+        return 2
     try:
-        if args.to_iteration is not None:
+        if args.to_iteration is not None or args.undo_iteration is not None:
+            undo = args.undo_iteration is not None
             result = revert_to_iteration(
-                args.to_iteration,
+                args.undo_iteration if undo else args.to_iteration,
+                deck_path=deck_path,
                 record_revert=not args.no_record,
+                before=undo,
             )
         else:
+            undo = args.version == 0
             result = revert_deck_to_version(
                 args.to_deck,
                 version=args.version,
+                deck_path=deck_path,
                 record_revert=not args.no_record,
             )
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}")
         return 1
 
-    print(f"Reverted to iteration {result.iteration_id}")
+    print(f"Restored the deck as it stood "
+          f"{'before' if undo else 'after'} iteration {result.iteration_id}")
     print(f"  Restored: {result.restored_path}")
     # Always tell the user where their previous state went — the whole point
     # of the backup is recoverability, and a backup nobody knows about is not

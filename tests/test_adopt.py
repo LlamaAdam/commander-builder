@@ -723,3 +723,61 @@ def test_cli_trust_primer_links_flag(tmp_path, capsys):
     assert adopt_mod.main([str(deck), "--json", "--trust-primer-links"]) == 0
     assert json.loads(capsys.readouterr().out)["personalize"][
         "trust_primer_links"] is True
+
+
+# --- review round 5, F10 (2026-12-31): Sol Ring is never suggested out -------
+
+def _sol_ring_case():
+    """Real cards (fixtures/oracle_swap_legality_2026-12-31.json) and a
+    small lift matrix in which Sol Ring, being in every list, has a lift
+    of about 1.0 and so the lowest synergy score of its role."""
+    from commander_builder.oracle_file import lookup_from_files
+    lookup = lookup_from_files([
+        Path(__file__).parent / "fixtures" / "oracle_swap_legality_2026-12-31.json"])
+    counts = {"sol ring": 40, "goblin matron": 10, "skirk prospector": 10,
+              "grim monolith": 10}
+    pairs = {"goblin matron": {"skirk prospector": 9, "grim monolith": 9,
+                               "sol ring": 10},
+             "skirk prospector": {"grim monolith": 9, "sol ring": 10},
+             "grim monolith": {"sol ring": 10}}
+    matrix = {"too_small": False, "n_decks": 40, "counts": counts,
+              "pairs": pairs, "display": {"grim monolith": "Grim Monolith"}}
+    text = ("[metadata]\nName=x\n[Commander]\n1 Muxus, Goblin Grandee\n[Main]\n"
+            "1 Sol Ring\n1 Goblin Matron\n1 Skirk Prospector\n")
+    return text, lookup, matrix
+
+
+def test_adopt_never_suggests_swapping_sol_ring_out(monkeypatch):
+    from commander_builder import deck_builder_personalize as dbp
+    from commander_builder import lift_analysis as la
+    text, lookup, matrix = _sol_ring_case()
+    monkeypatch.setattr(la, "_section_for", lambda m, b: (m, None))
+
+    # Two layers now keep Sol Ring in: the trade-target rule
+    # (``cuts_sol_ring``) and the scorer, which reads a universal staple
+    # as unmeasured, never as the lowest synergy. Each holds on its own.
+    monkeypatch.setattr(dbp, "cuts_sol_ring", lambda name: False)
+    res = adopt.personalize_suggestions(text, preferences=None, protected=[],
+                                        lookup=lookup, matrix=matrix)
+    assert all(s["out"] != "Sol Ring" for s in res["suggestions"])
+
+    monkeypatch.undo()
+    monkeypatch.setattr(la, "_section_for", lambda m, b: (m, None))
+    res = adopt.personalize_suggestions(text, preferences=None, protected=[],
+                                        lookup=lookup, matrix=matrix)
+    assert all(s["out"] != "Sol Ring" for s in res["suggestions"])
+
+
+def test_adopt_never_suggests_a_banned_card(monkeypatch):
+    from commander_builder import lift_analysis as la
+    text, lookup, matrix = _sol_ring_case()
+    monkeypatch.setattr(la, "_section_for", lambda m, b: (m, None))
+    for key in ("counts", "display"):
+        matrix[key]["dockside extortionist"] = (
+            10 if key == "counts" else "Dockside Extortionist")
+    matrix["pairs"]["goblin matron"]["dockside extortionist"] = 9
+    matrix["pairs"]["skirk prospector"]["dockside extortionist"] = 9
+    res = adopt.personalize_suggestions(text, preferences=None, protected=[],
+                                        lookup=lookup, matrix=matrix)
+    assert all(s["in"].lower() != "dockside extortionist"
+               for s in res["suggestions"])

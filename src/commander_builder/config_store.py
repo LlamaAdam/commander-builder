@@ -44,8 +44,17 @@ _FILE_NAME = "config.json"
 #   str     — stored as-is; None / "" clears the key.
 SECRET_KEYS = frozenset({"anthropic_api_key"})
 _INT_KEYS = frozenset({"default_bracket"})
-_STR_KEYS = frozenset({"model", "moxfield_user", "deck_dir"})
+_STR_KEYS = frozenset({"model", "deck_dir"})
 ALLOWED_KEYS = SECRET_KEYS | _INT_KEYS | _STR_KEYS
+
+# Settings that no longer exist. A config.json that still holds one keeps
+# loading (the key is not surfaced), and an update that still sends one
+# (a page cached from before the removal) is accepted with the key
+# ignored, not refused. Nothing is stored under these names any more,
+# and the file is not rewritten just to drop them: the key goes the next
+# time a real settings save writes the file.
+#   moxfield_user  removed 2027-01-01 (owner decision): nothing read it.
+RETIRED_KEYS = frozenset({"moxfield_user"})
 
 # Default deck-dir used when no deck_dir is configured.
 # Uses %USERPROFILE%\Documents\CommanderBuilder\decks on Windows;
@@ -82,20 +91,83 @@ def config_path() -> Path:
     return Path.home() / f".{_DIR_NAME}" / _FILE_NAME
 
 
-def load_config(path: Optional[Path] = None) -> dict[str, Any]:
-    """Read the config JSON. Returns ``{}`` when the file is missing,
-    empty, or unparseable (a corrupt config must never crash the app —
-    it degrades to defaults). Only whitelisted keys are surfaced."""
+class ConfigUnreadableError(RuntimeError):
+    """config.json exists but cannot be read as a JSON object.
+
+    The message names the file and the reason, never any of its content
+    (the file holds the API key)."""
+
+
+def read_config_strict(path: Optional[Path] = None) -> dict[str, Any]:
+    """Read the config JSON, raising ``ConfigUnreadableError`` when the
+    file exists but cannot be understood.
+
+    A missing or empty file is ``{}``. The file is decoded as
+    ``utf-8-sig``: PowerShell 5.1 (``-Encoding utf8``) and older Notepads
+    write a byte-order mark, which ``json.loads`` rejects, so a config
+    saved that way used to read as "no settings at all".
+
+    The distinction from ``load_config`` matters to WRITERS. Reading an
+    unreadable file as ``{}`` and then saving the merged result replaces
+    the file, and the stored API key with it. ``apply_update`` uses this
+    reader so that can never happen.
+    """
     target = path or config_path()
-    if not target.exists():
+    try:
+        if not target.exists():
+            return {}
+        data = target.read_bytes()
+    except OSError as exc:
+        raise ConfigUnreadableError(
+            f"{target} could not be read ({type(exc).__name__})."
+        ) from exc
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ConfigUnreadableError(
+            f"{target} is not UTF-8 text. Save it as UTF-8, or delete it "
+            f"to start from defaults."
+        ) from exc
+    if not text.strip():
         return {}
     try:
-        raw = json.loads(target.read_text(encoding="utf-8") or "{}")
-    except (json.JSONDecodeError, OSError):
-        return {}
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        # Position only: the message of a JSON error can quote the text.
+        raise ConfigUnreadableError(
+            f"{target} is not valid JSON (line {exc.lineno}, column "
+            f"{exc.colno}). Fix it, or delete it to start from defaults."
+        ) from None
     if not isinstance(raw, dict):
-        return {}
+        raise ConfigUnreadableError(
+            f"{target} must hold a JSON object. Fix it, or delete it to "
+            f"start from defaults."
+        )
     return {k: v for k, v in raw.items() if k in ALLOWED_KEYS}
+
+
+def config_problem(path: Optional[Path] = None) -> Optional[str]:
+    """Why the config file cannot be read, or ``None`` when it can (or
+    does not exist). For showing the user; carries no file content."""
+    try:
+        read_config_strict(path)
+    except ConfigUnreadableError as exc:
+        return str(exc)
+    return None
+
+
+def load_config(path: Optional[Path] = None) -> dict[str, Any]:
+    """Read the config JSON. Returns ``{}`` when the file is missing,
+    empty, or unreadable (a corrupt config must never crash the app --
+    it degrades to defaults). Only whitelisted keys are surfaced.
+
+    READERS ONLY. Code that is going to SAVE must use
+    ``read_config_strict`` (as ``apply_update`` does): the ``{}`` this
+    returns for an unreadable file is not "the file is empty"."""
+    try:
+        return read_config_strict(path)
+    except ConfigUnreadableError:
+        return {}
 
 
 def save_config(data: dict[str, Any], path: Optional[Path] = None) -> Path:
@@ -150,6 +222,7 @@ def validate_update(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
 
     Rules:
       * Unknown keys → error (no silent drop, so the client learns).
+      * Retired keys (``RETIRED_KEYS``) → ignored without an error.
       * Secret keys: ``None`` / ``""`` clears; any other value must match
         the credential-shape pattern, else error.
       * ``default_bracket``: int in 1..5 (accepts a numeric string).
@@ -159,6 +232,8 @@ def validate_update(updates: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
     errors: list[str] = []
 
     for key, value in updates.items():
+        if key in RETIRED_KEYS:
+            continue  # a removed setting: ignored, never stored
         if key not in ALLOWED_KEYS:
             errors.append(f"unknown config key: {key!r}")
             continue
@@ -217,6 +292,14 @@ def deck_dir_problem(value: str) -> Optional[str]:
     directory (the app never creates it on a settings save)."""
     if "\x00" in value:
         return "contains a NUL byte"
+    # A network path (\\\\host\\share, or the device forms \\\\?\\ and
+    # \\\\.\\) is refused on the string alone: merely asking whether it
+    # exists makes Windows connect to that host (and may offer the user's
+    # credentials to it). A share mapped to a drive letter works, and so
+    # does the COMMANDER_BUILDER_DECK_DIR environment variable.
+    if len(value) >= 2 and value[0] in "\\/" and value[1] in "\\/":
+        return ("network paths are not accepted here; map the share to a "
+                "drive letter, or set COMMANDER_BUILDER_DECK_DIR")
     candidate = Path(value).expanduser()
     if not candidate.is_absolute():
         return f"must be an absolute path, got {value!r}"
@@ -237,9 +320,13 @@ def apply_update(
 
     Keys mapped to ``None`` in ``updates`` are removed; others are set.
     Returns the new stored config (raw, NOT redacted — callers redact
-    before returning to a client)."""
+    before returning to a client).
+
+    Raises ``ConfigUnreadableError`` -- and writes NOTHING -- when the
+    existing file cannot be read. Merging into ``{}`` and saving would
+    replace the file and silently drop the stored API key."""
     target = path or config_path()
-    cfg = load_config(target)
+    cfg = read_config_strict(target)
     for key, value in updates.items():
         if value is None:
             cfg.pop(key, None)

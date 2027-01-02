@@ -144,6 +144,25 @@ class AdviceReport:
     # ``popular_missing.find_popular_missing`` for the entry shape. Empty
     # when EDHREC has no page for the commander.
     popular_missing: list[dict] = field(default_factory=list)
+    # Recommendations the owner's standing rules refused, from any source
+    # (2027-01-01): a cut of Sol Ring, a land, a universal staple or a
+    # ``Protect=`` card; a cut that is not in the deck; an add the deck
+    # already holds or that is a commander; a card both added and cut.
+    # Each entry: {card, action, reason, source}. Same disclosure contract
+    # as the other skip buckets.
+    skipped_for_rules: list[dict] = field(default_factory=list)
+    # Which EDHREC page the deck was read against: "solo", "pair" (the
+    # page for the commander pair) or "solo (no EDHREC page for the
+    # pair)". None when no page was asked for.
+    edhrec_page_scope: Optional[str] = None
+
+    def popular_missing_now(self) -> list[dict]:
+        """``popular_missing`` with ``in_recommendations`` read off the
+        recommendations as they stand now (after any trim a caller made
+        to ``recommendations``)."""
+        from .popular_missing import reconcile_with_recommendations
+        return reconcile_with_recommendations(
+            self.popular_missing, self.recommendations)
 
     def to_manifest(self) -> dict:
         """Render as an audit_manifest.json-compatible dict so this feeds
@@ -161,6 +180,9 @@ class AdviceReport:
             "added": added,
             "removed": removed,
             "rationale": " ".join(rationale_lines),
+            # Additive (2027-01-01): the popular cards the deck lacks,
+            # consistent with ``added`` above at the moment of rendering.
+            "popular_missing": self.popular_missing_now(),
             "details": {
                 "commanders": self.commander_names,
                 "diagnosis": asdict(self.diagnosis),

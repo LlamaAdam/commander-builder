@@ -28,7 +28,11 @@ PKG = ROOT / "src" / "commander_builder"
 # Path(__file__).parent / "data" in oracle_diff.py) in addition to the
 # optional app icon — bundling the dir keeps future package-data files
 # from silently missing in the EXE. (2026-12-19: user_rules.yaml, the
-# deck owner's rules, rides in the same way.) Repo-root data/ (combos.json,
+# deck owner's rules, rides in the same way. 2027-01-01: so do the two
+# committed combo files, combos_top1500.json and
+# combos_two_card_supplement.json, which moved into the package dir
+# because the EXE was loading the 20-entry fallback list without them.)
+# Repo-root data/ (a locally refreshed combos.json,
 # corpus_theme_norms.v1.json) is NOT bundled: those are gitignored
 # derived artifacts and every reader has an explicit in-code fallback /
 # flag-gate for their absence, same as a fresh dev checkout.
