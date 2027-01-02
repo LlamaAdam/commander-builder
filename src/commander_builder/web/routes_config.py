@@ -53,7 +53,15 @@ def make_config_blueprint() -> Blueprint:
     @bp.route("/api/config", methods=["GET"])
     def get_config():
         cfg = config_store.load_config()
-        return jsonify(config_store.redact_config(cfg))
+        body = config_store.redact_config(cfg)
+        # Additive: set only when config.json exists but cannot be read
+        # (wrong encoding, broken JSON). The settings then show as
+        # defaults, and saving is refused until the file is fixed, so the
+        # page needs something to tell the user why.
+        problem = config_store.config_problem()
+        if problem:
+            body["config_error"] = problem
+        return jsonify(body)
 
     @bp.route("/api/sim_settings", methods=["GET"])
     def get_sim_settings():
@@ -97,7 +105,21 @@ def make_config_blueprint() -> Blueprint:
             # config in a state the client didn't ask for.
             return jsonify({"error": "validation failed", "details": errors}), 400
 
-        cfg = config_store.apply_update(normalized)
+        try:
+            cfg = config_store.apply_update(normalized)
+        except config_store.ConfigUnreadableError as exc:
+            # The stored file cannot be read, so it is NOT overwritten:
+            # saving over it would drop the stored API key.
+            return jsonify({
+                "error": "the settings file could not be read; nothing "
+                         "was saved",
+                "detail": str(exc),
+            }), 409
+        except OSError as exc:
+            return jsonify({
+                "error": "the settings file could not be written",
+                "detail": type(exc).__name__,
+            }), 500
         return jsonify({
             "status": "ok",
             "updated": sorted(normalized.keys()),
