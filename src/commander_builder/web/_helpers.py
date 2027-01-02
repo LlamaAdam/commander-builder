@@ -391,7 +391,7 @@ def _suggested_verdict_from_split(old_wins, new_wins) -> dict:
             **base, "verdict": "neutral", "p_value": p,
             "basis": (
                 f"{old_w}-{new_w} over {decisive} decisive games, exact "
-                f"two-sided p={p:.3f} ≥ α={VERDICT_ALPHA} - a real "
+                f"two-sided p={p:.3f} >= alpha={VERDICT_ALPHA} - a real "
                 f"near-tie at a trustworthy sample size."
             ),
         }
@@ -401,7 +401,7 @@ def _suggested_verdict_from_split(old_wins, new_wins) -> dict:
         "p_value": p,
         "basis": (
             f"{old_w}-{new_w} over {decisive} decisive games, exact "
-            f"two-sided p={p:.3f} < α={VERDICT_ALPHA} - the "
+            f"two-sided p={p:.3f} < alpha={VERDICT_ALPHA} - the "
             f"{'new' if delta > 0 else 'old'} deck's lead is significant."
         ),
     }

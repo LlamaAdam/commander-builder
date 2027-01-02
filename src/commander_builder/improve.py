@@ -101,6 +101,7 @@ from .intent import (
 # --sim-games default can never drift from the verdict gate in
 # _proposer_sim._verdict_from_ab.
 from ._proposer_sim import (
+    read_source_snapshot,
     EXPECTED_DECISIVE_FRACTION,
     MIN_DECISIVE_GAMES_FOR_VERDICT,
     min_sim_games_for_verdict,
@@ -262,10 +263,15 @@ def _default_round_fn(deck_path: Path, round_no: int, args) -> RoundResult:
         payload = {}
 
     if rc != 0 or not payload:
+        # auto-curate prints its own "ERROR: ..." line to the stdout this
+        # round captured; it used to be thrown away, leaving only the exit
+        # code (review X02). The last lines ride along in the error.
+        tail = " | ".join(ln.strip() for ln in raw.splitlines()[-3:] if ln.strip())
         return RoundResult(
             round=round_no, input_deck=str(deck_path), output_deck=None,
             verdict="error", advanced=False,
-            error=f"auto-curate returned rc={rc} with no parseable JSON",
+            error=(f"auto-curate returned rc={rc} with no parseable JSON"
+                   + (f": {tail[:400]}" if tail and not payload else "")),
         )
 
     proposal = payload.get("proposal") or {}
@@ -1153,6 +1159,18 @@ def _log_bandit_pull(
         "requested_adds": list(proposal.adds),
         "requested_cuts": list(proposal.cuts),
         "src_deck": base.name,
+        # Guard refusals and "not checked" notes (2026-12-31, review F01):
+        # a banned, off-colour or unresolved add, a land cut for a spell.
+        "dropped_basic_for_spell": list(
+            getattr(proposal, "dropped_basic_for_spell", None) or []),
+        "dropped_for_user_guard": list(
+            getattr(proposal, "dropped_for_user_guard", None) or []),
+        "guard_not_checked": list(
+            getattr(proposal, "guard_not_checked", None) or []),
+        # For a revert (review F05 / F06): the file the snapshot was read
+        # from and the list as it stood before this pull.
+        "deck_file": candidate.name,
+        "src_deck_snapshot": read_source_snapshot(base),
     }
 
     it = Iteration(
@@ -1872,6 +1890,17 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
         print(f"ERROR: --rounds must be >= 1, got {args.rounds}", flush=True)
         return 2
 
+    # --protect-from is checked here for EVERY strategy (review F07): the
+    # greedy round stopped on a missing file, but the swap search and the
+    # bandit skipped it and ran with no file protection.
+    if getattr(args, "protect_from", None):
+        from .user_guards import ProtectFileError, read_protect_file
+        try:
+            read_protect_file(args.protect_from)
+        except ProtectFileError as exc:
+            print(f"ERROR: {exc}", flush=True)
+            return 2
+
     # --search-budget validation, all before any Forge/LLM/deck work.
     if args.search_budget < 0:
         print(f"ERROR: --search-budget must be >= 0, got "
@@ -2074,6 +2103,18 @@ def improve_main(argv: Optional[list[str]] = None) -> int:
     if args.search_budget:
         from .improve_search import make_search_round_fn
         round_fn = make_search_round_fn()
+        # The search round has no curator step, so these flags do nothing
+        # there; say so instead of ignoring them (review F13).
+        ignored = [flag for flag, on in (
+            (f"--mode {args.mode}", args.mode != p.get_default("mode")),
+            (f"--model {args.model}", args.model != p.get_default("model")),
+            ("--no-manabase-rebuild",
+             bool(getattr(args, "no_manabase_rebuild", False))),
+        ) if on]
+        if ignored and not args.json:
+            print(f"[improve] note: {', '.join(ignored)} has no effect with "
+                  f"--search-budget (the swap search has no curator step).",
+                  file=sys.stderr, flush=True)
 
     result = run_improve_loop(deck_path, deck_id, args.rounds, args,
                               round_fn=round_fn)

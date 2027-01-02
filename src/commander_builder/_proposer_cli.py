@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from .dck_utils import ascii_text as _ascii
 from .dck_utils import read_deck_text  # tolerant (R4-FU B-02 sweep)
 from .proposer import (
     auto_propose,
@@ -133,6 +134,10 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
 
     p = argparse.ArgumentParser(
         prog="commander-auto-curate",
+        # No abbreviations (review X08): the batch rewriter strips exactly
+        # "--batch" / "--force", so "--batc" would reach every per-deck
+        # call and fail each deck.
+        allow_abbrev=False,
         description=(
             "Run advisor -> Claude curator -> apply, all in one go. "
             "Designed for unattended overnight batch refinement."
@@ -594,12 +599,13 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     for c in args.protect:
         _add_protected(c)
     if args.protect_from:
-        pf = Path(args.protect_from)
-        if not pf.exists():
-            print(f"ERROR: --protect-from file not found: {pf}", flush=True)
+        from .user_guards import ProtectFileError, read_protect_file
+        try:
+            for line in read_protect_file(args.protect_from):
+                _add_protected(line)
+        except ProtectFileError as exc:
+            print(f"ERROR: {exc}", flush=True)
             return 2
-        for line in pf.read_text(encoding="utf-8").splitlines():
-            _add_protected(line)
 
     if not args.json and protected_combined:
         print(f"      {len(protected_combined)} protected cards locked "
@@ -700,7 +706,10 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     # quirk. Surface the failure in the summary instead.
     iteration_id: Optional[int] = None
     log_error: Optional[str] = None
-    if not args.dry_run and not args.no_log:
+    # No swap applied: no file was written (``out_path`` is the source
+    # deck) and there is no change to log a row for (review F15).
+    nothing_written = bool(getattr(proposal, "nothing_written", False))
+    if not args.dry_run and not args.no_log and not nothing_written:
         try:
             iteration_id = _log_auto_curate_iteration(
                 src_deck_path=args.deck_path,
@@ -746,6 +755,16 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
             iteration_id=iteration_id,
             db_path=Path(args.db_path) if args.db_path else None,
         )
+    elif (args.run_sim and not args.dry_run and not args.no_log
+            and iteration_id is None):
+        # The knowledge-log row could not be written, so there is no row
+        # to put a result on. This used to skip the sim with no message
+        # and a null sim_error (review X01).
+        sim_error = ("skipped: the knowledge-log row could not be written"
+                     + (f" ({log_error})" if log_error else "")
+                     + ", so there is no row to record a result on")
+        if not args.json:
+            print(f"[sim] {sim_error}.", flush=True)
     elif args.run_sim and args.dry_run and not args.json:
         print("[sim] --run-sim ignored under --dry-run (no deck on disk "
               "to test).", flush=True)
@@ -772,6 +791,9 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
         print(json.dumps({
             "input_deck": str(args.deck_path),
             "output_deck": str(out_path),
+            # True when no swap was applied: no file was written and
+            # output_deck is the input deck (additive, 2026-12-31).
+            "nothing_written": nothing_written,
             "dry_run": args.dry_run,
             "mode": args.mode,
             **_budget_keys,
@@ -866,6 +888,21 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
               f"not a land): {len(proposal.dropped_basic_for_spell)}")
         for pair in proposal.dropped_basic_for_spell:
             print(f"  ~ -{pair['cut']} / +{pair['add']}")
+    # The owner's guards and the legality guards (a banned card, a name
+    # that is no card, a land cut for a spell, ...). Until 2026-12-31
+    # these refusals were in the JSON only, so a swap could vanish from
+    # the printed summary with no reason given (review F01).
+    if getattr(proposal, "dropped_for_user_guard", None):
+        print(f"Refused by a guard: {len(proposal.dropped_for_user_guard)}")
+        for entry in proposal.dropped_for_user_guard:
+            pair = " / ".join(x for x in (
+                f"-{entry['cut']}" if entry.get("cut") else "",
+                f"+{entry['add']}" if entry.get("add") else "") if x)
+            print(_ascii(f"  ! [{entry.get('guard')}] {pair}: {entry.get('reason')}"))
+    if getattr(proposal, "guard_not_checked", None):
+        print(f"Checks that could not be made: {len(proposal.guard_not_checked)}")
+        for entry in proposal.guard_not_checked:
+            print(_ascii(f"  ? [{entry.get('guard')}] {entry.get('reason')}"))
     if proposal.padded_count:
         breakdown_str = ", ".join(
             f"{n}x {b}" for b, n in proposal.padded_breakdown.items()
@@ -875,9 +912,12 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
               "gap and the new file records them as BasicsPadded= in its "
               "[metadata].")
     print()
-    print(f"Rationale: {proposal.rationale}")
+    print(_ascii(f"Rationale: {proposal.rationale}"))
     print()
-    if args.dry_run:
+    if nothing_written:
+        print("No swap was applied, so no new deck was written and nothing "
+              "was logged.")
+    elif args.dry_run:
         print(f"DRY RUN -- would have written: {out_path}")
     else:
         print(f"Wrote: {out_path}")
@@ -952,6 +992,31 @@ def _already_versioned(deck_path: Path) -> bool:
     from .proposer import _bump_version_filename
     next_name = _bump_version_filename(deck_path.name)
     return (deck_path.parent / next_name).exists()
+
+
+def _earlier_output_of(deck_path: Path) -> Optional[Path]:
+    """The unversioned deck ``deck_path`` is a version OF, when that file
+    sits beside it; else None.
+
+    ``[USER]*[B4].dck`` matches ``Foo v2 [B4].dck`` as well as ``Foo
+    [B4].dck``. ``_already_versioned`` only looks for the NEXT version,
+    so a re-run of the same ``--batch`` skipped Foo and curated Foo v2
+    into v3, paying the API and Forge again and adding a generation on
+    every re-run (2026-12-31, review F12). A versioned file whose base is
+    in the same folder is an earlier output and is skipped too. A lone
+    ``Foo v2`` with no base beside it is a deck in its own right."""
+    from .proposer import _VERSION_BRACKET_RE, _VERSION_NO_BRACKET_RE
+    m = _VERSION_BRACKET_RE.match(deck_path.name)
+    if m and m.group("ver"):
+        base = deck_path.parent / f"{m.group('base')} [B{m.group('bracket')}].dck"
+    elif not m:
+        m = _VERSION_NO_BRACKET_RE.match(deck_path.name)
+        if not (m and m.group("ver")):
+            return None
+        base = deck_path.parent / f"{m.group('base')}.dck"
+    else:
+        return None
+    return base if base.is_file() else None
 
 
 def _resolve_batch_glob(pattern: str) -> list[Path]:
@@ -1148,6 +1213,14 @@ def _process_one_deck(
             "deck": str(deck_path),
             "status": "skipped",
             "reason": "already-versioned (use --force to re-curate)",
+        }
+    earlier_of = None if force else _earlier_output_of(deck_path)
+    if earlier_of is not None:
+        return {
+            "deck": str(deck_path),
+            "status": "skipped",
+            "reason": (f"a version of {earlier_of.name}, which is in the "
+                       f"same folder (use --force to curate it anyway)"),
         }
 
     per_deck_argv = _build_per_deck_argv(deck_path, batch_argv, value_flags)

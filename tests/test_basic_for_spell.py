@@ -158,7 +158,10 @@ def test_twelve_basics_for_twelve_spells_changes_nothing(source):
     proposal = Proposal(adds=["Forest", "Island"] * 6, cuts=cuts,
                         rationale="t", source="manual")
     out = apply_proposal_to_deck(source, proposal, dry_run=True)
-    assert not out.exists()
+    # Nothing applied: no new version is named at all (2026-12-31); the
+    # source path comes back and the proposal says nothing was written.
+    assert out == source and proposal.nothing_written
+    assert [p.name for p in source.parent.glob("*.dck")] == [source.name]
     assert proposal.applied_adds == [] and proposal.applied_cuts == []
     refused = ({p["cut"] for p in proposal.dropped_basic_for_spell}
                | {d["cut"] for d in proposal.dropped_for_user_guard})

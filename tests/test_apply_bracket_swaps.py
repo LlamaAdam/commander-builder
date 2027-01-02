@@ -341,3 +341,89 @@ def test_swap_list_that_cuts_sol_ring_is_refused_in_one_colour(tmp_path, capsys)
     out = capsys.readouterr().out
     assert "OWNER RULE: sol_ring: Sol Ring is never cut" in out
     assert path.read_text(encoding="utf-8") == deck
+
+
+# --- review round 5 (2026-12-31): F11, F19 -----------------------------------
+
+_KRENKO = ("[metadata]\nName=T\n[Commander]\n1 Krenko, Mob Boss\n[Main]\n"
+           "1 Sol Ring\n98 Mountain\n")
+
+
+def test_sol_ring_is_not_cut_from_a_deck_with_no_bracket_tag(tmp_path, capsys):
+    """Every owner rule was skipped for a file without ``[B<n>]``."""
+    mod = _script()
+    rc, path = _run(mod, tmp_path, ["Sol Ring,Mind Stone"], "--apply",
+                    deck_text=_KRENKO, name="[USER] T.dck")
+    out = capsys.readouterr().out
+    assert rc == 0 and "OWNER RULE: sol_ring: Sol Ring is never cut" in out
+    assert path.read_text(encoding="utf-8") == _KRENKO
+
+
+def test_the_override_flag_does_not_lift_the_sol_ring_rule(tmp_path, capsys):
+    mod = _script()
+    rc, path = _run(mod, tmp_path, ["Sol Ring,Mind Stone"], "--apply",
+                    "--override-owner-rules", deck_text=_KRENKO,
+                    name="[USER] T [B4].dck")
+    out = capsys.readouterr().out
+    assert "no flag lifts this rule" in out and "refused 1" in out
+    assert path.read_text(encoding="utf-8") == _KRENKO
+
+
+def test_a_protected_card_is_not_cut_untagged_or_overridden(tmp_path, capsys):
+    mod = _script()
+    text = MIKU.replace("[Commander]", "Protect=Soul Warden\n[Commander]", 1)
+    for name, flags in (("[USER] Miku.dck", ()),
+                        ("[USER] Miku [B3].dck", ("--override-owner-rules",))):
+        rc, deck = _run(mod, tmp_path, ["Soul Warden,Harmonize"], "--apply", *flags,
+                        deck_text=text, name=name)
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "OWNER RULE: protected_cards: Soul Warden is on the deck's protect list" in out
+        assert deck.read_text(encoding="utf-8") == text
+
+
+def test_the_override_flag_says_which_rule_it_overrode(tmp_path, capsys):
+    mod = _script()
+    rc, _deck = _run(mod, tmp_path, ["Soul Warden,Harmonize"], "--apply",
+                     "--override-owner-rules")
+    out = capsys.readouterr().out
+    assert rc == 0 and "wrote 1 deck(s)" in out
+    assert "OVERRIDDEN by --override-owner-rules: " in out
+
+
+def test_a_deck_that_is_not_utf8_is_refused_and_left_as_it_is(tmp_path, capsys):
+    """A cp1252 file: the accented byte was read as U+FFFD and written back."""
+    mod = _script()
+    d = tmp_path / "decks"
+    d.mkdir()
+    deck = d / "[USER] T [B4].dck"
+    raw = (_KRENKO.replace("98 Mountain", "1 Lim-D\u00fbl's Vault\n97 Mountain")
+           .encode("cp1252"))
+    deck.write_bytes(raw)
+    listing = tmp_path / "s.csv"
+    listing.write_text(f"deck,card_out,card_in\n{deck.name},Mountain,Mind Stone\n",
+                       encoding="utf-8")
+    rc = mod.main([str(listing), "--deck-dir", str(d), "--apply"],
+                  card_lookup=card_lookup)
+    assert rc == 0 and "not valid UTF-8" in capsys.readouterr().out
+    assert deck.read_bytes() == raw
+    assert not list(d.glob("*.bak*"))
+
+
+def test_apply_keeps_the_files_own_line_ends(tmp_path):
+    mod = _script()
+    for eol in ("\n", "\r\n"):
+        d = tmp_path / ("lf" if eol == "\n" else "crlf")
+        d.mkdir()
+        deck = d / "[USER] T [B4].dck"
+        deck.write_bytes(_KRENKO.replace("\n", eol).encode("utf-8"))
+        listing = d / "s.csv"
+        listing.write_text(f"deck,card_out,card_in\n{deck.name},Mountain,Mind Stone\n",
+                           encoding="utf-8")
+        # A land for a spell breaks an owner rule; the override is given
+        # because the line ends are what is under test.
+        assert mod.main([str(listing), "--deck-dir", str(d), "--apply",
+                         "--override-owner-rules"], card_lookup=card_lookup) == 0
+        written = deck.read_bytes()
+        assert b"1 Mind Stone" in written
+        assert written.count(b"\r\n") == (0 if eol == "\n" else written.count(b"\n"))

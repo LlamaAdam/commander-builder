@@ -793,7 +793,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.as_json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
-        print(render_report(report, args.deck_a, args.deck_b))
+        # Model free text: plain ASCII, so a cp1252 stream cannot raise
+        # after the panel has been paid for (review X03).
+        from .dck_utils import ascii_text
+        print(ascii_text(render_report(report, args.deck_a, args.deck_b)))
     return 0
 
 

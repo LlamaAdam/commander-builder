@@ -510,7 +510,7 @@ def load_swap_process(path: Optional[Path] = None) -> SwapProcess:
     """Load the file (override env var, else the packaged copy)."""
     target = Path(path) if path is not None else spec_path()
     try:
-        text = target.read_text(encoding="utf-8")
+        text = target.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise SwapProcessError(f"swap process: cannot read {target} ({exc})") from exc
     return parse_swap_process(text)
