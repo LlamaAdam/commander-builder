@@ -134,3 +134,14 @@ def test_suggested_verdict_tolerates_missing_and_junk_win_counts():
     from commander_builder.web._helpers import suggested_verdict
     assert suggested_verdict(None, None)["verdict"] == "inconclusive"
     assert suggested_verdict("x", 3)["verdict"] == "inconclusive"
+
+
+def test_the_verdict_basis_is_plain_ascii():
+    """Review round 5, F20: the basis is shown and stored; tool output is
+    plain ASCII (it carried U+2265 and U+03B1)."""
+    from commander_builder.web._helpers import suggested_verdict
+    for old, new in ((20, 21), (15, 30), (30, 15), (2, 3), (0, 0)):
+        out = suggested_verdict(old, new)
+        assert out["basis"].isascii(), out["basis"]
+    assert ">= alpha=" in suggested_verdict(20, 21)["basis"]
+    assert "< alpha=" in suggested_verdict(15, 30)["basis"]

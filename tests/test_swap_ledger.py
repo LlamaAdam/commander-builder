@@ -578,3 +578,51 @@ def test_sim_fill_from_the_real_ci_report_with_quantity_prefixed_diff():
     for name in ("Ocelot Pride", "Exalted Sunborn", "Ojer Taq, Deepest Foundation", "Angelic Accord", "Plains"):
         assert by_in[name]["sim_margin"] == "6", name            # 15 - 9
         assert "batch of" in by_in[name]["sim_source"]
+
+
+# --- review round 5 (2026-12-31): F14, F16 -----------------------------------
+
+def test_post_swap_names_applies_a_row_as_a_swap_or_not_at_all():
+    """Two rejected rounds both cut Skullclamp: the list grew by one card
+    and the bracket / combo cells described a deck that never existed."""
+    from commander_builder._swap_ledger_fill import post_swap_names
+    from commander_builder.swap_ledger import new_row
+    deck = "[Commander]\n1 Muxus, Goblin Grandee\n[Main]\n1 Skullclamp\n1 Sol Ring\n"
+    rows = [new_row(deck="x", batch="1", card_in="Impact Tremors", card_out="Skullclamp"),
+            new_row(deck="x", batch="2", card_in="Goblin Matron", card_out="Skullclamp")]
+    names = post_swap_names(deck, rows)
+    assert names == ["Muxus, Goblin Grandee", "Impact Tremors", "Sol Ring"]
+    assert len(names) == 3
+
+
+def test_post_swap_names_leaves_a_deck_that_already_has_the_swap():
+    """The file given is the new version: the swap is not applied twice."""
+    from commander_builder._swap_ledger_fill import post_swap_names
+    from commander_builder.swap_ledger import new_row
+    deck = "[Commander]\n1 Muxus, Goblin Grandee\n[Main]\n1 Skullclamp\n1 Sol Ring\n"
+    done = new_row(deck="x", batch="1", card_in="Sol Ring", card_out="Goblin Matron")
+    assert post_swap_names(deck, [done]) == [
+        "Muxus, Goblin Grandee", "Skullclamp", "Sol Ring"]
+    held = new_row(deck="x", batch="1", card_in="Sol Ring", card_out="Skullclamp")
+    assert post_swap_names(deck, [held]) == [
+        "Muxus, Goblin Grandee", "Skullclamp", "Sol Ring"]
+
+
+def test_a_failed_ledger_write_leaves_the_old_file(tmp_path, monkeypatch):
+    import os
+    from commander_builder import swap_ledger
+    path = tmp_path / "ledger.csv"
+    path.write_text("kept by hand\n", encoding="utf-8")
+
+    def boom(*_a, **_k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    row = swap_ledger.new_row(deck="x", batch="1", card_in="Sol Ring",
+                              card_out="Skullclamp")
+    with pytest.raises(OSError):
+        swap_ledger.write_csv([row], path)
+    monkeypatch.undo()
+    assert path.read_text(encoding="utf-8") == "kept by hand\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["ledger.csv"]
+    swap_ledger.write_csv([row], path)
+    assert b"\r\n" not in path.read_bytes() and b"Sol Ring" in path.read_bytes()

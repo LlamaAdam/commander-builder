@@ -254,7 +254,12 @@ def write_csv(rows: Iterable[Row], path: Path,
               columns: tuple[str, ...] = COLUMNS) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(to_csv_text(rows, columns), encoding="utf-8", newline="")
+    # Atomic (2026-12-31, review F16): the ledger is hand-kept data that
+    # is rewritten in place, and a kill or a full disk during a plain
+    # write_text truncated it. ``atomic_write_text`` writes byte for
+    # byte, so the "\n" line ends above are kept.
+    from .atomic_io import atomic_write_text
+    atomic_write_text(path, to_csv_text(rows, columns))
     return path
 
 
@@ -277,7 +282,19 @@ def write_xlsx(rows: Iterable[Row], path: Path,
     sheet.freeze_panes = "A2"
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    book.save(str(path))
+    # Saved beside the target and renamed over it, so a failed save
+    # leaves the old workbook (review F16).
+    import os
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        book.save(str(tmp))
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
     return path
 
 
@@ -477,6 +494,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         return run(args)
     except LedgerError as exc:
         print(f"ERROR: {exc}", file=sys.stderr, flush=True)
+        return 2
+    except OSError as exc:
+        # A ledger open in Excel is locked on Windows: one line, not a
+        # traceback. Nothing was changed (the write is atomic).
+        print(f"ERROR: could not read or write a ledger file: {exc}",
+              file=sys.stderr, flush=True)
         return 2
 
 
