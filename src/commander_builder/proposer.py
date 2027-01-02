@@ -458,6 +458,10 @@ class Proposal:
     # local cache. Same entry shape as dropped_for_user_guard. A note is
     # not a refusal: the swap went ahead, unchecked on that point.
     guard_not_checked: list[dict] = field(default_factory=list)
+    # 2026-12-31: True when apply_proposal_to_deck wrote no file because
+    # no swap was applied and nothing was padded (it returns the source
+    # path then).
+    nothing_written: bool = False
     # Populated by apply_proposal_to_deck. Empty until that call.
     applied_adds: list[str] = field(default_factory=list)
     applied_cuts: list[str] = field(default_factory=list)
@@ -1143,14 +1147,30 @@ def promote_probe(probe_path: Path, src_path: Path) -> Path:
 
 
 def _write_new_file(path: Path, text: str) -> None:
-    """Create ``path`` with ``text``; refuse if it already exists."""
+    """Create ``path`` with ``text``; refuse if it already exists.
+
+    The exclusive create is what guarantees an existing version file is
+    never replaced. A write that fails part way (full disk, a kill) must
+    not leave half a deck under a version name (review X13): the partial
+    file is removed, and only a file this call created is ever removed.
+    """
     try:
-        with open(path, "x", encoding="utf-8") as fh:
-            fh.write(text)
+        fh = open(path, "x", encoding="utf-8")
     except FileExistsError as exc:
         raise RuntimeError(
             f"refusing to overwrite the existing deck file {path.name}"
         ) from exc
+    try:
+        with fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def apply_proposal_to_deck(
@@ -1166,8 +1186,10 @@ def apply_proposal_to_deck(
     """Write a new .dck file with ``proposal.adds`` appended and
     ``proposal.cuts`` removed from the [Main] section.
 
-    Returns the path of the new file. In ``dry_run`` mode returns the
-    path it WOULD have written without touching disk; the proposal's
+    Returns the path of the new file; when no swap was applied and no
+    basic was padded in, NO file is written and ``src_path`` is returned
+    with ``proposal.nothing_written`` set (2026-12-31). In ``dry_run``
+    mode returns the path it WOULD have written without touching disk; the proposal's
     ``applied_*`` fields are still populated so the CLI can show what
     would have landed. Dry-run runs the SAME main-target guard as a
     real run (invariant 4 below) — a preview that reports success on a
@@ -1453,6 +1475,17 @@ def apply_proposal_to_deck(
             f"{len(applied_adds)}; cuts applied: {len(applied_cuts)}; "
             f"basics padded: {padded_count}."
         )
+
+    # Nothing applied, nothing written (2026-12-31, review F15). When
+    # every pair was refused or dropped and no basic was padded in, the
+    # "new version" was a copy of the source under the next version name:
+    # a v2 identical to v1, a 'pending' log row for a change never made,
+    # and a batch that then counted the deck as done. The SOURCE path is
+    # returned and ``proposal.nothing_written`` says why. A probe is
+    # still written: its caller reads the file back and discards it.
+    proposal.nothing_written = not (applied_adds or applied_cuts or padded_count)
+    if proposal.nothing_written and not is_probe:
+        return src_path
 
     if dry_run:
         return out_path

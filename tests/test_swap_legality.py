@@ -288,3 +288,41 @@ def test_a_card_dropped_from_a_filler_deck_does_not_void_the_verdict():
     filler = _ab(wins_a=5, wins_b=35, unsupported_cards=[
         {"card": "Some Filler Card", "decks": ["filler"], "compared": False}])
     assert _verdict_from_ab(filler) == "kept"
+
+
+# --- F15: nothing applied, nothing written -----------------------------------
+
+def test_a_proposal_that_applies_nothing_writes_no_new_version(cards, tmp_path):
+    src = _deck(tmp_path)
+    proposal = Proposal(adds=["Dockside Extortionist"], cuts=["Goblin Matron"])
+    out = apply_proposal_to_deck(src, proposal)
+    assert out == src and proposal.nothing_written is True
+    assert [p.name for p in tmp_path.iterdir()] == [src.name]
+    assert src.read_text(encoding="utf-8") == MUXUS
+
+
+def test_an_applied_swap_still_writes_the_next_version(cards, tmp_path):
+    src = _deck(tmp_path)
+    proposal = Proposal(adds=["Valakut, the Molten Pinnacle"], cuts=["Mountain"])
+    out = apply_proposal_to_deck(src, proposal)
+    assert out.name == "[USER] Muxus Goblins E2E v2 [B3].dck" and out.exists()
+    assert proposal.nothing_written is False
+
+
+def test_a_failed_write_leaves_no_partial_version_file(tmp_path, monkeypatch):
+    """X13: a write that dies part way must not leave half a deck."""
+    import os
+    from commander_builder import proposer
+
+    def full_disk(_fd):
+        raise OSError("no space left on device")
+    monkeypatch.setattr(os, "fsync", full_disk)
+    target = tmp_path / "[USER] Muxus Goblins E2E v2 [B3].dck"
+    with pytest.raises(OSError):
+        proposer._write_new_file(target, MUXUS)
+    assert not target.exists()
+    monkeypatch.undo()
+    target.write_text("mine", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="refusing to overwrite"):
+        proposer._write_new_file(target, MUXUS)
+    assert target.read_text(encoding="utf-8") == "mine"

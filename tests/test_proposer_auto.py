@@ -3339,8 +3339,8 @@ def _run_sim_once(tmp_path, monkeypatch, reply, ab):
     rc = auto_curate_main([str(deck), "--bracket", "3", "--db-path", str(db),
                            "--run-sim", "--sim-games", "40"])
     from commander_builder.knowledge_log import iterations_for_deck
-    (row,) = iterations_for_deck("sim-id", db_path=db)
-    return rc, row, calls
+    rows = iterations_for_deck("sim-id", db_path=db)
+    return rc, (rows[0] if rows else None), calls
 
 
 def test_auto_curate_main_skips_the_sim_when_no_swap_was_applied(
@@ -3348,7 +3348,8 @@ def test_auto_curate_main_skips_the_sim_when_no_swap_was_applied(
 ):
     """2026-12-28: the only proposed cut is not in the deck, so the pair
     is dropped and the "new" deck is the old one. No sim is run and no
-    verdict is recorded; the row stays 'pending'."""
+    verdict is recorded. Since 2026-12-31 (review F15) no v2 file is
+    written and no row is logged either: there is no change to record."""
     from commander_builder.forge_runner import ABResult
     ab = ABResult(deck_a="a", deck_b="b", wins_a=10, wins_b=30, games=40, status="done")
     rc, row, calls = _run_sim_once(
@@ -3356,10 +3357,11 @@ def test_auto_curate_main_skips_the_sim_when_no_swap_was_applied(
         {"adds": ["Brainstorm"], "cuts": ["Not In The Deck"], "rationale": "x"}, ab)
     assert rc == 0
     assert calls == []
-    assert row.verdict == "pending" and row.sim_report is None
-    assert row.win_rate_new is None and row.margin is None
+    assert row is None
+    assert [p.name for p in tmp_path.glob("*SimDeck*")] == ["[USER] SimDeck [B3].dck"]
     out = capsys.readouterr().out
     assert "[sim] skipped: no swap was applied" in out
+    assert "no new deck was written" in out
     assert "verdict: kept" not in out
 
 
@@ -3950,17 +3952,19 @@ def test_auto_curate_main_batch_skips_already_versioned(
         json.loads(ln) for ln in capsys.readouterr().out.splitlines()
         if ln.strip()
     ]
-    # The pre-existing v2 file also matches the glob, but the original
-    # is detected as already-versioned and skipped. The v2 deck itself
-    # is NOT already-versioned (no v3 exists) so it runs through the
-    # pipeline.
+    # The pre-existing v2 file also matches the glob. The original is
+    # detected as already-versioned and skipped; since 2026-12-31 (review
+    # F12) the v2 is skipped too, as an earlier output of the original
+    # beside it. It used to run through the pipeline, so every re-run of
+    # the same batch added a generation.
     summary = records[-1]["batch_summary"]
     assert summary["matched"] == 2
-    assert summary["skipped"] == 1
+    assert summary["skipped"] == 2
     deck_records = [r for r in records if "deck" in r]
     skipped = [r for r in deck_records if r["status"] == "skipped"]
-    assert len(skipped) == 1
+    assert len(skipped) == 2
     assert "already-versioned" in skipped[0]["reason"]
+    assert "a version of [USER] A [B3].dck" in skipped[1]["reason"]
 
 
 def test_auto_curate_main_batch_force_re_curates_versioned(
