@@ -536,6 +536,13 @@ def test_merge_soak_fold_of_an_older_ab_row_is_unchanged(tmp_path):
     assert it.margin == 3 and it.verdict == "kept"
 
 
+def _gauntlet_key(row):
+    # Since 2027-01-01 a gauntlet pair is keyed on BOTH decks: the base
+    # and the version tested against it (two versions of one base used to
+    # be pooled into one "v2" side).
+    return (row["pair_base"], row["test_deck"])
+
+
 def test_margin_analysis_scores_gauntlet_rows_on_played_out_games(tmp_path, monkeypatch):
     monkeypatch.delenv(sim_outcomes.NO_RESULT_SCORING_ENV, raising=False)
     _base, v2 = _swap_decks(tmp_path)
@@ -548,10 +555,10 @@ def test_margin_analysis_scores_gauntlet_rows_on_played_out_games(tmp_path, monk
     s = _soak_stub(tmp_path)
     soak_pool.Soak._record_gauntlet(s, res, None, v2)
     rows = _rows(s.args.out)
-    pair = margin_analysis.aggregate_gauntlet(rows)[rows[0]["pair_base"]]
+    pair = margin_analysis.aggregate_gauntlet(rows)[_gauntlet_key(rows[0])]
     assert (pair.v2_w, pair.v2_l, pair.v2_g) == (0, 0, 1)      # the credit is not a win
     monkeypatch.setenv(sim_outcomes.NO_RESULT_SCORING_ENV, "credit")
-    pair = margin_analysis.aggregate_gauntlet(rows)[rows[0]["pair_base"]]
+    pair = margin_analysis.aggregate_gauntlet(rows)[_gauntlet_key(rows[0])]
     assert (pair.v2_w, pair.v2_l) == (1, 0)                    # the 2026-05 policy
 
 

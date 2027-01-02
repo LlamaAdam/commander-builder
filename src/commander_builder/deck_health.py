@@ -690,9 +690,15 @@ def compute_deck_health(deck_text: str) -> dict:
         # Role target ratios (F2): flag roles below the gold-standard
         # template minimums (ramp/draw/removal/wipe/protection). The
         # complement of the saturation guard, which flags excess.
-        "role_targets": _role_targets_signal(
-            deck_text,
-            win_route_verdict=(win_routes or {}).get("verdict", "unknown")),
+        # Unresolved cards classify as role "other", so during a
+        # card-data outage every role would read "Ramp 0/10". The tile
+        # gets the documented empty shape instead.
+        "role_targets": (
+            {"roles": {}, "under_built": []}
+            if _card_data_outage(deck_text)
+            else _role_targets_signal(
+                deck_text,
+                win_route_verdict=(win_routes or {}).get("verdict", "unknown"))),
         # Opening-hand consistency (consistency.py, wired 2026-08).
         # Schema-additive: a new reported key, NOT a grade input --
         # compute_health_grade must keep ignoring it (see module
@@ -750,11 +756,6 @@ def _role_targets_signal(deck_text: str, *,
     behavior, unchanged.
     """
     try:
-        if _card_data_outage(deck_text):
-            # Unresolved cards classify as role "other", so an outage
-            # would read "Ramp 0/10" on every role. Say nothing instead.
-            return {"roles": {}, "under_built": [],
-                    "unavailable": "card data could not be loaded"}
         from .staples import role_target_report
         names = [name for _qty, name in _iter_main_cards(deck_text)]
         commanders = [name for _qty, name in _iter_commander_cards(deck_text)]
