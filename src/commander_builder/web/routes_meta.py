@@ -27,6 +27,7 @@ from typing import Optional
 
 from flask import Blueprint, Response, jsonify, render_template, request
 
+from ._http import json_object, text_field
 from ._image_cache import ALLOWED_SIZES, serve_image
 
 
@@ -239,10 +240,12 @@ def make_meta_blueprint(
         # silent=True (not force=True): the app-level before_request gate
         # already guarantees Content-Type: application/json here, so
         # parsing honors the header; malformed JSON -> None -> 400.
-        payload = request.get_json(silent=True)
-        if payload is None:
-            return jsonify({"error": "expected JSON body"}), 400
-        msg = (payload.get("message") or "").strip()
+        payload, bad_body = json_object()
+        if bad_body is not None:
+            return bad_body
+        # Every field is free text from the browser; a non-string value
+        # is a JSON 400 (BadField), never an HTML 500.
+        msg = text_field(payload, "message").strip()
         if not msg:
             return jsonify({"error": "message is required"}), 400
         # Cap fields so a runaway browser doesn't bloat the log, and
@@ -254,10 +257,10 @@ def make_meta_blueprint(
             return value.replace("\r", " ").replace("\n", " ")
 
         msg = _one_line(msg[:2000])
-        url = _one_line((payload.get("url") or "")[:512])
-        stack = (payload.get("stack") or "")[:4000]
-        ua = _one_line((payload.get("user_agent") or "")[:256])
-        kind = _one_line((payload.get("kind") or "error")[:40])
+        url = _one_line(text_field(payload, "url")[:512])
+        stack = text_field(payload, "stack")[:4000]
+        ua = _one_line(text_field(payload, "user_agent")[:256])
+        kind = _one_line((text_field(payload, "kind") or "error")[:40])
         from datetime import datetime as _dt, timezone as _tz
         ts = _dt.now(_tz.utc).isoformat()
         # Resolved per request (not at blueprint-build time) so an env

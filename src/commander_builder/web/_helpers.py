@@ -20,6 +20,9 @@ re-exported below for backward compatibility):
 Functions still defined here:
 
 - ``_resolve_deck_path``        deck id / explicit path → real file
+- ``is_safe_deck_id``           string-only check of a deck id
+- ``deck_lock``                 per-deck lock for read-modify-write
+- ``deck_text_version``         fingerprint for the editor's stale check
 - ``_bracket_from_filename``    parse [B<n>] suffix from a deck name
 - ``_match_pct_from_evidence``  evidence dict → 0..100 or None
 - ``suggested_verdict``         A/B split → significance-tested verdict
@@ -79,17 +82,84 @@ from .deck_insights import (  # noqa: F401
 )
 
 
+#: Characters that can never be part of a deck id. A deck id is a file
+#: STEM inside the deck folder, so it has no path separator; a colon is
+#: a drive letter (``C:x``) or an NTFS alternate data stream
+#: (``deck.dck:hidden``) on Windows and is never produced by the
+#: filename sanitizer. Control characters (NUL included) cannot name a
+#: file either. Brackets, spaces, apostrophes, ampersands, commas and
+#: parentheses are all ordinary deck-name characters and stay allowed.
+_DECK_ID_FORBIDDEN = frozenset('/\\:')
+
+
+def is_safe_deck_id(deck_id) -> bool:
+    """True when ``deck_id`` is shaped like a file stem and nothing else.
+
+    Checked BEFORE any filesystem call: ``Path.resolve()`` on
+    ``\\\\host\\share\\x`` opens an SMB connection to ``host`` on Windows
+    (and may offer the user's credentials), so a UNC path, a drive
+    letter, a separator or a stream colon must be refused on the string
+    alone.
+    """
+    if not isinstance(deck_id, str) or not deck_id:
+        return False
+    if deck_id in (".", ".."):
+        return False
+    for ch in deck_id:
+        if ch in _DECK_ID_FORBIDDEN or ord(ch) < 32:
+            return False
+    return True
+
+
+def _path_is_lexically_safe(explicit_path: str, deck_dir: Path) -> bool:
+    """Can ``explicit_path`` be handed to the filesystem at all?
+
+    Pure string work (``abspath`` / ``splitdrive`` never touch the disk
+    or the network). Refuses:
+
+    - a UNC or device path (``\\\\host\\share``, ``\\\\?\\``, ``\\\\.\\``)
+      unless the deck folder itself lives on that same share, so a deck
+      folder on a network drive keeps working;
+    - a colon anywhere after the drive (an NTFS alternate data stream);
+    - control characters.
+
+    Containment in the deck folder is still decided after ``resolve()``
+    by the caller (symlinks); this only decides whether resolving is
+    safe to attempt.
+    """
+    import ntpath
+    import os
+
+    if any(ord(ch) < 32 for ch in explicit_path):
+        return False
+    if os.name != "nt":
+        return True
+    # Both separator spellings name a UNC path on Windows.
+    absolute = ntpath.abspath(explicit_path)
+    drive, rest = ntpath.splitdrive(absolute)
+    if ":" in rest:
+        return False
+    if drive.startswith("\\\\"):
+        own_drive = ntpath.splitdrive(ntpath.abspath(str(deck_dir)))[0]
+        return drive.lower() == own_drive.lower()
+    return True
+
+
 def _resolve_deck_path(
     deck_dir: Path, deck_id: Optional[str], explicit_path: Optional[str],
 ) -> Optional[Path]:
     """Resolve a deck identifier or explicit path to a real file.
 
-    Both forms are validated against ``deck_dir`` — explicit paths must
+    Both forms are validated against ``deck_dir`` -- explicit paths must
     be inside ``deck_dir`` after resolution AND carry a ``.dck`` suffix,
     otherwise None is returned. The ``.dck`` lock matters because this
     resolver also backs the DELETE/PUT deck routes: without it a crafted
     ``?path=`` could target a non-deck file inside the dir (pool JSON,
     soak summary, a staged file) and the write/delete would clobber it.
+
+    Both forms are also checked as STRINGS before the first filesystem
+    call (``is_safe_deck_id`` / ``_path_is_lexically_safe``): resolving
+    a UNC path is itself a network request.
 
     Moved here from ``web/app.py`` in the 2026-05-14 Tier-1 #0a
     cleanup so the 5 blueprint factories can import it directly
@@ -100,6 +170,8 @@ def _resolve_deck_path(
     # can never name a deck, so it is simply "not found".
     try:
         if deck_id:
+            if not is_safe_deck_id(deck_id):
+                return None
             candidate = (deck_dir / f"{deck_id}.dck").resolve()
             try:
                 candidate.relative_to(deck_dir.resolve())
@@ -107,9 +179,16 @@ def _resolve_deck_path(
                 return None
             return candidate if candidate.exists() else None
         if explicit_path:
+            if not isinstance(explicit_path, str):
+                return None
+            # Only ever resolve to actual deck files -- never arbitrary
+            # files that merely happen to live inside deck_dir. Checked
+            # on the string, before anything touches the disk.
+            if not explicit_path.lower().endswith(".dck"):
+                return None
+            if not _path_is_lexically_safe(explicit_path, deck_dir):
+                return None
             candidate = Path(explicit_path).resolve()
-            # Only ever resolve to actual deck files — never arbitrary
-            # files that merely happen to live inside deck_dir.
             if candidate.suffix.lower() != ".dck":
                 return None
             try:
@@ -120,6 +199,48 @@ def _resolve_deck_path(
     except (ValueError, OSError):
         return None
     return None
+
+
+# ---------------------------------------------------------------------------
+# Per-deck write lock.
+#
+# Several routes read a deck, change the text and write it back (the
+# editor save, the Moxfield-source line, the dashboard's marker clear,
+# the build worker, delete). Each write is atomic, but the read-modify-
+# write as a whole was not: a save landing between another route's read
+# and its write was silently reverted. One lock per deck file, held
+# across the whole read-modify-write, serialises them. Re-entrant so a
+# helper called under the lock may take it again.
+# ---------------------------------------------------------------------------
+
+_DECK_LOCKS: dict = {}
+_DECK_LOCKS_GUARD = __import__("threading").Lock()
+
+
+def deck_lock(path: Path):
+    """The lock that serialises writers of the deck file at ``path``.
+
+    Keyed on the case-folded absolute path, so two spellings of one file
+    share a lock. Locks are never dropped; there is one per deck file
+    ever written in this process.
+    """
+    import os
+    import threading
+
+    key = os.path.normcase(os.path.abspath(str(path)))
+    with _DECK_LOCKS_GUARD:
+        lock = _DECK_LOCKS.get(key)
+        if lock is None:
+            lock = _DECK_LOCKS[key] = threading.RLock()
+        return lock
+
+
+def deck_text_version(text: str) -> str:
+    """A short fingerprint of a deck's text, for the editor's
+    "has this file changed since I loaded it?" check."""
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _bracket_from_filename(deck_id: str | None) -> int | None:

@@ -235,29 +235,18 @@ def match_score(
 # --- Deck reading helpers ----------------------------------------------
 
 def _read_main_with_quantities(deck_path: Path) -> list[tuple[str, int]]:
-    """Parse the [Main] section, returning (name, qty) pairs."""
-    out: list[tuple[str, int]] = []
+    """Parse the [Main] section, returning (name, qty) pairs.
+
+    Goes through the shared card-line parser (``dck_utils``). The regex
+    that used to be here kept Forge's foil marker on the name
+    (``Rhystic Study+``), so a foil card was never matched against the
+    Game Changers list, the ban list, prices or card data."""
     if not deck_path.exists():
-        return out
-    in_main = False
-    for raw in dck_utils.read_deck_text(deck_path).splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if line.lower() == "[main]":
-            in_main = True
-            continue
-        if line.startswith("[") and line.endswith("]"):
-            in_main = False
-            continue
-        if not in_main:
-            continue
-        m = re.match(r"^(\d+)\s+(.+?)(?:\|.*)?$", line)
-        if m:
-            qty = int(m.group(1))
-            name = m.group(2).strip()
-            out.append((name, qty))
-    return out
+        return []
+    return [
+        (name, qty) for qty, name in
+        dck_utils.iter_main_cards(dck_utils.read_deck_text(deck_path))
+    ]
 
 
 # --- Top-level dashboard builder --------------------------------------
@@ -338,7 +327,11 @@ def build_dashboard(
         color_identity = list(commander_data.get("color_identity") or [])
 
     # Stat tiles: avg_cmc, lands, power_level, est_price_usd.
-    cmcs: list[float] = []
+    # The average mana value is a running sum and a count. It used to be
+    # a list holding one entry per COPY, so a deck line such as
+    # "999999999 Sol Ring" allocated a list of that length (gigabytes).
+    cmc_sum = 0.0
+    cmc_count = 0
     lands = 0
     total_price = 0.0
     cards_with_price = 0
@@ -392,7 +385,8 @@ def build_dashboard(
                 cmc_val = float(cmc)
             except (TypeError, ValueError):
                 cmc_val = 0.0
-            cmcs.extend([cmc_val] * qty)
+            cmc_sum += cmc_val * qty
+            cmc_count += qty
             bucket = int(cmc_val) if cmc_val < 6 else 6
             curve_buckets[bucket] = curve_buckets.get(bucket, 0) + qty
         # Price.
@@ -428,8 +422,13 @@ def build_dashboard(
 
     report_unpriced(unpriced_cards, where="dashboard tile")
 
-    avg_cmc = round(sum(cmcs) / len(cmcs), 2) if cmcs else 0.0
-    n_game_changers = _count_game_changers(deck_card_names)
+    avg_cmc = round(cmc_sum / cmc_count, 2) if cmc_count else 0.0
+    # The commander is part of the deck: a Game Changer in the command
+    # zone counts toward the bracket limits like one in the 99. Counting
+    # the mainboard alone under-read the bracket of exactly the decks
+    # whose commander is the strongest card in them.
+    gc_names = list(dict.fromkeys(list(commander_names) + deck_card_names))
+    n_game_changers = _count_game_changers(gc_names)
     try:
         archetype = _classify_archetype_path(deck_path)
     except Exception:
@@ -541,7 +540,7 @@ def build_dashboard(
         # deck line's original casing.
         gc_lc = {g.lower() for g in gc_set}
         in_deck_gcs = sorted({
-            n for n in deck_card_names
+            n for n in gc_names
             if n.lower() in gc_lc and n.lower() not in UNIVERSAL_STAPLES_LC
         })
     except Exception as exc:  # noqa: BLE001 — dashboard must not fail on legality probes

@@ -71,6 +71,11 @@ def to_moxfield_line(line: str) -> str:
     if not m:
         return line.rstrip()
     qty, name, set_code, cn = m.group(1), m.group(2).strip(), m.group(3), m.group(4)
+    # Forge marks a foil with "+" right after the name ("1 Sol Ring+|C21").
+    # It is not part of the card name and Moxfield does not know it. No
+    # card name ends in "+" (see dck_utils.CARD_LINE_RE).
+    if name.endswith("+"):
+        name = name[:-1].rstrip()
     if set_code and cn:
         return f"{qty} {name} ({set_code.upper()}) {cn.strip()}"
     if set_code:

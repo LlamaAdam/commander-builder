@@ -74,6 +74,27 @@ def _format_sim_summary(sim_report: Optional[dict]) -> str:
             f"**Head-to-head**: OLD {old_w} - {new_w} NEW over {total} games "
             f"({draws} draws). Winner: **{winner}** (margin {margin})."
         )
+    if "old_wins" in sim_report or "new_wins" in sim_report:
+        # The web app's sim report (the /api/propose_swap response body,
+        # which /api/save_iteration stores): flat old_wins / new_wins.
+        # Its "margin" is the ABSOLUTE difference (a display value), so
+        # the signed lead is recomputed here and the winner named from it.
+        try:
+            old_w = int(sim_report.get("old_wins") or 0)
+            new_w = int(sim_report.get("new_wins") or 0)
+        except (TypeError, ValueError):
+            old_w = new_w = 0
+        if new_w > old_w:
+            winner = "new"
+        elif old_w > new_w:
+            winner = "old"
+        else:
+            winner = "tie"
+        return (
+            f"**Head-to-head**: OLD {old_w} - {new_w} NEW over {total} games "
+            f"({draws} draws). Winner: **{winner}** "
+            f"(margin {abs(new_w - old_w)})."
+        )
     if "user_wins" in sim_report:
         # MatchupReport
         wins = sim_report["user_wins"]
