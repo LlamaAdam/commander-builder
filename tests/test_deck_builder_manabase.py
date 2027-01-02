@@ -394,12 +394,23 @@ def test_five_color_sane_land_count_every_color_gets_sources():
     assert mb.summary.basic_count >= 1
 
 
-def test_degrades_to_basics_only_when_no_colors():
-    # No resolvable identity (colorless / data outage) → basics-only, flagged.
-    mb = build_manabase([], [], [], 38, lookup=lambda n: None)
+def test_degrades_to_basics_only_when_identity_is_unresolved():
+    # Identity could not be read (data outage) -> basics-only, flagged.
+    mb = build_manabase([], [], [], 38, lookup=lambda n: None,
+                        identity_resolved=False)
     assert mb.lands == []
     assert mb.basics == {"Wastes": 38}
     assert mb.summary.degraded is True
+    assert any("color identity unavailable" in line
+               for line in mb.summary.format_lines())
+
+
+def test_colorless_identity_is_not_degraded():
+    # A colourless commander resolved fine: Wastes, and nothing to flag.
+    mb = build_manabase([], [], [], 38, lookup=lambda n: None)
+    assert mb.basics == {"Wastes": 38}
+    assert mb.summary.degraded is False
+    assert not any("unavailable" in line for line in mb.summary.format_lines())
 
 
 # ===========================================================================

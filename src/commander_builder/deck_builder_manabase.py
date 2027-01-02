@@ -600,8 +600,8 @@ class ManabaseSummary:
             lines.append(scoring)
         if self.degraded:
             lines.append(
-                "  NOTE: land data unavailable - degraded to a basics-only "
-                "manabase (FP-014.1 behavior)."
+                "  NOTE: color identity unavailable - the lands beyond the "
+                "ones kept from the seed are all basics."
             )
         return lines
 
@@ -618,6 +618,42 @@ class Manabase:
         return len(self.lands) + sum(self.basics.values())
 
 
+def _colorless_manabase(
+    kept_seed_lands: list[str], land_slots: int, tribe: Optional[str],
+    stats: _PipStats, *, degraded: bool,
+) -> Manabase:
+    """Manabase for a deck with no colours: kept utility lands, tribal
+    lands for a tribal commander, then Wastes (the only basic a
+    colourless identity may run)."""
+    slots = max(0, land_slots)
+    lands: list[str] = []
+    seen: set[str] = set()
+    wanted = list(kept_seed_lands)
+    kept_count = 0
+    for source_is_seed, names in (
+            (True, wanted),
+            (False, tribal_essential_lands(tribe, color_identity=set()))):
+        for nm in names:
+            key = nm.strip().lower()
+            if not key or key in seen or is_basic_land(nm):
+                continue
+            if len(lands) >= slots:
+                break
+            seen.add(key)
+            lands.append(nm)
+            kept_count += 1 if source_is_seed else 0
+    wastes = slots - len(lands)
+    basics = {"Wastes": wastes} if wastes > 0 else {}
+    summary = ManabaseSummary(
+        land_count=len(lands) + wastes, sources={}, targets={},
+        fixing_land_count=len(lands), basic_count=wastes,
+        kept_seed_lands=kept_count, degraded=degraded,
+        spells_table_scored=stats.table_scored,
+        spells_fallback_scored=stats.fallback_scored,
+    )
+    return Manabase(lands=lands, basics=basics, summary=summary)
+
+
 def build_manabase(
     colors: list[str],
     nonland_names: list[str],
@@ -628,6 +664,7 @@ def build_manabase(
     tribe: Optional[str] = None,
     stats: Optional[_PipStats] = None,
     collection=None,
+    identity_resolved: bool = True,
 ) -> Manabase:
     """Fill exactly ``land_slots`` land cards for a deck of ``colors``.
 
@@ -654,9 +691,19 @@ def build_manabase(
           any surplus by pip weight (a red-heavy deck gets the extra
           Mountains). Each land counts toward every color it taps.
 
-    ``colors`` empty (colorless / unresolved identity) → degrade to a
-    basics-only base (all Wastes when truly colorless) and flag it; this is
-    the FP-014.1 fallback, preserved for graceful failure.
+    ``colors`` empty means one of two different things, told apart by
+    ``identity_resolved``:
+
+      * a COLOURLESS commander (Zhulodok, Karn): the identity resolved and
+        is empty. The seed's utility lands are kept exactly as for any
+        other deck (Ancient Tomb, Eldrazi Temple, the Urza lands ...),
+        tribal lands are added for a tribal commander, and the rest is
+        Wastes. Nothing is degraded. (Until 2027-01-01 this case threw
+        away all 29 of Zhulodok's nonbasic lands for 40 Wastes and
+        printed "land data unavailable".)
+      * ``identity_resolved=False``: the identity could not be read (a
+        lookup outage). The seed lands are still kept and the rest is
+        Wastes, but the summary is flagged ``degraded``.
 
     FP-014.3 HOOK (collection/budget preference): ``collection`` is accepted
     but only threaded, not yet consumed. When implemented, step (b) should
@@ -668,18 +715,12 @@ def build_manabase(
     if stats is None:
         stats = pip_stats(nonland_names, lookup)
 
-    # --- degrade path: no resolvable colors → basics-only (FP-014.1) -------
+    # --- no colours to fix for: colourless commander, or unresolved ------
     if not identity:
-        # Truly colorless (Karn) → Wastes; otherwise nothing to fix.
-        basics = {"Wastes": max(0, land_slots)} if land_slots > 0 else {}
-        summary = ManabaseSummary(
-            land_count=sum(basics.values()), sources={}, targets={},
-            fixing_land_count=0, basic_count=sum(basics.values()),
-            kept_seed_lands=0, degraded=True,
-            spells_table_scored=stats.table_scored,
-            spells_fallback_scored=stats.fallback_scored,
+        return _colorless_manabase(
+            kept_seed_lands, land_slots, tribe, stats,
+            degraded=not identity_resolved,
         )
-        return Manabase(lands=[], basics=basics, summary=summary)
 
     color_list = [c for c in _WUBRG if c in identity]  # WUBRG-ordered.
     targets = color_source_targets(color_list, stats)
@@ -914,8 +955,11 @@ def manabase_report(deck_text: str, *, lookup=None) -> Optional[dict]:
     if not entries:
         return None  # nothing parseable -> nothing to measure.
 
-    failed = sum(1 for _qty, name in entries if _cached(name) is None)
-    if failed * 2 > len(entries):
+    # A basic land is a land by name and needs no lookup: a failed
+    # "30 Plains" line must neither count as a failure nor lose the lands.
+    looked_up = [name for _qty, name in entries if not is_basic_land(name)]
+    failed = sum(1 for name in looked_up if _cached(name) is None)
+    if looked_up and failed * 2 > len(looked_up):
         return None  # outage contract: majority of lookups failed.
 
     commander_names = [
@@ -957,7 +1001,8 @@ def manabase_report(deck_text: str, *, lookup=None) -> Optional[dict]:
         # FRONT face decides, matching deck_health's land walk: a
         # "Sorcery // Land" MDFC is a spell you sometimes play as a land.
         front = type_line.split("//")[0].lower()
-        (lands if "land" in front else nonlands).append((qty, name))
+        is_land_card = "land" in front or is_basic_land(name)
+        (lands if is_land_card else nonlands).append((qty, name))
 
     # MODEL 2, unchanged: pip + per-CMC demand over the nonland spells. One
     # entry per LINE, not per copy — the most-demanding-card rule is a max,
