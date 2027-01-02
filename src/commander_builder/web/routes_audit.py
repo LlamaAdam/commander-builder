@@ -818,8 +818,12 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
                 "path": explicit,
             }), 404
 
+        popular_missing: list = []
         try:
-            suggested = _build_suggested_adds(path, bracket)
+            from .deck_insights import _build_advise_payload
+            advised = _build_advise_payload(path, bracket)
+            suggested = advised["suggestions"]
+            popular_missing = advised["popular_missing"]
         except Exception as exc:
             return jsonify({
                 "error": "advise unavailable",
@@ -829,6 +833,9 @@ def make_audit_blueprint(deck_dir: Path) -> Blueprint:
         return jsonify({
             "deck": deck_id, "bracket": bracket,
             "suggestions": suggested,
+            # Additive: cards in 60%+ of this commander's decks that the
+            # deck lacks, each saying whether it is among ``suggestions``.
+            "popular_missing": popular_missing,
         })
 
     return bp

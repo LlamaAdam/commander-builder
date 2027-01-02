@@ -165,7 +165,8 @@ def _aggregate_match_history(deck_filename: str, match_dir: Path = MATCH_DIR) ->
     diag.games_played = total_games
     diag.draws = total_draws
     diag.draw_rate = total_draws / total_games if total_games else 0.0
-    diag.win_rate = total_wins / decisive if decisive > 0 else 0.0
+    # None, not 0.0, with no decisive game: "never won" needs a game.
+    diag.win_rate = total_wins / decisive if decisive > 0 else None
     diag.avg_ending_life = round(life_sum / life_count, 1) if life_count else None
     diag.avg_damage_taken = round(damage_sum / damage_count, 1) if damage_count else None
     diag.fastest_loss_turn = fastest_loss
