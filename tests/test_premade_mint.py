@@ -262,3 +262,56 @@ def test_main_limit_caps_attempted_decks(tmp_path, monkeypatch):
     assert rc == 0
     minted = sorted(p.name for p in tmp_path.glob("* v2 *.dck"))
     assert minted == ["[PREMADE] Deck A v2 [B3].dck"]
+
+
+# --------------------------------------------------------------------------- #
+# an untagged base that is not valid UTF-8 (review E-18)
+# --------------------------------------------------------------------------- #
+def test_untagged_base_with_bad_bytes_does_not_abort_the_batch(
+        tmp_path, monkeypatch):
+    _stub_scryfall(monkeypatch)
+    untagged = _write_premade(tmp_path, "[PREMADE] Aaa Untagged.dck")
+    # A cp1252 re-save: 0xE9 is not valid UTF-8.
+    untagged.write_bytes(
+        untagged.read_bytes() + "1 S\u00e9ance\n".encode("cp1252"))
+    _write_premade(tmp_path)
+    import commander_builder.premade_mint as pm
+    # The estimator's Game Changers fetch is not under test here.
+    monkeypatch.setattr(pm, "estimate_bracket", lambda text: {"estimate": 2})
+
+    rows = mint_v2_for_premades(
+        tmp_path,
+        advise_fn=lambda path, bracket: _swap(
+            cut="Arcane Signet", add="Lightning Greaves"),
+    )
+
+    by_deck = {r["deck"]: r for r in rows}
+    assert set(by_deck) == {"[PREMADE] Aaa Untagged.dck", BASE_NAME}
+    assert by_deck[BASE_NAME]["v2"] == V2_NAME
+    assert by_deck["[PREMADE] Aaa Untagged.dck"]["bracket"] == 2
+
+
+def test_unreadable_untagged_base_is_skipped_not_fatal(tmp_path, monkeypatch):
+    _stub_scryfall(monkeypatch)
+    _write_premade(tmp_path, "[PREMADE] Aaa Untagged.dck")
+    _write_premade(tmp_path)
+    import commander_builder.premade_mint as pm
+
+    real = pm.read_deck_text
+
+    def flaky(path, **kw):
+        if "Untagged" in Path(path).name:
+            raise PermissionError("locked by another program")
+        return real(path, **kw)
+    monkeypatch.setattr(pm, "read_deck_text", flaky)
+
+    rows = mint_v2_for_premades(
+        tmp_path,
+        advise_fn=lambda path, bracket: _swap(
+            cut="Arcane Signet", add="Lightning Greaves"),
+    )
+
+    by_deck = {r["deck"]: r for r in rows}
+    assert by_deck["[PREMADE] Aaa Untagged.dck"]["skipped"].startswith(
+        "bracket unknown")
+    assert by_deck[BASE_NAME]["v2"] == V2_NAME

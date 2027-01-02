@@ -885,3 +885,76 @@ def test_capture_workflow_is_dispatchable_after_merge():
     triggers = doc.get(True, doc.get("on"))  # PyYAML reads a bare `on` as True
     assert "workflow_dispatch" in triggers and "push" in triggers
     assert "request" in triggers["workflow_dispatch"]["inputs"]
+
+
+# ---------------------------------------------------------------------------
+# A failing source stops being asked; an empty source says so
+# ---------------------------------------------------------------------------
+
+def test_detail_walk_stops_after_repeated_failures(monkeypatch, capsys):
+    monkeypatch.setattr(ac.time, "sleep", lambda s: None)
+    fetch = make_fetcher(
+        [search_hit(i) for i in range(1, 41)], {},
+        fail_ids=set(range(1, 41)),
+    )
+
+    assert fetch_top_decks("X", n=5, fetch_json=fetch) == []
+
+    details = [u for u in fetch.calls if "/decks/v3/" not in u]
+    assert len(details) == ac.MAX_CONSECUTIVE_DETAIL_FAILURES
+    assert "stopping" in capsys.readouterr().err
+
+
+def test_one_failed_detail_does_not_stop_the_walk(monkeypatch):
+    monkeypatch.setattr(ac.time, "sleep", lambda s: None)
+    fetch = make_fetcher(
+        [search_hit(i) for i in range(1, 8)],
+        {i: detail([card(f"C{i}")]) for i in (2, 4, 6, 7)},
+        fail_ids={1, 3, 5},
+    )
+    out = fetch_top_decks("X", n=4, fetch_json=fetch)
+    assert out == [["C2"], ["C4"], ["C6"], ["C7"]]
+
+
+def test_detail_rate_limit_past_the_retry_budget_stops_the_walk(
+        monkeypatch, capsys):
+    sleeps = []
+    monkeypatch.setattr(ac.time, "sleep", sleeps.append)
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "/decks/v3/" in url:
+            return {"count": 9, "results": [search_hit(i) for i in range(1, 10)]}
+        if url.rstrip("/").endswith("/1"):
+            return detail([card("A")])
+        raise http_error(429, retry_after="2")
+
+    assert fetch_top_decks("X", n=5, fetch_json=fetch) == [["A"]]
+
+    # search + deck 1 + deck 2 tried (MAX_RETRIES + 1) times, then no more.
+    assert len(calls) == 2 + ac.MAX_RETRIES + 1
+    assert sleeps == [2.0] * ac.MAX_RETRIES
+    assert "rate limit" in capsys.readouterr().err
+
+
+def test_search_failure_is_reported(capsys):
+    def fetch(url):
+        raise OSError("down")
+    assert fetch_top_decks("Krenko, Mob Boss", n=3, fetch_json=fetch) == []
+    err = capsys.readouterr().err
+    assert "[archidekt]" in err and "Krenko, Mob Boss" in err
+
+
+def test_zero_search_results_is_reported(capsys):
+    fetch = make_fetcher([], {})
+    assert fetch_top_decks("Esika, God of the Tree", n=3, fetch_json=fetch) == []
+    err = capsys.readouterr().err
+    assert "no decks" in err and "Esika, God of the Tree" in err
+
+
+def test_search_reply_of_the_wrong_shape_is_an_empty_source(capsys):
+    assert fetch_top_decks("X", n=3, fetch_json=lambda url: []) == []
+    assert fetch_top_decks(
+        "X", n=3, fetch_json=lambda url: {"results": "oops"}) == []
+    assert "[archidekt]" in capsys.readouterr().err

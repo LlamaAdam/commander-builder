@@ -589,3 +589,71 @@ def test_download_forge_bundle_also_writes_the_profile(tmp_path):
     bootstrap.download_forge(forge_dir=forge, _get_release=lambda: release,
                              _download=lambda url, dest: dest.write_bytes(data))
     assert "userDir=./userdata" in (forge / "forge.profile.properties").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# _pick_jre_asset -- only the archive for this platform (review R-10)
+#
+# Asset names follow Temurin's naming as quoted in the review finding;
+# the repo holds no captured Temurin release listing.
+# ---------------------------------------------------------------------------
+def _jre_release(*names):
+    return {"assets": [{"name": n, "browser_download_url": n} for n in names]}
+
+
+def test_pick_jre_asset_skips_windows_installer_and_companions():
+    release = _jre_release(
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.msi",
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.msi.json",
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.zip.sha256.txt",
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.zip.sig",
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.zip",
+    )
+    picked = bootstrap._pick_jre_asset(release, "Windows", "AMD64")
+    assert picked["name"] == "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.zip"
+
+
+def test_pick_jre_asset_skips_alpine_build_on_linux():
+    release = _jre_release(
+        "OpenJDK17U-jre_x64_alpine-linux_hotspot_17.0.11_9.tar.gz",
+        "OpenJDK17U-jre_x64_linux_hotspot_17.0.11_9.tar.gz",
+    )
+    picked = bootstrap._pick_jre_asset(release, "Linux", "x86_64")
+    assert picked["name"] == "OpenJDK17U-jre_x64_linux_hotspot_17.0.11_9.tar.gz"
+
+
+def test_pick_jre_asset_skips_mac_installer():
+    release = _jre_release(
+        "OpenJDK17U-jre_x64_mac_hotspot_17.0.11_9.pkg",
+        "OpenJDK17U-jre_x64_mac_hotspot_17.0.11_9.tar.gz",
+    )
+    picked = bootstrap._pick_jre_asset(release, "Darwin", "x86_64")
+    assert picked["name"] == "OpenJDK17U-jre_x64_mac_hotspot_17.0.11_9.tar.gz"
+
+
+def test_pick_jre_asset_returns_none_when_only_wrong_kinds_exist():
+    release = _jre_release(
+        "OpenJDK17U-jre_x64_windows_hotspot_17.0.11_9.msi",
+        "OpenJDK17U-jre_x64_alpine-linux_hotspot_17.0.11_9.tar.gz",
+        "OpenJDK17U-jdk_x64_linux_hotspot_17.0.11_9.tar.gz",
+    )
+    assert bootstrap._pick_jre_asset(release, "Windows", "AMD64") is None
+    assert bootstrap._pick_jre_asset(release, "Linux", "x86_64") is None
+
+
+def test_extract_jre_finds_runtime_under_mac_contents_home(tmp_path):
+    """A macOS bundle layout (top dir / Contents / Home / bin / java)
+    still ends with jre_dir/bin/java."""
+    import tarfile
+
+    payload = tmp_path / "java"
+    payload.write_text("x")
+    archive = tmp_path / "jre.tar.gz"
+    with tarfile.open(archive, "w:gz") as tf:
+        tf.add(payload, arcname="jdk-17.0.11+9-jre/Contents/Home/bin/java")
+        tf.add(payload, arcname="jdk-17.0.11+9-jre/Contents/Info.plist")
+
+    jre_dir = bootstrap.extract_jre(archive, jre_dir=tmp_path / "jre")
+
+    assert (jre_dir / "bin" / "java").exists()
+    assert not (jre_dir / "Contents").exists()
