@@ -6,6 +6,129 @@ applies once we tag a 1.0.
 
 ## [Unreleased]
 
+### 2027-01-01 - round 5: whole-codebase review and the owner's rulings
+
+A nine-area review of everything at `fbde8e1` (sim pipeline, advisor,
+propose loop, rules, data clients, web backend, web page, deck builder
+and maths, Forge patches and scripts) found 3 critical, 53 high, 83
+medium and 72 low issues. This round fixes them. Sim results recorded
+before it should not be compared with results after it: see "era 6".
+
+Sims (the three critical ones first)
+
+- Forge prints "An unsupported card was requested" on stderr; only
+  stdout was scanned, so `unsupported_cards` was always empty. It is
+  read now, and a refused card in a deck under test fails the run.
+- A deck file whose name starts with `-` was read by Forge as an option
+  and dropped, with every deck after it. It is passed as `./-name.dck`.
+- Wins were matched on a deck's `Name=` line. Where that differs from
+  the file name a winner could be recorded with 0 wins. Results are
+  mapped by seat position.
+- A run in which Forge loaded no deck fails with Forge's own message
+  (was "done", 0 games). A game that crashed inside Forge is a draw with
+  no credit (was a win). True draws are counted. When the clock stops a
+  game, a player still at 40 life is no longer ignored.
+- Forge is told where the decks are (`-D`), so the desktop app and a
+  custom deck folder can run sims. A lock left by a killed process is
+  taken over at once. Soak waits for its workers before it exits, and
+  soak rows get the same significance test as every other verdict.
+- `COMMANDER_BUILDER_FORGE_AI` is checked against the real fix names,
+  and the pilot stamp records what the launched jar is.
+
+Era 6
+
+- Rows created from 2027-01-01 are measurement era 6, and only era 6
+  verdicts are comparable. The training floor follows the comparable
+  era. Runs scored in a credit mode are stamped era 4.
+
+The owner's rulings (2027-01-01)
+
+- Never cut: Sol Ring, Arcane Signet, Command Tower. Nothing else is
+  protected by name. Lands are never cut candidates.
+- Targets ramp 10, draw 12, removal 10, wipes 3, graveyard hate 1,
+  lands 37; floors 8, 10, 8, 2, 1, 35. One table in `staples.py`; the
+  builder, the advisor, the health grade and the swap guards read it. A
+  cut is blocked at the floor, not the target.
+- Draw is real card advantage: not looting, not scry, not cycling, not
+  card selection (Impulse, Tainted Pact). Mind Stone, Commander's Sphere
+  and Hedron Archive are ramp only.
+- A card in 60%+ of a commander's decks is listed and recommended on
+  every source and in every mode, and goes before manabase lands.
+- An add that cannot be verified as a real, legal, on-colour card is
+  refused.
+- Moxfield paste text holds the commander and main deck only.
+- On the page the bracket Override wins over the file-name tag; the
+  unused "Moxfield user" setting is gone.
+- The hook installer refuses to replace a different pre-commit hook
+  unless `--force`.
+
+Rules and card sorting
+
+- One reader for a card's rules text (`card_text.py`): all faces,
+  reminder text removed. Ward is not a counterspell, connive is not
+  draw, extort is not a finisher; two-faced, adventure and split cards
+  are sorted by what they say. 1,833 of 32,649 commander-legal cards
+  change primary role.
+- Pacifying Auras, bounce and tucks are removal; flicker is not.
+  One-sided wipes are wipes; land destruction and Opposition Agent are
+  not. Grist, the Hunger Tide is a legal commander.
+- A card on the bundled ban list is banned even when its snapshot is
+  older and says legal.
+
+Advisor, proposer, revert
+
+- Every path that writes a deck refuses a banned, off-colour or
+  unresolvable add, and matches names by front face, apostrophe and
+  accent. Model replies are validated; a cut-off reply falls back with a
+  reason. Refusals are shown ("Refused by the deck rules").
+- `commander-revert` never writes a file without `.dck` and never puts a
+  rejected candidate over the live deck. `--version 0` is the original;
+  `--undo-iteration N` restores the deck as it stood before N.
+- A missing `--protect-from` file is an error on every strategy.
+
+Deck builder and maths
+
+- The builder counts lands by copies, trims by inclusion (was
+  alphabetical), fills role quotas on the fallback path, keeps a
+  colourless commander's utility lands and never swaps a spell for a
+  land.
+- Hybrid mana is payable by either colour; adventure and two-faced cards
+  use the front cost; the goldfish shuffles after a land search; the
+  consistency headline assumes a first-turn draw. A card-data outage
+  grades N/A, never F.
+- The statistics scripts join on both decks, use real t critical values
+  and count finished games only.
+
+Web app
+
+- With `--host 0.0.0.0` only this PC is served unless `--allow-lan` is
+  given; deck ids are checked before any file call. Closing the app
+  stops Forge. Re-importing a deck is skipped unless refresh is asked
+  for, and a refresh keeps a backup. The editor warns when the deck
+  changed on disk.
+- The page shows failed and timed-out pods, keeps a sim result when the
+  dialog closes, keeps an audit when something is saved, says that
+  "Kept" only writes the log, and offers "Save list to deck". Page text
+  is plain ASCII.
+
+Data, scripts, Forge patches, CI
+
+- The card refresh tells a failed request from a 404, compares every
+  face and legality, and walks the files it read. The secret scan reads
+  the staged blob and renamed files. Deck writers are atomic and keep a
+  backup. The combo data ships inside the package.
+- Forge AI `combo` approves a loop only while it proves itself and stops
+  before it decks or kills itself; `plan` checks its plays can be paid.
+  Both stay experimental and off; no game has been played with the new
+  logic and the patched jar is not rebuilt here.
+- A pull request that changes `forge-patches/` applies and compiles the
+  series. Scripts that write decks default to a dry run.
+
+Checked with real Forge 2.0.16 (patched jar) on 2027-01-01: the
+dash-named deck is seated and plays, a refused card is reported, and a
+4-game comparison completes. Not exercised: a deck folder outside
+Forge's own, a crashed game, a true draw, the browser specs.
+
 ### 2026-12-29 - popular cards missing from the deck
 
 Owner rule: a card that 60% or more of the decks for a commander run
