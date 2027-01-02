@@ -14,8 +14,18 @@ Lines for the same card that become identical are merged within their
 section. Only ``[Commander]``, ``[Main]`` and ``[Sideboard]`` lines change;
 metadata and every other line are kept byte for byte.
 
+A double-faced card written ``Front // Back (SET) NUM`` becomes its front
+face (``forge_names.forge_card_name``): with the tail gone but both faces
+kept, Forge would still drop the card. A true split card keeps ``A // B``.
+A ``//`` name whose layout the card cache does not know is left as
+written and listed as unresolved.
+
 Dry run by default: prints what would change. ``--apply`` writes, keeping
-``<file>.bak`` beside each changed deck.
+the original beside each changed deck as ``<file>.bak``, or
+``<file>.bak.<UTC time>`` when a ``.bak`` is already there
+(``dck_utils.backup_path``, the rule ``commander-repair-forge-names``
+follows). An existing backup is never overwritten: it may be the only
+pristine copy.
 
     python scripts/repair_dck_printings.py
     python scripts/repair_dck_printings.py --apply
@@ -27,15 +37,23 @@ import argparse
 import shutil
 import sys
 from pathlib import Path
+from typing import Optional
 
-from commander_builder.dck_utils import list_deck_files, read_deck_text
+from commander_builder import forge_names
+from commander_builder.dck_utils import backup_path, list_deck_files, read_deck_text
 from commander_builder.import_formats import strip_printing_tail
 
 CARD_SECTIONS = ("[commander]", "[main]", "[sideboard]")
 
 
-def repair_text(text: str) -> tuple[str, list[tuple[str, str]]]:
-    """Return ``(new_text, [(old_line, new_line), ...])``."""
+def repair_text(text: str, lookup: Optional[forge_names.Lookup] = None,
+                unresolved: Optional[list] = None) -> tuple[str, list[tuple[str, str]]]:
+    """Return ``(new_text, [(old_line, new_line), ...])``.
+
+    ``lookup`` gives the card layout for a ``Front // Back`` name (default:
+    the local card cache); names it cannot resolve are appended to
+    ``unresolved`` when a list is passed.
+    """
     out: list[str] = []
     changes: list[tuple[str, str]] = []
     in_cards = False
@@ -54,6 +72,10 @@ def repair_text(text: str) -> tuple[str, list[tuple[str, str]]]:
             continue
         new = strip_printing_tail(s)
         qty_str, _, name = new.partition(" ")
+        if new != s and forge_names.SEPARATOR in name:
+            # the tail is gone; the name must also be one Forge accepts
+            name = forge_names.forge_card_name(name.strip(), lookup, unresolved=unresolved)
+            new = f"{qty_str} {name}"
         key = name.strip().lower()
         if new != s:
             changes.append((s, new))
@@ -72,14 +94,16 @@ def repair_text(text: str) -> tuple[str, list[tuple[str, str]]]:
     return "\n".join(out) + trailing, changes
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *,
+         lookup: Optional[forge_names.Lookup] = None) -> int:
     from commander_builder.pool_curator import DECK_DIR
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--deck-dir", default=None,
                     help=f"directory of .dck files (default: {DECK_DIR})")
     ap.add_argument("--apply", action="store_true",
-                    help="write the repaired decks (a .bak is kept beside each)")
+                    help="write the repaired decks (the original is kept beside "
+                         "each as .bak, or .bak.<time> when a .bak exists)")
     args = ap.parse_args(argv)
     deck_dir = Path(args.deck_dir) if args.deck_dir else DECK_DIR
     if not deck_dir.is_dir():
@@ -89,9 +113,10 @@ def main(argv: list[str] | None = None) -> int:
     mode = "APPLY" if args.apply else "dry run (nothing written; --apply to write)"
     print(f"repair_dck_printings -- {mode}\n  deck dir: {deck_dir}")
     files = lines = 0
+    unresolved: list = []
     for path in list_deck_files(deck_dir):
         text = read_deck_text(path)
-        new_text, changes = repair_text(text)
+        new_text, changes = repair_text(text, lookup, unresolved)
         if not changes:
             continue
         files += 1
@@ -100,10 +125,18 @@ def main(argv: list[str] | None = None) -> int:
         for old, new in changes:
             print(f"    {old}  ->  {new}")
         if args.apply:
-            shutil.copy2(path, path.with_name(path.name + ".bak"))
+            backup = backup_path(path)       # never an existing file
+            shutil.copy2(path, backup)
             path.write_text(new_text, encoding="utf-8")
+            print(f"    backup: {backup.name}")
     verb = "repaired" if args.apply else "would repair"
     print(f"\n{verb} {lines} line(s) in {files} deck(s)")
+    if unresolved:
+        print(f"unresolved ({len(unresolved)}): a '//' name with no known layout, "
+              f"left as written; Forge may drop it. Refresh the card cache and "
+              f"run {forge_names.REPAIR_COMMAND}:")
+        for name in unresolved:
+            print(f"    {name}")
     return 0
 
 

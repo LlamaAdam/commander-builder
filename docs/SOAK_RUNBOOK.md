@@ -48,9 +48,12 @@ on start and throws away every banked row.
      git clone https://github.com/LlamaAdam/commander-builder
      cd commander-builder
    If already cloned, sync code + staged decks from the source machine:
-     powershell -ExecutionPolicy Bypass -File scripts\sync_machine.ps1 -Branch master
-   (defaults to -InboxHost LLAMA; it does NOT restart a running soak —
-   it prints the relaunch command instead.)
+     powershell -ExecutionPolicy Bypass -File scripts\sync_machine.ps1 -Branch master -InboxHost LLAMA
+   (-InboxHost is required unless COMMANDER_BUILDER_INBOX_HOST is set. It
+   stops when tracked files have local edits; -DiscardLocal throws them
+   away. A deck already here with different content is kept and listed;
+   -Overwrite takes the inbox copy and keeps a backup. It does NOT
+   restart a running soak — it prints the relaunch command instead.)
 
 2. Download + extract the Forge runtime (gitignored; ~350 MB compressed
    from the GitHub Release). From the repo root (the `vendor` dir already
@@ -110,7 +113,7 @@ preserved.
 To publish progress continuously to the shared inbox, run detached for
 the life of the soak:
 ```
-powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label <box>
+powershell -ExecutionPolicy Bypass -File scripts\publish_soak.ps1 -Label <box> -InboxHost LLAMA
 ```
 This copies the LOCAL files to `\\LLAMA\soak_inbox\<Label>_*.jsonl/json`
 every 60 s.

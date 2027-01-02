@@ -15,4 +15,9 @@ Currently:
   - ``swap_process.yaml`` - the deck owner's 12-step swap evaluation
     process (2026-12-25). See
     ``commander_builder.swap_process.load_swap_process``.
+  - ``combos_top1500.json`` and ``combos_two_card_supplement.json`` -
+    Commander Spellbook's combo data, redistributed with attribution
+    (moved here from the repo-root ``data/`` folder on 2027-01-01 so an
+    installed copy and the desktop EXE have them). See
+    ``commander_builder.combo_detection.load_combos``.
 """

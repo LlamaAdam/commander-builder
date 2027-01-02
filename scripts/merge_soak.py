@@ -12,7 +12,7 @@ combining is concatenation; byte-identical lines are de-duplicated
 (guards against passing the same file twice).
 
 Usage:
-  python scripts/merge_soak.py box1=C:/Users/pilot/soak_throughput.jsonl box2=D:/in/box2.jsonl
+  python scripts/merge_soak.py box1=C:/soak/box1_throughput.jsonl box2=D:/in/box2.jsonl
   python scripts/merge_soak.py *.jsonl --to-knowledge-log
 """
 from __future__ import annotations

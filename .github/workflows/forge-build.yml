@@ -6,12 +6,30 @@
 # three with ONE build (cached on tag + patch hash) and two single games.
 # Stock Forge remains the default everywhere else; forge-canary keeps
 # testing stock latest.
+#
+# Triggers (2027-01-01). WHY: the only automatic trigger used to be a push
+# to one long-gone working branch, so patch 0008 reached master without
+# any job having applied it to the pinned tag or compiled it. Now:
+#   * a pull request to master that touches the series (or this lane)
+#     applies every patch to the tag and compiles the desktop jar. No game
+#     is played on a pull request: the build is the gate, it takes about
+#     two minutes cold, and a pull request from a fork gets no secret and
+#     a read-only token (nothing here needs more);
+#   * a push to master with the same paths, and a manual dispatch, also
+#     play the two proof games.
+# The path filter keeps every other change out of this lane.
 name: forge-build
 
 on:
   workflow_dispatch: {}
+  pull_request:
+    branches: [master]
+    paths:
+      - "forge-patches/**"
+      - ".github/actions/patched-forge/**"
+      - ".github/workflows/forge-build.yml"
   push:
-    branches: ["claude/ollama-code-analysis-ak77i1"]
+    branches: [master]
     paths:
       - "forge-patches/**"
       - ".github/actions/patched-forge/**"
@@ -40,7 +58,19 @@ jobs:
       - run: pip install -e .
       - id: forge
         uses: ./.github/actions/patched-forge
+      - name: The series applied and the jar was built
+        env:
+          JAR: ${{ steps.forge.outputs.jar }}
+          CACHE_HIT: ${{ steps.forge.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          test -s "$JAR"
+          echo "patched jar: $JAR (from cache: ${CACHE_HIT:-false})"
+          echo "patches in the series:"
+          ls forge-patches/*.patch
       - name: One game with the flag, one without
+        # Not on a pull request: see the trigger note at the top.
+        if: github.event_name != 'pull_request'
         env:
           COMMANDER_BUILDER_FORGE_JAR: ${{ steps.forge.outputs.jar }}
           CACHE_HIT: ${{ steps.forge.outputs.cache-hit }}

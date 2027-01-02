@@ -10,7 +10,8 @@ jar is used only when a caller asks for it.
 - Licence: Forge is GPL-3.0. The patches are derivative work of Forge and
   are offered under the same licence; a built jar must be distributed with
   the upstream `LICENSE` and with these patches (the build action copies
-  both next to the jar).
+  `LICENSE`, this README and the patch files with `UPSTREAM_TAG` next to
+  the jar, the patches under `forge-patches/`).
 
 ## Why
 
@@ -23,19 +24,20 @@ when a card was drawn. Those are what "where does the deck stall" needs.
 
 | Patch | Touches | What it does |
 |---|---|---|
-| `0001-sim-flow-logger.patch` | new `forge-gui-desktop/.../forge/view/FlowLogger.java` | Event-bus subscriber that builds one `Flow: {json}` record per turn for the turn's owner. Reads game state only; never changes it. |
+| `0001-sim-flow-logger.patch` | new `forge-gui-desktop/.../forge/view/FlowLogger.java` | Event-bus subscriber that builds one `Flow: {json}` record per turn for the turn's owner. It changes no card, zone, life total or decision (the mana estimate it calls at cleanup is Forge's own AI helper, which marks mana abilities with the player it is asked about). A card played under another face (the land side of a modal double-faced card, an adventure) also carries its front name. |
 | `0002-sim-attach-flow-logger.patch` | `forge-gui-desktop/.../forge/view/SimulateMatch.java` (8 added lines) | Attaches the logger to each simulated game when `-Dcb.flow=1` is set and prints its lines after the game log, before `Game Result:`. |
-| `0003-ai-decision-log-and-fix-switch.patch` | new `forge-ai/.../forge/ai/CbAi.java`, one line in `AiController`, four in `SimulateMatch` | With `-Dcb.flow=1`: one `AiDecision: {json}` line for every verdict the AI gives on a considered play. Also holds the switch (`-Dcb.ai`) the later patches ask. Changes no decision. |
+| `0003-ai-decision-log-and-fix-switch.patch` | new `forge-ai/.../forge/ai/CbAi.java`, one line in `AiController`, four in `SimulateMatch` | With `-Dcb.flow=1`: one `AiDecision: {json}` line for every verdict the AI gives on a considered play, kept per game so a stopped game's late lines are dropped instead of printed with the next game. Also holds the switch (`-Dcb.ai`) the later patches ask. Changes no decision. |
 | `0004-ai-cast-doublers-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `engines`: token / counter / life / mana doublers are cast before other spells and in the first main phase. |
 | `0005-ai-cast-commander-first.patch` | `CbAi`, `ComputerUtilAbility.SortKey`, `ComputerUtil.castPermanentInMain1` | Fix `commander`: the commander, cast from the command zone, goes before other spells of up to three more mana and may be cast in the first main phase. |
 | `0006-ai-pay-life-on-entry.patch` | `CbAi`, `AiCostDecision`, `AiController`, `ComputerUtilAbility.SortKey`, `TokenAi.checkPhaseRestrictions` | Fix `paylife`: "as this enters, pay any amount of life" gets an amount, such cards are no longer skipped as unplayable, and their token ability is used in the AI's own second main phase. |
-| `0007-ai-plan-the-turn.patch` | `CbAi`, `AiController.chooseSpellAbilitiesToPlayFromList`, `ComputerUtil.castPermanentInMain1`, `ComputerUtilAbility` | Fix `plan` (EXPERIMENTAL, off unless named; `1` does not include it): in its own main phases the AI picks a set of plays for the mana it has instead of the first play it approves of. Measured in `sim-ai.yml` run 8 and not adopted; see "`plan` (0007)" below. |
-| `0008-ai-combo-pieces.patch` | `CbAi`, `AiController.getSpellAbilityToPlay` and `canPlaySa`, `ComputerUtil`, `ComputerUtilAbility` | Fix `combo` (EXPERIMENTAL, off unless named; `1` does not include it): the AI may cast own-library tutors, draw-then-discard spells and sacrifice-outlet creatures that Forge marks `AI:RemoveDeck:All`, and uses a "sacrifice a creature:" outlet in its own main phase when a drain payoff or a draw makes the sacrifice pay. Not adopted; see "`combo` (0008)" below. |
+| `0007-ai-plan-the-turn.patch` | `CbAi`, `AiController.chooseSpellAbilitiesToPlayFromList`, `ComputerUtil.castPermanentInMain1`, `ComputerUtilAbility` | Fix `plan` (EXPERIMENTAL, off unless named; `1` does not include it): in its own main phases the AI picks a set of plays for the mana it has instead of the first play it approves of; the set must be payable with its real sources, colours included, or the stock choice stands. Measured in `sim-ai.yml` run 8 and not adopted; see "`plan` (0007)" below. |
+| `0008-ai-combo-pieces.patch` | `CbAi`, `AiController.getSpellAbilityToPlay` and `canPlaySa`, `ComputerUtil`, `ComputerUtilAbility` | Fix `combo` (EXPERIMENTAL, off unless named; `1` does not include it): the AI may cast own-library tutors, draw-then-discard spells and sacrifice-outlet creatures that Forge marks `AI:RemoveDeck:All`, and uses a "sacrifice a creature:" outlet in its own main phase when a drain payoff or a draw makes the sacrifice pay, within limits set by its library and its life. Not adopted; see "`combo` (0008)" below. |
 
 Without `-Dcb.flow=1` nothing is registered and the output is the stock
 output (the build lane proves this with a second game: zero `Flow:` lines).
 Without `-Dcb.ai` every AI decision is the stock decision: each changed
-line asks `CbAi.fix("<name>", player)` first.
+line asks `CbAi.fix("<name>", player)` first (`CbAi.plansTurn(player)`
+for `plan`, `CbAi.combo(player)` for `combo`).
 
 ## The AI fixes (0004-0006), and how to switch them
 
@@ -45,8 +47,8 @@ what makes a before/after honest.
 
 | Setting | Effect |
 |---|---|
-| `-Dcb.ai=1` / `COMMANDER_BUILDER_FORGE_AI=1` | the three adopted fixes on (`engines`, `commander`, `paylife`); the experimental `plan` stays off |
-| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `paylife`, and the experimental `plan`) |
+| `-Dcb.ai=1` / `COMMANDER_BUILDER_FORGE_AI=1` | the three adopted fixes on (`engines`, `commander`, `paylife`); the experimental `plan` and `combo` stay off |
+| `-Dcb.ai=engines,commander` / `COMMANDER_BUILDER_FORGE_AI=engines,commander` | only the named fixes (`engines`, `commander`, `paylife`, and the experimental `plan` and `combo`). The jar does not check the names: a name it does not know switches nothing on |
 | unset, or `0` | stock decisions |
 | `-Dcb.ai.only=[USER]` / `COMMANDER_BUILDER_FORGE_AI_ONLY=[USER]` | the fixes apply only to players whose name contains the text; the other seats keep stock decisions |
 
@@ -131,9 +133,16 @@ the stock AI).
 Instrument: `commander-flow` on seeded games (`sim-ai.yml`). 48 games per
 arm, one deck against the three filler seats `sim-flow.yml` uses (two real
 fixture lists, not a curated bracket pool), the same jar and the same six
-seeds in every arm; the arms differ only in `-Dcb.ai`. Seeds give both
-arms the same shuffles; the games diverge with the first different
-decision.
+seeds in every arm; the arms differ only in `-Dcb.ai`. The pairing is
+weaker than "same seeds" sounds: Forge applies a seed once per start,
+and each start plays a batch of eight games. Only the FIRST game of a
+batch opens with the same shuffle in both arms (6 of the 48); games two
+to eight continue the random stream from wherever the games before left
+it, which depends on every decision made so far. Even a first game
+diverges with the first different decision, and the AI thinks against a
+wall clock, so no game is reproducible move for move. Read the tables as
+two samples of 48 games from the same deck, seats and jar, not as 48
+matched pairs.
 
 How to read the columns: "held per sighting" is the number of turns a card
 sat in hand while Forge's own mana estimate said it was affordable, per
@@ -227,11 +236,39 @@ list such as `engines,commander,paylife,combo`):
   creature with a "sacrifice a creature:" ability.
 - A "sacrifice a creature:" outlet is used in the AI's own main phase
   when the tokens alone are lethal through a drain payoff, as a trial
-  once a turn with three or more tokens, every time a dead creature
-  returns as a token, or when the sacrifice draws or tutors.
-- A token is sacrificed first; never the commander, a payoff or an
-  outlet. At most 300 sacrifices a turn; a life-costing outlet stops at
-  10 life.
+  once a turn with three or more tokens, once a turn when the creature
+  given up would come back as a token, or when the sacrifice draws or
+  tutors (an ability once a turn).
+- A further sacrifice in the same turn needs proof: the number of tokens
+  must not have dropped after the one before. A real loop (Pitiless
+  Plunderer next to Chatterfang) keeps that number and runs on; a "dies:
+  create a token" engine that is no loop costs one sacrifice a turn and
+  stops. (Before 2027-01-01 any such trigger was read as a loop and the
+  board was sacrificed.)
+- What counts is read from the game, not from the words alone. A payoff
+  counts only when it would trigger for the very card given up and does
+  not leave tokens out ("whenever a nontoken creature you control dies"
+  is protected as a payoff but no token is sacrificed for it). A refill
+  counts only when its trigger takes every creature of the AI: a limit
+  such as nontoken, non-Spirit, black or Human means the new token would
+  not trigger it again.
+- A token is sacrificed first; never the commander, a payoff, an outlet,
+  a "dies: create a token" creature, or a permanent whose replacement
+  effect multiplies tokens, counters, life or mana (Chatterfang in the
+  99). When only such pieces are left the fix has no opinion.
+- Limits, checked on every call. No opinion (the effect's own stock rule
+  decides) when paying life would leave less than 10; when the cards the
+  sacrifice makes the AI draw (the ability's own draw and the draws of
+  its "dies" triggers) would leave fewer than 10 in the library; when
+  the draw depends on the creature given up (Shadowheart, Felothar),
+  because the fix gives up the least valuable one. A loop that costs
+  cards or life is run only when library and life last until the last
+  opponent is dead (life the drain gives back is counted); otherwise it
+  is not started. At most 300 sacrifices a turn.
+
+The rules added on 2027-01-01 were compiled and read against the card
+scripts; no game has been played with them. The measurement below is of
+the version before them.
 
 Measured locally, 8 games per arm, same seeds: the AI cast and used the
 cards (Faithless Looting 3 of 4 seen against 0 of 2; in a test list
@@ -250,6 +287,17 @@ first" order. `plan` lets it choose a set of plays for the turn's mana in
 its own main phases (same candidates, same verdicts, no extra mana). It
 was built to get Halo Fountain, Seedborn Muse and Angelic Accord cast,
 which the three adopted fixes do not.
+
+Since 2027-01-01 a set is accepted only when the AI's sources can pay
+for all of its members together, colours included (the members' costs
+are added and put to Forge's payment code as one cost); the best four
+sets by value are tried and after that the stock choice stands. Before,
+a set only had to fit one number of mana, so two green spells could
+displace a white one on two Forests and two Plains and strand the mana.
+A stock choice that is not a permanent (removal before combat, a pump)
+is now part of every set; only a permanent may be put off. The
+measurement below is of the version before this change; the change was
+compiled, not played.
 
 Measured in `sim-ai.yml` run 8 (`50681966268`, 2026-12-20, game clock
 300 s): same jar, deck, filler seats and seeds; 48 games per arm.
@@ -348,6 +396,10 @@ One line per game turn, phase, play and verdict, for every AI player
 | `kind`, `api` | `spell` or `ability`, and Forge's effect type (`PermanentNoncreature`, `Token`, ...) |
 | `verdict` | Forge's `AiPlayDecision`: `WillPlay`, or the reason not (`CantAfford`, `CantPlayAi`, `WaitForMain2`, `MissingNeededCards`, ...) |
 
+When a game produced more than 20,000 lines the rest are dropped and the
+game's block ends with `AiDecision: {"v":1,"truncated":true,"kept":20000}`
+(no `player` field; `commander-flow` skips it).
+
 A card with no line on a turn was not reached: a play earlier in the
 order was approved first. `commander-flow` prints the verdict counts for
 the cards it lists as held.
@@ -361,7 +413,8 @@ One line per turn, for the player whose turn it was:
 | `game`, `turn`, `player` | Game index in the run, Forge's global turn counter, `Ai(N)-<deck>` |
 | `end` | `turn_end`, `game_over` (game stopped mid-turn) or `next_turn` (turn cut short) |
 | `land_played`, `lands_played` | First land played this turn (or `null`), and how many |
-| `casts` | Spells cast on the player's own turn: `name`, `id`, `mv`, `paid` (mana actually paid), `commander` |
+| `land_id`, `land_front` | With a land played: its card id, and, only when it was played under another face (the land side of a modal double-faced card), the front name it has in the hand and in the decklist |
+| `casts` | Spells cast on the player's own turn: `name`, `id`, `mv`, `paid` (mana actually paid), `commander`, and `front` only when the spell was cast under another face than the one in the decklist (a back face, an adventure, one half of a split card) |
 | `abilities` | Activated abilities that used the stack on the own turn: `name`, `paid`. Mana abilities are not included |
 | `mana_spent` | Mana paid for spells and abilities on the own turn |
 | `off_turn_casts`, `off_turn_mana` | The same for other players' turns since this player's previous line |
@@ -389,12 +442,16 @@ By hand (JDK 17+, Maven 3.8.1+, about 3 minutes after dependencies are
 downloaded):
 
 ```
-git clone --depth 1 --branch "$(cat forge-patches/UPSTREAM_TAG)" https://github.com/Card-Forge/forge forge-src
+git clone --depth 1 --branch "$(tr -d '[:space:]' < forge-patches/UPSTREAM_TAG)" https://github.com/Card-Forge/forge forge-src
 for p in forge-patches/*.patch; do git -C forge-src apply "$PWD/$p"; done
 (cd forge-src && mvn -B -ntp -pl forge-gui-desktop -am package -DskipTests)
 mkdir -p vendor/forge-patched
 cp forge-src/forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar vendor/forge-patched/
 cp -r forge-src/forge-gui/res vendor/forge-patched/res
+cp forge-src/LICENSE vendor/forge-patched/LICENSE
+cp forge-patches/README.md vendor/forge-patched/PATCHED-FORGE-README.md
+mkdir -p vendor/forge-patched/forge-patches
+cp forge-patches/*.patch forge-patches/UPSTREAM_TAG vendor/forge-patched/forge-patches/
 ```
 
 The jar must sit beside the `res/` of the same tag: Forge loads card

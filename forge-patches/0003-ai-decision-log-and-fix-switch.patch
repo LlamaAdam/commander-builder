@@ -12,16 +12,18 @@ index 0fd6cee9..84656482 100644
                          // never approved by the heuristics: only a play for the rollouts to weigh, and only with discovery
 diff --git a/forge-ai/src/main/java/forge/ai/CbAi.java b/forge-ai/src/main/java/forge/ai/CbAi.java
 new file mode 100644
-index 00000000..0d9fcd14
+index 00000000..6b7c5e5a
 --- /dev/null
 +++ b/forge-ai/src/main/java/forge/ai/CbAi.java
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,168 @@
 +package forge.ai;
 +
 +import java.util.ArrayList;
 +import java.util.Arrays;
++import java.util.HashMap;
 +import java.util.HashSet;
 +import java.util.List;
++import java.util.Map;
 +import java.util.Set;
 +
 +import forge.game.Game;
@@ -58,8 +60,21 @@ index 00000000..0d9fcd14
 +    private static final Set<String> FIXES = new HashSet<>(Arrays.asList(FIX_VALUE.split("[,; ]+")));
 +    private static final String ONLY = System.getProperty("cb.ai.only", "");
 +
-+    private static final List<String> lines = new ArrayList<>();
-+    private static final Set<String> seen = new HashSet<>();
++    /** The lines of one game and the keys already recorded for it. */
++    private static final class Buffer {
++        private final List<String> lines = new ArrayList<>();
++        private final Set<String> seen = new HashSet<>();
++        private boolean truncated;
++    }
++
++    /**
++     * One buffer per game id, so a line never lands in another game's block. WHY: a game stopped by the clock can
++     * leave its evaluation thread running for a moment; its late lines must be dropped, not printed with the next
++     * game.
++     */
++    private static final Map<Integer, Buffer> BUFFERS = new HashMap<>();
++    /** Games already handed over by {@link #drain(int)}: nothing more is recorded for them. */
++    private static final Set<Integer> DRAINED = new HashSet<>();
 +
 +    private CbAi() {
 +    }
@@ -105,31 +120,62 @@ index 00000000..0d9fcd14
 +            // On other players' turns one line per turn is enough: the phase only multiplies the "no"s.
 +            final String key = game.getId() + "|" + ph.getTurn() + "|" + (own ? phase : "off") + "|" + ai.getId()
 +                    + "|" + host.getId() + "|" + kind + "|" + api + "|" + verdict;
-+            synchronized (lines) {
-+                if (lines.size() >= MAX_LINES || !seen.add(key)) {
-+                    return;
-+                }
-+                lines.add("AiDecision: {\"v\":1,\"turn\":" + ph.getTurn()
-+                        + ",\"phase\":\"" + phase + "\""
-+                        + ",\"own_turn\":" + own
-+                        + ",\"player\":\"" + esc(ai.getName()) + "\""
-+                        + ",\"card\":\"" + esc(host.getName()) + "\""
-+                        + ",\"id\":" + host.getId()
-+                        + ",\"kind\":\"" + kind + "\""
-+                        + ",\"api\":\"" + api + "\""
-+                        + ",\"verdict\":\"" + esc(verdict) + "\"}");
-+            }
++            record(game, key, "AiDecision: {\"v\":1,\"turn\":" + ph.getTurn()
++                    + ",\"phase\":\"" + phase + "\""
++                    + ",\"own_turn\":" + own
++                    + ",\"player\":\"" + esc(ai.getName()) + "\""
++                    + ",\"card\":\"" + esc(host.getName()) + "\""
++                    + ",\"id\":" + host.getId()
++                    + ",\"kind\":\"" + kind + "\""
++                    + ",\"api\":\"" + api + "\""
++                    + ",\"verdict\":\"" + esc(verdict) + "\"}");
 +        } catch (final RuntimeException e) {
 +            // a log line is never worth a game
 +        }
 +    }
 +
-+    /** Hands over and forgets everything recorded so far (called by the sim after each game). */
-+    public static List<String> drain() {
-+        synchronized (lines) {
-+            final List<String> out = new ArrayList<>(lines);
-+            lines.clear();
-+            seen.clear();
++    /**
++     * Adds one line to the buffer of its game. A game that was already drained takes no more lines; a key seen
++     * before (null: no key) is not recorded twice; past {@link #MAX_LINES} the line is dropped and the buffer is
++     * marked, so the drained block says it is incomplete.
++     */
++    private static void record(final Game game, final String key, final String line) {
++        synchronized (BUFFERS) {
++            final int id = game.getId();
++            if (DRAINED.contains(id)) {
++                return;
++            }
++            final Buffer buffer = BUFFERS.computeIfAbsent(id, k -> new Buffer());
++            if (buffer.lines.size() >= MAX_LINES) {
++                buffer.truncated = true;
++                return;
++            }
++            if (key != null && !buffer.seen.add(key)) {
++                return;
++            }
++            buffer.lines.add(line);
++        }
++    }
++
++    /**
++     * Hands over and forgets the lines of one game (called by the sim after that game). Lines recorded for any
++     * other game are dropped: games run one after the other, so they can only come from a game that was stopped.
++     * When lines were dropped at the cap the last line says so: {@code AiDecision: {"v":1,"truncated":true,...}}
++     * (no "player" field, so a reader that counts verdicts skips it).
++     */
++    public static List<String> drain(final int gameId) {
++        synchronized (BUFFERS) {
++            DRAINED.add(gameId);
++            final Buffer buffer = BUFFERS.remove(gameId);
++            DRAINED.addAll(BUFFERS.keySet());
++            BUFFERS.clear();
++            final List<String> out = new ArrayList<>();
++            if (buffer != null) {
++                out.addAll(buffer.lines);
++                if (buffer.truncated) {
++                    out.add("AiDecision: {\"v\":1,\"truncated\":true,\"kept\":" + MAX_LINES + "}");
++                }
++            }
 +            return out;
 +        }
 +    }
@@ -139,7 +185,7 @@ index 00000000..0d9fcd14
 +    }
 +}
 diff --git a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
-index 86d620ac..7552cfb3 100644
+index 86d620ac..2904dc4c 100644
 --- a/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
 +++ b/forge-gui-desktop/src/main/java/forge/view/SimulateMatch.java
 @@ -280,6 +280,10 @@ public class SimulateMatch {
@@ -147,7 +193,7 @@ index 86d620ac..7552cfb3 100644
                  System.out.println(line);
              }
 +            // commander-builder: the AI's verdicts of this game (same flag)
-+            for (String line : forge.ai.CbAi.drain()) {
++            for (String line : forge.ai.CbAi.drain(g1.getId())) {
 +                System.out.println(line);
 +            }
          }

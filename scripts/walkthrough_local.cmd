@@ -3,9 +3,10 @@ rem Local one-command runner for the full walkthrough (2026-10-02).
 rem
 rem Runs tests\e2e\full-walkthrough.spec.js in the INSTALLED Chrome against
 rem an app that is ALREADY running (the desktop launcher or
-rem `python -m commander_builder.web`), then commits e2e-results\ and
-rem pushes it on the current branch so the checklist + screenshots travel
-rem back to whoever is reviewing. Forge rows run for real here because the
+rem `python -m commander_builder.web`), then commits e2e-results\ (only
+rem that folder: anything else staged stays staged) so the checklist +
+rem screenshots travel back to whoever is reviewing. It pushes only when
+rem called with --push, and never commits on master or main. Forge rows run for real here because the
 rem local vendor\forge exists.
 rem
 rem   E2E_BASE_URL     where the app is (default http://127.0.0.1:5000, the
@@ -40,13 +41,28 @@ if not exist e2e-results\CHECKLIST.md (
   exit /b 1
 )
 
-git add e2e-results
-git commit -q -m "chore: local walkthrough results %date% %time:~0,5%"
+set "branch="
+for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD') do set "branch=%%b"
+if /i "%branch%"=="master" goto :protected
+if /i "%branch%"=="main" goto :protected
+
+rem The pathspec after "--" limits the commit to e2e-results: whatever
+rem else is in the index is not swept into a "walkthrough results" commit.
+git add -- e2e-results
+git commit -q -m "chore: local walkthrough results %date% %time:~0,5%" -- e2e-results
 if errorlevel 1 (
   echo nothing new to commit in e2e-results\
-) else (
+) else if /i "%~1"=="--push" (
   git push
+) else (
+  echo committed on %branch%; not pushed ^(run again with --push, or git push^)
 )
+goto :show
+
+:protected
+echo on %branch%: results are left uncommitted ^(this script never commits on master or main^)
+
+:show
 echo.
 type e2e-results\CHECKLIST.md
 exit /b 0

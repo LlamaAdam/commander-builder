@@ -68,7 +68,10 @@ from commander_builder.sim_outcomes import (  # noqa: E402
     sum_gauntlet_outcomes,
 )
 
-DEFAULT_INBOX = r"C:\Users\pilot\soak_inbox"
+#: Where the soak rows live on this machine. No built-in default: the old
+#: one was one person's home directory, wrong everywhere else (2027-01-01).
+INBOX_ENV = "COMMANDER_BUILDER_SOAK_INBOX"
+DEFAULT_INBOX = os.environ.get(INBOX_ENV, "").strip()
 NEUTRAL_BAND = 0.05  # |margin| <= this -> "neutral"
 
 # Candidate feature substrates (FP-002 closure: reopening requires NEW
@@ -1023,8 +1026,10 @@ def analyze_tournament(samples: list[Sample]) -> dict:
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--inbox", default=DEFAULT_INBOX,
-                    help="dir holding the soak JSONL rows")
+    ap.add_argument("--inbox", default=DEFAULT_INBOX or None,
+                    required=not DEFAULT_INBOX,
+                    help=f"dir holding the soak JSONL rows (default: ${INBOX_ENV}; "
+                         f"required when that is not set)")
     ap.add_argument("--mode", choices=("ab", "gauntlet"), default="ab",
                     help="ab = v1-vs-v2-in-pod (*throughput*.jsonl); "
                          "gauntlet = each deck vs a fixed gauntlet, unconfounded "

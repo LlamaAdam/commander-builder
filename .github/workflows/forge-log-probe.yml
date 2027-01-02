@@ -36,7 +36,10 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: vendor/forge
-          key: forge-jar-${{ steps.week.outputs.week }}
+          # Own key per lane (2027-01-01): vendor/forge holds userdata, so
+          # a key shared by four lanes let whichever ran first that week
+          # bake its decks into the others.
+          key: forge-jar-log-probe-${{ steps.week.outputs.week }}
       - name: One pod game, raw log vocabulary
         run: |
           python - <<'PY'
