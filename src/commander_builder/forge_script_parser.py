@@ -269,27 +269,37 @@ def parse_card_script(
 ) -> CardScript:
     """Parse a card-script blob (the full file contents as a string).
 
-    Splits at ``AlternateMode:`` markers so DFCs get their faces
-    parsed into separate CardScript instances under
-    ``CardScript.faces``. Single-face cards are returned with
-    ``faces == []``.
+    A two-faced card's file holds both faces, separated by a line that is
+    exactly ``ALTERNATE`` (real layout, e.g. Bala Ged Recovery):
+
+        Name:<front> ... AlternateMode:Modal / Oracle:<front text>
+        ALTERNATE
+        Name:<back> ... Oracle:<back text>
+
+    ``AlternateMode:`` is an ordinary key of the FRONT face and comes
+    BEFORE the front face's ``Oracle:`` line. Until 2026-12-30 the split
+    was made at ``AlternateMode:``, so the front Oracle text went to the
+    back face (and was then overwritten by the back's own), the parent's
+    ``oracle`` was empty and ``ALTERNATE`` landed in the unparsed lines.
+    Each later face is a CardScript under ``CardScript.faces``;
+    single-face cards are returned with ``faces == []``. A text with an
+    ``AlternateMode:`` key but NO ``ALTERNATE`` line is still split after
+    that key (older hand-written inputs).
 
     ``warn`` is invoked once per unparseable line if provided —
     useful for catching DSL drift in tests via a list-collecting
     callback. The parser never raises on malformed input; bad lines
     land in ``raw_unparsed_lines``.
     """
-    # Split into per-face blocks. ``AlternateMode:`` is the delimiter
-    # Forge uses for DFCs; each face starts with its own ``Name:``.
+    lines = [raw.rstrip() for raw in text.splitlines() if raw.strip()]
+    has_separator = any(line.strip() == "ALTERNATE" for line in lines)
     blocks: list[list[str]] = [[]]
-    for raw in text.splitlines():
-        line = raw.rstrip()
-        if not line:
-            continue
-        if line.startswith("AlternateMode:"):
-            # AlternateMode itself belongs to the CURRENT face (so the
-            # parent face records the mode); the NEXT face begins on
-            # the following line.
+    for line in lines:
+        if has_separator:
+            if line.strip() == "ALTERNATE":
+                blocks.append([])
+                continue
+        elif line.startswith("AlternateMode:"):
             blocks[-1].append(line)
             blocks.append([])
             continue

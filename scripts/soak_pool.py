@@ -66,6 +66,33 @@ _AB_OUTCOME_KEYS = ("timeouts", "timeout_wins_a", "timeout_wins_b",
 # for, and whether consecutive timeouts cut it short.
 _TIMEOUT_STOP_KEYS = ("games_requested", "stopped_on_timeouts")
 
+# 2026-12-30 (additive; absent on older rows = not recorded): cards Forge
+# refused to load, games that crashed inside Forge, Forge's own drawn
+# games, and whether the batch was ended between games by the soak's
+# deadline (a short row; games_requested says how short).
+_NO_RESULT_KEYS = ("unsupported_cards", "crashed_games", "true_draws",
+                   "stopped_by_request")
+
+
+def _never_launched(res) -> bool:
+    """A failed result for which Forge was never started (a deck pair
+    refused by the name check before any game): not a launch failure, so
+    it must not feed the storm breaker."""
+    return (getattr(res, "status", None) == "failed"
+            and not getattr(res, "seat_orders", None))
+
+
+def _forge_drops(path: Path) -> list:
+    """Names in the deck at ``path`` that Forge would drop ('Front // Back'
+    for a non-split card); [] when none or when the file cannot be read."""
+    try:
+        from commander_builder import forge_names
+        from commander_builder.dck_utils import read_deck_text
+        return list(forge_names.check_deck_text(
+            read_deck_text(path, warn=False)).dropped)
+    except Exception:  # noqa: BLE001 - the sim itself reports a bad file
+        return []
+
 
 def _added_card_use(tally, base_path: Path, new_path: Path):
     """The ``added_card_use`` block (sim_card_use) for a soak row, or None:
@@ -105,7 +132,14 @@ def _profiles(max_n: int) -> list[Path]:
 
 
 def _runner_for(profile: Path) -> ForgeRunner:
-    return ForgeRunner.locate() if profile == VENDOR_FORGE else ForgeRunner.for_profile(profile)
+    """The runner for one locked profile. It always works IN that profile:
+    with a jar override outside vendor, ``ForgeRunner.locate()`` works in
+    the jar's own folder, which is not the folder this soak locked."""
+    if profile == VENDOR_FORGE:
+        located = ForgeRunner.locate()
+        if Path(located.forge_dir).resolve() == Path(profile).resolve():
+            return located
+    return ForgeRunner.for_profile(profile)
 
 
 def _deck_pairs(deck_dir: Path = DECK_DIR) -> list[tuple[Path, Path]]:
@@ -329,6 +363,27 @@ class Soak:
         self.pairs = _deck_pairs()
         if not self.pairs:
             raise SystemExit("no (base, v2) deck pairs found")
+        # A pair with a card line Forge would drop is refused by every sim
+        # before a game is played. Left in the rotation, each refusal came
+        # back in 0 s and ten in a row opened the storm breaker, pausing
+        # every runner although the other pairs were runnable. Drop such
+        # pairs here, and say so.
+        kept = []
+        for base, v2 in self.pairs:
+            dropped = {d.name: _forge_drops(d) for d in (base, v2)}
+            dropped = {k: v for k, v in dropped.items() if v}
+            if dropped:
+                print(f"[soak] SKIP pair {base.name}: Forge would drop "
+                      + "; ".join(f"{k}: {', '.join(v)}" for k, v in dropped.items())
+                      + " (fix with commander-repair-forge-names --apply)",
+                      flush=True)
+                continue
+            kept.append((base, v2))
+        self.pairs = kept
+        if not self.pairs:
+            raise SystemExit(
+                "every (base, v2) pair holds a card line Forge would drop; "
+                "run commander-repair-forge-names --apply")
         if self.mode == "gauntlet":
             missing = [g for g in GAUNTLET if not (DECK_DIR / g).exists()]
             if missing:
@@ -427,7 +482,11 @@ class Soak:
                 try:
                     res = run_gauntlet_simulation(
                         test, GAUNTLET, games=self.current_games,
-                        runner=runner, timeout_per_game=self.args.timeout)
+                        runner=runner, timeout_per_game=self.args.timeout,
+                        # End the batch after its current game when the
+                        # soak stops (a short row), instead of being
+                        # abandoned mid-batch.
+                        should_stop=self._halted)
                 except Exception as exc:  # noqa: BLE001
                     action = self.breaker.record(
                         profile, ok=False, duration_sec=time.monotonic() - t0)
@@ -436,7 +495,9 @@ class Soak:
                     continue
                 ok = getattr(res, "status", None) in ("done", "loop_unattributed")
                 action = self.breaker.record(
-                    profile, ok=ok, duration_sec=self._run_duration(res, t0))
+                    profile, ok=ok,
+                    duration_sec=(None if _never_launched(res)
+                                  else self._run_duration(res, t0)))
                 self._record_gauntlet(res, None, test, action=action)
                 continue
             base, v2, fillers = self.next_job()
@@ -447,7 +508,8 @@ class Soak:
                 res = run_ab_simulation(deck_a_path=base, deck_b_path=v2,
                                         games=self.current_games, fillers=fillers,
                                         runner=runner,
-                                        timeout_per_game=self.args.timeout)
+                                        timeout_per_game=self.args.timeout,
+                                        should_stop=self._halted)
             except Exception as exc:  # noqa: BLE001
                 action = self.breaker.record(
                     profile, ok=False, duration_sec=time.monotonic() - t0)
@@ -455,8 +517,13 @@ class Soak:
                              action=action)
                 continue
             ok = getattr(res, "status", None) == "done"
+            # A refused pair (Forge never started) is a failed row but not
+            # a launch failure: duration None keeps it out of the breaker's
+            # "instant failure" count.
             action = self.breaker.record(
-                profile, ok=ok, duration_sec=self._run_duration(res, t0))
+                profile, ok=ok,
+                duration_sec=(None if _never_launched(res)
+                              else self._run_duration(res, t0)))
             self._record(res, None, base, v2, action=action)
         with self.lock:
             self.workers.pop(profile, None)
@@ -519,6 +586,7 @@ class Soak:
                 # asked for and whether 3 timeouts in a row cut the batch
                 # (additive; absent on older rows).
                 **{k: getattr(res, k, None) for k in _TIMEOUT_STOP_KEYS},
+                **{k: getattr(res, k, None) for k in _NO_RESULT_KEYS},
                 "added_card_use": _added_card_use(
                     getattr(res, "card_use_b", None), base, v2),
                 # 2026-12-20: bracket rules in force + which Forge build
@@ -580,6 +648,7 @@ class Soak:
                     "clock_draw_losses")},
                 # 2026-12-28: see the A/B row above (additive).
                 **{k: getattr(res, k, None) for k in _TIMEOUT_STOP_KEYS},
+                **{k: getattr(res, k, None) for k in _NO_RESULT_KEYS},
                 # 2026-12-26: for a v2 row, whether each card it adds over
                 # its base list was played in these games (sim_card_use).
                 # None on base rows (no swap), when the base list is not on
@@ -679,9 +748,33 @@ class Soak:
         from commander_builder import forge_batch
         locks = self._lock_profiles()
         try:
-            self._run_locked()
+            try:
+                self._run_locked()
+            finally:
+                # On EVERY exit (deadline, Ctrl+C, an error in the control
+                # loop): stop, then wait for the workers before the profile
+                # locks go. Until 2026-12-30 the locks were released 2 s
+                # after the deadline while up to --max batches were still
+                # playing: their rows were never written and their JVMs
+                # kept running in profiles that looked free.
+                self.stop.set()
+                self._join_workers()
         finally:
             forge_batch.release_profile_pool(locks)
+
+    def _join_workers(self) -> None:
+        """Wait until every worker thread has ended. Each worker ends its
+        batch after the game in flight (``should_stop``) and writes its
+        row first, so this returns within about one game's time limit."""
+        while True:
+            with self.lock:
+                threads = [info["thread"] for info in self.workers.values()]
+            threads = [t for t in threads
+                       if t.is_alive() and t is not threading.current_thread()]
+            if not threads:
+                return
+            for t in threads:
+                t.join(timeout=1.0)
 
     def _run_locked(self):
         # Deferred so importing this module (e.g. the test suite exercising
@@ -739,8 +832,11 @@ class Soak:
             time.sleep(max(0, self.args.control_interval - 2.0))
 
         self.stop.set()
-        # Let in-flight sims finish; they exit at the deadline check.
-        time.sleep(2)
+        # In-flight batches end after their current game and write their
+        # row; wait for them so the final summary includes them.
+        print("[soak] deadline reached: waiting for the games in flight",
+              flush=True)
+        self._join_workers()
         self.write_summary(final=True)
         el = time.time() - self.start_t
         print(f"[soak] DONE: {self.sims_done} sims / {self.games_done} games in "
@@ -776,10 +872,11 @@ def main(argv=None) -> int:
     p.add_argument("--cpu-low", type=float, default=78.0, help="Add a runner below this CPU%%.")
     p.add_argument("--cpu-high", type=float, default=92.0, help="Retire a runner above this CPU%%.")
     p.add_argument("--control-interval", type=float, default=45.0)
-    p.add_argument("--timeout", type=int, default=360,
-                   help="Per-game Forge timeout in seconds (default 360). "
-                        "Generous so the occasional long Commander game "
-                        "isn't killed under lane contention.")
+    p.add_argument("--timeout", type=int, default=None,
+                   help="Per-game Forge timeout in seconds. Default: 360, or "
+                        "the Forge game clock (COMMANDER_BUILDER_FORGE_CLOCK) "
+                        "plus 60 when that is higher, so a game Forge would "
+                        "have finished is never killed first.")
     p.add_argument("--append", action="store_true",
                    help="Append to the output JSONL instead of truncating on "
                         "start - preserves prior rows across a restart (e.g. "

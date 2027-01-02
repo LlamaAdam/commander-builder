@@ -63,7 +63,9 @@ from .forge_runner import (
     FORGE_JAR_ENV,
     ForgeRunner,
     VENDOR_FORGE,
+    deck_dir_kwargs,
     flow_logging_enabled,
+    no_game_error,
     # Per-worker Forge-profile provisioning (recommendation #3). These are the
     # SAME helpers run_ab_parallel / run_ab_batch use to discover the host's
     # cwd-isolated profiles (vendor/forge, forge2..N) and bind a ForgeRunner to
@@ -93,7 +95,13 @@ from .forge_batch import (
 from .dck_meta import check_compare_name_alignment
 from .filler_policy import describe_exclusions, partition_filler_candidates
 from .game_analyzer import analyze
-from .log_parser import _normalize, _parse_match_payload, parse
+from .log_parser import (
+    FORCED_END_MIN_WINNERS,
+    _OUTCOME_WON,
+    _normalize,
+    _parse_match_payload,
+    parse,
+)
 from .run_match import (
     _fallback_opponents,
     _load_pool,
@@ -230,6 +238,16 @@ class ComparisonReport:
     # when one of the two compared decks lists it}. A result with a
     # compared entry is suspect.
     unsupported_cards: list[dict] = field(default_factory=list)
+    # 2026-12-30, ADDITIVE. Games with no result that are inside ``draws``:
+    # ``crashed_games`` were ended by Forge after an exception inside the
+    # game (the winner Forge named is not counted; ``crash_named_wins`` is
+    # how many such wins were taken out of the old / new count) and
+    # ``true_draws`` are Forge's own "ended in a Draw!" games.
+    crashed_games: int = 0
+    crash_named_wins: dict[str, int] = field(
+        default_factory=lambda: {"old": 0, "new": 0}
+    )
+    true_draws: int = 0
     # Pre-run name check: {"filler_dropped": {file: [names]},
     # "unresolved": {file: [names]}}. A compared deck with a name Forge
     # would drop never gets this far (compare() raises ForgeNameError).
@@ -466,35 +484,46 @@ def _aggregate_pod(
     missing from ``parsed.deck_results``. It still played every finished
     game: with ``pod`` given, a seated compared deck that the match line
     does not name gets the pod's game count (and no win). Without ``pod``
-    only the decks the match line names are counted, as before."""
+    only the decks the match line names are counted, as before.
+
+    2026-12-30: with ``pod`` the two versions are found by SEAT (Forge
+    seats decks in command-line order, so seat N is ``pod[N-1]``), never
+    by the name Forge prints. Forge names a player after the deck's
+    ``Name=`` line, which need not match the file name, and a filler
+    whose ``Name=`` equals a compared deck's used to have its wins added
+    to that version."""
+    old_seat, new_seat = _h2h_seats(pod, old_norm, new_norm)
+
+    def _side(seat: int, name: str) -> Optional[str]:
+        if pod:
+            return ("old" if seat == old_seat
+                    else "new" if seat == new_seat else None)
+        norm = _normalize(name)
+        return "old" if norm == old_norm else "new" if norm == new_norm else None
+
     # Wins come from log_parser (the authoritative match line).
     named: set[str] = set()
     for d in parsed.deck_results:
-        if d.normalized_name == old_norm:
-            stats_old.wins += d.wins
-            stats_old.games += parsed.games_completed
-            named.add(old_norm)
-        elif d.normalized_name == new_norm:
-            stats_new.wins += d.wins
-            stats_new.games += parsed.games_completed
-            named.add(new_norm)
-    seated = {_normalize(deck) for deck in pod or []}
-    for norm, stats in ((old_norm, stats_old), (new_norm, stats_new)):
-        if norm in seated and norm not in named:
+        side = _side(d.seat, d.name)
+        if side is None or side in named:
+            continue
+        stats = stats_old if side == "old" else stats_new
+        stats.wins += d.wins
+        stats.games += parsed.games_completed
+        named.add(side)
+    for side, seat, stats in (("old", old_seat, stats_old),
+                              ("new", new_seat, stats_new)):
+        if seat is not None and side not in named:
             stats.games += parsed.games_completed
 
     # Per-game telemetry from game_analyzer.
     for game in ma.games:
         for d in game.deck_stats:
-            norm = _normalize(d.name)
-            if norm == old_norm:
-                target = "old"
-                stats = stats_old
-            elif norm == new_norm:
-                target = "new"
-                stats = stats_new
-            else:
+            target = _side(d.seat, d.name)
+            if target is None:
                 continue
+            stats = stats_old if target == "old" else stats_new
+            norm = d.seat
             if d.ending_life is not None:
                 ending_lives[target].append(d.ending_life)
             damages[target].append(d.damage_taken)
@@ -506,14 +535,30 @@ def _aggregate_pod(
                         d.eliminated_turn if cur is None
                         else min(cur, d.eliminated_turn)
                     )
-            if game.winner_normalized == norm and game.end_turn is not None:
+            if game.winner_seat == norm and game.end_turn is not None:
                 won_turns[target].append(game.end_turn)
             elif (
-                game.winner_normalized is not None
-                and game.winner_normalized != norm
+                game.winner_seat is not None
+                and game.winner_seat != norm
                 and game.end_turn is not None
             ):
                 lost_turns[target].append(game.end_turn)
+
+
+def _h2h_seats(pod: Optional[list[str]], old_norm: str,
+               new_norm: str) -> "tuple[Optional[int], Optional[int]]":
+    """1-based seats of the old and the new deck in ``pod`` (None when a
+    deck is not seated). ``pod`` holds file names; the first seat whose
+    normalised FILE name equals the deck's is taken, so a filler can never
+    stand in for a compared deck that is seated."""
+    old_seat = new_seat = None
+    for seat, deck in enumerate(pod or [], start=1):
+        norm = _normalize(deck)
+        if old_seat is None and norm == old_norm:
+            old_seat = seat
+        elif new_seat is None and norm == new_norm:
+            new_seat = seat
+    return old_seat, new_seat
 
 
 def _is_decisive(
@@ -556,8 +601,10 @@ _PER_GAME_WIN_RE = re.compile(
 
 # Any game-end line, with or without a named winner (a clock-stopped game
 # may print none).
+# Forge's true-draw form ("ended in a Draw! Took N ms.") counts as well.
 _PER_GAME_END_RE = re.compile(
-    r"^Game Result:\s*Game\s+\d+\s+ended in\s+\d+\s*ms\b", re.IGNORECASE,
+    r"^Game Result:\s*Game\s+\d+\s+ended in\s+(?:a Draw!\s+Took\s+)?\d+\s*ms\b",
+    re.IGNORECASE,
 )
 # Forge prints this when its own game clock fires, BEFORE that game's
 # Game Result line. log_parser scores such a game as a draw.
@@ -642,7 +689,16 @@ def _make_pod_abort_check(
     """
     old_norm = _normalize(old_deck)
     new_norm = _normalize(new_deck)
+    # By seat when both decks sit in this pod (2026-12-30): Forge prints
+    # the deck's Name= line, which need not match the file name.
+    old_seat, new_seat = _h2h_seats(pod, old_norm, new_norm)
+    by_seat = old_seat is not None and new_seat is not None
     state = {
+        # "has won" outcome lines since the last Game Result line: two or
+        # more without a clock stop is a game that crashed inside Forge,
+        # which the parser scores as a draw too (log_parser).
+        "outcome_winners": 0,
+        "crashed_games": 0,
         "old_wins": 0,
         "new_wins": 0,
         # Wins by normalized deck name → seat number map (for synthesizing
@@ -663,13 +719,21 @@ def _make_pod_abort_check(
         if _CLOCK_STOP_RE.match(line):
             state["clock_stop_pending"] = True
             return False
+        if _OUTCOME_WON.match(line):
+            state["outcome_winners"] += 1
+            return False
         if not _PER_GAME_END_RE.match(line):
             return False
         state["games_seen"] += 1
         clock_stopped = state["clock_stop_pending"]
         state["clock_stop_pending"] = False
+        crashed = (not clock_stopped
+                   and state["outcome_winners"] >= FORCED_END_MIN_WINNERS)
+        state["outcome_winners"] = 0
         if clock_stopped:
             state["clock_draws"] += 1
+        elif crashed:
+            state["crashed_games"] += 1
         m = _PER_GAME_WIN_RE.match(line)
         if m:
             seat = int(m.group(2))
@@ -678,11 +742,13 @@ def _make_pod_abort_check(
             key = (seat, name)
             state["wins_by_seat_name"][key] = (
                 state["wins_by_seat_name"].get(key, 0) + 1)
-            if clock_stopped:
+            is_old = seat == old_seat if by_seat else norm == old_norm
+            is_new = seat == new_seat if by_seat else norm == new_norm
+            if clock_stopped or crashed:
                 pass    # a draw: the parser discards this named winner
-            elif norm == old_norm:
+            elif is_old:
                 state["old_wins"] += 1
-            elif norm == new_norm:
+            elif is_new:
                 state["new_wins"] += 1
             # Otherwise: a filler deck won this game; doesn't affect the
             # old-vs-new margin but it is one game further along.
@@ -795,7 +861,13 @@ def _merge_pod_segments(segments: list):
         if seg.timed_out:
             last_end = max((i for i, line in enumerate(seg_lines)
                             if _PER_GAME_END_RE.match(line.strip())), default=-1)
-            seg_lines = seg_lines[:last_end + 1]
+            if last_end < 0:
+                # Nothing finished: only the deck-load lines that say a
+                # card was refused are kept (they hold no game text).
+                seg_lines = [line for line in seg_lines
+                             if "An unsupported card was requested" in line]
+            else:
+                seg_lines = seg_lines[:last_end + 1]
         for line in seg_lines:
             m = _MATCH_RESULT_LINE_RE.match(line.strip())
             if m:
@@ -897,6 +969,7 @@ def _run_one_pod(
     *,
     intra_pod_abort: bool = True,
     pod_lead: "Optional[_CrossPodLead]" = None,
+    deck_dir: Optional[Path] = None,
 ) -> dict:
     """Worker: run one Forge sim, parse, return a structured pod result.
 
@@ -936,6 +1009,14 @@ def _run_one_pod(
     run_kwargs: dict = {"abort_check": abort_check}
     if mode == "1v1":
         run_kwargs["game_format"] = "constructed"
+    # Point Forge at the folder the decks are in when that is not the
+    # profile's own (empty for the default layout and for test doubles).
+    # The compared pair is in ``deck_dir``; the fillers come from the pool
+    # under DECK_DIR, which is another folder when the caller staged the
+    # pair elsewhere (the web app's deck folder). Forge gets both.
+    run_kwargs.update(deck_dir_kwargs(
+        runner, [deck_dir, DECK_DIR] if deck_dir is not None else None,
+        run_kwargs.get("game_format", "commander")))
     # One Forge call unless a game times out (see _run_pod_games).
     result, run_info = _run_pod_games(
         runner, pod, games_per_pod, run_kwargs, abort_state,
@@ -987,6 +1068,12 @@ def _run_one_pod(
     elif result.timed_out and not parsed.deck_results:
         pod_failed = True
         failure_reason = result.error or "timed out with no attributable game results"
+    elif not parsed.games_completed and not pod_aborted:
+        # Forge ended by itself without playing (a deck it could not
+        # load, exit code 0): a failed pod, not "0 games, no error".
+        pod_failed = True
+        failure_reason = (no_game_error(result.stdout or "", result.stderr or "")
+                          or "Forge played no game")
 
     print(
         f"--- Pod {pod_index + 1}/{total_pods} done in "
@@ -1203,8 +1290,20 @@ def compare(
     # one Name=, and this used to spend the whole run printing
     # "OLD 0 - 0 NEW (TIE)" with nothing said. Raises with the remedy;
     # a deck with no Name= at all only warns (it cannot be verified).
-    for note in check_compare_name_alignment(old_path, new_path):
-        print(f"WARNING: {note}", flush=True)
+    # 2026-12-30: wins are now attributed by SEAT (see _aggregate_pod), so
+    # a Name= that differs from the file name, or one shared by both
+    # files, no longer loses or mixes up a win and is no reason to refuse
+    # the run (128 of the owner's 506 decks have such a Name=). Said, not
+    # raised; the check itself is unchanged for other callers.
+    try:
+        for note in check_compare_name_alignment(old_path, new_path):
+            print(f"NOTE: {note.split(';')[0]}; wins are attributed by seat, "
+                  f"so the result is not affected.", flush=True)
+    except ValueError as exc:
+        print(f"NOTE: {str(exc).split(' - ')[0]}. Wins are attributed by "
+              f"seat, so the result is not affected; the per-deck flow "
+              f"report follows the printed name and may be incomplete.",
+              flush=True)
     # Fail before any game when a compared deck holds a card line Forge
     # would drop (a double-faced card written "Front // Back"): the run
     # would compare lists that are not the ones on disk (2026-12-28).
@@ -1240,13 +1339,19 @@ def compare(
         pairs = _pick_filler_pairs(bracket, exclude=[old_deck, new_deck], num_pairs=filler_pairs)
         report.filler_pairs_used = pairs
         pods = [[old_deck, new_deck, *pair] for pair in pairs]
-    # Fail loudly rather than score a pod whose filler would be counted
-    # as one of the compared decks (see run_match.drop_name_collisions).
+    # Fail loudly rather than seat a filler whose FILE name equals a
+    # compared deck's once prefix and bracket tag are stripped (see
+    # run_match.drop_name_collisions): reports and records key on it.
     for pod in pods:
         assert_no_name_collision(pod, [old_deck, new_deck])
     # Filler seats get the same name check, as a warning: the run goes on.
-    filler_paths = [resolved_deck_dir / name for pod in pods for name in pod
-                    if name not in (old_deck, new_deck)]
+    # A filler is read from the compared pair's folder when it is there,
+    # else from the pool's folder (DECK_DIR), the same order Forge is given.
+    filler_paths = [
+        (resolved_deck_dir / name if (resolved_deck_dir / name).is_file()
+         or not (DECK_DIR / name).is_file() else DECK_DIR / name)
+        for pod in pods for name in pod
+        if name not in (old_deck, new_deck)]
     report.forge_name_check = forge_names.check_sim_decks([], filler_paths)
     report.forge_name_check["unresolved"] = {
         **compared_name_check["unresolved"],
@@ -1389,18 +1494,46 @@ def compare(
         report.total_games += parsed.games_completed
         report.draws += parsed.draws
         report.clock_draws += parsed.clock_draws
+        report.crashed_games += getattr(parsed, "crashed_games", 0)
+        report.true_draws += getattr(parsed, "true_draws", 0)
+        if getattr(parsed, "crashed_games", 0):
+            print(
+                f"WARNING: pod {pr['pod_index']}/{len(pods)}: "
+                f"{parsed.crashed_games} game(s) crashed inside Forge (ended "
+                f"with every remaining player marked as the winner). They "
+                f"are counted as draws; the winner Forge named gets no win.",
+                flush=True,
+            )
         if new_deck in pr["pod"]:
             # Seat of the NEW list in this pod (pods alternate the pair).
             new_use[0] = _merge_card_use(
                 new_use[0], card_use.get(pr["pod"].index(new_deck) + 1))
+        old_seat, new_seat = _h2h_seats(pr["pod"], old_norm, new_norm)
         for d in parsed.deck_results:
-            taken = parsed.clock_draw_named_wins.get(d.seat, 0)
-            if not taken:
+            side = ("old" if d.seat == old_seat
+                    else "new" if d.seat == new_seat else None)
+            if side is None:
                 continue
-            if d.normalized_name == old_norm:
-                report.clock_named_wins["old"] += taken
-            elif d.normalized_name == new_norm:
-                report.clock_named_wins["new"] += taken
+            report.clock_named_wins[side] += parsed.clock_draw_named_wins.get(d.seat, 0)
+            report.crash_named_wins[side] += getattr(
+                parsed, "crash_named_wins", {}).get(d.seat, 0)
+        # Forge refused a card of a compared deck (seen only once it has
+        # loaded the decks): the pod played another list than the one on
+        # disk, so nothing is comparable. Same refusal as the pre-run
+        # name check, which raises before any game.
+        pod_unsupported = forge_names.unsupported_report(
+            parsed.unsupported_cards, [old_path, new_path],
+            compared=[old_deck, new_deck])
+        if any(row.get("compared") for row in pod_unsupported):
+            for line in forge_names.unsupported_lines(pod_unsupported):
+                print(line, flush=True)
+            raise forge_names.ForgeNameError(
+                "not comparable: Forge refused "
+                + "; ".join(f"{r['card']} ({', '.join(r['decks'])})"
+                            for r in pod_unsupported if r.get("compared"))
+                + " and played the deck without it. No verdict is written. "
+                "Remove or fix the card(s) (a 'Front // Back' name: "
+                f"{forge_names.REPAIR_COMMAND} --apply) and run again.")
         _aggregate_pod(
             report.old_stats, report.new_stats,
             parsed, ma, old_norm, new_norm,
@@ -1441,7 +1574,7 @@ def compare(
         for i, pod in enumerate(pods):
             _absorb(
                 _run_one_pod(seq_runner, pod, mode, games_per_pod, i, len(pods),
-                             pod_lead=pod_lead),
+                             pod_lead=pod_lead, deck_dir=resolved_deck_dir),
             )
             _fire_progress()
             remaining = len(pods) - len(completed_pods)
@@ -1624,7 +1757,7 @@ def compare(
             try:
                 return _run_one_pod(
                     pooled, pod, mode, games_per_pod, i, len(pods),
-                    pod_lead=pod_lead,
+                    pod_lead=pod_lead, deck_dir=resolved_deck_dir,
                 )
             finally:
                 free_runners.put(pooled)

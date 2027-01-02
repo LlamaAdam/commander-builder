@@ -20,11 +20,17 @@ a change of measurement METHOD):
     default jar), ``patched`` (``COMMANDER_BUILDER_FORGE_JAR`` set) or
     ``patched+ai`` (``COMMANDER_BUILDER_FORGE_AI=1`` as well; a list of fix
     names or ``COMMANDER_BUILDER_FORGE_AI_ONLY`` is spelled out in
-    brackets, e.g. ``patched+ai(engines,commander; only=[USER])``). The
-    AI variable alone is enough for ``patched+ai`` (the launcher passes
-    ``-Dcb.ai`` whenever it is set); with neither variable a patched
-    build laid out as ``vendor/forge`` is stamped ``stock``, so keep the
-    jar variable set. The owner
+    brackets, e.g. ``patched+ai(commander,engines; only=[USER])``).
+    Since 2026-12-30 the stamp says what RAN, not what the environment
+    asked for: "patched" means the jar the launcher uses holds the patch
+    classes (``jar_is_patched``), so the AI variable with a stock jar is
+    ``stock`` (Java ignores ``-Dcb.ai`` there) and a patched build laid
+    out as ``vendor/forge`` is ``patched`` without the jar variable; the
+    fix names are written in sorted order; and ``only=`` is dropped when
+    the launches of this process seated no deck the text matches (the
+    fixes then applied to nobody: ``patched``). Stamps written before
+    that date are read unchanged; ``canonical_sim_pilot`` gives the
+    sorted spelling so old and new rows of one pilot pool. The owner
     asked whether sims run before the AI fixes are still useful; they
     are, as long as they stay distinguishable from sims run on the
     improved AI. NULL = the row predates the stamp, i.e. stock.
@@ -37,13 +43,16 @@ pooling. Nothing here changes an existing number.
 The environment variables are read directly, not through
 ``forge_runner``: the stamp must not depend on a sim module importing
 cleanly, and the names are the launch contract, not an implementation
-detail.
+detail. (Locating the jar does go through ``forge_runner``, inside a
+try: when that fails the environment alone decides, as before.)
 
 Core-layer module: no web imports, no network.
 """
 from __future__ import annotations
 
 import os
+import threading
+import zipfile
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -78,32 +87,148 @@ REDEFINED_BRACKETS = (3, 4, 5)
 STAMP_COLUMNS = ("bracket_rules_as_of", "sim_pilot")
 
 
-def current_sim_pilot(env: Optional[Mapping[str, str]] = None) -> str:
-    """The pilot this process's Forge launches use, from the environment.
+#: Class the patch series adds (forge-patches/0003); a jar without it is
+#: stock Forge and ignores ``-Dcb.ai`` / ``-Dcb.flow``.
+PATCH_MARKER_CLASS = "forge/ai/CbAi.class"
+_JAR_PATCHED_CACHE: dict = {}
 
-    The AI variable decides on its own: ``forge_runner`` passes
-    ``-Dcb.ai`` whenever it is set, with or without the jar variable (a
-    patched build laid out as ``vendor/forge`` needs no jar override), so
-    games launched with the switch are never stamped ``stock``.
+
+def jar_is_patched(jar) -> Optional[bool]:
+    """True when the Forge jar at ``jar`` holds the patch classes, False
+    when it does not, None when the file cannot be read as a jar."""
+    try:
+        path = Path(jar)
+        stat = path.stat()
+    except (OSError, TypeError, ValueError):
+        return None
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    if key not in _JAR_PATCHED_CACHE:
+        try:
+            with zipfile.ZipFile(path) as zf:
+                try:
+                    zf.getinfo(PATCH_MARKER_CLASS)
+                    found: Optional[bool] = True
+                except KeyError:
+                    found = False
+        except (OSError, zipfile.BadZipFile):
+            found = None
+        _JAR_PATCHED_CACHE[key] = found
+    return _JAR_PATCHED_CACHE[key]
+
+
+# What the Forge launches of THIS process looked like, noted by
+# ``forge_runner.ForgeRunner.run`` (2026-12-30). The stamp of a row written
+# by a process that ran the games is taken from here, not from what the
+# environment asked for.
+_LAUNCH_MU = threading.Lock()
+_LAUNCHES = {"count": 0, "known": 0, "patched": 0, "only_matched": 0}
+
+
+def note_forge_launch(*, jar_patched: Optional[bool], only_matched: bool) -> None:
+    """Record one Forge launch: was the jar a patched one, and (with
+    ``COMMANDER_BUILDER_FORGE_AI_ONLY`` set) did its text match the name
+    of any seated player. Never raises."""
+    with _LAUNCH_MU:
+        _LAUNCHES["count"] += 1
+        # An unreadable jar (None) says nothing about the build.
+        _LAUNCHES["known"] += 0 if jar_patched is None else 1
+        _LAUNCHES["patched"] += 1 if jar_patched else 0
+        _LAUNCHES["only_matched"] += 1 if only_matched else 0
+
+
+def reset_forge_launches() -> None:
+    """Forget the noted launches (tests)."""
+    with _LAUNCH_MU:
+        for key in _LAUNCHES:
+            _LAUNCHES[key] = 0
+
+
+def _located_jar_patched() -> Optional[bool]:
+    """Is the jar the launcher would use a patched one? None = unknown
+    (Forge not installed here, or the sim modules cannot be imported)."""
+    try:
+        from .forge_runner import ForgeRunner
+
+        return jar_is_patched(ForgeRunner.locate().forge_jar)
+    except Exception:  # noqa: BLE001 - a stamp must never sink a write
+        return None
+
+
+def ai_fix_detail(raw: str) -> str:
+    """The fix-name list of an AI switch value in its stored spelling:
+    names lower-cased, each once, sorted ("engines,commander" and
+    "commander,engines" are the same pilot)."""
+    names = {n for n in str(raw or "").lower().replace(" ", "").split(",") if n}
+    return ",".join(sorted(names))
+
+
+def current_sim_pilot(env: Optional[Mapping[str, str]] = None, *,
+                      jar_patched: Optional[bool] = None,
+                      only_matched: Optional[bool] = None) -> str:
+    """The pilot behind this process's Forge games.
+
+    With no arguments (a live writer) the answer comes from what ran:
+    the launches noted by ``forge_runner`` in this process, else the jar
+    the launcher would use. ``jar_patched`` / ``only_matched`` state those
+    facts directly. With only an ``env`` mapping given (no launch facts)
+    the jar variable stands for "patched", as it did before 2026-12-30.
+
+    * a jar without the patch is ``stock`` whatever the AI variable says
+      (Java ignores ``-Dcb.ai`` there);
+    * fix names are stored sorted;
+    * ``only=`` is claimed only when the text matched a seated player
+      (``only_matched`` False: the fixes applied to nobody -> ``patched``).
     """
+    live = env is None
     env = os.environ if env is None else env
-    has_jar = bool(str(env.get(FORGE_JAR_ENV) or "").strip())
     raw = str(env.get(FORGE_AI_ENV) or "").strip().lower().replace(" ", "")
+    only = str(env.get(FORGE_AI_ONLY_ENV) or "").strip()
+    if live:
+        with _LAUNCH_MU:
+            noted = dict(_LAUNCHES)
+        if jar_patched is None:
+            jar_patched = (noted["patched"] > 0 if noted["known"]
+                           else _located_jar_patched())
+        if only_matched is None and only and noted["count"]:
+            only_matched = noted["only_matched"] > 0
+    if jar_patched is None:
+        # Unknown jar: the jar variable, or the AI switch (which the
+        # launcher passes on its own), stands for a patched build.
+        jar_patched = (bool(str(env.get(FORGE_JAR_ENV) or "").strip())
+                       or raw not in _FALSY)
+    if not jar_patched:
+        return SIM_PILOT_STOCK
     if raw in _FALSY:
-        return SIM_PILOT_PATCHED if has_jar else SIM_PILOT_STOCK
+        return SIM_PILOT_PATCHED
+    if only and only_matched is False:
+        return SIM_PILOT_PATCHED
     # A subset of the fixes, or fixes limited to some seats, is a different
     # pilot from "every fix, every seat": say which, so the rows never pool
     # silently. (A malformed value never gets here on a real run:
     # forge_runner.ai_fixes_flag raises before a game is played.)
     detail = []
     if raw not in _TRUTHY:
-        detail.append(raw)
-    only = str(env.get(FORGE_AI_ONLY_ENV) or "").strip()
+        detail.append(ai_fix_detail(raw))
     if only:
         detail.append(f"only={only}")
     if detail:
         return f"{SIM_PILOT_PATCHED_AI}({'; '.join(detail)})"
     return SIM_PILOT_PATCHED_AI
+
+
+def canonical_sim_pilot(stamp):
+    """A stored ``sim_pilot`` value with its fix names sorted, so a row
+    stamped ``patched+ai(engines,commander)`` before 2026-12-30 reads as
+    the same pilot as ``patched+ai(commander,engines)``. Anything else
+    (None, ``stock``, an unknown spelling) is returned unchanged."""
+    text = str(stamp or "")
+    prefix = SIM_PILOT_PATCHED_AI + "("
+    if not (text.startswith(prefix) and text.endswith(")")):
+        return stamp
+    parts = [part.strip() for part in text[len(prefix):-1].split(";")]
+    if parts and parts[0] and not parts[0].startswith("only="):
+        parts[0] = ai_fix_detail(parts[0])
+    return f"{prefix}{'; '.join(parts)})"
 
 
 def bracket_rules_stamp_for(created_at: Optional[str]) -> Optional[str]:
@@ -195,7 +320,7 @@ def summarize(rows: Iterable[Mapping]) -> dict:
     pilots: set[str] = set()
     for row in rows:
         rules = _label(row.get("bracket_rules_as_of"))
-        pilot = _label(row.get("sim_pilot"))
+        pilot = _label(canonical_sim_pilot(row.get("sim_pilot")))
         by_rules[rules] += 1
         by_pilot[pilot] += 1
         pilots.add(SIM_PILOT_STOCK if pilot == UNSTAMPED_LABEL else pilot)
@@ -288,5 +413,8 @@ def split_by(rows: Iterable[Mapping], column: str) -> dict[str, list]:
     """Group ``rows`` by one stamp column (NULL under ``unstamped``)."""
     out: dict[str, list] = {}
     for row in rows:
-        out.setdefault(_label(row.get(column)), []).append(row)
+        value = row.get(column)
+        if column == "sim_pilot":
+            value = canonical_sim_pilot(value)
+        out.setdefault(_label(value), []).append(row)
     return out

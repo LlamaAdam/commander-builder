@@ -392,11 +392,16 @@ def test_run_matchup_salvaged_pod_counts_winless_opponents(tmp_path, monkeypatch
               / "multi_game.log").read_text(encoding="utf-8")
     assert "Match Result:" not in killed
 
+    from tests._forge_seats import seat_like_forge
+
     class FakeRunner:
-        def run(self, *args, **kwargs):
+        def run(self, pod, *args, **kwargs):
+            # Forge seats decks in command-line order and results are read
+            # by seat: renumber the capture (Alpha Ramp was Ai(1) there)
+            # to the order of this pod.
             return SimResult(cmd=["x"], returncode=None, duration_sec=600.0,
-                             stdout=killed, stderr="", timed_out=True,
-                             error="Timed out after 600s")
+                             stdout=seat_like_forge(killed, pod), stderr="",
+                             timed_out=True, error="Timed out after 600s")
 
     report = rm.run_matchup(user_deck=decks[0], bracket=3, games_per_pod=3,
                             num_pods=1, runner=FakeRunner(),
@@ -475,7 +480,10 @@ def test_run_matchup_without_a_runner_uses_the_free_profiles(tmp_path, monkeypat
     assert seen["profiles"] == {str(p) for p in profiles}
     assert not seen["shared"] and not seen["unlocked"]
     assert not any((p / _PROFILE_LOCK_NAME).exists() for p in profiles)
-    assert all(kw == {"keep_partial_output": True} for kw in seen["kwargs"])
+    # The decks are not in the profiles' own Forge folders, so every call
+    # also names the deck folder (passed to Forge as -D).
+    assert all(kw == {"keep_partial_output": True, "deck_dir": rm.DECK_DIR}
+               for kw in seen["kwargs"])
     assert (pooled["games_played"], pooled["user_wins"]) == (4, 4)
     assert [pod["pod_index"] for pod in pooled["pods"]] == [1, 2, 3, 4]
     assert pooled == play(runner=ProfileRunner())

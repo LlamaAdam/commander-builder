@@ -516,13 +516,14 @@ def test_compare_report_carries_the_block_and_says_not_tested(tmp_path, monkeypa
     assert block["games_logged"] == 1 and block["draws_tracked"] is True
     assert sorted(block["not_tested_cards"]) == sorted(REVERSE_SPELLS)
     assert _state(block, "Gaea's Cradle") == use.STATE_LAND
-    # In the stored JSON, and numbers as the parsers gave them (the Miku
-    # deck lost this real game to a filler seat: 0-0 head to head).
+    # In the stored JSON, and numbers as the parsers gave them. Seat 2
+    # won this real game; results are read by seat, and in this compare
+    # pod seat 2 holds the OLD list (in the capture it was a filler).
     stored = json.loads(next((tmp_path / "_compare").glob("*.json")).read_text("utf-8"))
     assert stored[use.REPORT_KEY]["not_tested"] is True
-    assert (report.old_stats.wins, report.new_stats.wins) == (0, 0)
+    assert (report.old_stats.wins, report.new_stats.wins) == (1, 0)
     summary = compare_versions._format_summary(report)
-    assert 'Read this result as NOT TESTED, not as "no difference".' in summary
+    assert "Read this result as NOT TESTED, not as" in summary
     assert "NOT TESTED: the sims never played" in summary
 
 

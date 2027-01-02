@@ -290,10 +290,26 @@ def preflight_candidate(
     "An unsupported card was requested" line names only the card (never the
     deck), and a crash takes down all 4 decks — so the caller must not blame
     the candidate for a single failed pod; see _preflight_pool for the
-    blame-isolation protocol."""
+    blame-isolation protocol.
+
+    2026-12-30: the unsupported-card lines are on Forge's stderr and were
+    never seen, so ``unsupported`` was always 0. They are read now
+    (forge_runner copies them into stdout), and a refused card is charged
+    to the candidate only when the candidate's own list holds it; a card
+    no deck of the pod lists under that name still counts for the pod, as
+    before. Each card counts once (Forge prints it twice)."""
+    from . import forge_names
+    from .forge_runner import deck_dir_kwargs
+
     decks = [filename, *fillers]
-    result = runner.run(decks, num_games=1)
+    result = runner.run(decks, num_games=1,
+                        **deck_dir_kwargs(runner, DECK_DIR))
     parsed = parse(result.stdout)
+    refused = forge_names.unsupported_report(
+        parsed.unsupported_cards, [DECK_DIR / name for name in decks],
+        compared=[filename])
+    unsupported = sum(1 for row in refused
+                      if row.get("compared") or not row.get("decks"))
     crashed = False
     crash_reason: Optional[str] = None
     if result.timed_out:
@@ -309,7 +325,7 @@ def preflight_candidate(
         crash_reason = "no_games_completed"
     return PreflightResult(
         parsed=parsed,
-        unsupported=len(parsed.unsupported_cards),
+        unsupported=unsupported,
         crashed=crashed,
         crash_reason=crash_reason,
     )
@@ -485,6 +501,30 @@ def _preflight_pool(
     return games
 
 
+def _reject_dropped_names(candidates: list[str],
+                          scores: "dict[str, CandidateScore]") -> None:
+    """Set ``rejected_reason`` on every candidate holding a card line
+    Forge would drop for its 'Front // Back' name. Never raises; an
+    unreadable file is left to the smoke game."""
+    from . import forge_names
+    from .dck_utils import read_deck_text
+
+    for f in candidates:
+        try:
+            text = read_deck_text(DECK_DIR / f, warn=False)
+            check = forge_names.check_deck_text(text)
+        except Exception:  # noqa: BLE001 - the smoke game reports it
+            continue
+        if check.dropped:
+            scores[f].rejected_reason = (
+                f"forge_drops_names: {'; '.join(check.dropped)} "
+                f"(fix with {forge_names.REPAIR_COMMAND} --apply)")
+            print(f"  REJECTED before any game: {f}: Forge would drop "
+                  f"{len(check.dropped)} card(s) written 'Front // Back' "
+                  f"({'; '.join(check.dropped)}). Fix with "
+                  f"{forge_names.REPAIR_COMMAND} --apply.", flush=True)
+
+
 def _qualifier_stdout(result) -> "tuple[str, bool]":
     """A qualifier pod's stdout, ready to parse: ``(stdout, salvaged)``.
 
@@ -525,12 +565,17 @@ def _timed_out_pod_warning(pod_number: int, total_pods: int, parsed: ParsedSim,
 def _score_qualifier_pod(parsed: ParsedSim, pod: list[str], survivors: list[str],
                          scores: "dict[str, CandidateScore]", *,
                          salvaged: bool = False) -> None:
-    """Fold one qualifier pod's parsed result into the candidates' scores."""
+    """Fold one qualifier pod's parsed result into the candidates' scores.
+
+    Seats are mapped to files by POSITION (2026-12-30): Forge seats the
+    decks in command-line order, so seat N is ``pod[N-1]``. The name Forge
+    prints is the deck's ``Name=`` line, which need not match the file
+    name (a ":" or "/" the importer replaced in the file name, a renamed
+    file); matching on it dropped such a candidate's games and wins."""
     credited: set[str] = set()
     for d in parsed.deck_results:
-        # Match Match-Result names back to filenames via _normalize.
-        fname = _filename_for_match(d.normalized_name, survivors)
-        if not fname:
+        fname = pod[d.seat - 1] if 1 <= d.seat <= len(pod) else None
+        if not fname or fname not in scores:
             continue
         credited.add(fname)
         scores[fname].games_played += parsed.games_completed
@@ -710,7 +755,18 @@ def _curate_with_runners(
 
     # 1. Pre-flight smoke — blame-isolated (rotated fillers + one retry per
     #    failed pod; see _preflight_pool for the full protocol and cost bound).
-    _preflight_pool(runners, candidate_filenames, scores)
+    from .compare_versions import _pod_crash_reason
+    from .forge_runner import deck_dir_kwargs, no_game_error
+
+    # 0. Names Forge drops (2026-12-30). A double-faced card written
+    #    "Front // Back" is not loaded, so the deck would be smoked, ranked
+    #    and seated without it. Every other sim entry point refuses such a
+    #    deck; here it is rejected before any game is spent on it and kept
+    #    out of the other candidates' smoke pods.
+    _reject_dropped_names(candidate_filenames, scores)
+    smoke_candidates = [f for f in candidate_filenames
+                        if scores[f].rejected_reason is None]
+    _preflight_pool(runners, smoke_candidates, scores)
 
     survivors = [f for f, s in scores.items() if s.rejected_reason is None]
 
@@ -772,7 +828,8 @@ def _curate_with_runners(
         # on every platform, and a silent multi-game run is cut short
         # (forge_runner's stall watchdog).
         return pod_runner.run(pod, num_games=games_per_pod,
-                              keep_partial_output=True)
+                              keep_partial_output=True,
+                              **deck_dir_kwargs(pod_runner, DECK_DIR))
 
     qualifier_results = _run_pods(runners, list(enumerate(pods)), _play_qualifier)
     for pod_idx, pod in enumerate(pods):
@@ -780,6 +837,16 @@ def _curate_with_runners(
         stdout, salvaged = _qualifier_stdout(result)
         parsed = parse(stdout)
         ma = analyze(stdout)
+        # A crashed pod is never salvaged (same policy as compare and
+        # run_match): Forge prints a cumulative Match Result after every
+        # game, so a pod that crashed after k games would otherwise add
+        # those games and wins. A pod that played nothing is a failure too.
+        failure_reason = _pod_crash_reason(result, False)
+        if (failure_reason is None and not result.timed_out
+                and not parsed.games_completed):
+            failure_reason = (no_game_error(result.stdout or "",
+                                            getattr(result, "stderr", "") or "")
+                              or "Forge played no game")
         pod_analyses.append({
             "pod_index": pod_idx + 1,
             "pod": pod,
@@ -787,8 +854,15 @@ def _curate_with_runners(
             "returncode": result.returncode,
             "timed_out": result.timed_out,
             "timeout_salvaged": salvaged,
+            "pod_failed": failure_reason is not None,
+            "failure_reason": failure_reason,
             "match": ma.to_dict(),
         })
+        if failure_reason is not None:
+            print(f"  WARNING: pod {pod_idx + 1}/{len(pods)} FAILED and adds "
+                  f"nothing to any candidate's record: {failure_reason}",
+                  flush=True)
+            continue
         if result.timed_out:
             print(_timed_out_pod_warning(
                 pod_idx + 1, len(pods), parsed, games_per_pod, salvaged),

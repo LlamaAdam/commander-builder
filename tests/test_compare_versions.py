@@ -20,6 +20,32 @@ from commander_builder.compare_versions import (
 )
 
 
+@pytest.fixture
+def forge_seats_as_scripted():
+    """Opt out of ``_scripted_runners_seat_like_forge``: the test scripts
+    the exact seats it means."""
+
+
+@pytest.fixture(autouse=True)
+def _scripted_runners_seat_like_forge(request, monkeypatch):
+    """Forge seats decks in command-line order and compare() reads results
+    by that seat (2026-12-30). The scripted runners of this file return one
+    fixed output whatever order the pod was passed in; renumber it to the
+    order of the call, which is what Forge would have printed
+    (tests/_forge_seats.py)."""
+    if "forge_seats_as_scripted" in request.fixturenames:
+        return
+    from commander_builder import compare_versions as cv
+    from tests._forge_seats import ForgeSeatedRunner
+
+    real = cv._run_pod_games
+
+    def _seated(runner, pod, *args, **kwargs):
+        return real(ForgeSeatedRunner(runner), pod, *args, **kwargs)
+
+    monkeypatch.setattr(cv, "_run_pod_games", _seated)
+
+
 # --- _read_main_section / diff_decks ---------------------------------------
 
 def _write_dck(tmp_path, name, lines):
@@ -2633,37 +2659,87 @@ def _pair_with_names(tmp_path, monkeypatch, old_name, new_name):
     return cv, old.name, new.name, _NeverRun()
 
 
-def test_compare_refuses_a_hand_copied_pair_before_spending_a_game(tmp_path, monkeypatch):
-    """cp v1.dck v2.dck: the copy carries the source's Name=, which no
-    longer matches its own filename — refused with the remedy."""
-    cv, old, new, runner = _pair_with_names(tmp_path, monkeypatch, "Foo v1", "Foo v1")
-    with pytest.raises(ValueError) as exc:
-        cv.compare(old_deck=old, new_deck=new, bracket=3, runner=runner)
-    assert "hand-copied" in str(exc.value)
-    assert "rewrite_name_to_stem" in str(exc.value)
+def _seat_scripted_compare(cv, tmp_path, monkeypatch, old, new, stdout):
+    """compare() over one pod whose Forge output is ``stdout`` exactly."""
+    from commander_builder.forge_runner import SimResult
+
+    deck_dir = cv.DECK_DIR
+    for name in ("Gamma [B3].dck", "Delta [B3].dck"):
+        (deck_dir / name).write_text(
+            f"[metadata]\nName={name[:-4]}\n[Main]\n1 Forest\n", encoding="utf-8")
+    monkeypatch.setattr(
+        cv, "_pick_filler_pairs",
+        lambda bracket, exclude, num_pairs: [["Gamma [B3].dck", "Delta [B3].dck"]])
+    seen = {}
+
+    class _Runner:
+        def run(self, pod, *args, **kwargs):
+            seen["pod"] = list(pod)
+            return SimResult(cmd=["x"], returncode=0, duration_sec=1.0,
+                             stdout=stdout, stderr="", timed_out=False, error=None)
+
+    report = cv.compare(old_deck=old, new_deck=new, bracket=3, games_per_pod=2,
+                        filler_pairs=1, runner=_Runner(),
+                        out_dir=tmp_path / "_compare", parallel=False,
+                        suppress_seat_note=True)
+    return report, seen["pod"]
 
 
-def test_compare_refuses_two_files_whose_names_normalize_alike(tmp_path, monkeypatch):
-    """Both Name= lines match their own stems, but the stems themselves
-    normalize alike ('[USER] Foo [B3]' vs 'Foo [B3]' -> 'Foo'): Forge
-    reports one name for both seats."""
-    from commander_builder import compare_versions as cv
-    deck_dir = tmp_path / "decks"
-    deck_dir.mkdir()
-    old = deck_dir / "[USER] Foo [B3].dck"
-    new = deck_dir / "Foo [B3].dck"
-    for p in (old, new):
-        p.write_text(f"[metadata]\nName={p.stem}\n[Main]\n1 Forest\n", encoding="utf-8")
-    monkeypatch.setattr(cv, "DECK_DIR", deck_dir)
-    with pytest.raises(ValueError, match="share Name="):
-        cv.compare(old_deck=old.name, new_deck=new.name, bracket=3, runner=object())
+def test_compare_scores_a_hand_copied_pair_by_seat(
+        tmp_path, monkeypatch, capsys, forge_seats_as_scripted):
+    """cp v1.dck v2.dck: both files carry Name=Foo v1, so Forge prints one
+    name for both seats. Until 2026-12-30 that was refused (by name neither
+    side could be told apart); by seat it is an ordinary run. Seat 1 is the
+    old deck (pod order), seat 2 the new one.
+
+    The Game Result / Match Result shapes are Forge's (tests/fixtures/
+    forge_cut_off_game_2026-12-20.txt lines 58-59) with this pair's names.
+    """
+    cv, old, new, _ = _pair_with_names(tmp_path, monkeypatch, "Foo v1", "Foo v1")
+    stdout = (
+        "Match Result: Ai(1)-Foo v1: 0 Ai(2)-Foo v1: 1 Ai(3)-Gamma [B3]: 0 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 1 ended in 41022 ms. Ai(2)-Foo v1 has won!\n"
+        "Match Result: Ai(1)-Foo v1: 0 Ai(2)-Foo v1: 2 Ai(3)-Gamma [B3]: 0 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 2 ended in 39000 ms. Ai(2)-Foo v1 has won!\n"
+    )
+    report, pod = _seat_scripted_compare(cv, tmp_path, monkeypatch, old, new, stdout)
+    assert pod[:2] == [old, new]
+    assert (report.old_stats.wins, report.new_stats.wins) == (0, 2)
+    assert (report.old_stats.games, report.new_stats.games) == (2, 2)
+    assert "wins are attributed by seat" in capsys.readouterr().out.lower()
 
 
-def test_compare_refuses_a_name_that_matches_no_filename(tmp_path, monkeypatch):
-    cv, old, new, runner = _pair_with_names(tmp_path, monkeypatch, "My Deck", "Foo v2")
-    with pytest.raises(ValueError) as exc:
-        cv.compare(old_deck=old, new_deck=new, bracket=3, runner=runner)
-    assert "does not match its filename" in str(exc.value)
+def test_compare_scores_a_deck_whose_name_matches_no_filename(
+        tmp_path, monkeypatch, forge_seats_as_scripted):
+    """Name=My Deck in '[USER] Foo v1 [B3].dck' (128 of the owner's 506
+    decks are like this): its wins used to go to nobody and the run was
+    refused. By seat the file works unchanged."""
+    cv, old, new, _ = _pair_with_names(tmp_path, monkeypatch, "My Deck", "Foo v2")
+    stdout = (
+        "Match Result: Ai(1)-My Deck: 1 Ai(2)-Foo v2: 0 Ai(3)-Gamma [B3]: 0 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 1 ended in 41022 ms. Ai(1)-My Deck has won!\n"
+        "Match Result: Ai(1)-My Deck: 2 Ai(2)-Foo v2: 0 Ai(3)-Gamma [B3]: 0 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 2 ended in 39000 ms. Ai(1)-My Deck has won!\n"
+    )
+    report, _pod = _seat_scripted_compare(cv, tmp_path, monkeypatch, old, new, stdout)
+    assert (report.old_stats.wins, report.new_stats.wins) == (2, 0)
+
+
+def test_compare_does_not_credit_a_filler_that_carries_the_new_decks_name(
+        tmp_path, monkeypatch, forge_seats_as_scripted):
+    """A filler FILE named differently whose Name= equals the new deck's:
+    the file-name collision guards do not see it, and by name its wins were
+    added to the new deck. By seat (seat 3 is the filler) they are not."""
+    cv, old, new, _ = _pair_with_names(tmp_path, monkeypatch, "Foo v1", "Foo v2")
+    stdout = (
+        "Match Result: Ai(1)-Foo v1: 0 Ai(2)-Foo v2: 0 Ai(3)-Foo v2: 1 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 1 ended in 41022 ms. Ai(3)-Foo v2 has won!\n"
+        "Match Result: Ai(1)-Foo v1: 0 Ai(2)-Foo v2: 0 Ai(3)-Foo v2: 2 Ai(4)-Delta [B3]: 0\n"
+        "Game Result: Game 2 ended in 39000 ms. Ai(3)-Foo v2 has won!\n"
+    )
+    report, _pod = _seat_scripted_compare(cv, tmp_path, monkeypatch, old, new, stdout)
+    assert (report.old_stats.wins, report.new_stats.wins) == (0, 0)
+    assert report.total_games == 2
 
 
 def test_compare_only_warns_when_a_deck_has_no_name_line(tmp_path, monkeypatch, capsys):
@@ -2788,8 +2864,10 @@ def test_pod_abort_fires_once_the_lead_across_pods_is_out_of_reach():
     win = _alpha_win_line()
     lead = _CrossPodLead(2, 5, old, new)
     lead.update(0, 4, 1)              # pod 1 absorbed: NEW 4, OLD 0
+    # The captured line has Alpha Ramp in seat 1, so this pod seated it
+    # first (results are read by seat).
     check, state = _make_pod_abort_check(
-        [old, new], old, new, games_per_pod=5, lead=lead)
+        [new, old], old, new, games_per_pod=5, lead=lead)
     # After game 1: lead 5, unplayed 4 (this pod only) -> locked.
     assert check(win) is True and state["aborted"] is True
 
@@ -2978,7 +3056,8 @@ def test_aggregate_pod_counts_games_for_a_seated_deck_with_no_wins():
     buckets = [{"old": [], "new": []} for _ in range(4)]
     _aggregate_pod(old_stats, new_stats, parsed, analyze(stdout),
                    _normalize(BETA), _normalize(ALPHA), *buckets,
-                   pod=[BETA, ALPHA, GAMMA, DELTA])
+                   # Seat order of the capture: Alpha Ramp is Ai(1).
+                   pod=[ALPHA, BETA, GAMMA, DELTA])
     assert (new_stats.wins, new_stats.games) == (1, 2)
     assert (old_stats.wins, old_stats.games) == (0, 2)
 
