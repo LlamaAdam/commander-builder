@@ -611,6 +611,7 @@ def _execute_swap(
                 py_draws=py_result.draws,
                 py_duration_sec=py_result.duration_sec,
                 py_error=py_result.error,
+                py_games_per_pod=min(games, 5),
             )
         except Exception as exc:  # noqa: BLE001
             # Never let the correlation harness break the user-facing
