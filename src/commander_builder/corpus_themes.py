@@ -823,8 +823,9 @@ def norms_steer(
 
     The builder's hard guard applies (``deck_builder_personalize.
     never_cut``): a signature card that is a land is never swapped into
-    the nonland list, and a universal staple (Sol Ring) or a card
-    ``keep`` names is never the card shed.
+    the nonland list, and a protected staple (Sol Ring, Arcane
+    Signet, Command Tower) or a card ``keep`` names is never the card
+    shed.
 
     TAXONOMY CONTRACT: ``role_of`` must speak the SAME taxonomy the
     cluster medians were computed with — ``staples.role_bucket`` (base

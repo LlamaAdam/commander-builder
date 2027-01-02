@@ -68,7 +68,7 @@ from typing import Callable, Optional
 from . import bracket_rules, lift_analysis
 from .collection import name_key, owns
 from .user_guards import cuts_sol_ring
-from .staples import is_universal_staple
+from .staples import is_protected_staple
 
 # GC CAPS PER BRACKET — read from ``bracket_rules`` (2026-12-19; WotC
 # Commander Brackets update of 2026-12-14), the same table
@@ -104,9 +104,11 @@ DEFAULT_MAX_STEER_ITERS = 4     # bounded convergence; re-estimate each loop.
 # Two things no personalization stage may ever do, whatever its scoring
 # says:
 #
-#   1. CUT SOL RING, or any other universal staple
-#      (``staples.is_universal_staple``: Sol Ring, Arcane Signet, the
-#      staple rocks and boots). The lift stage picks "the lowest-synergy
+#   1. CUT A PROTECTED STAPLE (``staples.is_protected_staple``: Sol
+#      Ring, Arcane Signet, Command Tower; owner decision 2027-01-01 -
+#      until then every universal staple, the staple rocks and boots
+#      included, was held, and those may now be traded away when the
+#      scoring says so). The lift stage picks "the lowest-synergy
 #      same-role card" to trade away, and the universal staples are left
 #      out of the lift vocabulary on purpose (they pair with everything,
 #      so they carry no signal) - which made them score 0, the lowest
@@ -127,9 +129,10 @@ DEFAULT_MAX_STEER_ITERS = 4     # bounded convergence; re-estimate each loop.
 def never_cut(
     name: str, keep: Optional[Callable[[str], bool]] = None,
 ) -> bool:
-    """True for a card no stage may remove: a universal staple (Sol Ring
-    first among them) or one the caller's ``keep`` predicate names."""
-    if is_universal_staple(name):
+    """True for a card no stage may remove: Sol Ring, Arcane Signet or
+    Command Tower (``staples.is_protected_staple``), or one the caller's
+    ``keep`` predicate names."""
+    if is_protected_staple(name):
         return True
     return bool(keep is not None and keep(name))
 
@@ -209,7 +212,7 @@ def lift_swaps(
 ) -> tuple[list[str], list[str], Optional[str]]:
     """Trade marginal seed cards for higher-synergy in-corpus candidates.
 
-    THE HARD GUARD applies (see ``never_cut``): a universal staple is
+    THE HARD GUARD applies (see ``never_cut``): a protected staple is
     never the card traded away, and a candidate ``is_land`` calls a land
     is never traded in.
 
@@ -391,7 +394,7 @@ def steer_bracket(
     """Nudge the deck's estimated bracket toward ``target``, in-cap.
 
     THE HARD GUARD applies (see ``never_cut``): a land is never added
-    (as power or as filler), and a universal staple is never removed -
+    (as power or as filler), and a protected staple is never removed -
     softening leaves Sol Ring alone even though it is fast mana.
     ``priority_of`` ranks the cards for the "which one makes room" pick.
 
@@ -538,7 +541,7 @@ def apply_collection_bias(
     """Prefer owned cards for INTERCHANGEABLE slots — near-equivalents only.
 
     THE HARD GUARD applies (see ``never_cut``): an owned LAND is never a
-    near-equivalent for a spell, and a universal staple is never traded
+    near-equivalent for a spell, and a protected staple is never traded
     away for an owned card.
 
     Returns ``(new_nonlands, swap_notes)``. For every UNOWNED nonland we look

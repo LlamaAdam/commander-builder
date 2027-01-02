@@ -32,7 +32,8 @@ Safety, in order:
   rule the flag overrode is printed as ``OVERRIDDEN``. A deck with no
   ``[B<n>]`` tag is judged as bracket 5 (2026-12-31: it used to skip
   every owner rule).
-* Two rules no flag lifts: Sol Ring is never cut, and a deck's
+* Two rules no flag lifts: Sol Ring, Arcane Signet and Command Tower
+  are never cut, and a deck's
   ``Protect=`` cards are never cut. They hold for an untagged deck and
   under ``--override-owner-rules`` too.
 * A deck file that is not valid UTF-8 is refused and left untouched: the
@@ -273,7 +274,8 @@ class _AlreadyChecked:
 
 
 def never_cut_findings(text: str, swaps: list[tuple[str, str]]) -> list[str]:
-    """Cuts no flag and no missing bracket tag allows: Sol Ring, and the
+    """Cuts no flag and no missing bracket tag allows: Sol Ring, Arcane
+    Signet and Command Tower (``staples.PROTECTED_STAPLES``), and the
     deck's own ``Protect=`` cards (2026-12-31, review F11: both were
     skipped for a file with no ``[B<n>]`` tag, and lifted by
     ``--override-owner-rules``)."""
@@ -282,8 +284,9 @@ def never_cut_findings(text: str, swaps: list[tuple[str, str]]) -> list[str]:
     protected = {_key(p) for p in read_protected_cards(text)}
     out: list[str] = []
     for cut, _add in swaps:
-        if user_guards.cuts_sol_ring(cut):
-            out.append("sol_ring: Sol Ring is never cut (the owner's standing rule)")
+        if user_guards.cuts_protected_staple(cut):
+            from commander_builder.staples import protected_staple_reason
+            out.append(f"sol_ring: {protected_staple_reason(cut)}")
         elif _key(cut) in protected:
             out.append(f"protected_cards: {cut} is on the deck's protect list")
     return out
@@ -406,7 +409,7 @@ def main(argv: list[str] | None = None, *, card_lookup=None) -> int:
     ap.add_argument("--override-owner-rules", action="store_true",
                     help="apply swaps even when one breaks the owner's own swap "
                          "rules; each overridden rule is printed. Never lifts "
-                         "'Sol Ring is never cut' or a deck's Protect= cards")
+                         "'Sol Ring, Arcane Signet and Command Tower are never cut' or a deck's Protect= cards")
     args = ap.parse_args(argv)
     deck_dir = Path(args.deck_dir) if args.deck_dir else DECK_DIR
     if not deck_dir.is_dir():

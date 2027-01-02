@@ -42,6 +42,7 @@ from typing import Optional
 # ``commander_builder.staples.lookup_card`` to inject synthetic card
 # data without needing to know it lives in ``scryfall_client``.
 from .card_text import strip_reminder, text_and_types
+from .collection import match_key
 from .scryfall_client import lookup_card
 
 # Cards that show up in well over 50% of all decks regardless of commander.
@@ -82,6 +83,35 @@ def is_universal_staple(card_name: str) -> bool:
     """Return True if ``card_name`` is on the universal-staples list.
     Case-insensitive."""
     return card_name.lower().strip() in UNIVERSAL_STAPLES_LC
+
+
+# Owner decision 2027-01-01: the cards NO source may cut, trade away or
+# list as a bubble card. Only these three. The other universal staples
+# above (Fellwar Stone, Mind Stone, Thought Vessel, Skullclamp, the boots
+# ...) may be suggested as cuts when the data supports it; lands are kept
+# out of the cut lists by the land rules, not by this set.
+PROTECTED_STAPLES: tuple[str, ...] = ("Sol Ring", "Arcane Signet", "Command Tower")
+PROTECTED_STAPLES_LC: frozenset[str] = frozenset(n.lower() for n in PROTECTED_STAPLES)
+_PROTECTED_STAPLE_KEYS: frozenset[str] = frozenset(match_key(n) for n in PROTECTED_STAPLES)
+#: The three names as a refusal message lists them.
+PROTECTED_STAPLES_TEXT: str = "Sol Ring, Arcane Signet and Command Tower"
+
+
+def is_protected_staple(card_name: Optional[str]) -> bool:
+    """True when ``card_name`` is Sol Ring, Arcane Signet or Command
+    Tower, however it is spelled (``collection.match_key``: case, accents,
+    curly quotes, a "Front // Back" name)."""
+    return bool(card_name) and match_key(card_name) in _PROTECTED_STAPLE_KEYS
+
+
+def protected_staple_reason(card_name: str) -> str:
+    """The one sentence every source shows when it refuses to cut a
+    protected staple: "Sol Ring is never cut (the owner's standing
+    rule)", with the card's own name."""
+    key = match_key(card_name)
+    name = next((n for n in PROTECTED_STAPLES if match_key(n) == key),
+                str(card_name).strip())
+    return f"{name} is never cut (the owner's standing rule)"
 
 
 def is_basic_land(card_name: str) -> bool:
@@ -685,6 +715,25 @@ _DRAW_NOT_A_DRAW = (
     r"(?<!opponents each )(?<!opponent )"
 )
 
+#: The top of your library put into your hand, worded without "draw".
+#: Group ``what`` is the thing put into the hand; ``selection_skips``
+#: reads it to tell one card from several.
+_TOP_TO_HAND = (
+    r"\b(?:reveal|look at|exile) the top (?:\w+ )?cards? of your library"
+    r"[^\n]{0,200}?\bputs? (?P<what>it|that card|them|those cards|one pile|the rest"
+    r"|(?:up to )?\w+ of (?:them|those cards)|any number of them)"
+    r"(?: and the chosen card)? into your hand"
+)
+#: ``what`` values that are exactly one card.
+_ONE_CARD_TO_HAND = re.compile(r"^(?:it|that card|(?:up to )?(?:one|a|an) of (?:them|those cards))$")
+#: The one-card wording that is many cards: a process run again at will
+#: (Ad Nauseam: "You may repeat this process any number of times") and
+#: "For each of those cards, put that card into your hand unless ..."
+#: (Sword-Point Diplomacy).
+_REPEAT_AT_WILL = re.compile(
+    r"\brepeat this process any number of times\b"
+    r"|\bfor each of (?:those cards|them), put that card into your hand\b")
+
 #: Follows an "exile ... target" removal pattern and fails when the exile
 #: is a flicker: the same card comes back to the battlefield, so nothing
 #: was answered. Two shapes, the ones ``interaction._EXILE_QUANTIFIED_TARGET``
@@ -920,20 +969,18 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # the top card of your library and put that card into your hand"
         # (Dark Confidant), "Exile the top card of your library face
         # down. Put that card into your hand at ..." (Necropotence), "Put
-        # one pile into your hand" (Fact or Fiction), "Look at the top
-        # four cards of your library. Put one of them into your hand"
-        # (Impulse). The top-of-library clause and the hand clause sit in
-        # one ability (no line break between). A library search is a
-        # tutor or a land fetch and never says "the top". Scored 45, below
-        # the mana patterns and single-target removal (50), so a burn
-        # spell that also digs (Prophetic Bolt) stays removal.
-        (
-            r"\b(?:reveal|look at|exile) the top (?:\w+ )?cards? of your library"
-            r"[^\n]{0,200}?\bputs? (?:it|that card|them|those cards|one pile|the rest"
-            r"|(?:up to )?\w+ of (?:them|those cards)|any number of them)"
-            r"(?: and the chosen card)? into your hand",
-            None, 45,
-        ),
+        # one pile into your hand" (Fact or Fiction). The top-of-library
+        # clause and the hand clause sit in one ability (no line break
+        # between). A library search is a tutor or a land fetch and never
+        # says "the top". Scored 45, below the mana patterns and
+        # single-target removal (50), so a burn spell that also digs
+        # (Prophetic Bolt) stays removal.
+        #
+        # Owner decision 2027-01-01: card SELECTION is not draw. A match
+        # of this pattern on an instant or sorcery that puts ONE card into
+        # your hand (Impulse, Sleight of Hand, Demonic Consultation,
+        # Tainted Pact) is skipped: see ``selection_skips``.
+        (_TOP_TO_HAND, None, 45),
     ]),
     ("removal", [
         (r"destroy target", None, 70),
@@ -1441,6 +1488,44 @@ def looting_skips(role: str, pattern: "re.Pattern[str]", oracle_text: str,
     return is_looting(oracle_text or "", type_line or "")
 
 
+_TOP_TO_HAND_COMPILED = re.compile(_TOP_TO_HAND)
+
+
+def is_card_selection(oracle_text: str, type_line: str) -> bool:
+    """True when the card's only "top of the library to your hand" effect
+    is card selection, not card advantage (owner decision 2027-01-01).
+
+    Selection: an instant or sorcery that looks at, reveals or exiles
+    cards from the top of your library and puts ONE of them into your
+    hand. The spell is spent and one card replaces it, so nothing is
+    gained: Impulse, Sleight of Hand, Anticipate, and the named-card digs
+    Demonic Consultation and Tainted Pact.
+
+    Still card advantage, and not selection: more than one card for the
+    spell (Fact or Fiction's pile, Dig Through Time's two), a process the
+    player may repeat at will (Ad Nauseam), and the same effect on a
+    permanent, which repeats or leaves a body behind (Dark Confidant,
+    Necropotence, Coiling Oracle). A spell that literally draws (Ponder,
+    Brainstorm) is read by the draw patterns and is not asked here."""
+    front = front_types(type_line)
+    if "instant" not in front and "sorcery" not in front:
+        return False
+    text = _role_text(oracle_text, type_line)
+    match = _TOP_TO_HAND_COMPILED.search(text)
+    if not match or not _ONE_CARD_TO_HAND.match(match.group("what")):
+        return False
+    return not _REPEAT_AT_WILL.search(text)
+
+
+def selection_skips(role: str, pattern: "re.Pattern[str]", oracle_text: str,
+                    type_line: str) -> bool:
+    """True when ``pattern`` is the top-of-library-to-hand pattern and the
+    card is card selection, so the match must not count as draw."""
+    if role != "draw" or pattern.pattern != _TOP_TO_HAND:
+        return False
+    return is_card_selection(oracle_text, type_line)
+
+
 def looting_left_out(oracle_text: str, type_line: str) -> bool:
     """True when a card-draw pattern matches the card and it is not
     counted as draw because the card is looting (what ``build_shape``
@@ -1596,7 +1681,8 @@ def _role_skipped(role: str, pattern: "re.Pattern[str]", oracle_text: str,
     ONE rule for ``classify_role`` and ``strong_roles``."""
     if pacifier and role in ("ramp", "protection"):
         return True
-    return looting_skips(role, pattern, oracle_text, type_line)
+    return (looting_skips(role, pattern, oracle_text, type_line)
+            or selection_skips(role, pattern, oracle_text, type_line))
 
 
 def strong_roles(oracle_text: str, type_line: str = "", *,

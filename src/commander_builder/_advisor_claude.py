@@ -4,7 +4,7 @@ Contains the system prompt + ``_claude_swap_recommendations``
 function. The prompt teaches Claude to reason in two passes (adds
 first, then cuts), prioritizing bracket-peer references when
 available and EDHREC data as fallback. Hard fences in the prompt
-prevent cutting any land or universal staple.
+prevent cutting any land, Sol Ring, Arcane Signet or Command Tower.
 
 Extracted from ``improvement_advisor.py`` as part of the per-source
 module split. External code keeps importing from
@@ -53,7 +53,7 @@ Think in two passes:
    that don't appear in any peer reference AND aren't role-essential
    are candidates. **NEVER cut any land** (basic, dual, fetch,
    shock, MDFC, utility) - manabase decisions are deliberate.
-   **NEVER cut universal staples**. Cut card-disadvantage pieces or
+   **NEVER cut Sol Ring, Arcane Signet or Command Tower**. Cut card-disadvantage pieces or
    off-archetype slots first.
 
 Return JSON ONLY (no prose, no markdown):
@@ -69,7 +69,7 @@ Constraints:
 - Each `added` card SHOULD appear in `bracket_peer_references` when present, OR in EDHREC's data; rare deviations need strong synergy reason in the rationale.
 - Each `removed` card MUST be in the current decklist.
 - **Don't recommend cutting ANY land** (basic, dual, fetch, shock, MDFC, utility).
-- Don't recommend cutting Sol Ring, Arcane Signet, Command Tower, or other universal staples.
+- Never recommend cutting Sol Ring, Arcane Signet or Command Tower. Other generic staples (Fellwar Stone, Mind Stone, Thought Vessel, Skullclamp, the boots) may be cut when the evidence supports it.
 - Match adds and removes 1-for-1 by count.
 - Focus the rationale on the weakness signals + reference-deck consensus, not generic deck-building advice.
 """

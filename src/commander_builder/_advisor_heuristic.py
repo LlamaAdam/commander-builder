@@ -60,8 +60,9 @@ def _commander_tribal_subtype(commander_name: str) -> Optional[str]:
     data = _cached_scryfall(commander_name)
     if not data:
         return None
-    type_line = data.get("type_line") or ""
-    oracle = (data.get("oracle_text") or "").lower()
+    from .card_text import card_type_line, rules_text
+    type_line = card_type_line(data)
+    oracle = rules_text(data).lower()
     if "—" not in type_line and "--" not in type_line:
         # Multi-face / split cards may concatenate; pick the first face.
         return None
@@ -756,16 +757,18 @@ def _heuristic_swap_recommendations(
     # with it off nothing read the line and a protected card was listed
     # and removed). Skipped in-loop so they take no ``cut_limit`` slot.
     from ._advisor_filters import protected_keys
-    from .user_guards import cuts_sol_ring
+    from .staples import is_protected_staple
     protected = protected_keys(deck_text or "")
     for card in _cut_iteration_order:
-        if cuts_sol_ring(card) or match_key(card) in protected:
+        # Sol Ring, Arcane Signet and Command Tower are never cut. The
+        # other universal staples may be (owner decision 2027-01-01).
+        if is_protected_staple(card) or match_key(card) in protected:
             continue
         # Don't recommend cutting any land (basic, dual, fetch,
-        # shock, MDFC, utility) or universal staples. The manabase
-        # is a deliberate construction; a missing reference doesn't
-        # mean the user should pull a $200 ABU dual.
-        if is_land(card) or is_universal_staple(card):
+        # shock, MDFC, utility). The manabase is a deliberate
+        # construction; a missing reference doesn't mean the user
+        # should pull a $200 ABU dual.
+        if is_land(card):
             continue
         if match_key(card) not in edhrec_known_keys:
             if commander_tribal and _card_has_subtype(card, commander_tribal):
@@ -780,7 +783,7 @@ def _heuristic_swap_recommendations(
                 # Rhystic tax / pillow fort). Skipped in-loop rather than
                 # filtered afterwards so the shield doesn't eat one of the
                 # ``cut_limit`` slots -- same treatment as the is_land /
-                # is_universal_staple skips above.
+                # protected-staple skips above.
                 continue
             recs.append(SwapRecommendation(
                 card=card,
