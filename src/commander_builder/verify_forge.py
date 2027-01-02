@@ -164,13 +164,49 @@ def find_forge_install() -> Optional[Path]:
     return None
 
 
+FORGE_JAR_ENV = "COMMANDER_BUILDER_FORGE_JAR"
+
+
+def forge_jar_override() -> Optional[Path]:
+    """The jar ``COMMANDER_BUILDER_FORGE_JAR`` names (what the runner
+    uses), or None when the variable is unset. A set-but-missing path is
+    returned as is: the caller reports it."""
+    override = os.environ.get(FORGE_JAR_ENV, "").strip()
+    return Path(override).expanduser() if override else None
+
+
 def find_forge_jar(install_dir: Path) -> Optional[Path]:
-    """Pick the most likely jar — prefer `-jar-with-dependencies` if present."""
+    """The jar the sim runner would use in ``install_dir``: the highest
+    version, the ``-jar-with-dependencies`` build first within a version
+    (same ranking as ``ForgeRunner.locate`` / ``detect_forge_version``).
+
+    Until 2026-12-30 this took the first fat jar by string sort, so with
+    2.0.12 and 2.0.16 side by side the verifier tested 2.0.12 while every
+    sim ran 2.0.16."""
     jars = sorted(install_dir.glob("forge-gui-*.jar"))
     if not jars:
         return None
-    fat = [j for j in jars if "jar-with-dependencies" in j.name]
-    return fat[0] if fat else jars[-1]
+
+    def _rank(jar: Path):
+        m = re.search(r"(\d+(?:\.\d+)+)", jar.name)
+        try:
+            version = tuple(int(p) for p in m.group(1).split(".")) if m else ()
+        except ValueError:
+            version = ()
+        return (version, "jar-with-dependencies" in jar.name)
+
+    return max(jars, key=_rank)
+
+
+def sim_failed(info: Optional[dict]) -> bool:
+    """Did a ``run_sim`` result fail? An error, a non-zero exit, or a run
+    that ended without one ``Game Result:`` line (Forge exits 0 when it
+    cannot load a deck). A skipped test is not a failure."""
+    if not info or info.get("skipped"):
+        return False
+    if info.get("error") or info.get("returncode") not in (0,):
+        return True
+    return not info.get("played_a_game", True)
 
 
 def find_userdata_dir(install_dir: Path) -> Optional[Path]:
@@ -267,6 +303,10 @@ def run_sim(
     # `<userDir>/decks/<format>/`. The verifier ensures decks live there
     # (via forge.profile.properties + a project-local userdata) before
     # invoking sim, so we just pass deck filenames.
+    # A name that starts with "-" would be read by Forge as an option and
+    # drop that deck and every deck after it (forge_runner.forge_deck_arg).
+    from .forge_runner import forge_deck_arg
+    deck_args = [forge_deck_arg(name) for name in deck_args]
     cmd = [
         java,
         "-jar",
@@ -347,8 +387,24 @@ def run_sim(
             except Exception:
                 pass
 
+    # Did Forge play anything, and did it refuse a card? Forge exits 0 when
+    # it cannot load a deck, and prints refused cards on STDERR only.
+    played_a_game = False
+    unsupported: list[str] = []
+    try:
+        from .forge_runner import unsupported_lines_from_stderr
+        played_a_game = bool(re.search(
+            r"^Game Result:", stdout_path.read_text(encoding="utf-8", errors="replace"),
+            re.MULTILINE))
+        unsupported = unsupported_lines_from_stderr(
+            stderr_path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        pass
+
     info = {
         "label": label,
+        "played_a_game": played_a_game,
+        "unsupported_cards": unsupported,
         "cmd": cmd,
         "returncode": returncode,
         "duration_sec": round(duration, 2),
@@ -395,7 +451,17 @@ def main() -> int:
     print(f"Java: {java}\nVersion: {java_version}")
 
     header("Step 2: Forge install")
-    install = find_forge_install()
+    override_jar = forge_jar_override()
+    if override_jar is not None and not override_jar.is_file():
+        findings.notes.append(
+            f"FATAL: {FORGE_JAR_ENV} points at {override_jar}, which is not a file.")
+        print(f"ERROR: {FORGE_JAR_ENV} points at {override_jar}, which is not a "
+              f"file. The sim runner would fail the same way.")
+        _save_findings(output_dir, findings)
+        return 1
+    # With the override set the runner uses that jar from its own folder:
+    # verify the same install, not vendor/forge.
+    install = override_jar.parent if override_jar is not None else find_forge_install()
     if not install:
         findings.notes.append(
             "FATAL: Forge install directory not found in any expected location. "
@@ -404,14 +470,16 @@ def main() -> int:
         print("ERROR: Forge install not found. Checked these paths:")
         for c in candidate_forge_dirs():
             print(f"  - {c} {'(missing)' if not c.exists() else '(no jar/launcher)'}")
-        print("\nIf Forge is installed elsewhere, set the FORGE_INSTALL_DIR env var "
-              "and re-run, or move/symlink the install to one of the checked paths.")
+        print(f"\nIf Forge is installed elsewhere, set {FORGE_JAR_ENV} to the full "
+              "path of its forge-gui-desktop-*-jar-with-dependencies.jar and "
+              "re-run (the sim runner reads the same variable), or move the "
+              "install to one of the checked paths.")
         _save_findings(output_dir, findings)
         return 1
     findings.forge_install_dir = str(install)
     print(f"Forge install: {install}")
 
-    jar = find_forge_jar(install)
+    jar = override_jar if override_jar is not None else find_forge_jar(install)
     if not jar:
         findings.notes.append(f"FATAL: no forge-gui-*.jar found in {install}")
         print(f"ERROR: no forge-gui-*.jar in {install}")
@@ -522,6 +590,15 @@ def main() -> int:
     _save_findings(output_dir, findings)
     header("Done")
     print(f"All output saved to: {output_dir}")
+    failed = [label for label, info in (
+        ("constructed", findings.constructed_test),
+        ("commander", findings.commander_test)) if sim_failed(info)]
+    if failed:
+        # Until 2026-12-30 this returned 0 whatever the sims did.
+        print(f"FAILED: the {' and '.join(failed)} sim did not run cleanly "
+              f"(an error, a non-zero exit, or no game played). See the "
+              f"status lines above and the *_stdout.txt / *_stderr.txt files.")
+        return 1
     print("Next: paste the contents of verify_output/findings.json and any *_stdout.txt "
           "files back so we can design the log parser based on actual Forge output.")
     return 0
@@ -530,8 +607,13 @@ def main() -> int:
 def _print_run_summary(info: dict) -> None:
     if info.get("error"):
         print(f"  status: ERROR ({info['error']})")
+    elif info.get("returncode") == 0 and not info.get("played_a_game", True):
+        print(f"  status: ERROR (exit 0 but no game was played, {info['duration_sec']}s)")
     elif info.get("returncode") == 0:
         print(f"  status: OK (exit 0, {info['duration_sec']}s)")
+        if info.get("unsupported_cards"):
+            print(f"  WARN: Forge refused {len(info['unsupported_cards'])} card line(s) "
+                  f"and played without them (see the stderr file).")
     else:
         print(f"  status: non-zero exit {info.get('returncode')} ({info['duration_sec']}s)")
     print(f"  stdout: {info['stdout_path']}")

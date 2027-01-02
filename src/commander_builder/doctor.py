@@ -137,6 +137,33 @@ def _check_package() -> CheckResult:
 
 
 def _check_forge() -> CheckResult:
+    # The jar the sims really use (2026-12-30): ForgeRunner.locate()
+    # honours COMMANDER_BUILDER_FORGE_JAR and, in vendor/forge, picks the
+    # highest version (fat jar first). This check used to look only at
+    # vendor/forge and name its first jar in directory order.
+    import os
+
+    from . import forge_runner as _fr
+    from .knowledge_stamps import jar_is_patched
+
+    override = os.environ.get(_fr.FORGE_JAR_ENV, "").strip()
+    if override:
+        jar = Path(override).expanduser()
+        if not jar.is_file():
+            return CheckResult(
+                "forge", RED,
+                f"{_fr.FORGE_JAR_ENV} points at a file that does not exist - "
+                f"every sim will fail.",
+                f"value: {override}",
+            )
+        patched = jar_is_patched(jar)
+        kind = ("patched build" if patched else
+                "stock build" if patched is False else "not readable as a jar")
+        return CheckResult(
+            "forge", GREEN if patched is not None else RED,
+            f"Forge jar from {_fr.FORGE_JAR_ENV}: {jar.name} ({kind})",
+            f"path: {jar}; size: {jar.stat().st_size // 1024 // 1024} MB",
+        )
     if not VENDOR_FORGE.exists():
         return CheckResult(
             "forge", YELLOW,
@@ -150,10 +177,18 @@ def _check_forge() -> CheckResult:
             "vendor/forge exists but no forge-gui-desktop-*.jar found.",
             f"checked: {VENDOR_FORGE}",
         )
+    from .forge_version import detect_forge_version
+
+    jar = detect_forge_version(VENDOR_FORGE).jar_path or sorted(jars)[-1]
+    patched = jar_is_patched(jar)
+    kind = (" (patched build)" if patched else
+            " (stock build)" if patched is False else "")
+    extra = (f"; {len(jars)} jars in the folder, the sims use this one"
+             if len(jars) > 1 else "")
     return CheckResult(
         "forge", GREEN,
-        f"Forge jar present: {jars[0].name}",
-        f"size: {jars[0].stat().st_size // 1024 // 1024} MB",
+        f"Forge jar present: {jar.name}{kind}",
+        f"size: {jar.stat().st_size // 1024 // 1024} MB{extra}",
     )
 
 
