@@ -76,9 +76,10 @@ from __future__ import annotations
 import re
 import sys as _sys
 from pathlib import Path
-from typing import Callable, Literal, Optional
+from typing import Callable, Iterable, Literal, Optional
 
 from . import dck_utils
+from .card_text import strip_reminder
 
 Archetype = Literal["aggro", "midrange", "control", "combo", "stax"]
 
@@ -101,10 +102,27 @@ _FILENAME_HINTS: list[tuple[re.Pattern[str], Archetype]] = [
 ]
 
 
-def _filename_hint(deck_filename: str) -> Optional[Archetype]:
+_NAME_WORD = re.compile(r"[a-z0-9]+")
+
+
+def _filename_hint(deck_filename: str,
+                   commander_names: Iterable[str] = ()) -> Optional[Archetype]:
+    """The archetype a deck's FILE NAME states, or None.
+
+    A hint word that is a word of a commander's own name says nothing
+    about the strategy (2026-12-31): "[USER] Etali, Primal Storm [B3]",
+    "She-Hulk, Jennifer Walters" and "Kolaghan, the Storm's Fury" were
+    all labelled combo, and "Leela, Sevateem Warrior" aggro. Such a word
+    is skipped; a hint word elsewhere in the name ("Etali Storm Combo")
+    still counts.
+    """
+    name_words: set[str] = set()
+    for name in commander_names or ():
+        name_words.update(_NAME_WORD.findall(str(name).lower()))
     for pattern, archetype in _FILENAME_HINTS:
-        if pattern.search(deck_filename):
-            return archetype
+        for match in pattern.finditer(deck_filename):
+            if match.group(0).lower() not in name_words:
+                return archetype
     return None
 
 
@@ -262,7 +280,10 @@ def stax_categories(oracle_text: str) -> set[str]:
     Clause-scoped (``.``/newline delimited) so a guard can inspect the
     same sentence the pattern matched rather than the whole card.
     """
-    text = (oracle_text or "").strip()
+    # Reminder text is not an effect: split second's "(As long as this
+    # spell is on the stack, players can't cast spells or activate
+    # abilities ...)" made Krosan Grip a stax piece (2026-12-31).
+    text = strip_reminder(oracle_text or "").strip()
     if not text:
         return set()
     clauses = [c for c in re.split(r"[.\n]", text) if c.strip()]
@@ -628,7 +649,9 @@ def _curve_signals(
         if not data:
             continue
         type_line = _type_line_of(data).lower()
-        if "land" in type_line:
+        # A land by its FRONT face (``staples.front_types``): a spell with
+        # a land on the back (Sea Gate Restoration) is a spell you pay for.
+        if "land" in type_line.split("//", 1)[0]:
             continue
         n = max(1, qty)
         nonland += n
@@ -861,18 +884,24 @@ def classify(deck_path: Path) -> Archetype:
     Never raises and never blocks on the network — a missing file, a cold
     snapshot cache and a corrupt deck all degrade to ``"midrange"``.
     """
-    # Rung 1 — filename hint. High-confidence when present, one regex.
-    hint = _filename_hint(deck_path.name)
-    if hint:
-        return hint
-
     try:
         # R4-FU B-02 sweep (2026-10-02): tolerant decode — WHY: a strict
         # read's UnicodeDecodeError landed in this except and became a
         # silent "midrange", so one cp1252 deck lost its archetype with
         # no message. OSError (missing/unreadable) still degrades here.
-        deck_text = dck_utils.read_deck_text(deck_path)
+        deck_text: Optional[str] = dck_utils.read_deck_text(deck_path)
     except (OSError, ValueError):
+        deck_text = None
+
+    # Rung 1 — filename hint. High-confidence when present, one regex.
+    # The deck is read first so a word of the commander's own name
+    # ("Storm" in "Etali, Primal Storm") is not taken for a hint.
+    commanders = (dck_utils.section_card_names(deck_text, "commander")
+                  if deck_text else [])
+    hint = _filename_hint(deck_path.name, commanders)
+    if hint:
+        return hint
+    if deck_text is None:
         return "midrange"
 
     # Rung 2 — oracle-backed signals. When the rung abstained because the

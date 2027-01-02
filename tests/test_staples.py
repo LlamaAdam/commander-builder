@@ -763,11 +763,16 @@ def test_role_saturation_thresholds_match_tuned_deck_norms():
     Bumping these requires a deliberate test update — exactly the
     friction we want so the role-saturation guard's behavior doesn't
     drift silently across releases.
+
+    2027-01-01: draw 12 and removal 10 (10 and 8 before). The owner's
+    targets are draw 12 and removal 10, and a role is full at its
+    target, never below it: at 10 and 8 every further draw or removal
+    add was dropped from a deck still two short of the target.
     """
     assert ROLE_SATURATION_THRESHOLDS == {
         "ramp": 10,
-        "draw": 10,
-        "removal": 8,
+        "draw": 12,
+        "removal": 10,
         "wipe": 4,
         "protection": 5,
         "tutor": 5,

@@ -173,7 +173,10 @@ _UNIVERSE: list[dict] = [
 _UNIVERSE += [
     _card(f"Filler Draw {i}", type_line="Sorcery", ci="U", cmc=3,
           mana_cost="{2}{U}", oracle="Draw two cards.")
-    for i in range(1, 10)
+    # 11 filler cards since 2027-01-01 (9 before): the draw target went
+    # from 10 to the owner's 12, and the tests that saturate draw need
+    # the role clear of it.
+    for i in range(1, 12)
 ]
 
 _INDEX = {c["name"].lower(): c for c in _UNIVERSE}
@@ -1029,7 +1032,7 @@ def test_cut_respects_the_like_for_like_role_constraint():
     assert cs.like_for_like("draw", "ramp") is False
     assert cs.like_for_like("win_condition", "finisher") is True
     assert cs.like_for_like("unknown", "unknown") is False
-    deck = (["Island"] * 34 + [f"Filler Draw {i}" for i in range(1, 10)]
+    deck = (["Island"] * 34 + [f"Filler Draw {i}" for i in range(1, 12)]
             + ["Divination", "Rhystic Study", "Cultivate"])
     ctx = _ctx(deck)
     draw_only = cs.cut_order(deck, ctx, for_role="draw")
@@ -1040,7 +1043,7 @@ def test_cut_respects_the_like_for_like_role_constraint():
 def test_cut_score_surfaces_the_weakest_member_of_a_saturated_role():
     """The whole point of cut scoring: with draw saturated, the cheapest
     signal separates the weakest draw spell from the strongest."""
-    deck = (["Island"] * 33 + [f"Filler Draw {i}" for i in range(1, 10)]
+    deck = (["Island"] * 33 + [f"Filler Draw {i}" for i in range(1, 12)]
             + ["Divination", "Rhystic Study"])
     ctx = _ctx(deck, lift_scores={"rhystic study": 3.0, "divination": 1.0},
                corpus_decks=50)

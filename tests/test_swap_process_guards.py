@@ -165,11 +165,17 @@ def test_copy_that_stays_legendary_is_a_trap_with_a_legendary_commander():
 # --- the pipeline ------------------------------------------------------------
 
 def test_filter_swaps_runs_the_spec_guards_and_files_them():
+    # Talisman of Dominance stood as Mind Stone until 2027-01-01. Mind
+    # Stone is ramp ONLY now (owner's rule: a rock that draws only by
+    # sacrificing itself is not also draw), so Arcane Signet (fixing,
+    # ramp) for Mind Stone is a two-role card leaving for a one-role
+    # card and the multi_role_cut guard refuses it:
+    # test_mind_stone_for_arcane_signet_is_a_multi_role_cut below.
     out = user_guards.filter_swaps(
-        deck_text(ATRAXA), ["Rhystic Study", "Mind Stone"], ["Sol Ring", "Arcane Signet"],
-        bracket=5, card_lookup=lookup)
+        deck_text(ATRAXA), ["Rhystic Study", "Talisman of Dominance"],
+        ["Sol Ring", "Arcane Signet"], bracket=5, card_lookup=lookup)
     assert [r.guard for r in out.refusals] == ["fixing_rock"]
-    assert (out.adds, out.cuts) == (["Mind Stone"], ["Arcane Signet"])
+    assert (out.adds, out.cuts) == (["Talisman of Dominance"], ["Arcane Signet"])
     proposal = Proposal(adds=out.adds, cuts=out.cuts, rationale="", source="test")
     user_guards.record_refusals(proposal, out.refusals)
     assert proposal.dropped_for_user_guard[0]["guard"] == "fixing_rock"
@@ -183,6 +189,15 @@ def test_filter_swaps_runs_the_spec_guards_and_files_them():
         deck_text(ATRAXA), ["Mind Stone"], ["Arcane Signet"], bracket=5,
         guards=user_guards.CODE_ENFORCED, card_lookup=lookup)
     assert other.refusals == []
+
+
+def test_mind_stone_for_arcane_signet_is_a_multi_role_cut():
+    assert role_tags(lookup("Mind Stone")) == {"ramp"}
+    assert role_tags(lookup("Arcane Signet")) == {"fixing", "ramp"}
+    out = user_guards.filter_swaps(
+        deck_text(ATRAXA), ["Mind Stone"], ["Arcane Signet"], bracket=5,
+        card_lookup=lookup)
+    assert [r.guard for r in out.refusals] == ["multi_role_cut"]
 
 
 def test_sol_ring_is_never_cut_in_a_mono_colour_deck():

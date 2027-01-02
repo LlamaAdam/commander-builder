@@ -428,8 +428,13 @@ def test_draw_artifacts_without_a_mana_ability_stay_draw():
 @pytest.mark.parametrize("name, type_line, expected", [
     (EMERIA, "Sorcery // Land", "protection"),
     (WITCH, "Creature — Human Warlock // Land", "removal"),
+    # "other" until 2027-01-01. Its front face reads "look at the top
+    # four cards of your library. You may reveal a creature card from
+    # among them and put it into your hand": a card from the top of the
+    # library to your hand, which the owner counts as draw. Still not a
+    # land and not ramp (that is the point of this test).
     ("Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun",
-     "Legendary Enchantment // Legendary Land", "other"),
+     "Legendary Enchantment // Legendary Land", "draw"),
 ])
 def test_spell_front_cards_keep_their_role(name, type_line, expected):
     c = LOOKUP(name) or card(name)

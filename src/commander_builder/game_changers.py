@@ -467,6 +467,18 @@ def _scrape_is_trustworthy(names: set[str]) -> tuple[bool, float]:
     return trusted, overlap
 
 
+def _trusted_disk_cache() -> Optional[set[str]]:
+    """The on-disk cache's cards when it passes the trust bar, whatever
+    its age; None when it is missing, unreadable or untrusted."""
+    try:
+        data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        cached = {c for c in data.get("cards", []) if _looks_like_card_name(c)}
+    except (OSError, ValueError, AttributeError):
+        return None
+    trusted, _overlap = _scrape_is_trustworthy(cached)
+    return cached if trusted else None
+
+
 def offline_game_changers() -> frozenset[str]:
     """The Game Changers list WITHOUT any chance of a network call.
 
@@ -568,8 +580,9 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
 
     Replacement is gated on :func:`_scrape_is_trustworthy` precisely because
     it is destructive — a parser regression that returns junk must not be
-    able to gut the list. A rejected scrape degrades to the bundled fallback
-    WHOLESALE (conservative on missing data), and divergence between a
+    able to gut the list. A rejected or failed scrape degrades to the last
+    trusted on-disk cache even when it has expired, and only without one
+    to the bundled fallback WHOLESALE, and divergence between a
     trusted scrape and the bundled list is logged loudly as the staleness
     alarm.
 
@@ -624,11 +637,19 @@ def fetch_game_changers(use_cache: bool = True) -> set[str]:
                 f"{overlap:.0%} of the bundled list present "
                 f"(need >= {_MIN_SCRAPED_NAMES} names and "
                 f">= {_MIN_FALLBACK_OVERLAP:.0%} overlap) - "
-                f"using bundled fallback, not caching.",
+                f"keeping the last trusted list, not caching.",
                 file=sys.stderr, flush=True,
             )
         _LAST_FETCH_DEGRADED = True
-        return set(_FALLBACK)
+        # 2026-12-31: an EXPIRED cache is still the newest list WotC gave
+        # us. Falling back to the bundled list here brought back every
+        # card WotC had removed since the bundle was written, and made
+        # this function disagree with ``offline_game_changers`` (which
+        # reads the same cache whatever its age). The cache is not
+        # rewritten and the result stays "degraded", so the next call
+        # tries the network again.
+        stale = _trusted_disk_cache()
+        return stale if stale is not None else set(_FALLBACK)
 
     _log_divergence(scraped)
     _LAST_FETCH_DEGRADED = False

@@ -355,9 +355,11 @@ def test_blended_role_targets_average_template_and_empirical():
     cluster = {"role_medians": {"ramp": 6, "draw": 12}}
     blended = ct.blended_role_targets(cluster)
     assert blended["ramp"] == 8       # (10 + 6) / 2
-    assert blended["draw"] == 11      # (10 + 12) / 2
+    # Template draw 12 and removal 10 since 2027-01-01 (the owner's
+    # targets; 10 and 8 before, which gave 11 and 8 here).
+    assert blended["draw"] == 12      # (12 + 12) / 2
     # Roles the cluster didn't measure keep the template number.
-    assert blended["removal"] == 8
+    assert blended["removal"] == 10
 
 
 def test_blended_land_target_blends_and_clamps():

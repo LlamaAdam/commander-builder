@@ -289,21 +289,17 @@ def role_tags(card: Optional[dict], *, engine: bool = False) -> Optional[frozens
     from .interaction import oracle_categories
     tags: set[str] = set()
     for oracle, type_line in _spell_readings(card):
-        text, types = oracle.lower(), type_line.split("//")[0].strip().lower()
         primary = staples.role_bucket(oracle, type_line)
         if primary in _PLAN_ROLES:
             tags.add("plan")
         elif primary in ("ramp", "draw", "removal", "wipe", "protection"):
             tags.add(primary)
-        for role, patterns in staples._ROLE_PATTERNS_COMPILED:
-            if role not in ("ramp", "draw", "removal", "wipe", "protection"):
-                continue
-            for pattern, type_req, score in patterns:
-                if score >= _SECONDARY_MIN_SCORE and (not type_req or type_req in types) \
-                        and pattern.search(text) and not staples.looting_skips(
-                            role, pattern, oracle, type_line):
-                    tags.add(role)
-                    break
+        # ``strong_roles`` reads the text ``role_bucket`` reads (reminder
+        # text removed) with the same exceptions, so the two views cannot
+        # disagree: a mana rock that draws only by sacrificing itself
+        # (Mind Stone) is ramp and not also draw.
+        tags |= staples.strong_roles(oracle, type_line,
+                                     min_score=_SECONDARY_MIN_SCORE)
         if "graveyard_hate" in oracle_categories(oracle, type_line):
             tags.add("graveyard_hate")
     if is_fixing(card):

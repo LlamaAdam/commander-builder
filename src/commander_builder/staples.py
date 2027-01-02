@@ -41,6 +41,7 @@ from typing import Optional
 # ``count_deck_roles``) so tests can monkeypatch
 # ``commander_builder.staples.lookup_card`` to inject synthetic card
 # data without needing to know it lives in ``scryfall_client``.
+from .card_text import strip_reminder, text_and_types
 from .scryfall_client import lookup_card
 
 # Cards that show up in well over 50% of all decks regardless of commander.
@@ -366,7 +367,8 @@ def detect_tribal_type(oracle_text: str, type_line: str = "") -> Optional[str]:
     # both count at word boundaries (so "Dragons" hits Dragon).
     counts: list[tuple[str, int]] = []
     for tribe in _CANONICAL_TRIBAL_TYPES:
-        pattern = rf"\b{re.escape(tribe)}s?\b"
+        # "non-Human" names every type but Human (Kinnan, Bonder Prodigy).
+        pattern = rf"(?<![Nn]on-)\b{re.escape(tribe)}s?\b"
         n = len(re.findall(pattern, oracle_text))
         if n > 0:
             counts.append((tribe, n))
@@ -699,8 +701,25 @@ _DRAW_NOT_A_DRAW = (
 #: removal as well.
 _NOT_A_FLICKER = (
     r"(?![^.]*\bthen return\b)"
-    r"(?![^.]*\.\s+(?!when\b|if\b)[^.]*\breturn\b[^.]*\bto the battlefield\b)"
+    r"(?![^.]*\.\s+(?!when\b|if\b)[^.]*\breturn "
+    r"(?:it|that card|that creature|that permanent|them|those cards|the exiled cards?)\b"
+    r"[^.]*\bto the battlefield\b)"
 )
+
+#: Score of a pacifying Aura's removal reading. Above a cantrip's draw
+#: (70), so Kenrith's Transformation is removal that also draws, and above
+#: the mana patterns (50), so Imprisoned in the Moon is not ramp.
+_PACIFY_SCORE = 75
+
+#: "<someone or something else> has / have / gains", up to the keyword in
+#: the same sentence. Not the card speaking of itself.
+#: Nor a keyword taken away ("as though they didn't have hexproof",
+#: Nowhere to Run).
+_GRANT = (r"(?<!this creature )(?<!this permanent )(?<!this artifact )(?<!this vehicle )"
+          r"(?<!didn't )(?<!don't )(?<!doesn't )"
+          r"\b(?:have|has|gains?)\b[^.\n]{0,60}?\b")
+
+_INFECT = r"(?<!lose )(?<!loses )\binfect\b"
 
 _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
     # Order roughly matches priority when multiple apply.
@@ -770,6 +789,19 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
             r"x|that many|a number of) treasure tokens",
             None, 40,
         ),
+        # 2026-12-31: reminder text is no longer read (see ``_role_text``),
+        # so a card whose mana was visible only in a token's reminder needs
+        # its own pattern: Gold, Lander, Powerstone, Heartwood and
+        # Vibranium tokens (Curse of Opulence, Horizon Explorer, Dauntless
+        # Scrapbot, Urza, Powerstone Prodigy), Treasure that enters
+        # tapped (Gala Greeters, Magda the Hoardmaster) and "a Food token
+        # or a Treasure token" (Tireless Provisioner).
+        (r"\bcreates? (?:a|one|two|three|x|\d+) (?:tapped )?"
+         r"(?:gold|lander|powerstone|heartwood|vibranium) tokens?\b",
+         None, 40),
+        (r"\bcreates? (?:a|one|two|three|x|\d+|that many) tapped treasure tokens?\b",
+         None, 40),
+        (r"\bfood token or a treasure token\b", None, 40),
         # ----------------------------------------------------------------
         # Owner decision 2026-12-26: extra land drops, mana doublers and
         # untappers count as ramp. Checked against
@@ -858,7 +890,12 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # returning "other".
         (r"draw \w+ additional cards?", None, 70),
         (r"investigate", None, 40),
-        (r"scry \d+", None, 30),
+        # A Clue made without the word "investigate" (Obsessive Pursuit,
+        # Nyla, Shirshu Sleuth). Not a Clue an opponent gets.
+        (r"(?<!they )(?<!opponent )\bcreates? (?:a|x|one|two|three|\d+|that many) "
+         r"clue tokens?\b", None, 40),
+        # Plain "scry N" was here until 2026-12-31. Owner's definition:
+        # scry is not card draw (Viscera Seer gains no card).
         (r"\bcantrip", None, 60),
         # Impulse draw — "Exile the top [two/three/X] card(s) of your
         # library. [Until end of turn / Until the end of your next
@@ -878,6 +915,25 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
             r"[^\n]{0,60}?you may (?:play|cast)",
             None, 60,
         ),
+        # Card advantage worded without "draw" (owner's definition,
+        # 2026-12-31): the top of YOUR library goes to your hand. "Reveal
+        # the top card of your library and put that card into your hand"
+        # (Dark Confidant), "Exile the top card of your library face
+        # down. Put that card into your hand at ..." (Necropotence), "Put
+        # one pile into your hand" (Fact or Fiction), "Look at the top
+        # four cards of your library. Put one of them into your hand"
+        # (Impulse). The top-of-library clause and the hand clause sit in
+        # one ability (no line break between). A library search is a
+        # tutor or a land fetch and never says "the top". Scored 45, below
+        # the mana patterns and single-target removal (50), so a burn
+        # spell that also digs (Prophetic Bolt) stays removal.
+        (
+            r"\b(?:reveal|look at|exile) the top (?:\w+ )?cards? of your library"
+            r"[^\n]{0,200}?\bputs? (?:it|that card|them|those cards|one pile|the rest"
+            r"|(?:up to )?\w+ of (?:them|those cards)|any number of them)"
+            r"(?: and the chosen card)? into your hand",
+            None, 45,
+        ),
     ]),
     ("removal", [
         (r"destroy target", None, 70),
@@ -890,7 +946,9 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         (r"exile target(?![^.]*graveyard)(?![^.]*\byou (?:control|own)\b)"
          + _NOT_A_FLICKER, None, 75),
         (r"return target (?:creature|permanent|nonland) (?:to its owner's hand|to your hand)", None, 50),
-        (r"target creature gets -\d+/-\d+", None, 40),
+        # Toughness must go down: "target creature gets -2/-0" (Jace,
+        # Vryn's Prodigy) kills nothing.
+        (r"target creature gets -\d+/-[1-9]", None, 40),
         # The target is a creature, a planeswalker or "any target". Burn
         # aimed at a player ("deals 3 damage to target player or
         # planeswalker", Lava Spike; "to target opponent") removes nothing
@@ -919,6 +977,10 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         (r"deals (?:\d+|x) damage to (?:up to \w+ |another )target (?!player\b|opponent\b)",
          None, 50),
         (r"target creature gets -x/-x", None, 40),
+        # Divided burn: "deals 2 damage divided as you choose among one or
+        # two targets" (Fire // Ice, Forked Bolt).
+        (r"deals (?:\d+|x) damage divided as you choose among [^.\n]{0,30}\btargets\b",
+         None, 50),
         (r"counter target spell", None, 65),
         # Restricted counterspells — Negate ("counter target
         # noncreature spell"), Dovin's Veto, Swan Song ("counter target
@@ -1020,12 +1082,18 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         (r"^(?![\s\S]*enchant (?:creature|permanent) you control)[\s\S]*?"
          r"\benchanted (?:creature|permanent|artifact)\b[^.\n]{0,40}? can't attack or block\b"
          r"(?! unless)",
-         "aura", 50),
+         "aura", _PACIFY_SCORE),
         (r"^(?![\s\S]*enchant (?:creature|permanent) you control)[\s\S]*?"
          r"\benchanted (?:creature|permanent)\b[^.\n]*\bloses all (?:other )?"
-         r"(?:abilities|card types)", "aura", 50),
+         r"(?:abilities|card types)", "aura", _PACIFY_SCORE),
         (r"\benchanted (?:creature|permanent) is a colorless [^.\n]*\bland\b",
-         "aura", 50),
+         "aura", _PACIFY_SCORE),
+        # A permanent phased out for as long as this one stays: "target
+        # creature phases out until this enchantment leaves the
+        # battlefield" (Oubliette). Phasing your own cards out for a turn
+        # is protection and is read there.
+        (r"\btarget (?:(?!\byou control\b)[^.\n]){0,40}?\bphases out until\b[^.\n]*"
+         r"\bleaves the battlefield", None, 60),
     ]),
     ("wipe", [
         (r"destroy all (?:creatures|nonland|nonland permanents|permanents)", None, 90),
@@ -1038,7 +1106,10 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # "Dragon" + "non-Dragon" + any hyphenated subtype.
         (r"destroy all \S+ creatures", None, 90),
         (r"exile all (?:creatures|permanents)", None, 90),
-        (r"return all .* to (?:its|their) owners' hands", None, 80),
+        # Never lands: "Return all lands to their owners' hands" (Sunder)
+        # and "Return all Islands" (Omen of Fire) are land denial.
+        (r"return all (?!(?:lands|plains|islands|swamps|mountains|forests)\b).* "
+         r"to (?:its|their) owners' hands", None, 80),
         # Each creature, with or without the players ("to each creature
         # and each player", "to each player and each creature"). Damage to
         # players alone ("deals 4 damage to each player", Flame Rift)
@@ -1065,10 +1136,12 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # idiom is modern templating for board-scoped removal.
         # Score above single-target removal (70-75) but at the same
         # tier as the "destroy all" wipe.
-        (r"destroy each (?:creature|non-?\w+ creature|\w+)", None, 90),
+        (r"destroy each (?!land\b)(?:creature|non-?\w+ creature|\w+)", None, 90),
         # Permanents only: "Exile each opponent's graveyard" (Soul-Guide
         # Lantern) is graveyard hate, not a wipe.
-        (r"exile each (?![\w']+ graveyards?\b)(?:creature|non-?\w+ creature|\w+)", None, 90),
+        # Nor cards: "they exile each card they find" (Opposition Agent).
+        (r"exile each (?![\w']+ graveyards?\b)(?!(?:nonland )?cards?\b)(?!land\b)"
+         r"(?:creature|non-?\w+ creature|\w+)", None, 90),
         # Overload bounce wipes — Cyclonic Rift et al. Scryfall's
         # real oracle text puts the overload paragraph AFTER a
         # newline (``\n``) following the target clause, so the
@@ -1171,12 +1244,47 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # libraries").
         (r"\bput all creatures on the (?:top|bottom) of their owners' libraries",
          None, 80),
+        # 2026-12-31, wipes worded as "keep some, lose the rest": "destroy
+        # the rest" (Duneblast, Divine Reckoning), "sacrifices all other
+        # creatures" (Slaughter the Strong), "each player ... sacrifices
+        # the rest" (Tragic Arrogance, Cataclysm), "Each player sacrifices
+        # all creatures they control" (Living Death), "Each creature deals
+        # damage to itself equal to its power" (Wave of Reckoning). Never
+        # your own board alone ("you control": Hellcarver Demon) and never
+        # lands alone (Natural Balance, Limited Resources). Not a
+        # planeswalker's last ability either ("-9: Each opponent chooses
+        # ... and sacrifices the rest", Liliana, Dreadhorde General, who
+        # draws cards every turn until then).
+        (r"destroy the rest", None, 90),
+        (r"sacrifices? all other (?:\w+ )?(?:creatures|permanents)\b(?! you control)",
+         None, 90),
+        (r"(?:each (?:player|opponent)|then) sacrifices all creatures\b(?! you control)",
+         None, 90),
+        (r"(?<!\d: )(?:each|that) (?:player|opponent)[^\n]{0,120}?\b(?:creatures?"
+         r"|(?<!nonland )permanents?)\b[^\n]{0,120}?sacrifices? the rest", None, 90),
+        (r"each creature deals damage to itself", None, 90),
+        # Every creature phased out for as long as this stays (Out of Time).
+        (r"\ball creatures, then those creatures phase out until\b", None, 90),
     ]),
     ("protection", [
-        (r"hexproof", None, 50),
-        (r"indestructible", None, 50),
-        (r"protection from", None, 60),
-        (r"shroud", None, 50),
+        # 2026-12-31: a GRANT, not the card's own keyword line. Darksteel
+        # Colossus ("Indestructible") and Progenitus ("Protection from
+        # everything") protect nothing but themselves, the same reading
+        # ward has had below since 2026-08-16. "Equipped creature has
+        # hexproof and haste" (Swiftfoot Boots), "Permanents you control
+        # gain hexproof and indestructible" (Heroic Intervention), "you
+        # gain protection from everything" (Teferi's Protection), "Other
+        # permanents you control have indestructible" (Avacyn). Not "This
+        # creature has/gains ..." (a creature protecting itself).
+        (_GRANT + r"hexproof", None, 50),
+        (_GRANT + r"indestructible", None, 50),
+        (_GRANT + r"protection from", None, 60),
+        (_GRANT + r"shroud", None, 50),
+        # An indestructible counter given to something else; "Put an
+        # indestructible counter on Mondrak" (its own name) is the card
+        # protecting itself.
+        (r"\bputs? (?:a|an|one|two|x|\d+) indestructible counters? on "
+         r"(?:target|each|up to|another|any)\b", None, 50),
         (r"can't be the target of", None, 50),
         # Ward, but only where the card GRANTS it — "equipped creature
         # has ward {2}", "creatures you control gain ward {1}".
@@ -1212,7 +1320,10 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # control phases out") and the plural-subject form ("all
         # permanents you control phase out"). ``\b`` on both sides keeps
         # it off "phase" as a noun in unrelated text.
-        (r"\bphases? out\b", None, 50),
+        # Not "phases out until this leaves the battlefield" (Oubliette:
+        # removal) and not a permanent you do not control.
+        (r"(?<!\bhe )(?<!\bshe )\bphases? out\b"
+         r"(?! until\b[^.\n]*\bleaves the battlefield)", None, 50),
         # Shield counters — the DMU-era damage/destruction shield.
         # Deliberately the ``put ... on`` (GRANTING) form only, for the
         # same reason intrinsic ward is excluded above: a creature that
@@ -1230,13 +1341,31 @@ _ROLE_PATTERNS: list[tuple[str, list[tuple[str, str | None, int]]]] = [
         # version: "an? <type-word>(?: or <type-word>)* card". Live
         # audit 2026-05-13 caught Mystical Tutor returning "other".
         (r"search your library for an? (?:creature|artifact|enchantment|instant|sorcery|planeswalker|legendary|\w+)(?: or (?:creature|artifact|enchantment|instant|sorcery|planeswalker|legendary|\w+))+\s+card", None, 80),
+        # 2026-12-31: a colour or other qualifier before the type, and
+        # types the list above lacks: "a green creature card" (Green
+        # Sun's Zenith, Natural Order), "an Equipment card" (Stoneforge
+        # Mystic), "an Aura card". Never a land: no word between "for"
+        # and "card" may be "land", "basic" or a basic land type, so
+        # Cultivate, Rampant Growth and Nature's Lore stay ramp. Scored
+        # 65, below a real draw (70) and "destroy target" (70): a
+        # planeswalker whose last ability searches (Kaito Shizuki) keeps
+        # the role of what it does every turn.
+        (r"search your library for (?:an?|up to \w+) "
+         r"(?:(?!(?:basic|land|lands|snow|forest|island|plains|swamp|mountain"
+         r"|desert|gate|cave|locus|town)\b)"
+         r"[\w'-]+,? (?:and/or |or )?){1,5}?cards?\b", None, 65),
+        # Transmute and transfigure, whose search is in reminder text.
+        # 45: below bounce (50) and a counterspell (65), so Muddle the
+        # Mixture stays a counterspell and Dimir House Guard is a tutor.
+        (r"\b(?:transmute|transfigure) \{", None, 45),
     ]),
     ("finisher", [
         (r"each opponent loses \d+ life", None, 60),
         (r"target opponent loses the game", None, 95),
         (r"each opponent's life total becomes", None, 70),
         (r"deals damage equal to .* to each opponent", None, 60),
-        (r"infect", None, 40),
+        # The card's own or a granted infect; not "lose infect" (Melira).
+        (_INFECT, None, 40),
     ]),
 ]
 
@@ -1253,6 +1382,37 @@ _ROLE_PATTERNS_COMPILED: list[
             for pattern, type_req, score in patterns])
     for role, patterns in _ROLE_PATTERNS
 ]
+
+#: How each of the owner's "also removal" patterns starts (bounce, library
+#: tuck, -1/-1 counters, a permanent phased out for good). ``interaction``
+#: reads the same patterns for its creature and artifact/enchantment rows
+#: (``PERMANENT_ANSWER_PATTERNS``), so the role count and the coverage
+#: matrix cannot disagree about Boomerang or Condemn.
+_PERMANENT_ANSWER_PREFIXES: tuple[str, ...] = (
+    r"\breturn (?:up to \w+ |another )?target (?!spell to\b)",
+    r"\bput (?:up to \w+ )?target (?!(?:basic |nonbasic )?lands? )",
+    r"\bowner of target ",
+    r"\bputs? (?:an?|one|two|three|four|five|x|\d+) -1/-1 counters? on (?:each of )?",
+    r"\btarget (?:(?!\byou control\b)[^.\n]){0,40}?\bphases out until",
+)
+
+#: ``(compiled pattern, type-line word it needs or None)``: bounce, tucks,
+#: -1/-1 counters, phase-out removal and the pacifying Auras.
+PERMANENT_ANSWER_PATTERNS: tuple[tuple[re.Pattern[str], Optional[str]], ...] = tuple(
+    (pattern, type_req)
+    for role, patterns in _ROLE_PATTERNS_COMPILED if role == "removal"
+    for pattern, type_req, _score in patterns
+    if type_req == "aura" or pattern.pattern.startswith(_PERMANENT_ANSWER_PREFIXES)
+)
+assert all(any(p.pattern.startswith(prefix) for p, _t in PERMANENT_ANSWER_PATTERNS)
+           for prefix in _PERMANENT_ANSWER_PREFIXES), "a removal pattern was reworded"
+
+_PACIFYING_AURA_COMPILED: tuple[re.Pattern[str], ...] = tuple(
+    pattern
+    for role, patterns in _ROLE_PATTERNS_COMPILED if role == "removal"
+    for pattern, type_req, _score in patterns
+    if type_req == "aura"
+)
 
 # Owner decision 2026-12-26: looting is not card draw. Only a card that
 # nets at least one extra card counts as draw. The draw patterns that
@@ -1285,7 +1445,7 @@ def looting_left_out(oracle_text: str, type_line: str) -> bool:
     """True when a card-draw pattern matches the card and it is not
     counted as draw because the card is looting (what ``build_shape``
     reports beside the draw count)."""
-    text = (oracle_text or "").lower()
+    text = _role_text(oracle_text, type_line)
     types = (type_line or "").lower()
     if "land" in types.split("//")[0]:
         return False        # a land is tagged land only (Geier Reach Sanitarium)
@@ -1330,8 +1490,11 @@ _WIN_CONDITION_PATTERNS = [
     re.compile(r"each opponent loses \d+ life", re.IGNORECASE),
     re.compile(r"deals damage equal to .* to each opponent", re.IGNORECASE),
     re.compile(r"each opponent's life total becomes", re.IGNORECASE),
-    re.compile(r"infect", re.IGNORECASE),
-    re.compile(r"poison counter", re.IGNORECASE),
+    re.compile(_INFECT, re.IGNORECASE),
+    # Not "You can't get poison counters" (Melira, Sylvok Outcast).
+    re.compile(r"(?<!can't get )poison counter", re.IGNORECASE),
+    # Toxic, whose poison counters are in reminder text.
+    re.compile(r"\b(?:toxic|poisonous) \d", re.IGNORECASE),
     # Big-trample finishers — Craterhoof Behemoth, Pathbreaker
     # Ibex, Overwhelming Stampede, End-Raze Forerunners. Two
     # orderings: "get +N/+N and gain trample" OR "gain trample
@@ -1363,8 +1526,16 @@ def _role_text(oracle_text: str, type_line: str) -> str:
     is a land and the front is not, only the front face's text is read
     (faces joined by a ``//`` line, the capture lane's shape): the back
     of Emeria's Call says "{T}: Add {W}", which is a land's text, not a
-    reason to call the spell ramp."""
-    text = (oracle_text or "").lower()
+    reason to call the spell ramp.
+
+    Reminder text is removed (2026-12-31, ``card_text.strip_reminder``):
+    it explains a keyword and is not an effect of the card. Connive's
+    "(Draw a card, then discard a card ...)" made Ledger Shredder card
+    draw, extort's made Crypt Ghast a finisher and a landcycling
+    reminder made a draw spell ramp. Where a card's role was visible only
+    in reminder text (a Treasure, Gold, Lander or Clue token; transmute;
+    toxic) the role table has a pattern for the words outside it."""
+    text = strip_reminder(oracle_text or "").lower()
     front, _sep, back = (type_line or "").lower().partition("//")
     if "land" in back and "land" not in front:
         text = re.split(r"\n//\n", text, maxsplit=1)[0]
@@ -1387,9 +1558,76 @@ def _draws_only_by_sacrificing_itself(text: str) -> bool:
         return False
     for line in draw_lines:
         cost, sep, effect = line.partition(":")
-        if not sep or "sacrifice" not in cost or "draw" not in effect:
+        if not sep or "draw" not in effect or not _SACRIFICES_ITSELF.search(cost):
             return False
     return True
+
+
+#: "Sacrifice this artifact" / "Sacrifice Mind Stone" in a cost. Not
+#: "Sacrifice a creature" or "Sacrifice another artifact": a rock that
+#: draws by sacrificing something else keeps drawing, and is draw.
+_SACRIFICES_ITSELF = re.compile(
+    r"\bsacrifice (?!an? |another |one |two |three |x |\d)")
+
+
+def _is_self_sacrifice_rock(text: str, type_line: str) -> bool:
+    """A mana artifact whose every draw sacrifices it (Mind Stone,
+    Commander's Sphere, Hedron Archive): ramp only, in the single role
+    and in the multi-tag view. ``text`` is ``_role_text``'s."""
+    return ("artifact" in front_types(type_line)
+            and bool(_TAP_FOR_MANA_LINE.search(text))
+            and _draws_only_by_sacrificing_itself(text))
+
+
+def _is_pacifying_aura(text: str, types: str) -> bool:
+    """An Aura that neutralises the permanent it enchants (Pacifism,
+    Darksteel Mutation, Imprisoned in the Moon). What such an Aura gives
+    the enchanted permanent is part of the removal, not a role of the
+    card: Imprisoned in the Moon's "{T}: Add {C}" is not ramp and
+    Darksteel Mutation's indestructible is not protection."""
+    if "aura" not in types:
+        return False
+    return any(p.search(text) for p in _PACIFYING_AURA_COMPILED)
+
+
+def _role_skipped(role: str, pattern: "re.Pattern[str]", oracle_text: str,
+                  type_line: str, *, pacifier: bool) -> bool:
+    """A matched pattern that must not count for ``role`` on this card.
+    ONE rule for ``classify_role`` and ``strong_roles``."""
+    if pacifier and role in ("ramp", "protection"):
+        return True
+    return looting_skips(role, pattern, oracle_text, type_line)
+
+
+def strong_roles(oracle_text: str, type_line: str = "", *,
+                 min_score: int = 50,
+                 roles: tuple[str, ...] = ("ramp", "draw", "removal", "wipe",
+                                           "protection")) -> set[str]:
+    """Every role in ``roles`` the card matches with a pattern of at
+    least ``min_score``: the multi-tag view ``swap_process_guards.role_tags``
+    builds on. Same text and same exceptions as ``classify_role``
+    (reminder text removed, looting is not draw, a pacifying Aura is not
+    ramp or protection, a mana rock that draws only by sacrificing itself
+    is not draw)."""
+    text = _role_text(oracle_text, type_line)
+    types = (type_line or "").lower()
+    if "land" in front_types(type_line):
+        return set()
+    pacifier = _is_pacifying_aura(text, types)
+    out: set[str] = set()
+    for role, patterns in _ROLE_PATTERNS_COMPILED:
+        if role not in roles:
+            continue
+        for pattern, type_req, score in patterns:
+            if score < min_score or (type_req and type_req not in types):
+                continue
+            if pattern.search(text) and not _role_skipped(
+                    role, pattern, oracle_text, type_line, pacifier=pacifier):
+                out.add(role)
+                break
+    if "draw" in out and _is_self_sacrifice_rock(text, type_line):
+        out.discard("draw")
+    return out
 
 
 def classify_role_extended(oracle_text: str, type_line: str = "") -> str:
@@ -1440,6 +1678,7 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
     # Creature with no other strong signal — call it a threat.
     has_creature_type = "creature" in types
 
+    pacifier = _is_pacifying_aura(text, types)
     best_role = "other"
     best_score = 0
     for role, patterns in _ROLE_PATTERNS_COMPILED:
@@ -1453,7 +1692,8 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
             if type_req and type_req not in types:
                 continue
             if pattern.search(text):
-                if looting_skips(role, pattern, oracle_text, type_line):
+                if _role_skipped(role, pattern, oracle_text, type_line,
+                                 pacifier=pacifier):
                     continue
                 best_score = score
                 best_role = role
@@ -1465,9 +1705,7 @@ def classify_role(oracle_text: str, type_line: str = "") -> str:
     # Owner decision 2026-12-28: read the card. Only a rock whose every
     # draw is paid for by sacrificing it is ramp; one that draws while it
     # stays in play (The Great Henge, Coveted Jewel, Dragon's Hoard) is draw.
-    if best_role == "draw" and "artifact" in front_types(type_line) \
-            and _TAP_FOR_MANA_LINE.search(text) \
-            and _draws_only_by_sacrificing_itself(text):
+    if best_role == "draw" and _is_self_sacrifice_rock(text, type_line):
         return "ramp"
     if best_role == "other" and has_creature_type:
         return "threat"
@@ -1669,8 +1907,7 @@ def politics_tags_for_name(card_name: str, lookup=None) -> tuple[str, ...]:
         return ()
     if not card:
         return ()
-    return politics_tags(card.get("oracle_text", "") or "",
-                         card.get("type_line", "") or "")
+    return politics_tags(*text_and_types(card))
 
 
 def is_politics_card_name(card_name: str, lookup=None) -> bool:
@@ -1747,6 +1984,50 @@ def confidence_tier(count: int, total: int) -> int:
 
 # --- Role saturation thresholds (the advisor's redundancy guard) ---------
 
+# --- The owner's targets and floors (ONE place) ---------------------------
+#
+# Owner's definitions, 2026-12-31. A TARGET is what a finished deck should
+# hold; a FLOOR is the count a cut may never go below. Until this date the
+# numbers lived in two places that disagreed: ``data/swap_process.yaml``
+# (ramp 10, draw 12, removal 10, wipes 3, graveyard hate 1, lands 37;
+# floors 8 / 10 / 8 / 2 / 1 / 35) and this module (draw 10, removal 8, no
+# land or graveyard-hate row), so the health report called 10 draw cards
+# complete while the swap rules aimed at 12.
+#
+# ``CATEGORY_TARGETS`` / ``CATEGORY_FLOORS`` use the category names of
+# ``data/swap_process.yaml`` step 4 ("wipes", "lands"); a test pins the
+# bundled file to them. The owner's file stays editable (and can be
+# replaced through COMMANDER_BUILDER_SWAP_PROCESS), which is why the swap
+# guards read the file and these are not derived from it at import time.
+#
+# ``ROLE_TARGETS`` / ``ROLE_FLOORS`` below are the same numbers under the
+# role names ``classify_role`` returns ("wipe", "land"). Other modules
+# should import from here and hard-code none of them.
+CATEGORY_TARGETS: dict[str, int] = {
+    "ramp": 10, "draw": 12, "removal": 10, "wipes": 3,
+    "graveyard_hate": 1, "lands": 37,
+}
+CATEGORY_FLOORS: dict[str, int] = {
+    "ramp": 8, "draw": 10, "removal": 8, "wipes": 2,
+    "graveyard_hate": 1, "lands": 35,
+}
+#: Category name (swap_process.yaml) -> role name (``classify_role`` /
+#: ``swap_process_guards.role_tags``).
+CATEGORY_ROLE: dict[str, str] = {
+    "ramp": "ramp", "draw": "draw", "removal": "removal", "wipes": "wipe",
+    "graveyard_hate": "graveyard_hate", "lands": "land",
+}
+#: Floors by role name: ramp 8, draw 10, removal 8, wipe 2,
+#: graveyard_hate 1, land 35.
+ROLE_FLOORS: dict[str, int] = {
+    CATEGORY_ROLE[cat]: floor for cat, floor in CATEGORY_FLOORS.items()
+}
+LAND_TARGET: int = CATEGORY_TARGETS["lands"]
+LAND_FLOOR: int = CATEGORY_FLOORS["lands"]
+GRAVEYARD_HATE_TARGET: int = CATEGORY_TARGETS["graveyard_hate"]
+GRAVEYARD_HATE_FLOOR: int = CATEGORY_FLOORS["graveyard_hate"]
+
+
 # Tuned-deck saturation points per role. The advisor uses these to
 # drop adds whose role bucket is already full in the user's deck.
 #
@@ -1792,11 +2073,17 @@ def confidence_tier(count: int, total: int) -> int:
 # ``threat``/``land``/``other``/``win_condition``/``land_payoff``
 # are deliberately excluded because they don't pattern-match the
 # "too many of these" failure mode.
+#
+# 2026-12-31 (owner's targets): a role is full AT its target, never below
+# it. Draw was 10 and removal 8, so a deck two draw cards short of the
+# owner's 12 had every further draw add dropped. Ramp, draw and removal
+# are read from ``CATEGORY_TARGETS``; wipe keeps one card of headroom
+# above its target of 3.
 ROLE_SATURATION_THRESHOLDS: dict[str, int] = {
-    "ramp": 10,
-    "draw": 10,
-    "removal": 8,
-    "wipe": 4,
+    "ramp": CATEGORY_TARGETS["ramp"],
+    "draw": CATEGORY_TARGETS["draw"],
+    "removal": CATEGORY_TARGETS["removal"],
+    "wipe": CATEGORY_TARGETS["wipes"] + 1,
     "protection": 5,
     "tutor": 5,
     "finisher": 3,
@@ -1898,8 +2185,7 @@ def count_deck_roles(card_names) -> "dict[str, int]":
         if not card:
             out["other"] += 1
             continue
-        out[role_bucket(card.get("oracle_text", "") or "",
-                        card.get("type_line", "") or "")] += 1
+        out[role_bucket(*text_and_types(card))] += 1
     return out
 
 
@@ -1933,11 +2219,19 @@ def count_deck_roles(card_names) -> "dict[str, int]":
 # its documented one-directional promotion. There is deliberately no
 # separate ``win_condition`` target: two targets over one concept would
 # let a Craterhoof deck be told it needs "3 more finishers".
+#
+# 2026-12-31: ramp, draw, removal and wipe are the owner's targets
+# (``CATEGORY_TARGETS``: 10 / 12 / 10 / 3). Lands (37) and graveyard hate
+# (1) are NOT rows here: this dict is the set of ``classify_role`` buckets
+# the role report counts, a fetch land counts as ``ramp`` there, and
+# graveyard hate is an ``interaction`` category, not a role bucket. Read
+# ``LAND_TARGET`` / ``GRAVEYARD_HATE_TARGET`` (or ``CATEGORY_TARGETS``)
+# for those two.
 ROLE_TARGETS: dict[str, int] = {
-    "ramp": 10,
-    "draw": 10,
-    "removal": 8,
-    "wipe": 3,
+    "ramp": CATEGORY_TARGETS["ramp"],
+    "draw": CATEGORY_TARGETS["draw"],
+    "removal": CATEGORY_TARGETS["removal"],
+    "wipe": CATEGORY_TARGETS["wipes"],
     "protection": 4,
     "finisher": 3,
 }
@@ -1988,10 +2282,7 @@ def commander_role_credits(commander_names) -> dict[str, int]:
             continue
         if not card:
             continue
-        role = classify_role_extended(
-            card.get("oracle_text", "") or "",
-            card.get("type_line", "") or "",
-        )
+        role = classify_role_extended(*text_and_types(card))
         if role == "win_condition":
             role = "finisher"
         if role in ROLE_TARGETS:

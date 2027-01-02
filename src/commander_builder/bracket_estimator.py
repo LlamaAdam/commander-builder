@@ -86,6 +86,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import bracket_rules as _rules
+from .card_text import card_type_line
+from .collection import match_key
 
 # Resolves a card name to its Scryfall dict (or None when unknown). The
 # injectable seam every derivation here routes through, so callers with an
@@ -462,11 +464,13 @@ def _count_game_changers(names_lc: set[str]) -> tuple[int, list[str]]:
     # ("Tergrid, God of Fright // Tergrid's Lantern"); the Game Changers
     # list holds the front face. Without this the card was not counted
     # (Commander Spellbook flagged it in a real list; the tool did not).
-    fronts = {n.split(" // ")[0].strip() for n in names_lc}
-    have = set(names_lc) | fronts
+    # 2026-12-31: compared by ``collection.match_key`` (front face,
+    # apostrophes, accents), so a hand-typed "Jeska\u2019s Will" counts.
+    have = {match_key(n) for n in names_lc}
+    staples_keys = {match_key(n) for n in staples_lc}
     hits = sorted(
         g for g in gc_set
-        if g.lower() in have and g.lower() not in staples_lc
+        if match_key(g) in have and match_key(g) not in staples_keys
     )
     return len(hits), hits
 
@@ -617,7 +621,9 @@ def _derive_avg_cmc(
             continue
         if not data:
             continue
-        if "land" in str(data.get("type_line") or "").lower():
+        # A land by its FRONT face (``staples.front_types``): "Sorcery //
+        # Land" is a spell with a mana value and is counted.
+        if "land" in card_type_line(data).split("//", 1)[0].lower():
             continue
         cmc = data.get("cmc")
         if cmc is None:

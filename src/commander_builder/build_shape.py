@@ -101,6 +101,7 @@ WIN_CONDITIONS_COMPARISON = (3, 4)
 # looting does not count as draw, so the draw tag itself (``staples``) uses
 # it and this report only says how many cards it left out. Re-exported
 # here because the report's callers and tests know it by this name.
+from .card_text import text_and_types  # noqa: E402
 from .looting import filtering_draw  # noqa: E402,F401
 
 
@@ -218,7 +219,7 @@ def draw_line(deck_text: str, lookup: Lookup) -> dict:
         if "draw" in tags:
             tagged += 1
         if not is_land_card(card) and staples.looting_left_out(
-                card.get("oracle_text") or "", card.get("type_line") or ""):
+                *text_and_types(card)):
             looting.append(name)
     if not names or unread * 2 > len(names):
         out["unread"] = unread
