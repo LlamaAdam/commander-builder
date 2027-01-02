@@ -229,6 +229,60 @@ def row_stamp_summary(rows: list[dict]) -> dict:
     return summarize(_shaped(r) for r in rows)
 
 
+def row_era(row: dict) -> Optional[int]:
+    """Measurement era of one soak row, from the moment its sim ran
+    (``ts``); ``None`` for a row with no usable timestamp. See
+    ``knowledge_log.MEASUREMENT_ERAS``."""
+    from commander_builder.knowledge_log import measurement_era_for
+
+    ts = row.get("ts")
+    return measurement_era_for(ts if isinstance(ts, str) else None)
+
+
+def is_comparable_era_row(row: dict) -> bool:
+    """True when the row was measured in the comparable era (era 6 since
+    2027-01-01: wins mapped by seat position, crashes and true draws
+    counted as draws)."""
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+
+    era = row_era(row)
+    return era is not None and era >= MIN_COMPARABLE_VERDICT_ERA
+
+
+def row_era_summary(rows: list[dict]) -> dict:
+    """Counts of soak rows by measurement era, with the sentence that
+    says when the pooled figures mix comparable rows with older ones
+    (2027-01-01). ``notes`` is empty when every row is on one side of
+    the line (all comparable, or none), so such a report is unchanged."""
+    from commander_builder.knowledge_log import MIN_COMPARABLE_VERDICT_ERA
+
+    by_era: dict[str, int] = {}
+    comparable = 0
+    for r in rows:
+        era = row_era(r)
+        key = str(era) if era is not None else "undated"
+        by_era[key] = by_era.get(key, 0) + 1
+        if era is not None and era >= MIN_COMPARABLE_VERDICT_ERA:
+            comparable += 1
+    other = len(rows) - comparable
+    notes = []
+    if comparable and other:
+        notes.append(
+            f"the figures pool {comparable} row(s) of measurement era "
+            f"{MIN_COMPARABLE_VERDICT_ERA} with {other} older or undated "
+            f"row(s). What counts as a game result changed on 2027-01-01 "
+            f"(wins mapped by seat position, crashes and true draws "
+            f"counted as draws), so the two groups are not comparable; "
+            f"pass --comparable-era-only to leave the older rows out.")
+    return {
+        "comparable_era": MIN_COMPARABLE_VERDICT_ERA,
+        "by_era": dict(sorted(by_era.items())),
+        "comparable_rows": comparable,
+        "other_rows": other,
+        "notes": notes,
+    }
+
+
 def count_control_rows(rows: list[dict]) -> int:
     """Rows that name a ``[CONTROL]`` deck on either side (left out of
     every pair)."""
@@ -1278,6 +1332,13 @@ def main(argv: Optional[list[str]] = None) -> int:
                          "card_score (FP-015 deck-level components), "
                          "tournament (FP-017 cEDH card stats; BRACKET-5 decks "
                          "only, cache-only, exploratory), or all.")
+    ap.add_argument("--comparable-era-only", action="store_true",
+                    help="use only rows measured in the comparable era (era 6, "
+                         "sims run from 2027-01-01: wins mapped by seat "
+                         "position, crashes and true draws counted as draws). "
+                         "Older and undated rows are left out and counted. "
+                         "Default: every row is pooled, with a NOTE when the "
+                         "pool mixes the two.")
     ap.add_argument("--json", action="store_true", help="emit JSON instead of text")
     args = ap.parse_args(argv)
 
@@ -1293,6 +1354,13 @@ def main(argv: Optional[list[str]] = None) -> int:
     pattern = ("*gauntlet*.jsonl" if args.mode == "gauntlet"
                else "*throughput*.jsonl")
     rows, duplicate_rows = dedupe_rows(read_rows(args.inbox, pattern))
+    # 2027-01-01. Era 6 changed what counts as a game result; a soak row
+    # is classified by when its sim ran. Opt-in filter, default unchanged.
+    era_dropped = 0
+    if args.comparable_era_only:
+        kept_rows = [r for r in rows if is_comparable_era_row(r)]
+        era_dropped = len(rows) - len(kept_rows)
+        rows = kept_rows
     control_rows = count_control_rows(rows)
     if args.mode == "gauntlet":
         pairs = aggregate_gauntlet(rows, min_games=args.min_games)
@@ -1344,6 +1412,18 @@ def main(argv: Optional[list[str]] = None) -> int:
     if stamps["notes"]:
         report["row_stamps"] = stamps
 
+    # 2027-01-01. Same contract for measurement eras: the key is added
+    # ONLY when the pool mixes comparable rows with older ones, or when
+    # the era filter was asked for.
+    eras = row_era_summary(rows)
+    if eras["notes"]:
+        report["measurement_eras"] = eras
+    if args.comparable_era_only:
+        report["era_filter"] = {
+            "comparable_era": eras["comparable_era"],
+            "dropped_rows": era_dropped,
+        }
+
     # 2026-12-26. Timeouts and Forge clock draws of the gauntlet rows.
     # The key is added ONLY when a row carries the counters, so a report
     # over older rows stays byte-identical.
@@ -1378,6 +1458,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"  {control_rows} row(s) against a [CONTROL] deck left out")
     for note in stamps["notes"]:
         print(f"  NOTE: {note}")
+    for note in eras["notes"]:
+        print(f"  NOTE: {note}")
+    if args.comparable_era_only:
+        print(f"  --comparable-era-only: {era_dropped} row(s) from before "
+              f"measurement era {eras['comparable_era']} (or undated) left out")
     if no_result is not None:
         for line in no_result["lines"]:
             print(f"  {line}")
