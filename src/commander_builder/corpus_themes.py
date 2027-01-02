@@ -815,8 +815,15 @@ def norms_steer(
     reserved_keys: set[str],
     mv_of: Callable[[str], Optional[float]],
     max_swaps: int = MAX_NORMS_SWAPS,
+    is_land: Optional[Callable[[str], bool]] = None,
+    keep: Optional[Callable[[str], bool]] = None,
 ) -> tuple[list[str], list[str]]:
     """Nudge the shell's role mix toward the cluster's blended targets.
+
+    The builder's hard guard applies (``deck_builder_personalize.
+    never_cut``): a signature card that is a land is never swapped into
+    the nonland list, and a universal staple (Sol Ring) or a card
+    ``keep`` names is never the card shed.
 
     TAXONOMY CONTRACT: ``role_of`` must speak the SAME taxonomy the
     cluster medians were computed with — ``staples.role_bucket`` (base
@@ -848,6 +855,7 @@ def norms_steer(
     input unchanged when there is nothing actionable (absent signature
     list, no deficits, no donors) — the clean no-op the caller relies on.
     """
+    from .deck_builder_personalize import is_incoming_land, never_cut
     signatures = [s.get("card", "") for s in cluster.get("signature_cards", [])]
     signatures = [s for s in signatures if s]
     if not signatures:
@@ -885,6 +893,8 @@ def norms_steer(
             continue
         if not ci_ok(cand):
             continue
+        if is_incoming_land(cand, is_land):
+            continue
         cand_role = bucket(cand)
         target = targets.get(cand_role)
         if target is None or counts.get(cand_role, 0) >= target:
@@ -892,7 +902,8 @@ def norms_steer(
         donor = donor_role()
         if donor is None or donor == cand_role:
             continue
-        donor_cards = [n for n in working if bucket(n) == donor]
+        donor_cards = [n for n in working if bucket(n) == donor
+                       and not never_cut(n, keep)]
         if not donor_cards:
             continue
         # Curve nudge: shed the donor card farthest from the population
