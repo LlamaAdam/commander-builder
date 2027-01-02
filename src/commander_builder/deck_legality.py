@@ -746,13 +746,19 @@ def _has_power_toughness_box(card: dict) -> Optional[bool]:
     return False
 
 
+_CREATURE_OFF_BATTLEFIELD_RE = re.compile(
+    r"isn't on the battlefield, it's an? [^.]*\bcreature\b")
+
+
 def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
     """Can ``card`` be a commander? None when it can't be determined.
 
     Rule 903.3: a legendary creature, a legendary Vehicle or legendary
     Spacecraft with a power/toughness box, or any card whose text says
     it "can be your commander" (Planeswalker commanders like Rowan/Will,
-    and the Backgrounds/Doctor's-companion-adjacent designs). All
+    and the Backgrounds/Doctor's-companion-adjacent designs), or a
+    legendary card whose text makes it a creature while it is not on the
+    battlefield (Grist, the Hunger Tide). All
     signals are read from the FRONT face only: the card is what it is in
     the command zone, front face up. A Saga, Battle or Equipment whose
     back face is a legendary creature (The Legend of Kyoshi // Avatar
@@ -770,7 +776,14 @@ def is_eligible_commander(card: Optional[dict]) -> Optional[bool]:
     type_line = _front_type_line(card)
     if "legendary" in type_line and "creature" in type_line:
         return True
-    if "can be your commander" in _front_oracle_text(card):
+    front_text = _front_oracle_text(card)
+    if "can be your commander" in front_text:
+        return True
+    # A legendary card whose own text makes it a creature wherever it is
+    # not on the battlefield, the command zone included: "As long as
+    # Grist isn't on the battlefield, it's a 1/1 Insect creature in
+    # addition to its other types" (Grist, the Hunger Tide).
+    if "legendary" in type_line and _CREATURE_OFF_BATTLEFIELD_RE.search(front_text):
         return True
     if "legendary" in type_line and any(
             subtype in type_line.split() for subtype in _BOXED_COMMANDER_SUBTYPES):
