@@ -44,6 +44,15 @@ only defined on a pair. The proposer's lists are index-paired at apply
 time, so ``filter_swaps`` works on the same pairing and returns lists
 that are still index-aligned.
 
+  standing guards (2026-12-31, ``STANDING_GUARDS``)
+    ``sol_ring`` (Sol Ring is never cut) and the three questions of
+    ``swap_legality`` about the card coming in: ``unknown_card`` (the
+    name resolves to a real card), ``banned`` (not on the Commander ban
+    list) and ``off_colour`` (inside the commander's colour identity).
+    They are not selectable: they run whatever ``guards`` is, because
+    they are what makes a deck legal, and the deck writer is the one
+    place every path into a deck file passes.
+
 A SIM GAIN NEVER OVERRIDES A GUARD (the owner's ``sim_is_not_the_table``
 rule). That holds structurally: nothing in this module accepts a
 simulation result, and the proposer calls it before any sim is run and
@@ -69,6 +78,11 @@ DEFAULT_GUARDS = CODE_ENFORCED + SPEC_GUARDS
 #: guard already refused the swap.
 SOL_RING_GUARD = "sol_ring"
 _SOL_RING_KEY = "sol ring"
+
+
+#: Guards that run on every swap, whatever ``guards`` was narrowed to.
+#: The last three are ``swap_legality.GUARDS``.
+STANDING_GUARDS = (SOL_RING_GUARD, "unknown_card", "banned", "off_colour")
 
 
 def cuts_sol_ring(cut: Optional[str]) -> bool:
@@ -211,8 +225,9 @@ def _bracket_refusal(names_after_cut: list[str], add: str, bracket: int) -> Opti
     )
     if not dropped:
         return None
-    gc_lower = {g.lower() for g in pf._load_game_changers()}
-    have = [n for n in names_after_cut if n.lower() in gc_lower]
+    gc_names = pf._game_changer_names()
+    have = [gc_names[match_key(n)] for n in names_after_cut
+            if match_key(n) in gc_names]
     return bracket_rules.adding_breaks_cap(add, bracket, have) or (
         f"{add} is a Game Changer that bracket {bracket} does not allow"
     )
@@ -230,15 +245,27 @@ def check_swap(
     guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
     card_lookup=None,
+    network: bool = False,
+    legality=None,
 ) -> list[Refusal]:
     """Every code-enforced guard this ONE swap breaks against
-    ``deck_text`` (commander + main). Empty list = allowed."""
+    ``deck_text`` (commander + main). Empty list = allowed.
+
+    ``network``: may the standing legality questions ask Scryfall about
+    an add this machine has no snapshot of (``swap_legality``)?
+    ``legality`` injects a ``swap_legality.LegalityChecker``."""
     guards = frozenset(guards)
     return _check(_deck_names(deck_text), add, cut, bracket=bracket,
                   protected_keys={match_key(p) for p in protected},
                   is_land=_two_valued(is_land, unknown_add_may_be_land),
                   combos=combos, guards=guards,
-                  spec=_spec_checker(deck_text, bracket, guards, card_lookup, combos))[0]
+                  spec=_spec_checker(deck_text, bracket, guards, card_lookup, combos),
+                  legality=legality or _legality_checker(deck_text, network))[0]
+
+
+def _legality_checker(deck_text: str, network: bool):
+    from .swap_legality import LegalityChecker
+    return LegalityChecker(deck_text, network=network)
 
 
 def _spec_checker(deck_text: str, bracket: int, guards: frozenset, card_lookup,
@@ -273,14 +300,26 @@ def _two_valued(is_land: Optional[IsLand], lenient: bool):
     return decided
 
 
+def _legality(legality, add, cut) -> tuple[list[Refusal], list]:
+    """The standing questions about the add (``swap_legality``) as
+    refusals and "not checked" notes for this pair."""
+    if legality is None or not add:
+        return [], []
+    from .swap_process_guards import NotChecked
+    found = legality.check(add)
+    return ([Refusal(guard, add, cut, reason) for guard, reason in found.refusals],
+            [NotChecked(guard, add, cut, reason) for guard, reason in found.notes])
+
+
 def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
-           guards, spec=None) -> tuple[list[Refusal], list]:
-    out: list[Refusal] = []
+           guards, spec=None, legality=None) -> tuple[list[Refusal], list]:
+    out, legality_notes = _legality(legality, add, cut)
     notes: list = []
     if spec is not None:
         spec_refusals, notes = spec.check(names, add, cut, guards)
     else:
         spec_refusals = []
+    notes = legality_notes + list(notes)
     if "protected_cards" in guards and match_key(cut) in protected_keys:
         out.append(Refusal("protected_cards", add, cut,
                            f"{cut} is on the deck's protect list"))
@@ -357,6 +396,8 @@ def filter_swaps(
     guards: Iterable[str] = DEFAULT_GUARDS,
     unknown_add_may_be_land: bool = False,
     card_lookup=None,
+    network: bool = False,
+    legality=None,
 ) -> GuardOutcome:
     """Apply the code-enforced guards to a proposal's adds and cuts.
 
@@ -387,6 +428,12 @@ def filter_swaps(
     the four above plus the swap-process guards). The deck
     writer passes the three that read only local data; see its comment.
     ``unknown_add_may_be_land``: see ``default_is_land``.
+
+    THE STANDING GUARDS (``STANDING_GUARDS``) run whatever ``guards`` is:
+    Sol Ring is never cut, and the card coming in must be a real card,
+    not banned, and inside the commander's colour identity
+    (``swap_legality``). ``network`` lets those questions ask Scryfall
+    about an add with no local snapshot; ``legality`` injects the checker.
     """
     guards = frozenset(guards)
     is_land = _two_valued(is_land, unknown_add_may_be_land)
@@ -417,6 +464,7 @@ def filter_swaps(
 
     names = _deck_names(deck_text)
     spec = _spec_checker(deck_text, bracket, guards, card_lookup, combos)
+    legality = legality or _legality_checker(deck_text, network)
     main_qty, commander_keys, key_of, is_basic = _applier_view(deck_text)
     remaining = dict(main_qty)
     accepted_add_keys: set[str] = set()
@@ -429,7 +477,8 @@ def filter_swaps(
                                        or add_key in accepted_add_keys)))
         refusals, notes = _check(names, add, cut, bracket=bracket,
                                  protected_keys=protected_keys, is_land=is_land,
-                                 combos=combos, guards=guards, spec=spec)
+                                 combos=combos, guards=guards, spec=spec,
+                                 legality=legality)
         outcome.not_checked.extend(notes)
         if refusals:
             outcome.refusals.extend(refusals)
@@ -458,8 +507,11 @@ def filter_swaps(
 def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
     """File refusals on a ``Proposal`` so each lands in ONE bucket:
 
+      off_colour         -> ``dropped_for_color_identity`` (the add's name)
       bracket_legal      -> ``dropped_for_bracket``     (the add's name)
       protected_cards    -> ``dropped_for_protection``  (the cut's name)
+      unknown_card,
+      banned,
       no_land_for_spell,
       combo_check, and
       the swap-process
@@ -467,18 +519,23 @@ def record_refusals(proposal, refusals: Iterable[Refusal]) -> None:
                             reason; these had no bucket before)
 
     A swap refused by several guards is filed under the first, in the
-    order above — the "exactly one reason" invariant the dropped_*
+    order unknown_card, banned, off_colour, bracket_legal,
+    protected_cards, then the rest — the "exactly one reason" invariant the dropped_*
     fields document. Idempotent, because the proposer runs the guards at
     propose time and again when the deck is written.
     """
-    order = {"bracket_legal": 0, "protected_cards": 1}
+    order = {"unknown_card": -3, "banned": -2, "off_colour": -1,
+             "bracket_legal": 0, "protected_cards": 1}
     first: dict[tuple, Refusal] = {}
     for r in refusals:
         key = (r.add, r.cut)
         if key not in first or order.get(r.guard, 2) < order.get(first[key].guard, 2):
             first[key] = r
     for r in first.values():
-        if r.guard == "bracket_legal":
+        if r.guard == "off_colour":
+            if r.add and r.add not in proposal.dropped_for_color_identity:
+                proposal.dropped_for_color_identity.append(r.add)
+        elif r.guard == "bracket_legal":
             if r.add and r.add not in proposal.dropped_for_bracket:
                 proposal.dropped_for_bracket.append(r.add)
         elif r.guard == "protected_cards":

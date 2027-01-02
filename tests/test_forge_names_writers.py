@@ -204,15 +204,22 @@ def test_apply_swaps_cuts_a_front_face_line_by_its_full_name(cards, monkeypatch)
 
 
 def test_proposer_writes_front_faces(cards, tmp_path, monkeypatch):
-    from commander_builder import proposer
+    from commander_builder import proposer, scryfall_client
     from commander_builder.web import deck_text_ops
     monkeypatch.setattr(deck_text_ops, "_format_added_line",
                         lambda name, qty=1: f"{qty} {name}")
+    # The writer's legality guards (swap_legality) resolve the add and the
+    # commander; they read the same fixture card data, never the network.
+    monkeypatch.setattr(scryfall_client, "lookup_card",
+                        lambda name, **_kw: cards(name))
+    monkeypatch.delenv("COMMANDER_BUILDER_ALLOW_UNRESOLVED_CARDS")
     src = tmp_path / "[USER] Green Gobby [B4].dck"
     src.write_bytes(GOBBY.read_bytes())
     proposal = proposer.Proposal(adds=[VALAKUT], cuts=["Underworld Breach"],
                                  rationale="t", source="manual")
     out = proposer.apply_proposal_to_deck(src, proposal)
+    assert proposal.applied_adds == [VALAKUT]
+    assert not proposal.dropped_for_user_guard
     assert out.name == "[USER] Green Gobby v2 [B4].dck"
     text = out.read_text(encoding="utf-8")
     assert _names(text, "Commander") == ["Norman Osborn"]

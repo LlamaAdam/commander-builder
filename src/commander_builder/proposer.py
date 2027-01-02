@@ -996,6 +996,9 @@ def auto_propose(
     guarded = user_guards.filter_swaps(
         deck_text, capped_adds, capped_cuts,
         bracket=bracket, protected=protected_list,
+        # The standing legality questions (``swap_legality``) may ask
+        # Scryfall: the colour filter above already did for every add.
+        network=True,
     )
     proposal = Proposal(
         adds=guarded.adds,
@@ -1310,6 +1313,11 @@ def apply_proposal_to_deck(
             # miss must not refuse its land-for-land plan
             # (``default_is_land``).
             unknown_add_may_be_land=True,
+            # The standing legality questions (``swap_legality``: a real
+            # card, not banned, inside the colour identity) may ask
+            # Scryfall about an add with no local snapshot; the line
+            # writer below resolves the same names over the network.
+            network=True,
         )
     user_guards.record_refusals(proposal, guarded.refusals)
     user_guards.record_not_checked(proposal, guarded.not_checked)

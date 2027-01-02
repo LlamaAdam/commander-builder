@@ -54,6 +54,41 @@ def _load_game_changers() -> set[str]:
     return load_game_changers()
 
 
+def _game_changer_names() -> dict[str, str]:
+    """``{match_key: the list's own spelling}`` of the Game Changers.
+
+    ``collection.match_key`` on both sides (2026-12-31, review F04): the
+    list was compared with ``lower()`` alone, so a Game Changer spelled
+    ``Tergrid, God of Fright // Tergrid's Lantern`` (the Scryfall and
+    Moxfield spelling of a double-faced card) or with a typographic
+    apostrophe (``Jeska\u2019s Will``) was not recognised and passed
+    every bracket cap."""
+    from .collection import match_key
+    return {match_key(g): g for g in _load_game_changers()}
+
+
+def game_changer_name(card: str, names: Optional[dict] = None) -> Optional[str]:
+    """The Game Changers list's spelling of ``card``, or None when it is
+    not on the list. Case, apostrophes, diacritics and a ``// Back`` face
+    do not matter."""
+    from .collection import match_key
+    if names is None:
+        names = _game_changer_names()
+    return names.get(match_key(card))
+
+
+def _is_fast_mana(card: str, names: Optional[dict] = None) -> bool:
+    """``bracket_rules.is_permanent_fast_mana`` asked with the list's own
+    spelling of ``card`` (that function folds case only)."""
+    from . import bracket_rules
+    from .collection import _APOSTROPHE_VARIANTS
+    canonical = game_changer_name(card, names)
+    if canonical is not None:
+        return bracket_rules.is_permanent_fast_mana(canonical)
+    plain = str(card).translate(_APOSTROPHE_VARIANTS).split(" // ", 1)[0].strip()
+    return bracket_rules.is_permanent_fast_mana(plain)
+
+
 def enforce_bracket_caps(
     adds: list[str], bracket: int,
     *,
@@ -84,9 +119,9 @@ def enforce_bracket_caps(
 
     At B5 (Unlimited), there is no cap; this function is a pass-through.
 
-    Card-name comparison is case-insensitive: the game-changers set
-    holds the canonical Scryfall casing, but EDHREC scrape / Moxfield
-    export sometimes vary, so we fold both sides before comparing.
+    Card-name comparison uses ``collection.match_key`` on both sides
+    (``_game_changer_names``): case, typographic apostrophes, diacritics
+    and a ``// Back`` face do not hide a Game Changer.
     """
     from . import bracket_rules
     gc_cap = bracket_rules.game_changer_cap(bracket)
@@ -94,15 +129,14 @@ def enforce_bracket_caps(
     if gc_cap is None:
         return list(adds), []
 
-    gc_set = _load_game_changers()
-    gc_lower = {g.lower() for g in gc_set}
+    gc_names = _game_changer_names()
 
     # B1/B2: strip ALL game-changers.
     if bracket < _BRACKET_NO_GAME_CHANGERS_THRESHOLD:
         kept: list[str] = []
         dropped: list[str] = []
         for card in adds:
-            if card.lower() in gc_lower:
+            if game_changer_name(card, gc_names) is not None:
                 dropped.append(card)
             else:
                 kept.append(card)
@@ -123,8 +157,8 @@ def enforce_bracket_caps(
     dropped = []
     used = 0
     for card in adds:
-        if card.lower() in gc_lower:
-            is_fast = bracket_rules.is_permanent_fast_mana(card)
+        if game_changer_name(card, gc_names) is not None:
+            is_fast = _is_fast_mana(card, gc_names)
             if is_fast and fast_remaining <= 0:
                 dropped.append(card)
             elif used < remaining:
@@ -148,10 +182,10 @@ def count_game_changers_in_deck(deck_text: str) -> int:
     is case-insensitive.
     """
     from .deck_health import _iter_main_cards
-    gc_lower = {g.lower() for g in _load_game_changers()}
+    gc_names = _game_changer_names()
     total = 0
     for qty, name in _iter_main_cards(deck_text):
-        if name.lower() in gc_lower:
+        if game_changer_name(name, gc_names) is not None:
             total += qty
     return total
 
@@ -160,11 +194,11 @@ def count_fast_mana_in_deck(deck_text: str) -> int:
     """Count Permanent Fast Mana game-changers in the [Main] section
     (2026-12-19; the B4 "at most three" cap of the 2026-12-14 rules).
     Quantity-aware and case-insensitive like its sibling above."""
-    from . import bracket_rules
     from .deck_health import _iter_main_cards
+    gc_names = _game_changer_names()
     return sum(
         qty for qty, name in _iter_main_cards(deck_text)
-        if bracket_rules.is_permanent_fast_mana(name)
+        if _is_fast_mana(name, gc_names)
     )
 
 
