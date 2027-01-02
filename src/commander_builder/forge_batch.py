@@ -515,6 +515,14 @@ def _run_ab_serial(
             result.error = f"Forge not available: {exc}"
             return result
 
+    if deck_a_path.name == deck_b_path.name:
+        # Seats are found by file name: two decks with one name would
+        # both be seat A and every win would go to deck A.
+        result.status = _AB_STATUS_FAILED
+        result.error = (f"deck A and deck B have the same file name "
+                        f"({deck_a_path.name}); an A/B needs two files")
+        return result
+
     if game_format == "commander":
         if fillers is None or len(fillers) < 2:
             result.status = _AB_STATUS_SKIPPED

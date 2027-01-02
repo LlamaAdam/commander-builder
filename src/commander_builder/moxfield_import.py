@@ -824,6 +824,12 @@ def safe_filename(name: str) -> str:
     cleaned = INVALID_FN.sub("_", name)
     cleaned = NON_ASCII.sub("", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip().rstrip(".")
+    # Never a leading "-" (2026-12-30): Forge's sim reads every argument
+    # that starts with "-" as an option, so a deck file called "-Foo.dck"
+    # (a name that began with an emoji followed by a dash) took itself
+    # and every deck after it out of the pod. forge_runner now passes
+    # such a name safely, but new files should not need that.
+    cleaned = re.sub(r"^[-\s]+", "", cleaned)
     if len(cleaned) > _MAX_STEM_LEN:
         # Re-strip after the cut: truncation can expose a trailing
         # space/dot that the first pass already scrubbed.

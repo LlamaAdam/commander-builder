@@ -166,14 +166,23 @@ def parse_games(texts: Iterable[str], player: str) -> tuple[list[GameRec], Count
         active: Optional[str] = None
         current: Optional[TurnRec] = None
         touched = False
+        outcome_winners = 0
         for raw in text.splitlines():
             line = raw.rstrip()
             if _GAME_RESULT.match(line):
                 game.complete = True
+                # Two or more "has won" outcome lines: Forge ended the game
+                # itself (its clock, or an exception inside the game), so
+                # it did not play out (log_parser.FORCED_END_MIN_WINNERS).
+                if outcome_winners >= 2:
+                    game.cut_off = True
+                outcome_winners = 0
                 games.append(game)
                 index += 1
                 game, active, current, touched = GameRec(game=(src, index)), None, None, False
                 continue
+            if line.startswith("Game Outcome: ") and " has won" in line:
+                outcome_winners += 1     # counted only; handled below
             if line.startswith(_CUT_OFF):
                 game.cut_off = True
                 touched = True
