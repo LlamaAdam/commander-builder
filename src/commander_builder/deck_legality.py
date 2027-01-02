@@ -86,7 +86,7 @@ the OLDEST snapshot backing its verdict (file mtime, the same
 snapshot-age convention as ``oracle_store.snapshot_age_days`` /
 ``BULK_FRESH_DAYS``) and a ``data_warning`` string once that age
 crosses ``STALE_SNAPSHOT_DAYS`` — "legality data as of <date>, N days
-old; run ``commander-oracle-refresh --from-bulk``". The warning is
+old; run ``commander-oracle-refresh --from-bulk --everything``". The warning is
 informational only: it never flips ``legal``/``status``, because stale
 data is a reason to refresh, not evidence of a violation.
 
@@ -363,7 +363,7 @@ def snapshot_staleness(
         f"snapshot backing this verdict is {oldest:.0f} days old "
         f"(warning threshold {threshold_days:g}). Bans from newer B&R "
         f"windows may be invisible; run "
-        f"`commander-oracle-refresh --from-bulk` to refresh."
+        f"`commander-oracle-refresh --from-bulk --everything` to refresh."
     )
 
 
@@ -381,7 +381,7 @@ LookupFn = Callable[[str], Optional[dict]]
 #: is unverified. Reading it made a legal card a NOT_IN_FORMAT violation.
 NOT_A_CARD_LAYOUTS = frozenset({
     "token", "double_faced_token", "art_series", "emblem", "vanguard",
-    "scheme", "planar",
+    "scheme", "planar", "front_card",
 })
 
 

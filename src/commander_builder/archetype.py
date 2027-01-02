@@ -834,7 +834,7 @@ def _warn_cold_cache_once(deck_path: Path) -> None:
             f"coming from the card-NAME scan (v1 behavior). Most decks "
             f"will read 'midrange', which downstream diversity checks "
             f"cannot distinguish from a measured 'midrange'. Warm the "
-            f"snapshot store (`commander-oracle-refresh --from-bulk`) or "
+            f"snapshot store (`commander-oracle-refresh --from-bulk --everything`) or "
             f"point MTG_CARDS_DIR at a populated one. Reported once per "
             f"process.",
             file=_sys.stderr, flush=True,

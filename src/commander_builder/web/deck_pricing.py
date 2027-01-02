@@ -171,6 +171,25 @@ def price_snapshot_staleness(names) -> tuple[Optional[float], bool]:
     return age, age >= STALE_SNAPSHOT_DAYS
 
 
+def _older_of_printings(age: Optional[float], stale: bool,
+                        names) -> tuple[Optional[float], bool]:
+    """Fold the age of each card's cached printings list into
+    ``(age, stale)`` from ``price_snapshot_staleness``: the oldest
+    record wins, judged per card. Never raises."""
+    try:
+        from ..deck_legality import STALE_SNAPSHOT_DAYS
+        from ..scryfall_client import prints_cache_age_days
+        for name in names:
+            prints_age = prints_cache_age_days(name)
+            if prints_age is not None and (age is None or prints_age > age):
+                age = round(prints_age, 1)
+    except Exception:  # noqa: BLE001 - a bonus signal, never a blocker
+        return age, stale
+    if age is None:
+        return None, False
+    return age, stale or age >= STALE_SNAPSHOT_DAYS
+
+
 def _printing_min_usd(printing: dict) -> Optional[float]:
     """Cheapest way to buy one physical copy of this printing.
 
@@ -357,6 +376,10 @@ def printing_savings_for_deck_text(text: str) -> dict:
     # consults no snapshots, so it reports an unknown (None) age rather
     # than a fabricated fresh one.
     age, stale = price_snapshot_staleness([s["card"] for s in suggestions])
+    # The cheapest price comes from the printings list, which has its
+    # own file and its own age: report the older of the two sources.
+    age, stale = _older_of_printings(age, stale,
+                                     [s["card"] for s in suggestions])
     return {
         "total": total,
         "count": len(suggestions),

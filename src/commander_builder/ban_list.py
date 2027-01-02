@@ -184,7 +184,7 @@ def check_banned(names: Iterable[str], *, lookup: Optional[DatedLookup] = None,
             f"({(today - as_of).days} days old) and answered for "
             f"{out['from_list']} card(s); a ban announced since then is "
             f"missed. Refresh the oracle snapshots "
-            f"(commander-oracle-refresh --from-bulk)")
+            f"(commander-oracle-refresh --from-bulk --everything)")
     if as_of is None:
         out["notes"].append("the bundled ban list could not be read")
     return out
