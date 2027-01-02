@@ -58,6 +58,8 @@ import re
 from typing import Callable, Optional
 
 from . import dck_utils
+from .card_text import card_type_line, rules_text, text_and_types
+from .mana_cost import front_mana_cost
 
 #: The five dimensions of FP-016 §3, in the order they are reported.
 #: ``politics_table`` is the one Forge's AI is structurally blind to
@@ -428,8 +430,7 @@ def _matches_intent(name: str, card: dict, intent) -> bool:
     deck matches it, so it would label every swap intent-ward.
     """
     themes = {str(t).casefold() for t in (getattr(intent, "themes", None) or [])}
-    oracle = (card.get("oracle_text") or "")
-    type_line = (card.get("type_line") or "")
+    oracle, type_line = text_and_types(card)
 
     if themes:
         from .staples import card_theme_slugs
@@ -486,7 +487,7 @@ def _bucket_cards(
     counts = {"staple": 0, "intent": 0, "both": 0, "neither": 0, "unresolved": 0}
     for name in names:
         card = lookup(name) or {}
-        resolved = bool(card.get("oracle_text") or card.get("type_line"))
+        resolved = bool(rules_text(card, keep_reminder=True) or card_type_line(card))
         is_staple = (name.casefold() in generic
                      or _plain_front(name).casefold() in generic)
         if not resolved and not is_staple:
@@ -686,9 +687,9 @@ def _oracle_block(names: list[str], lookup: Callable[[str], Optional[dict]]) -> 
     out: list[str] = []
     for name in names:
         card = lookup(name) or {}
-        type_line = (card.get("type_line") or "").strip()
-        oracle = (card.get("oracle_text") or "").strip()
-        mana = (card.get("mana_cost") or "").strip()
+        type_line = card_type_line(card).strip()
+        oracle = rules_text(card, keep_reminder=True).strip()
+        mana = front_mana_cost(card).strip()
         if not type_line and not oracle:
             out.append(
                 f"  - {name}\n"
@@ -727,8 +728,7 @@ def _role_tagged_names(
     lines: list[str] = []
     for name in names:
         card = lookup(name) or {}
-        oracle = card.get("oracle_text") or ""
-        type_line = card.get("type_line") or ""
+        oracle, type_line = text_and_types(card)
         if not oracle and not type_line:
             lines.append(f"  {name} [unknown]")
             continue

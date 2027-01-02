@@ -744,10 +744,8 @@ def lift_recommendations(
             card = lookup_card(card_name)
             if not card:
                 return "unknown"
-            return classify_role_extended(
-                card.get("oracle_text", "") or "",
-                card.get("type_line", "") or "",
-            )
+            from .card_text import text_and_types
+            return classify_role_extended(*text_and_types(card))
         except Exception:  # noqa: BLE001
             return "unknown"
 

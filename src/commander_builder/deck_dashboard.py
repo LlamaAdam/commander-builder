@@ -60,6 +60,8 @@ from typing import Optional
 from . import bracket_rules as _bracket_rules
 from . import dck_utils  # R3 W-04: the one tolerant .dck reader
 from .archetype import classify as _classify_archetype_path
+from .card_text import text_and_types
+from .mana_cost import front_mana_cost, mana_value as _cost_mana_value
 from .price_status import REASON_NO_PRICES, price_status, report_unpriced
 from .scryfall_client import lookup_card, _parse_commander_names_from_dck
 from .staples import (
@@ -73,6 +75,7 @@ from .staples import (
     _LAND_PAYOFF_PATTERNS,
     _WIN_CONDITION_PATTERNS,
     detect_tribal_type,
+    front_types,
 )
 
 
@@ -359,9 +362,14 @@ def build_dashboard(
         except Exception:
             data = None
         # Lands count
-        type_line = (data or {}).get("type_line", "") if data else ""
-        oracle_text = (data or {}).get("oracle_text", "") if data else ""
-        is_land = "land" in (type_line or "").lower()
+        # Every face's text and a type line built from the faces when
+        # the top level has none (``card_text``): a double-faced card
+        # stored without merged text had no role here.
+        oracle_text, type_line = text_and_types(data)
+        # A card is a land when its FRONT face is one. "Sorcery // Land"
+        # (Sea Gate Restoration) is a seven-mana spell: read as a land it
+        # was left out of the average mana value and the curve.
+        is_land = "land" in front_types(type_line)
         if is_land:
             lands += qty
             # R4-FU A-11 (2026-10-02): lands stay out of the tile's price
@@ -380,6 +388,10 @@ def build_dashboard(
             continue
         # CMC bucketing for non-lands.
         cmc = (data or {}).get("cmc") if data else None
+        if cmc is None and data and front_mana_cost(data):
+            # No mana value on the record: count the front face's printed
+            # cost with the shared reader (``mana_cost``).
+            cmc = _cost_mana_value(front_mana_cost(data))
         if cmc is not None:
             try:
                 cmc_val = float(cmc)
@@ -453,10 +465,7 @@ def build_dashboard(
     # helper. This wires it in.
     tribe: Optional[str] = None
     if commander_data:
-        tribe = detect_tribal_type(
-            commander_data.get("oracle_text", "") or "",
-            commander_data.get("type_line", "") or "",
-        )
+        tribe = detect_tribal_type(*text_and_types(commander_data))
     if not tribe and subtype_counts:
         # Pick the canonical tribe with the most deck-creature
         # representation. Canonical-list filtering rules out
