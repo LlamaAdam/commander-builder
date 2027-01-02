@@ -443,7 +443,7 @@ def checklists_from_advice(path: Path) -> list[SwapChecklist]:
     """Checklists riding on an advisor report's recommendations
     (``evidence.checklist``), or a bare ``swaps`` list."""
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise LedgerError(f"--advice: cannot read {path} ({exc})") from exc
     from .advisor_checklist import parse_checklists
@@ -462,7 +462,7 @@ def owned_keys_from(path: Optional[str]) -> Optional[frozenset]:
     from . import collection
     if path:
         try:
-            text = Path(path).read_text(encoding="utf-8")
+            text = Path(path).read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise LedgerError(f"--collection: cannot read {path} ({exc})") from exc
         names = collection.parse_collection_text(text)
@@ -472,7 +472,7 @@ def owned_keys_from(path: Optional[str]) -> Optional[frozenset]:
             return None
         try:
             names = collection.parse_collection_lines(
-                target.read_text(encoding="utf-8"))
+                target.read_text(encoding="utf-8-sig"))
         except OSError:
             return None
     return frozenset(match_key(n) for n in names)
@@ -505,7 +505,7 @@ def build_context(rows: list[Row], *, iterations: list, dck_path: Optional[str],
         path = Path(dck_path)
         if not path.exists():
             raise LedgerError(f"--dck: no such file: {path}")
-        ctx.deck_text = path.read_text(encoding="utf-8")
+        ctx.deck_text = path.read_text(encoding="utf-8-sig")
         tag = _BRACKET_TAG_RE.search(path.name)
         ctx.bracket = bracket or (int(tag.group(1)) if tag else None)
     elif iterations:

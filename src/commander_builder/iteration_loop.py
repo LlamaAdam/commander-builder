@@ -118,10 +118,11 @@ def _materialize_proposed_deck(
         proposed_text = tmp_out.read_text(encoding="utf-8")
 
     from .forge_names import forge_deck_text
-    new_path.write_text(
-        forge_deck_text(rewrite_name(proposed_text, new_path.stem)),
-        encoding="utf-8",
-    )
+    from .proposer import _write_new_file
+    # Exclusive create (review X13): the caller checked that --new does
+    # not exist, and a file that appeared since is not replaced.
+    _write_new_file(
+        new_path, forge_deck_text(rewrite_name(proposed_text, new_path.stem)))
 
     manifest["added"] = list(proposal.applied_adds)
     manifest["removed"] = list(proposal.applied_cuts)
@@ -514,8 +515,16 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         if not args.manifest:
             p.error("Either --manifest <path> or --auto-propose is required.")
-        manifest_text = Path(args.manifest).read_text(encoding="utf-8")
-        manifest = json.loads(manifest_text)
+        try:
+            # utf-8-sig: a hand-saved manifest may carry a byte order mark
+            # (review X04); a file that is missing or not JSON is one
+            # error line, not a traceback.
+            manifest_text = Path(args.manifest).read_text(encoding="utf-8-sig")
+            manifest = json.loads(manifest_text)
+        except (OSError, ValueError) as exc:
+            print(f"ERROR: manifest {args.manifest} could not be read: {exc}",
+                  flush=True)
+            return 2
         try:
             result = run_one_iteration(
                 deck_filename=args.old,

@@ -259,8 +259,24 @@ def write_csv(rows: Iterable[Row], path: Path,
     # write_text truncated it. ``atomic_write_text`` writes byte for
     # byte, so the "\n" line ends above are kept.
     from .atomic_io import atomic_write_text
-    atomic_write_text(path, to_csv_text(rows, columns))
+    text = to_csv_text(rows, columns)
+    _keep_previous(path, text.encode("utf-8"))
+    atomic_write_text(path, text)
     return path
+
+
+def _keep_previous(path: Path, new_bytes: bytes) -> None:
+    """Copy the ledger about to be replaced to ``<name>.bak`` (the one
+    previous state; overwritten by the next changed write). Skipped when
+    the file is absent or the write would change nothing."""
+    import shutil
+    try:
+        if not path.is_file() or path.read_bytes() == new_bytes:
+            return
+        shutil.copy2(path, path.with_name(path.name + ".bak"))
+    except OSError as exc:
+        raise OSError(f"could not keep a backup of {path.name} before "
+                      f"rewriting it, so it was left as it is: {exc}") from exc
 
 
 def write_xlsx(rows: Iterable[Row], path: Path,

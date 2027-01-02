@@ -326,3 +326,31 @@ def test_a_failed_write_leaves_no_partial_version_file(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="refusing to overwrite"):
         proposer._write_new_file(target, MUXUS)
     assert target.read_text(encoding="utf-8") == "mine"
+
+
+# --- X05, X04 ---------------------------------------------------------------
+
+def test_an_unreadable_cut_is_said_not_silently_taken_as_a_spell(cards):
+    """The land test has no data for the cut: the swap goes ahead, as it
+    did, but the missing land-for-spell check is on the record."""
+    def is_land(name):
+        return None if name == "Valakut, the Molten Pinnacle" else False
+    deck = MUXUS.replace("23 Mountain", "1 Valakut, the Molten Pinnacle\n22 Mountain")
+    out = user_guards.filter_swaps(
+        deck, ["Sensei's Divining Top"], ["Valakut, the Molten Pinnacle"],
+        bracket=3, guards=("no_land_for_spell",), is_land=is_land)
+    assert out.adds == ["Sensei's Divining Top"] and out.refusals == []
+    assert [(n.guard, n.cut) for n in out.not_checked] == [
+        ("no_land_for_spell", "Valakut, the Molten Pinnacle")]
+
+
+def test_a_manifest_saved_with_a_byte_order_mark_is_read(tmp_path):
+    from commander_builder.proposer import ProposerConfig, ProposerInput, propose
+    deck = _deck(tmp_path)
+    manifest = tmp_path / (deck.name + ".audit_manifest.json")
+    manifest.write_bytes(
+        b'\xef\xbb\xbf{"added": ["Valakut, the Molten Pinnacle"], '
+        b'"removed": ["Mountain"], "rationale": "r"}')
+    out = propose(ProposerInput(deck_path=deck, bracket=3, deck_id="x"),
+                  ProposerConfig())
+    assert out.added == ["Valakut, the Molten Pinnacle"]

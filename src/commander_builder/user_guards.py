@@ -297,6 +297,8 @@ def _two_valued(is_land: Optional[IsLand], lenient: bool):
         if kind is None:
             return lenient and side == "add"
         return bool(kind)
+    # For the "not checked" note (review X05): was the answer a guess?
+    decided.unknown = lambda name: probe(name) is None
     return decided
 
 
@@ -329,6 +331,18 @@ def _check(names, add, cut, *, bracket, protected_keys, is_land, combos,
             "no_land_for_spell", add, cut,
             f"{cut} is a land and {add} is not; land swaps are land for land only",
         ))
+    elif ("no_land_for_spell" in guards and cut and add
+            and getattr(is_land, "unknown", lambda _n: False)(cut)
+            and not is_land(add, "add")):
+        # A cut that cannot be read is taken as "not a land" (see
+        # ``default_is_land``). That is a guess, and it is said (review
+        # X05, 2026-12-31): on a cold cache a land could leave for a spell
+        # with nothing on the record.
+        from .swap_process_guards import NotChecked
+        notes = list(notes) + [NotChecked(
+            "no_land_for_spell", add, cut,
+            f"{cut} is not in the local card data, so it was not checked "
+            f"that a land is not leaving for {add}")]
     after_cut = _swap(names, None, cut)
     why = _bracket_refusal(after_cut, add, bracket) if "bracket_legal" in guards else None
     if why:

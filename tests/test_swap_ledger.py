@@ -623,6 +623,23 @@ def test_a_failed_ledger_write_leaves_the_old_file(tmp_path, monkeypatch):
         swap_ledger.write_csv([row], path)
     monkeypatch.undo()
     assert path.read_text(encoding="utf-8") == "kept by hand\n"
-    assert [p.name for p in tmp_path.iterdir()] == ["ledger.csv"]
+    # No temp file is left; the copy kept before the write is the old text.
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ledger.csv", "ledger.csv.bak"]
+    assert (tmp_path / "ledger.csv.bak").read_text(encoding="utf-8") == "kept by hand\n"
     swap_ledger.write_csv([row], path)
     assert b"\r\n" not in path.read_bytes() and b"Sol Ring" in path.read_bytes()
+
+
+def test_rewriting_a_ledger_keeps_the_previous_file(tmp_path):
+    from commander_builder import swap_ledger
+    path = tmp_path / "ledger.csv"
+    row = swap_ledger.new_row(deck="x", batch="1", card_in="Sol Ring",
+                              card_out="Skullclamp")
+    swap_ledger.write_csv([row], path)
+    first = path.read_bytes()
+    assert not (tmp_path / "ledger.csv.bak").exists()
+    swap_ledger.write_csv([row], path)                 # no change: no backup
+    assert not (tmp_path / "ledger.csv.bak").exists()
+    swap_ledger.write_csv([row, swap_ledger.new_row(
+        deck="x", batch="2", card_in="Impact Tremors", card_out="Goblin Matron")], path)
+    assert (tmp_path / "ledger.csv.bak").read_bytes() == first

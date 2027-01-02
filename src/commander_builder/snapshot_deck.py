@@ -82,6 +82,15 @@ def snapshot(
         raise FileExistsError(
             f"snapshot exists: {dst}. Use --overwrite to replace it."
         )
+    if dst.exists():
+        # --overwrite replaces a version file: the one being replaced is
+        # kept beside it and named out loud (2026-12-31; an existing
+        # version file is never lost without a copy).
+        from .dck_utils import backup_path
+        kept = backup_path(dst)
+        shutil.copy2(dst, kept)
+        print(f"NOTE: --overwrite replaced {dst.name}; the previous file "
+              f"was kept as {kept.name}", flush=True)
     shutil.copy2(src, dst)
     # A plain copy carries the SOURCE deck's [metadata] Name= into the
     # versioned file. Forge reports Name= (not the filename) in its Match

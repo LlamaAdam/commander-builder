@@ -192,7 +192,9 @@ def manual_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
             f"No manifest at {path}. Either run the Moxfield audit prompt and "
             f"save the result here, or set config.manifest_path to point at it."
         )
-    data = json.loads(path.read_text(encoding="utf-8"))
+    # utf-8-sig: a hand-saved manifest may carry a byte order mark, which
+    # json.loads refuses with a traceback (review X04).
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     return ProposerOutput(
         added=list(data.get("added", [])),
         removed=list(data.get("removed", [])),
@@ -739,7 +741,9 @@ def auto_propose(
                 "(in the [claude] extras)."
             ) from exc
 
-    deck_text = deck_path.read_text(encoding="utf-8")
+    # utf-8-sig throughout the write path: a deck saved by an editor that
+    # writes a byte order mark must not carry it into "[metadata]".
+    deck_text = deck_path.read_text(encoding="utf-8-sig")
     candidates_added = list(advice_report.get("added", []) or [])
     # Sol Ring is never offered as a cut (the owner's standing rule), so
     # it is taken out of the advisor's cut candidates before the curator
@@ -1290,7 +1294,7 @@ def apply_proposal_to_deck(
     # straight from disk -- no extra arg-passing needed.
     from .web._helpers import read_protected_cards
     from .collection import match_key as _match_key
-    src_text_for_protect = src_path.read_text(encoding="utf-8")
+    src_text_for_protect = src_path.read_text(encoding="utf-8-sig")
     # ``match_key`` on both sides (R4-FU B-18, 2026-10-02; see auto_propose).
     protected_lower = {
         _match_key(p) for p in read_protected_cards(src_text_for_protect)
@@ -1353,7 +1357,7 @@ def apply_proposal_to_deck(
         for c in cuts_to_apply
     ]
 
-    text = src_path.read_text(encoding="utf-8")
+    text = src_path.read_text(encoding="utf-8-sig")
     # drop_report collects the per-reason swap drops the helper's
     # decklist validation produced (unmatched cuts, singleton-violating
     # adds, commander adds, balance surplus) so each dropped swap can
