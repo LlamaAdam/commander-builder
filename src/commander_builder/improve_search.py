@@ -237,6 +237,7 @@ def build_swap_arms(
     protected: tuple = (),
     max_arms: Optional[int] = None,
     intent_themes: Optional[list[str]] = None,
+    free_text_themes: Optional[list[str]] = None,
     advise_fn: Optional[Callable] = None,
 ) -> list[SearchArm]:
     """Build the arm pool from the advisor's offline candidate sources.
@@ -287,8 +288,17 @@ def build_swap_arms(
         )
         effective_source = "heuristic"
 
+    # ``intent_themes`` was accepted and never used (review F13), so
+    # --preferences was printed as active and steered nothing here.
+    # Passed only when non-empty: an injected ``advise_fn`` that takes
+    # the three original keywords keeps working.
+    advise_kwargs: dict = {}
+    if intent_themes:
+        advise_kwargs["intent_themes"] = list(intent_themes)
+    if free_text_themes:
+        advise_kwargs["free_text_themes"] = list(free_text_themes)
     report = advise_fn(deck_path=deck_path, bracket=bracket,
-                       source=effective_source)
+                       source=effective_source, **advise_kwargs)
     manifest = report.to_manifest()
     adds = list(manifest.get("added", []) or [])
     cuts = list(manifest.get("removed", []) or [])
@@ -438,7 +448,11 @@ def _resolve_protected(deck_path: Path, args) -> list[str]:
     preserving with case-insensitive dedup: deck [metadata] Protect=
     entries, --protect flags, --protect-from file, and the learned
     intent's key wincons. Building this list BEFORE the search means
-    protected cuts never even become arms (see build_swap_arms)."""
+    protected cuts never even become arms (see build_swap_arms).
+
+    A ``--protect-from`` path that is not a readable file raises
+    ``user_guards.ProtectFileError`` (review F07): it was skipped in
+    silence here while the greedy round stopped on it."""
     from .intent import intent_protect_cards
     from .web._helpers import read_protected_cards
 
@@ -460,10 +474,9 @@ def _resolve_protected(deck_path: Path, args) -> list[str]:
         _add(c)
     protect_from = getattr(args, "protect_from", None)
     if protect_from:
-        pf = Path(protect_from)
-        if pf.exists():
-            for line in pf.read_text(encoding="utf-8").splitlines():
-                _add(line)
+        from .user_guards import read_protect_file
+        for line in read_protect_file(protect_from):
+            _add(line)
     for c in intent_protect_cards(getattr(args, "intent", None)):
         _add(c)
     return combined
@@ -526,16 +539,36 @@ def make_search_round_fn(
         ucb_c = float(getattr(args, "ucb_c", 1.4))
 
         # --- 1. Arms from the advisor's offline candidate pool. -------
-        protected = _resolve_protected(deck_path, args)
+        try:
+            protected = _resolve_protected(deck_path, args)
+        except ValueError as exc:      # a --protect-from file that is not there
+            return _error(str(exc))
         # Pool sizing: an arm the budget can never pull min_pulls times
         # can never be applied, so a pool wider than budget//min_pulls
         # only dilutes cold-start coverage (UCB1 must try every arm
         # once before it can exploit anything).
         max_arms = max(1, budget // max(1, min_pulls))
+        # The learned intent steers the candidate pool the way it steers
+        # the greedy round and the bandit (review F13): derived themes and
+        # the free-text (--preferences / primer) slugs. Each keyword is
+        # passed only when non-empty, so a round with no intent calls the
+        # builder exactly as before.
+        intent = getattr(args, "intent", None)
+        theme_kwargs: dict = {}
+        derived = [s.strip() for s in (getattr(intent, "themes", None) or [])
+                   if isinstance(s, str) and s.strip()]
+        if derived:
+            theme_kwargs["intent_themes"] = list(dict.fromkeys(derived))
+        if intent is not None:
+            from .intent import free_text_bias_slugs
+            free_text = list(free_text_bias_slugs(intent) or [])
+            if free_text:
+                theme_kwargs["free_text_themes"] = free_text
         try:
             arms = arm_builder(
                 deck_path, args.bracket, args.source,
                 protected=tuple(protected), max_arms=max_arms,
+                **theme_kwargs,
             )
         except Exception as exc:  # noqa: BLE001 — round isolation
             return _error(f"arm building failed: {type(exc).__name__}: {exc}")
@@ -780,6 +813,14 @@ def make_search_round_fn(
                         min_decisive=MIN_DECISIVE_GAMES_FOR_VERDICT,
                     )
                 )
+            # Explicit --sim-fillers that seat a prefix-excluded deck: say
+            # so on the row and on stderr, as the auto-curate and bandit
+            # writers do (review F18).
+            from .filler_policy import mark_fillers_overridden
+            override_note = mark_fillers_overridden(
+                sim_fields.get("sim_report"), getattr(args, "sim_fillers", None))
+            if override_note:
+                print(f"[search] {override_note}", file=sys.stderr, flush=True)
             # Added card never played -> 'reverted' / 'neutral' is stored
             # as 'inconclusive' and reported as not tested (sim_card_use).
             from .sim_card_use import REPORT_KEY as _USE_KEY, stamp_verdict

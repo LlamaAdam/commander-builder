@@ -595,12 +595,13 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
     for c in args.protect:
         _add_protected(c)
     if args.protect_from:
-        pf = Path(args.protect_from)
-        if not pf.exists():
-            print(f"ERROR: --protect-from file not found: {pf}", flush=True)
+        from .user_guards import ProtectFileError, read_protect_file
+        try:
+            for line in read_protect_file(args.protect_from):
+                _add_protected(line)
+        except ProtectFileError as exc:
+            print(f"ERROR: {exc}", flush=True)
             return 2
-        for line in pf.read_text(encoding="utf-8").splitlines():
-            _add_protected(line)
 
     if not args.json and protected_combined:
         print(f"      {len(protected_combined)} protected cards locked "
@@ -747,6 +748,16 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
             iteration_id=iteration_id,
             db_path=Path(args.db_path) if args.db_path else None,
         )
+    elif (args.run_sim and not args.dry_run and not args.no_log
+            and iteration_id is None):
+        # The knowledge-log row could not be written, so there is no row
+        # to put a result on. This used to skip the sim with no message
+        # and a null sim_error (review X01).
+        sim_error = ("skipped: the knowledge-log row could not be written"
+                     + (f" ({log_error})" if log_error else "")
+                     + ", so there is no row to record a result on")
+        if not args.json:
+            print(f"[sim] {sim_error}.", flush=True)
     elif args.run_sim and args.dry_run and not args.json:
         print("[sim] --run-sim ignored under --dry-run (no deck on disk "
               "to test).", flush=True)

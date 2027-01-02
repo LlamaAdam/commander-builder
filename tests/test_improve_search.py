@@ -895,3 +895,116 @@ def test_build_swap_arms_drops_swaps_the_owner_guards_refuse(
     arms = build_swap_arms(deck, 2, "heuristic", advise_fn=lambda **kw: report,
                            protected=("SOUL  WARDEN",))
     assert [a.cut for a in arms] == ["Boon Reflection"] and arms[0].add == "Harmonize"
+
+
+# --- review round 5 (2026-12-31): F07, F08, F13, F18 -------------------------
+
+def _ns(**kw):
+    return argparse.Namespace(**{"protect": [], "protect_from": None,
+                                 "intent": None, **kw})
+
+
+def test_a_missing_protect_file_is_an_error_not_an_empty_list(tmp_path):
+    """F07: the search and the bandit skipped a mistyped path in silence."""
+    from commander_builder.user_guards import ProtectFileError
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    with pytest.raises(ProtectFileError, match="not found"):
+        improve_search._resolve_protected(
+            deck, _ns(protect_from=str(tmp_path / "no-such.txt")))
+
+
+@pytest.mark.parametrize("extra", [
+    [],                                             # greedy
+    ["--search-budget", "8"],                       # swap search
+    ["--strategy", "bandit"],                       # bandit
+])
+def test_a_missing_protect_file_stops_every_strategy_before_any_work(
+        tmp_path, monkeypatch, capsys, extra):
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+
+    def trap(*a, **k):  # pragma: no cover - the point is it never runs
+        raise AssertionError("work started with an unusable --protect-from")
+    monkeypatch.setattr(improve, "run_improve_loop", trap)
+    monkeypatch.setattr(improve, "_run_bandit_strategy", trap)
+    rc = improve_main([str(deck), "--rounds", "1",
+                       "--protect-from", str(tmp_path / "typo.txt"), *extra])
+    assert rc == 2
+    assert "--protect-from file not found" in capsys.readouterr().out
+
+
+def test_a_byte_order_mark_does_not_unprotect_the_first_card(tmp_path):
+    """F08: PowerShell 5.1 and old Notepad write a BOM; it was kept as
+    part of the first name."""
+    from commander_builder.collection import match_key
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    listing = tmp_path / "protect.txt"
+    listing.write_bytes(b"\xef\xbb\xbfSol Ring\r\n\r\nSkullclamp\r\n")
+    got = improve_search._resolve_protected(deck, _ns(protect_from=str(listing)))
+    assert got == ["Sol Ring", "Skullclamp"]
+    assert match_key("Sol Ring") in {match_key(x) for x in got}
+
+
+def test_auto_curate_reads_a_protect_file_with_a_byte_order_mark(tmp_path):
+    from commander_builder.user_guards import read_protect_file
+    listing = tmp_path / "protect.txt"
+    listing.write_bytes(b"\xef\xbb\xbfSol Ring\n")
+    assert read_protect_file(listing) == ["Sol Ring"]
+    src = Path(improve.__file__).with_name("_proposer_cli.py").read_text("utf-8")
+    assert "read_protect_file(args.protect_from)" in src
+
+
+def test_search_round_passes_the_intent_to_the_arm_builder(tmp_path):
+    """F13: --preferences was printed as active and steered nothing."""
+    from commander_builder.intent import Intent
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    args = _search_args(tmp_path, intent=Intent(
+        archetype="aggro", themes=["tokens", "tokens", "goblins"],
+        key_wincons=[], color_identity=[]))
+    seen = {}
+
+    def arm_builder(deck_path, bracket, source, *, protected=(), max_arms=None,
+                    **themes):
+        seen.update(themes)
+        return []
+
+    run_improve_loop(deck, "foo", 1, args, round_fn=make_search_round_fn(
+        arm_builder=arm_builder, sim_fn=_scripted_sim()))
+    assert seen["intent_themes"] == ["tokens", "goblins"]
+
+
+def test_build_arms_hands_the_themes_to_the_advisor():
+    seen = {}
+
+    def fake_advise(**kw):
+        seen.update(kw)
+        return _FakeReport([], [])
+
+    improve_search.build_swap_arms(
+        Path("no-such.dck"), 3, "heuristic", advise_fn=fake_advise,
+        intent_themes=["tokens"], free_text_themes=["sacrifice"])
+    assert seen["intent_themes"] == ["tokens"]
+    assert seen["free_text_themes"] == ["sacrifice"]
+    seen.clear()
+    improve_search.build_swap_arms(
+        Path("no-such.dck"), 3, "heuristic", advise_fn=fake_advise)
+    assert set(seen) == {"deck_path", "bracket", "source"}
+
+
+def test_search_round_stamps_the_filler_override(tmp_path, capsys):
+    """F18: a [PREMADE] deck named in --sim-fillers left no record."""
+    deck = _make_dck(tmp_path, "[USER] Foo [B3].dck", _FIXTURE_MAIN)
+    args = _search_args(tmp_path, sim_fillers="[PREMADE] One.dck,F2.dck")
+    from commander_builder.filler_policy import filler_override_note
+    assert filler_override_note(args.sim_fillers)      # the list does override
+
+    def arm_builder(deck_path, bracket, source, *, protected=(), max_arms=None):
+        return [SearchArm(key="+Good / -OldCard A", add="Good", cut="OldCard A")]
+
+    run_improve_loop(deck, "foo", 1, args, round_fn=make_search_round_fn(
+        arm_builder=arm_builder, sim_fn=_scripted_sim()))
+    con = sqlite3.connect(args.db_path)
+    report = json.loads(con.execute(
+        "SELECT sim_report FROM iterations").fetchone()[0])
+    con.close()
+    assert report["fillers_overridden"] is True
+    assert "[search]" in capsys.readouterr().err

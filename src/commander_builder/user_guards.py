@@ -555,3 +555,32 @@ def record_not_checked(proposal, notes) -> None:
         entry = n.to_dict()
         if entry not in proposal.guard_not_checked:
             proposal.guard_not_checked.append(entry)
+
+
+class ProtectFileError(ValueError):
+    """A ``--protect-from`` file that cannot be used."""
+
+
+def read_protect_file(path) -> list[str]:
+    """Card names from a ``--protect-from`` file: one per line, blank
+    lines dropped.
+
+    ONE reader for every strategy (2026-12-31, review F07 / F08). A path
+    that does not exist raises ``ProtectFileError``: the swap search and
+    the bandit used to skip a mistyped path in silence and run a whole
+    night with no file protection. The file is read as ``utf-8-sig``: a
+    byte order mark (PowerShell 5.1 ``Set-Content -Encoding utf8``, old
+    Notepad) was kept as part of the first name, which then protected
+    nothing.
+    """
+    from pathlib import Path
+    target = Path(path)
+    if not target.is_file():
+        raise ProtectFileError(f"--protect-from file not found: {target}")
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ProtectFileError(
+            f"--protect-from file could not be read as UTF-8 text: "
+            f"{target} ({type(exc).__name__}: {exc})") from exc
+    return [line.strip() for line in text.splitlines() if line.strip()]
