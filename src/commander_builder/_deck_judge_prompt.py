@@ -320,6 +320,13 @@ SWAP_DIRECTIONS: tuple[str, ...] = (
 )
 
 
+def _plain_front(name: str) -> str:
+    """Front face of ``name`` with ASCII apostrophes: the spelling the
+    staple lists use (review F04: labelling only)."""
+    from .swap_legality import plain_name
+    return plain_name(name).split(" // ", 1)[0].strip()
+
+
 def _generic_staple_names() -> frozenset[str]:
     """Case-folded names that count as "generically included" for G3.
 
@@ -441,7 +448,8 @@ def _bucket_cards(
     for name in names:
         card = lookup(name) or {}
         resolved = bool(card.get("oracle_text") or card.get("type_line"))
-        is_staple = name.casefold() in generic
+        is_staple = (name.casefold() in generic
+                     or _plain_front(name).casefold() in generic)
         if not resolved and not is_staple:
             counts["unresolved"] += 1
             continue

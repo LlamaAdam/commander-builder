@@ -148,6 +148,10 @@ def _materialize_proposed_deck(
     manifest["dropped_commander_add"] = list(proposal.dropped_commander_add)
     manifest["padded_count"] = proposal.padded_count
     manifest["padded_breakdown"] = dict(proposal.padded_breakdown)
+    # Guard refusals and "not checked" notes (2026-12-31, review F01).
+    manifest["dropped_basic_for_spell"] = list(proposal.dropped_basic_for_spell)
+    manifest["dropped_for_user_guard"] = list(proposal.dropped_for_user_guard)
+    manifest["guard_not_checked"] = list(proposal.guard_not_checked)
 
 
 def propose_then_iterate(
@@ -311,13 +315,22 @@ def run_one_iteration(
     # counts and every writer can compute, so it is THE convention.
     decisive = cmp_report.old_stats.wins + cmp_report.new_stats.wins
     sim_report_row = cmp_report.to_dict()
-    if cmp_report.total_games == 0:
-        reason = (
-            f"sim produced no attributed games "
-            f"({cmp_report.failed_pods}/{cmp_report.pods_planned or len(cmp_report.pods)} "
-            f"pod(s) failed, {cmp_report.excluded_games} unattributed game(s) "
-            f"discarded) - no empirical verdict recorded"
-        )
+    from ._proposer_sim import cards_forge_dropped
+    dropped_cards = cards_forge_dropped(cmp_report)
+    if cmp_report.total_games == 0 or dropped_cards:
+        if dropped_cards:
+            # Review F02 (2026-12-31): a compared deck played short.
+            reason = (
+                f"Forge did not load {', '.join(dropped_cards)} from a "
+                f"compared deck, so that deck was played short - no "
+                f"empirical verdict recorded")
+        else:
+            reason = (
+                f"sim produced no attributed games "
+                f"({cmp_report.failed_pods}/{cmp_report.pods_planned or len(cmp_report.pods)} "
+                f"pod(s) failed, {cmp_report.excluded_games} unattributed game(s) "
+                f"discarded) - no empirical verdict recorded"
+            )
         print(f"WARNING: {reason}", flush=True)
         verdict = Verdict(
             label="pending",
@@ -391,6 +404,16 @@ def run_one_iteration(
 
     # Step 7: persist.
     snapshot_text = new_path.read_text(encoding="utf-8") if new_path.exists() else None
+    # What a revert needs (2026-12-31, review F05 / F06). ``deck_name``
+    # below is the OLD file and ``deck_snapshot`` the NEW deck, so the row
+    # alone could not say which file the snapshot belongs to, and no row
+    # held the list as it stood before the change. Additive keys on a
+    # copy; the caller's manifest is not touched.
+    from ._proposer_sim import read_source_snapshot
+    audit_manifest = dict(audit_manifest)
+    audit_manifest.setdefault("deck_file", new_deck_filename)
+    audit_manifest.setdefault("src_deck", deck_filename)
+    audit_manifest.setdefault("src_deck_snapshot", read_source_snapshot(old_path))
     # Use the provenance id from the .dck metadata as the durable deck_id.
     # Either side of the v1/v2 pair carries the same id, so old_path is
     # the canonical source. The fallback is the VERSION-STRIPPED stem

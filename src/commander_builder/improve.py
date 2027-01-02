@@ -101,6 +101,7 @@ from .intent import (
 # --sim-games default can never drift from the verdict gate in
 # _proposer_sim._verdict_from_ab.
 from ._proposer_sim import (
+    read_source_snapshot,
     EXPECTED_DECISIVE_FRACTION,
     MIN_DECISIVE_GAMES_FOR_VERDICT,
     min_sim_games_for_verdict,
@@ -1153,6 +1154,18 @@ def _log_bandit_pull(
         "requested_adds": list(proposal.adds),
         "requested_cuts": list(proposal.cuts),
         "src_deck": base.name,
+        # Guard refusals and "not checked" notes (2026-12-31, review F01):
+        # a banned, off-colour or unresolved add, a land cut for a spell.
+        "dropped_basic_for_spell": list(
+            getattr(proposal, "dropped_basic_for_spell", None) or []),
+        "dropped_for_user_guard": list(
+            getattr(proposal, "dropped_for_user_guard", None) or []),
+        "guard_not_checked": list(
+            getattr(proposal, "guard_not_checked", None) or []),
+        # For a revert (review F05 / F06): the file the snapshot was read
+        # from and the list as it stood before this pull.
+        "deck_file": candidate.name,
+        "src_deck_snapshot": read_source_snapshot(base),
     }
 
     it = Iteration(

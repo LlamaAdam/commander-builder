@@ -161,8 +161,12 @@ def deck_cells(names: list[str], bracket: int, combos: Optional[list],
     from . import bracket_rules, combo_detection
     if game_changers is None:
         game_changers = pf._load_game_changers()
-    gc_lower = {g.lower() for g in game_changers}
-    gcs = [n for n in names if n.lower() in gc_lower]
+    # ``match_key`` on both sides and the list's own spelling handed on
+    # (review F04): a "Front // Back" or typographic-apostrophe spelling
+    # in the deck is still a Game Changer, and ``bracket_rules`` folds
+    # case only.
+    gc_names = {match_key(g): g for g in game_changers}
+    gcs = [gc_names[match_key(n)] for n in names if match_key(n) in gc_names]
     violations = bracket_rules.game_changer_violations(bracket, gcs)
     plural = "GC" if len(gcs) == 1 else "GCs"
     if violations:

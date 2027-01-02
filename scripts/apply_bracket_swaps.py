@@ -68,7 +68,10 @@ BASICS = {"plains", "island", "swamp", "mountain", "forest", "wastes"} | {
 
 
 def _key(name: str) -> str:
-    return name.split("//")[0].strip().lower()
+    """``collection.match_key``: case, apostrophes, diacritics and a
+    ``// Back`` face do not make two cards of one (review F09)."""
+    from commander_builder.collection import match_key
+    return match_key(name)
 
 
 _QTY_LINE = re.compile(r"^(\s*)(\d+)(\s+.*)$")

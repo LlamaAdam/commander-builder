@@ -367,3 +367,28 @@ def backup_path(path: Path, *, now: Optional[datetime] = None) -> Path:
         n += 1
         candidate = path.with_name(f"{path.name}.bak.{stamp}-{n}")
     return candidate
+
+
+# ---------------------------------------------------------------------------
+# Plain-ASCII output
+# ---------------------------------------------------------------------------
+
+_ASCII_PUNCTUATION = str.maketrans({
+    "\u2018": "'", "\u2019": "'", "\u02bc": "'", "\u2032": "'",
+    "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-",
+    "\u2212": "-", "\u2026": "...", "\u2192": "->", "\u2190": "<-",
+    "\u2265": ">=", "\u2264": "<=", "\u00d7": "x", "\u2022": "*",
+    "\u00a0": " ",
+})
+
+
+def ascii_text(text) -> str:
+    """``text`` as plain ASCII for the terminal (the owner's rule: tool
+    output is ASCII). Typographic punctuation is spelled out, accents are
+    dropped (``Lim-D\u00fbl`` -> ``Lim-Dul``) and anything left over
+    becomes ``?``. For free text the tool did not write (a model's
+    rationale, a card name): printing it raw raised UnicodeEncodeError on
+    a cp1252 stream after the work was done (review X03)."""
+    from .collection import fold_diacritics
+    folded = fold_diacritics(str(text).translate(_ASCII_PUNCTUATION))
+    return folded.encode("ascii", "replace").decode("ascii")

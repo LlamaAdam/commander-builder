@@ -265,3 +265,26 @@ def test_an_added_line_is_written_with_a_plain_apostrophe(cards, tmp_path):
     out = apply_proposal_to_deck(src, proposal)
     text = out.read_text(encoding="utf-8")
     assert "1 Sensei's Divining Top" in text and CURLY not in text
+
+
+# --- F02: a deck Forge played short gets no verdict --------------------------
+
+def _ab(**kw):
+    from commander_builder.forge_batch import ABResult
+    return ABResult(status="done", games=60, **kw)
+
+
+def test_a_sim_where_forge_dropped_a_compared_card_is_never_kept():
+    from commander_builder._proposer_sim import _verdict_from_ab
+    clean = _ab(wins_a=5, wins_b=35)
+    assert _verdict_from_ab(clean) == "kept"
+    short = _ab(wins_a=5, wins_b=35, unsupported_cards=[
+        {"card": "Totally Invented Card", "decks": ["new"], "compared": True}])
+    assert _verdict_from_ab(short) == "pending"
+
+
+def test_a_card_dropped_from_a_filler_deck_does_not_void_the_verdict():
+    from commander_builder._proposer_sim import _verdict_from_ab
+    filler = _ab(wins_a=5, wins_b=35, unsupported_cards=[
+        {"card": "Some Filler Card", "decks": ["filler"], "compared": False}])
+    assert _verdict_from_ab(filler) == "kept"

@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from .dck_utils import ascii_text as _ascii
 from .dck_utils import read_deck_text  # tolerant (R4-FU B-02 sweep)
 from .proposer import (
     auto_propose,
@@ -866,6 +867,21 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
               f"not a land): {len(proposal.dropped_basic_for_spell)}")
         for pair in proposal.dropped_basic_for_spell:
             print(f"  ~ -{pair['cut']} / +{pair['add']}")
+    # The owner's guards and the legality guards (a banned card, a name
+    # that is no card, a land cut for a spell, ...). Until 2026-12-31
+    # these refusals were in the JSON only, so a swap could vanish from
+    # the printed summary with no reason given (review F01).
+    if getattr(proposal, "dropped_for_user_guard", None):
+        print(f"Refused by a guard: {len(proposal.dropped_for_user_guard)}")
+        for entry in proposal.dropped_for_user_guard:
+            pair = " / ".join(x for x in (
+                f"-{entry['cut']}" if entry.get("cut") else "",
+                f"+{entry['add']}" if entry.get("add") else "") if x)
+            print(_ascii(f"  ! [{entry.get('guard')}] {pair}: {entry.get('reason')}"))
+    if getattr(proposal, "guard_not_checked", None):
+        print(f"Checks that could not be made: {len(proposal.guard_not_checked)}")
+        for entry in proposal.guard_not_checked:
+            print(_ascii(f"  ? [{entry.get('guard')}] {entry.get('reason')}"))
     if proposal.padded_count:
         breakdown_str = ", ".join(
             f"{n}x {b}" for b, n in proposal.padded_breakdown.items()
@@ -875,7 +891,7 @@ def auto_curate_main(argv: Optional[list[str]] = None) -> int:
               "gap and the new file records them as BasicsPadded= in its "
               "[metadata].")
     print()
-    print(f"Rationale: {proposal.rationale}")
+    print(_ascii(f"Rationale: {proposal.rationale}"))
     print()
     if args.dry_run:
         print(f"DRY RUN -- would have written: {out_path}")
