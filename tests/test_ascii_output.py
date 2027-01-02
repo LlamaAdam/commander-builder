@@ -22,6 +22,7 @@ three things.
 from __future__ import annotations
 
 import io
+import re
 import tokenize
 import unicodedata
 from pathlib import Path
@@ -197,3 +198,158 @@ def test_scanner_reads_a_module_docstring_that_argparse_prints():
         "parser = argparse.ArgumentParser(description=__doc__)\n"
     )
     assert _non_ascii_in_literals(source) == [(1, dash)]
+
+
+# ---------------------------------------------------------------------------
+# The web page: static JavaScript and the HTML template.
+#
+# The Python scan above never saw the browser code, so two escapes
+# (an em dash and an en dash written as \uXXXX in app.js) reached the
+# deck verdict panel. Scanned here: everything in the static *.js files
+# and in the templates that is not a comment, i.e. code and string
+# literals; outside a comment a non-ASCII character can only be in a
+# string, a template literal or a regex. Both spellings are caught: the
+# character itself and its \uXXXX / \u{...} escape.
+#
+# What is banned is the owner's named list - dashes, curly quotes,
+# arrows - plus emoji. The page also uses a few other symbols (middle
+# dot, ellipsis, check and cross marks, a warning sign); those are shown
+# in the browser only and are left to the owner, as the ALLOWED entries
+# for web/_helpers.py and web/routes_audit.py above already are.
+# ---------------------------------------------------------------------------
+WEB = PACKAGE / "web"
+STATIC_JS = WEB / "static"
+TEMPLATES = WEB / "templates"
+
+_BANNED_SINGLE = {
+    0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015,   # hyphens and dashes
+    0x2018, 0x2019, 0x201A, 0x201B,                   # single curly quotes
+    0x201C, 0x201D, 0x201E, 0x201F,                   # double curly quotes
+}
+_JS_ESCAPE = re.compile(r"\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})")
+_HTML_ENTITY = re.compile(r"&#[xX]([0-9a-fA-F]+);|&#([0-9]+);")
+
+
+def _is_banned_in_page_text(codepoint: int) -> bool:
+    return (codepoint in _BANNED_SINGLE
+            or 0x2190 <= codepoint <= 0x21FF      # arrows
+            or 0x27F0 <= codepoint <= 0x27FF      # supplemental arrows A
+            or 0x2900 <= codepoint <= 0x297F      # supplemental arrows B
+            or codepoint >= 0x1F000)              # emoji and pictographs
+
+
+def _strip_js_comments(source: str) -> str:
+    """``source`` with // and /* */ comments blanked, line count kept.
+
+    Knows string and template literals (so "https://..." is not a
+    comment) and ``${...}`` inside a template. It does not know regex
+    literals: a ``//`` inside one would hide the rest of that line, which
+    can only make this scan miss something, never flag something.
+    """
+    out: list[str] = []
+    stack: list[str] = []
+    state = ""
+    i, n = 0, len(source)
+    while i < n:
+        char, pair = source[i], source[i:i + 2]
+        if not state:
+            if pair == "//":
+                end = source.find("\n", i)
+                i = n if end < 0 else end
+                continue
+            if pair == "/*":
+                end = source.find("*/", i + 2)
+                end = n if end < 0 else end + 2
+                out.append("\n" * source.count("\n", i, end))
+                i = end
+                continue
+            if char in "'\"`":
+                state = char
+            elif char == "}" and stack:
+                state = stack.pop()
+            out.append(char)
+            i += 1
+            continue
+        if char == "\\":
+            out.append(pair)
+            i += 2
+            continue
+        if state == "`" and pair == "${":
+            stack.append(state)
+            state = ""
+            out.append(pair)
+            i += 2
+            continue
+        if char == state or (char == "\n" and state != "`"):
+            state = ""
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def _strip_html_comments(source: str) -> str:
+    return re.sub(
+        r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), source,
+        flags=re.S)
+
+
+def _banned_in_page_text(text: str, escapes: re.Pattern) -> list[tuple[int, str]]:
+    """(line, description) for each banned character or escape in ``text``."""
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(text.split("\n"), 1):
+        for char in line:
+            if not char.isascii() and _is_banned_in_page_text(ord(char)):
+                found.append((number, _describe(char)))
+        for match in escapes.finditer(line):
+            digits = next(g for g in match.groups() if g)
+            base = 10 if match.re is _HTML_ENTITY and match.group(2) else 16
+            codepoint = int(digits, base)
+            if _is_banned_in_page_text(codepoint):
+                found.append(
+                    (number, f"{match.group(0)} ({_describe(chr(codepoint))})"))
+    return found
+
+
+def _page_sources() -> list[tuple[Path, str, re.Pattern]]:
+    sources = []
+    for path in sorted(STATIC_JS.glob("*.js")):
+        sources.append((
+            path, _strip_js_comments(path.read_text(encoding="utf-8")),
+            _JS_ESCAPE))
+    for path in sorted(TEMPLATES.glob("*.html")):
+        sources.append((
+            path, _strip_html_comments(path.read_text(encoding="utf-8")),
+            _HTML_ENTITY))
+    return sources
+
+
+def test_page_text_has_no_dash_curly_quote_arrow_or_emoji():
+    sources = _page_sources()
+    assert len(sources) >= 2, "no static JS or template found to scan"
+    problems = [
+        f"{path.relative_to(REPO).as_posix()}:{line}: {what}"
+        for path, text, escapes in sources
+        for line, what in _banned_in_page_text(text, escapes)
+    ]
+    assert not problems, (
+        "banned character in text the page shows (literal or escaped). "
+        "Use ' - ', '-', '->' and straight quotes, and no emoji.\n  "
+        + "\n  ".join(problems))
+
+
+def test_page_scanner_catches_literals_and_escapes_and_skips_comments():
+    dash, arrow = EM_DASH, "\u2192"
+    source = (
+        f"// comment {dash} skipped\n"
+        f"/* block {arrow}\n   still skipped {dash} */\n"
+        f'const a = "literal {dash}";\n'
+        'const b = "escaped \\u2013 dash";\n'
+        f"const c = `template ${{x}} {arrow} text`;\n"
+        'const url = "https://example.test/x"; // trailing \\u2014 comment\n'
+        'const ok = "middle dot \\u00b7 and ... are not in the banned set";\n'
+    )
+    found = _banned_in_page_text(_strip_js_comments(source), _JS_ESCAPE)
+    assert [line for line, _what in found] == [4, 5, 6]
+    html = f"<!-- note {dash} -->\n<p>shown {arrow}</p>\n<p>&#8212; &#x2192;</p>\n"
+    found = _banned_in_page_text(_strip_html_comments(html), _HTML_ENTITY)
+    assert [line for line, _what in found] == [2, 3, 3]

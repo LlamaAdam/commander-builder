@@ -173,7 +173,7 @@
     switch (ev.type) {
       case "life": {
         const delta = ev.to - ev.from;
-        return fmtDeck(ev.name) + ": " + ev.from + " → " + ev.to
+        return fmtDeck(ev.name) + ": " + ev.from + " -> " + ev.to
           + " (" + (delta > 0 ? "+" : "") + delta + ")";
       }
       case "elimination":

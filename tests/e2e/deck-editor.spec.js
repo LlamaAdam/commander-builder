@@ -221,3 +221,167 @@ test("a body with no [Main] section surfaces the 400 as a visible error", async 
   ).json();
   expect(after.text).toBe(before.text);
 });
+
+// ---------------------------------------------------------------------
+// Round 5 (2027-01-01): unsaved edits, and what the server did to names.
+// ---------------------------------------------------------------------
+
+test("Escape with unsaved edits asks first, and declining keeps the text", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.editorPlain);
+  await openEditor(page);
+
+  // Untouched: no question, it just closes.
+  let asked = 0;
+  page.on("dialog", (d) => {
+    asked += 1;
+    d.dismiss();
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#propose-modal")).toBeHidden();
+  expect(asked).toBe(0);
+
+  await openEditor(page);
+  const original = await page.locator("#propose-text").inputValue();
+  const edited = original.replace("60 Forest", "57 Forest");
+  expect(edited).not.toBe(original);
+  await page.locator("#propose-text").fill(edited);
+
+  // Escape, the X and a backdrop click all go through the same check.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#propose-modal")).toBeVisible();
+  await page.locator("#propose-close").click();
+  await expect(page.locator("#propose-modal")).toBeVisible();
+  await page.locator("#propose-modal").click({ position: { x: 5, y: 5 } });
+  await expect(page.locator("#propose-modal")).toBeVisible();
+  expect(asked).toBe(3);
+  await expect(page.locator("#propose-text")).toHaveValue(edited);
+});
+
+test("a drag that starts in the editor and ends on the backdrop does not close it", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.editorPlain);
+  await openEditor(page);
+  // No edits, so a close would not even ask: the press simply must not
+  // count as a backdrop click because it started inside the dialog.
+  const box = await page.locator("#propose-text").boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(5, 5, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("#propose-modal")).toBeVisible();
+});
+
+test("a save that rewrote or could not resolve card names says so and stays open", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.editorPlain);
+  await openEditor(page);
+
+  // Only the answer is replaced: forge_names is what the real route
+  // returns (tests/test_forge_names_writers.py pins it server-side).
+  // The names are the two-part spellings of this deck's own two cards.
+  await page.route("**/api/deck_text**", async (route) => {
+    if (route.request().method() !== "PUT") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        saved: true,
+        bracket_tag_unverified: false,
+        forge_names: {
+          changed: [{ old: "Cultivate // Cultivate", new: "Cultivate" }],
+          unresolved: ["Forest // Forest"],
+        },
+      }),
+    });
+  });
+  await page.locator("#propose-run").click();
+
+  const status = page.locator("#propose-status");
+  await expect(status).toHaveClass("status-warn");
+  await expect(status).toContainText("Cultivate // Cultivate -> Cultivate");
+  await expect(status).toContainText("Forge may drop these two-part card names");
+  await expect(status).toContainText("Forest // Forest");
+  await expect(status).not.toHaveText("Saved.");
+  await expect(page.locator("#propose-modal")).toBeVisible();
+});
+
+// Contract of the web-backend branch of this round: GET /api/deck_text
+// carries `version`, the PUT sends it back as `base_version`, and a
+// save over a file that changed on disk answers 409 with
+// `current_version`. Both answers are replaced here so the spec holds
+// on either side of that merge.
+test("a save refused because the file changed on disk keeps the text and offers a reload", async ({
+  page,
+}) => {
+  await gotoApp(page);
+  await selectDeck(page, DECKS.editorPlain);
+
+  const puts = [];
+  await page.route("**/api/deck_text**", async (route) => {
+    const method = route.request().method();
+    if (method === "GET") {
+      const real = await route.fetch();
+      const body = await real.json();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...body, version: "v-read" }),
+      });
+      return;
+    }
+    if (method !== "PUT") {
+      await route.continue();
+      return;
+    }
+    const sent = JSON.parse(route.request().postData() || "{}");
+    puts.push(sent);
+    if (sent.base_version === "v-read") {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: "deck changed on disk",
+          current_version: "v-disk",
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ saved: true, version: "v-saved" }),
+    });
+  });
+
+  await openEditor(page);
+  const original = await page.locator("#propose-text").inputValue();
+  const edited = original.replace("60 Forest", "56 Forest");
+  await page.locator("#propose-text").fill(edited);
+  await page.locator("#propose-run").click();
+
+  const status = page.locator("#propose-status");
+  await expect(status).toHaveClass("status-warn");
+  await expect(status).toContainText("the deck file changed on disk");
+  await expect(status).toContainText("Your text is still in the box");
+  await expect(page.locator("#propose-modal")).toBeVisible();
+  await expect(page.locator("#propose-text")).toHaveValue(edited);
+  expect(puts[0].base_version).toBe("v-read");
+  await expect(status.getByRole("button", { name: "Reload from disk" })).toBeVisible();
+
+  // Saving anyway goes out against the version the server reported.
+  await status.getByRole("button", { name: "Save my text anyway" }).click();
+  await expect(status).toHaveText("Saved.");
+  expect(puts).toHaveLength(2);
+  expect(puts[1].base_version).toBe("v-disk");
+  expect(puts[1].text).toBe(edited);
+});

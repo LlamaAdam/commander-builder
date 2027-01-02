@@ -162,6 +162,25 @@ textarea::placeholder {
 }
 
 /* Legality + source banner — at-a-glance status under the commander. */
+/* Severity pills. `.pill good|warn|bad` is used all over the dashboard
+   (legality banner, audit warnings, popular-missing, add-row badges,
+   salt pills) but the colours used to exist only under .alert-body, so
+   outside the alert modal "3 illegal cards" looked exactly like "all
+   cards legal". Declared before the contextual rules below so those
+   (.legality-banner .pill, .alert-body .pill, .deck-verdict .pill.dv-*)
+   and any inline style still win on size and shape. */
+.pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.pill.good { background: var(--good); color: #08361d; }
+.pill.warn { background: var(--warn); color: #4a3308; }
+.pill.bad  { background: var(--bad);  color: #380808; }
+
 .legality-banner {
   display: flex;
   flex-wrap: wrap;
@@ -671,6 +690,15 @@ textarea::placeholder {
   align-items: baseline;
 }
 .iteration:hover { background: var(--panel-2); }
+/* Audit add rows: thumbnail and price share the third grid cell, so the
+   price sits on the row instead of wrapping under the badge. */
+.iteration .add-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* A/B result: pods that crashed or timed out. */
+.pod-failure-banner { margin: 8px 0; }
 .iteration .verdict {
   font-size: 11px;
   text-transform: uppercase;

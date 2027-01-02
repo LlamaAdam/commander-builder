@@ -21,6 +21,10 @@
   if (!dialog) { return; }
 
   var statusEl = $("settings-status");
+  // True once GET /api/config has filled the form. Until then the
+  // non-secret fields are blank because nothing was loaded, not because
+  // the user cleared them, so a Save must not send them as "clear".
+  var configLoaded = false;
 
   function setStatus(msg, isError) {
     statusEl.textContent = msg || "";
@@ -65,18 +69,44 @@
     }
   }
 
+  // Parse a JSON answer, rejecting on a non-2xx status so an error body
+  // is never mistaken for the payload.
+  function okJson(r) {
+    if (!r.ok) { throw new Error("HTTP " + r.status); }
+    return r.json();
+  }
+
   function refreshCollectionState() {
     fetch("/api/collection")
-      .then(function (r) { return r.json(); })
+      .then(okJson)
       .then(fillCollectionState)
       .catch(function () { /* leave whatever headline is showing */ });
   }
 
+  // Forget what was typed but not saved. Runs on every close of the
+  // dialog (Cancel, Escape, after a save): an abandoned collection paste
+  // used to sit in the box and get imported by the NEXT Save, replacing
+  // the whole registered collection. Deliberately not done on a state
+  // refresh (see fillCollectionState).
+  function discardUnsavedInput() {
+    $("settings-collection").value = "";
+    $("settings-api-key").value = "";
+  }
+
   function openSettings() {
-    setStatus("loading…", false);
+    setStatus("loading...", false);
+    configLoaded = false;
     fetch("/api/config")
-      .then(function (r) { return r.json(); })
-      .then(function (cfg) { fillForm(cfg); setStatus("", false); })
+      .then(okJson)
+      .then(function (cfg) {
+        fillForm(cfg);
+        configLoaded = true;
+        // config_error: the server could not read the saved settings
+        // (a damaged file, say) and is showing defaults. Say so rather
+        // than present the defaults as what was saved.
+        if (cfg && cfg.config_error) { setStatus(String(cfg.config_error), true); }
+        else { setStatus("", false); }
+      })
       .catch(function () { setStatus("could not load config", true); });
     refreshCollectionState();
     if (typeof dialog.showModal === "function") {
@@ -88,7 +118,7 @@
 
   function closeSettings() {
     if (typeof dialog.close === "function") { dialog.close(); }
-    else { dialog.removeAttribute("open"); }
+    else { dialog.removeAttribute("open"); discardUnsavedInput(); }
   }
 
   // Build a sparse update: only send fields the user actually set.
@@ -102,8 +132,12 @@
     var bracket = $("settings-bracket").value.trim();
     if (bracket !== "") { update.default_bracket = parseInt(bracket, 10); }
 
-    update.model = $("settings-model").value.trim();
-    update.moxfield_user = $("settings-moxfield").value.trim();
+    // Only when the form was actually filled from the server: a blank
+    // field after a failed load is not the user asking to clear it.
+    if (configLoaded) {
+      update.model = $("settings-model").value.trim();
+      update.moxfield_user = $("settings-moxfield").value.trim();
+    }
     return update;
   }
 
@@ -138,13 +172,13 @@
   }
 
   function clearCollection() {
-    setStatus("clearing collection…", false);
+    setStatus("clearing collection...", false);
     fetch("/api/collection", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: "" }),
     })
-      .then(function (r) { return r.json(); })
+      .then(okJson)
       .then(function (body) {
         $("settings-collection").value = "";
         fillCollectionState(body);
@@ -154,23 +188,34 @@
   }
 
   function saveSettings() {
-    setStatus("saving…", false);
+    setStatus("saving...", false);
     fetch("/api/config", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(collectUpdate()),
     })
       .then(function (r) {
-        return r.json().then(function (body) { return { ok: r.ok, body: body }; });
+        return r.json().then(function (body) {
+          return { ok: r.ok, status: r.status, body: body };
+        });
       })
       .then(function (res) {
         if (!res.ok) {
           var detail = (res.body.details && res.body.details.join("; ")) ||
-                       res.body.error || "save failed";
+                       res.body.error ||
+                       (res.status === 409
+                         ? "not saved: the settings file could not be " +
+                           "updated safely; close Settings, reopen it " +
+                           "and try again"
+                         : "save failed");
           setStatus(detail, true);
           return;
         }
         fillForm(res.body.config);
+        configLoaded = true;
+        // Tell app.js, which honours the saved model and default bracket.
+        document.dispatchEvent(
+          new CustomEvent("cb:config-saved", { detail: res.body.config }));
         // Collection rides the same Save button but its own endpoint —
         // only close the dialog when BOTH writes succeeded, so a bad
         // CSV row's 400 message stays visible for fixing.
@@ -182,6 +227,10 @@
       })
       .catch(function () { setStatus("save failed", true); });
   }
+
+  // Native <dialog> fires "close" for every way of closing it, including
+  // Escape, which never reaches closeSettings().
+  dialog.addEventListener("close", discardUnsavedInput);
 
   var btn = $("btn-settings");
   if (btn) { btn.addEventListener("click", openSettings); }

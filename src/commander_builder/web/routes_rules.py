@@ -68,6 +68,8 @@ from flask import Blueprint, jsonify, request
 # Recognised WUBRG symbols -- used to strip noise from the identity
 # query param (spaces, commas, etc.) before filtering.
 _WUBRG = frozenset("WUBRG")
+# "C" asks for colorless: the filter is on and the colour set is empty.
+_COLORLESS = "C"
 
 
 def _normalise_identity(raw: str) -> str:
@@ -100,8 +102,21 @@ def make_rules_blueprint() -> Blueprint:
     def combo_lookup():
         """Combos matching an optional colour-identity filter."""
         raw_identity = (request.args.get("identity") or "").strip()
+        # Separators (spaces, commas) are noise; a LETTER that is not a
+        # colour is a mistake. It used to be dropped, which turned "C"
+        # (colorless) and any typo into "no filter": every combo listed.
+        letters = "".join(ch for ch in raw_identity.upper() if ch.isalpha())
+        unknown = sorted(set(letters) - _WUBRG - {_COLORLESS})
+        if unknown:
+            return jsonify({
+                "error": ("identity must use the letters W, U, B, R, G, "
+                          "or C for colorless"),
+                "unknown": unknown,
+            }), 400
         norm_identity = _normalise_identity(raw_identity) if raw_identity else ""
         identity_set = frozenset(norm_identity) if norm_identity else frozenset()
+        # "C" alone: filter to combos with no colours at all.
+        filter_on = bool(letters)
 
         from ..combo_detection import (
             load_combos,
@@ -112,7 +127,7 @@ def make_rules_blueprint() -> Blueprint:
 
         results = []
         for c in all_combos:
-            if identity_set and not _combo_matches_identity(c, identity_set):
+            if filter_on and not _combo_matches_identity(c, identity_set):
                 continue
             floor = combo_bracket_floor(c)
             results.append({
@@ -124,7 +139,7 @@ def make_rules_blueprint() -> Blueprint:
             })
 
         return jsonify({
-            "identity": norm_identity or None,
+            "identity": norm_identity or (_COLORLESS if filter_on else None),
             "combos": results,
             "count": len(results),
         })

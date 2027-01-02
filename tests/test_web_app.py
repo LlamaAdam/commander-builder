@@ -8557,10 +8557,13 @@ def test_games_labels_use_a_strict_floor_and_honor_1v1_mode():
     assert '"cleared."' not in fn and "expected to reach it" in fn
     assert "const pods = onevone ? 1 : settings.filler_pairs;" in fn
     assert "const fraction = onevone ? 1 : settings.expected_decisive_fraction;" in fn
-    # The status line prints the run's total, in both places it is set.
+    # The status line prints the run's total. Since the sim run moved into
+    # a per-deck record (2027-01-01) there is ONE writer, _simRunningText,
+    # fed from the total stored with the run.
     assert "Running ${games}" not in js
-    assert js.count("Running ${totalGames}") == 2
-    assert "const totalGames = simTotalGames(games, mode);" in js
+    assert "totalGames: simTotalGames(games, mode)," in js
+    status_fn = js.split("function _simRunningText")[1].split("\nfunction ")[0]
+    assert "m.totalGames" in status_fn and "m.games" not in status_fn
     # Mode changes recompute the labels from the cached settings.
     assert "applySimSettings(_simSettings)" in js
 
@@ -9027,8 +9030,17 @@ def test_static_js_has_the_stale_load_and_unverified_guards(client):
     prompt, the replay request sequence and the filtered-deck open."""
     app_js = client.get("/static/app.js").get_data(as_text=True)
     assert "_isStaleDashboardLoad(renderSeq, deckId)" in app_js
-    assert "if (_proposeRun === run)" in app_js
-    assert "runBtn.disabled = !!(_proposeRun" in app_js
+    # The shared Run button is derived from the per-deck sim records
+    # (one place), never toggled by whichever handler ran last.
+    assert "_proposeRun" not in app_js
+    sync_fn = app_js.split("function _syncProposeRunButton")[1].split("\nfunction ")[0]
+    assert "_simRuns.get(_activeDeckId)" in sync_fn
+    assert 'btn.disabled = _proposeBusy || (_proposeMode === "ab" && live);' in sync_fn
+    # Polling is not tied to the selected deck, and one failed poll does
+    # not end it.
+    poll_fn = app_js.split("function _pollSimJob")[1].split("\nfunction ")[0]
+    assert "_activeDeckId" not in poll_fn
+    assert "_SIM_POLL_MAX_FAILURES" in poll_fn
     assert "audit.unverified_cards" in app_js
     assert "startResp.status === 409" in app_js
     replays_js = client.get("/static/replays.js").get_data(as_text=True)
