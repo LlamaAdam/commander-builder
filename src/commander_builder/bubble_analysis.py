@@ -116,7 +116,16 @@ VERDICT_POLISH = 55.0   # >= : solid — a few bubble swaps
 
 
 def _key(name: str) -> str:
-    return name.strip().lower()
+    """``collection.match_key``: case-folded FRONT FACE, apostrophes and
+    accents folded.
+
+    Was ``name.strip().lower()`` until 2027-01-01. Reference lists name a
+    double-faced card ``A // B`` and a ``.dck`` names it ``A``, so a card
+    every reference ran had support 0.0, was reported as a bubble card,
+    and the copy already in the deck was offered as its own replacement.
+    """
+    from .collection import match_key
+    return match_key(name or "")
 
 
 # ---------------------------------------------------------------------------
@@ -222,12 +231,21 @@ class ReferenceCorpus:
         return cls(
             commander=payload.get("commander", ""),
             bracket=payload.get("bracket"),
+            # Every key is passed through ``_key`` again on load: a cache
+            # file written before 2027-01-01 holds full ``a // b`` keys
+            # (168 h TTL), and re-keying makes it correct without a cache
+            # version bump. Idempotent for files written since.
             deck_card_keys=tuple(
-                frozenset(d) for d in payload.get("decks", [])
+                frozenset(_key(k) for k in d)
+                for d in payload.get("decks", [])
             ),
-            display_names=dict(payload.get("display_names", {})),
-            average_deck_keys=frozenset(payload.get("average_deck", [])),
-            salt_map={k: float(v)
+            display_names={
+                _key(k): v
+                for k, v in (payload.get("display_names") or {}).items()
+            },
+            average_deck_keys=frozenset(
+                _key(k) for k in payload.get("average_deck", [])),
+            salt_map={_key(k): float(v)
                       for k, v in (payload.get("salt_map") or {}).items()},
             fetched_at=float(payload.get("fetched_at", 0.0)),
             partial_sources=tuple(payload.get("partial_sources") or ()),
@@ -738,9 +756,29 @@ def find_bubble_cards(
     salt = (ctx.salt_scores if ctx.salt_scores is not None
             else (corpus.salt_map if corpus else {})) or {}
 
+    from .staples import is_basic_land
+    from .user_guards import cuts_sol_ring
+
     bubbles: list[tuple[float, str, object, Optional[float], list[str]]] = []
+    seen_cards: set[str] = set()
     for card in ctx.deck_cards:
+        # One row per card: two printings of a basic ("20 Forest|A",
+        # "20 Forest|B") are one name.
+        if _key(card) in seen_cards:
+            continue
+        seen_cards.add(_key(card))
         if _key(card) in ctx.protected_keys:
+            continue
+        # Owner rules (2027-01-01): a land is never a cut candidate and
+        # Sol Ring is never cut, so neither is ever an "easy
+        # replacement". The cut rails only protect a land below the
+        # 33-land floor, which let Forest (cut 100) and, in a deck with
+        # thirteen ramp cards, Sol Ring onto this list.
+        # (Land-ness is read off the context's own card record; a card
+        # the context cannot resolve is not looked up over the network.)
+        record = ctx.card(card)
+        if (cuts_sol_ring(card) or is_basic_land(card)
+                or (record and _is_land_card(card, record))):
             continue
         cut = cutter(card, ctx)
         if getattr(cut, "blocked", False):
@@ -864,7 +902,8 @@ def apply_verdict_to_report(
       the budget counts swaps, so "keep (0-2)" can still deliver up
       to 2 adds plus 2 cuts (4 changed card lines). Recs whose
       ``evidence.source`` ends with ``"_essentials"`` (manabase /
-      tribal fixes) are structural and always survive the trim.
+      tribal fixes) are structural and always survive the trim, and so
+      does every add flagged ``evidence["popular"]`` (the 60% rule).
     - ``verdict == "overhaul"``: nothing is trimmed. The budget of 0
       swaps means "swaps alone won't fix this deck" — but the
       advisor's recommendations ARE the structural fixes, so they all
@@ -894,10 +933,17 @@ def apply_verdict_to_report(
 
     if verdict in ("keep", "polish"):
         def _essential(rec) -> bool:
-            source = str((rec.evidence or {}).get("source", ""))
-            return source.endswith("_essentials")
+            evidence = rec.evidence or {}
+            if str(evidence.get("source", "")).endswith("_essentials"):
+                return True
+            # Owner rule (2026-12-29): a card in 60%+ of this commander's
+            # decks is always recommended. Popular adds are extra to the
+            # budget, exactly like the structural fixes (and like the
+            # heuristic's own add limit): the cap sizes the OPTIONAL
+            # changes.
+            return rec.action == "add" and bool(evidence.get("popular"))
 
-        bubble_rank = {str(b.get("card", "")).strip().lower(): i
+        bubble_rank = {_key(str(b.get("card", ""))): i
                        for i, b in enumerate(bubble_dicts)}
         essentials = [r for r in recs if _essential(r)]
         adds = [r for r in recs
@@ -907,12 +953,20 @@ def apply_verdict_to_report(
         other = [r for r in recs
                  if r.action not in ("add", "cut") and not _essential(r)]
         cuts.sort(key=lambda r: bubble_rank.get(
-            r.card.strip().lower(), len(bubble_rank) + 1))
+            _key(r.card), len(bubble_rank) + 1))
         recs = (essentials + other
                 + adds[:budget_max] + cuts[:budget_max])
 
+    # The popular-cards list is re-read against the trimmed list, so
+    # ``in_recommendations`` can never claim an add this trim removed.
+    extra = {}
+    if getattr(report, "popular_missing", None):
+        from .popular_missing import reconcile_with_recommendations
+        extra["popular_missing"] = reconcile_with_recommendations(
+            report.popular_missing, recs,
+            reason="trimmed by the deck verdict's change budget")
     return replace(report, recommendations=recs,
-                   deck_score=ds_dict, bubble_cards=bubble_dicts)
+                   deck_score=ds_dict, bubble_cards=bubble_dicts, **extra)
 
 
 # ---------------------------------------------------------------------------

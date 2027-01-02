@@ -286,7 +286,10 @@ def test_specific_sort_surfaces_what_this_deck_wants_more_than_most(pages):
 
 def test_cuts_score_each_card_against_the_other_picks_only(pages, miku):
     cuts = miku["cuts"]
-    assert len(cuts) == 61
+    # 61 picks with pages; Sol Ring is one of them and is never a cut
+    # candidate (the owner's standing rule), so 60 rows.
+    assert len(cuts) == 60
+    assert "Sol Ring" not in {r.name for r in cuts}
     assert [r.fit_pct for r in cuts] == sorted(r.fit_pct for r in cuts)
     assert all(r.picks == 60 for r in cuts)          # never against its own page
     # The two cards EDHREC has on no Trostani page (the swap-ledger capture

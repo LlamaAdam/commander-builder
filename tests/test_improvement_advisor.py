@@ -18,8 +18,12 @@ pytestmark = [
     # reaching Scryfall, EDHREC and Moxfield behind degrade guards. The
     # shared fixtures make those upstreams miss instantly; a test wanting
     # a specific answer patches over them.
+    # ``offline_game_changers`` since 2027-01-01: the CLI now really reads
+    # the deck it was given (a bare ``--user`` filename used to be read
+    # unresolved and silently skipped), so its bracket estimate runs.
     pytest.mark.usefixtures(
         "offline_scryfall", "offline_edhrec", "offline_moxfield",
+        "offline_game_changers",
     ),
 ]
 
@@ -1648,7 +1652,10 @@ def test_advise_flags_hallucinated_claude_card(tmp_path, monkeypatch):
 
     fake_response_json = json.dumps({
         "rationale": "test",
-        "added": ["Sol Ring", "Accursed Marauder"],  # second one is fake
+        # second one is fake. (The real one is a card the deck does not
+        # hold: an add the deck already runs is refused by rule since
+        # 2027-01-01, see tests/test_advisor_rules.py.)
+        "added": ["Arcane Signet", "Accursed Marauder"],
         "removed": [],
     })
 
@@ -1676,7 +1683,7 @@ def test_advise_flags_hallucinated_claude_card(tmp_path, monkeypatch):
     report = advise(deck, bracket=3, use_claude=True,
                     deck_dir=deck_dir, match_dir=deck_dir)
     by_card = {r.card: r.name_known for r in report.recommendations}
-    assert by_card.get("Sol Ring") is True
+    assert by_card.get("Arcane Signet") is True
     assert by_card.get("Accursed Marauder") is False
 
 

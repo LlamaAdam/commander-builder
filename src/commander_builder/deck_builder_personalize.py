@@ -123,15 +123,10 @@ def synergy_scorer(
     section, _band = lift_analysis._section_for(matrix, bracket)
 
     def score(name: str) -> float:
-        key = name_key(name)
-        total = 0.0
-        for dk in deck_keys:
-            if dk == key:
-                continue
-            lv = lift_analysis.lift_value(section, key, dk)
-            if lv and lv > 1.0:
-                total += lv - 1.0
-        return total
+        # ``lift_analysis.synergy_score``: the same sum, except that a
+        # card the matrix never counts (a universal staple such as Sol
+        # Ring, a basic) is "unmeasured", not a measured zero.
+        return lift_analysis.synergy_score(section, name, deck_keys)
 
     return score
 

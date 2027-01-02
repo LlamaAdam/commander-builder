@@ -212,7 +212,7 @@ def _card_score_enabled() -> bool:
 
 
 def _card_score_context(deck_cards, edhrec_page, average_deck,
-                        deck_text=""):
+                        deck_text="", commander_names=None):
     """Build the ``card_score.DeckContext`` for this audit.
 
     Uses ``_cached_scryfall`` (cache-only, no network) as the lookup, so
@@ -235,11 +235,17 @@ def _card_score_context(deck_cards, edhrec_page, average_deck,
     from . import card_score
     from .edhrec_client import bracket_from_slug
     bracket = bracket_from_slug(getattr(average_deck, "bracket_slug", None))
+    # ALL the deck's commanders when the caller knows them (2027-01-01):
+    # with only the page's one name, a partner deck's colour identity was
+    # the first partner's alone and every add in the second partner's
+    # colour was gated to a score of 0.
     commander = getattr(edhrec_page, "commander_name", "") or ""
+    names = [n for n in (commander_names or []) if n] or (
+        [commander] if commander else [])
     return card_score.deck_context(
         deck_text=deck_text or "",
         deck_cards=sorted(deck_cards),
-        commander_names=[commander] if commander else [],
+        commander_names=names,
         bracket=bracket,
         lookup=_cached_scryfall,
     )
@@ -256,11 +262,19 @@ def _score_add(rec: SwapRecommendation, ctx):
     """
     from . import card_score
     ev = rec.evidence or {}
+    inclusion, synergy = ev.get("inclusion_pct"), ev.get("synergy_pct")
+    # EDHREC's average-deck endpoint returns names only, so its entries
+    # carry 0.0 / 0.0. That is "not measured", and the scorer treats only
+    # None as missing: passed through as numbers, the strongest bucket
+    # was scored DOWN as zero-synergy (2027-01-01).
+    if ev.get("source") == "edhrec.average_deck" or (
+            not inclusion and not synergy):
+        inclusion = synergy = None
     try:
         result = card_score.score_card(
             rec.card, ctx,
-            inclusion_pct=ev.get("inclusion_pct"),
-            synergy_pct=ev.get("synergy_pct"),
+            inclusion_pct=inclusion,
+            synergy_pct=synergy,
             role=ev.get("role"),
         )
     except Exception:  # noqa: BLE001 — a bad card must not stop the audit
@@ -271,7 +285,7 @@ def _score_add(rec: SwapRecommendation, ctx):
 
 
 def _card_score_cut_order(deck_cards, edhrec_page, average_deck, fallback,
-                          deck_text=""):
+                          deck_text="", commander_names=None):
     """Cut iteration order by ``100 - CardScore(card | deck - card)``.
 
     Guard-railed names (``Protect=``, role floors, the 33 effective-land
@@ -284,7 +298,8 @@ def _card_score_cut_order(deck_cards, edhrec_page, average_deck, fallback,
     try:
         from . import card_score
         ctx = _card_score_context(deck_cards, edhrec_page, average_deck,
-                                  deck_text=deck_text)
+                                  deck_text=deck_text,
+                                  commander_names=commander_names)
         return card_score.cut_order(sorted(deck_cards), ctx)
     except Exception:  # noqa: BLE001
         return fallback
@@ -317,6 +332,10 @@ def _heuristic_swap_recommendations(
     # file should always pass it; ``None`` keeps the synthesized-1x
     # behavior for name-set-only callers.
     deck_text: Optional[str] = None,
+    # Every commander of the deck (a partner pair has two). Used for the
+    # card-score context's colour identity and so a commander is never
+    # offered as an add. ``None`` keeps the page's single name.
+    commander_names: Optional[list[str]] = None,
 ) -> list[SwapRecommendation]:
     """Pure-data swap proposals from EDHREC inclusion-% deltas.
 
@@ -359,6 +378,8 @@ def _heuristic_swap_recommendations(
     # both sides of every deck-versus-EDHREC comparison below.
     from .collection import match_key
     deck_card_keys = {match_key(c) for c in deck_cards}
+    # The command zone is part of what the deck has.
+    held_keys = deck_card_keys | {match_key(c) for c in (commander_names or [])}
 
     # Adds — pull from high-synergy first (commander-specific signal),
     # then top cards (color staples), then new cards (recent
@@ -374,15 +395,15 @@ def _heuristic_swap_recommendations(
     candidate_bucket: dict[str, str] = {}  # card_name_lc → bucket label
     seen: set[str] = set()
     for c in edhrec_page.high_synergy_cards:
-        if c.synergy_pct >= MIN_SYNERGY_PCT and c.name.lower() not in seen:
+        if c.synergy_pct >= MIN_SYNERGY_PCT and match_key(c.name) not in seen:
             candidates_for_add.append(c)
-            candidate_bucket[c.name.lower()] = "high_synergy"
-            seen.add(c.name.lower())
+            candidate_bucket[match_key(c.name)] = "high_synergy"
+            seen.add(match_key(c.name))
     for c in edhrec_page.top_cards:
-        if c.inclusion_pct >= MIN_INCLUSION_PCT_FOR_ADD and c.name.lower() not in seen:
+        if c.inclusion_pct >= MIN_INCLUSION_PCT_FOR_ADD and match_key(c.name) not in seen:
             candidates_for_add.append(c)
-            candidate_bucket[c.name.lower()] = "top_cards"
-            seen.add(c.name.lower())
+            candidate_bucket[match_key(c.name)] = "top_cards"
+            seen.add(match_key(c.name))
     # Owner rule (2026-12-29): a card in 60%+ of this commander's decks
     # is always a candidate, wherever EDHREC lists it. ``top_cards`` holds
     # only the first handful; the rest sit in the per-type sections
@@ -391,11 +412,11 @@ def _heuristic_swap_recommendations(
     from .staples import is_basic_land
     for section_entries in (edhrec_page.category_lists or {}).values():
         for c in section_entries:
-            if (is_popular(c.inclusion_pct) and c.name.lower() not in seen
+            if (is_popular(c.inclusion_pct) and match_key(c.name) not in seen
                     and not is_basic_land(c.name)):
                 candidates_for_add.append(c)
-                candidate_bucket[c.name.lower()] = "popular_cards"
-                seen.add(c.name.lower())
+                candidate_bucket[match_key(c.name)] = "popular_cards"
+                seen.add(match_key(c.name))
     # Average-deck candidates BEFORE new_cards: average_deck is a
     # coherent sample build for this commander at this bracket —
     # every card was deliberately included, the strongest possible
@@ -403,10 +424,14 @@ def _heuristic_swap_recommendations(
     # but lower-confidence (early-adopter inclusion data).
     if average_deck:
         for c in average_deck.cards:
-            if c.name.lower() not in seen:
+            # Basics are listed in the sample deck; "add Plains" to a
+            # deck that runs only Island is not advice.
+            if is_basic_land(c.name):
+                continue
+            if match_key(c.name) not in seen:
                 candidates_for_add.append(c)
-                candidate_bucket[c.name.lower()] = "average_deck"
-                seen.add(c.name.lower())
+                candidate_bucket[match_key(c.name)] = "average_deck"
+                seen.add(match_key(c.name))
     # Tag-page candidates: each EDHREC ``/tags/<slug>`` page (one
     # per detected tribe + detected theme) surfaces the BROADER
     # archetype pool for that slug. We only pull top +
@@ -420,17 +445,17 @@ def _heuristic_swap_recommendations(
     candidate_tag_slug: dict[str, str] = {}  # card_lc → source slug
     for tp in tag_pages:
         for c in tp.high_synergy_cards:
-            if c.synergy_pct >= MIN_SYNERGY_PCT and c.name.lower() not in seen:
+            if c.synergy_pct >= MIN_SYNERGY_PCT and match_key(c.name) not in seen:
                 candidates_for_add.append(c)
-                candidate_bucket[c.name.lower()] = "tag_high_synergy"
-                candidate_tag_slug[c.name.lower()] = tp.slug
-                seen.add(c.name.lower())
+                candidate_bucket[match_key(c.name)] = "tag_high_synergy"
+                candidate_tag_slug[match_key(c.name)] = tp.slug
+                seen.add(match_key(c.name))
         for c in tp.top_cards:
-            if c.inclusion_pct >= MIN_INCLUSION_PCT_FOR_ADD and c.name.lower() not in seen:
+            if c.inclusion_pct >= MIN_INCLUSION_PCT_FOR_ADD and match_key(c.name) not in seen:
                 candidates_for_add.append(c)
-                candidate_bucket[c.name.lower()] = "tag_top_cards"
-                candidate_tag_slug[c.name.lower()] = tp.slug
-                seen.add(c.name.lower())
+                candidate_bucket[match_key(c.name)] = "tag_top_cards"
+                candidate_tag_slug[match_key(c.name)] = tp.slug
+                seen.add(match_key(c.name))
     # New-card candidates: EDHREC's "New Cards" section ships the
     # 5 most-recently-printed cards that have already accumulated
     # inclusion data for this commander. They're often interesting
@@ -439,15 +464,15 @@ def _heuristic_swap_recommendations(
     # numbers haven't matured); just dedupe against earlier
     # buckets.
     for c in edhrec_page.new_cards:
-        if c.name.lower() not in seen:
+        if match_key(c.name) not in seen:
             candidates_for_add.append(c)
-            candidate_bucket[c.name.lower()] = "new_cards"
-            seen.add(c.name.lower())
+            candidate_bucket[match_key(c.name)] = "new_cards"
+            seen.add(match_key(c.name))
 
     # Build the full add-recommendation list first, then re-rank.
     add_recs: list[SwapRecommendation] = []
     for c in candidates_for_add:
-        if match_key(c.name) in deck_card_keys:
+        if match_key(c.name) in held_keys:
             continue
         # Skip universal staples - they're noise in the must-add list.
         # NOT when 60%+ of this commander's decks run the card (owner,
@@ -460,7 +485,7 @@ def _heuristic_swap_recommendations(
         # heuristic-after-the-fact ``high_synergy if synergy_pct``
         # check would have mislabeled as top_cards for any
         # zero-synergy new card).
-        bucket = candidate_bucket.get(c.name.lower(), "top_cards")
+        bucket = candidate_bucket.get(match_key(c.name), "top_cards")
         # Categorize the recommendation by role so the advice
         # surface can group adds by ramp/draw/removal/finisher
         # rather than show a flat list.
@@ -471,11 +496,14 @@ def _heuristic_swap_recommendations(
         # read "in 30627% of decks". If the value is small (≤100)
         # we treat it as a real percentage; otherwise format as a
         # deck count.
-        inclusion_phrase = (
-            f"{c.inclusion_pct:.0f}% of decks"
-            if 0 < c.inclusion_pct <= 100
-            else f"{int(c.inclusion_pct):,} decks"
-        )
+        if 0 < c.inclusion_pct <= 100:
+            inclusion_phrase = f"{c.inclusion_pct:.0f}% of decks"
+        elif c.inclusion_pct > 100:
+            inclusion_phrase = f"{int(c.inclusion_pct):,} decks"
+        else:
+            # 0.0 is "EDHREC gave no figure" (new printings, tag pages
+            # without one), not "in 0 decks".
+            inclusion_phrase = "its lists (no deck share given)"
         # New-card rationale gives the user a reason to consider
         # an unfamiliar pick: "recently printed for this commander."
         # EDHREC ranks new_cards by early-inclusion signal, so the
@@ -505,7 +533,7 @@ def _heuristic_swap_recommendations(
             # came from (e.g. "dragons" vs "tokens" — a deck with
             # multiple detected themes may pull from both).
             archetype_label = candidate_tag_slug.get(
-                c.name.lower(), "archetype",
+                match_key(c.name), "archetype",
             ).replace("-", " ")
             sub_bucket = bucket[len("tag_"):]
             reason_text = (
@@ -565,6 +593,7 @@ def _heuristic_swap_recommendations(
             _score_ctx = _card_score_context(
                 deck_cards, edhrec_page, average_deck,
                 deck_text=deck_text or "",
+                commander_names=commander_names,
             )
             # ``inclusion_pct`` / ``synergy_pct`` / ``role`` are already in
             # ``evidence`` (lines 383-389) — the scorer reuses them rather
@@ -596,11 +625,11 @@ def _heuristic_swap_recommendations(
     _CORE_BUCKETS = {"high_synergy", "top_cards", "new_cards", "popular_cards"}
     core_recs = [
         r for r in add_recs
-        if candidate_bucket.get(r.card.lower(), "") in _CORE_BUCKETS
+        if candidate_bucket.get(match_key(r.card), "") in _CORE_BUCKETS
     ]
     supplemental_recs = [
         r for r in add_recs
-        if candidate_bucket.get(r.card.lower(), "") not in _CORE_BUCKETS
+        if candidate_bucket.get(match_key(r.card), "") not in _CORE_BUCKETS
     ]
     # Owner rule (2026-12-29): a card in 60%+ of this commander's decks
     # is "highly considered". Those lead the core list, most played
@@ -636,6 +665,15 @@ def _heuristic_swap_recommendations(
     # cutting one even if it doesn't appear in the page's flat
     # category lists.
     edhrec_known = edhrec_page.all_known_cards()
+    # Safety net, checked on the COMMANDER PAGE ALONE (2027-01-01). It
+    # used to be checked after the average deck and the tag pages were
+    # merged in, so an empty commander page (a 200-OK challenge page, an
+    # obscure commander) plus one 60-card tag page passed the floor and
+    # every deck card missing from that tag page was cut as "off-theme
+    # for this commander". Absence from this commander's lists is the
+    # only cut signal here; with too few of them there is no signal.
+    if len(edhrec_known) < MIN_EDHREC_SIGNAL_FOR_CUTS or cut_limit <= 0:
+        return recs
     if average_deck:
         for c in average_deck.cards:
             edhrec_known.add(c.name.lower())
@@ -655,11 +693,6 @@ def _heuristic_swap_recommendations(
         for c in tp.all_known_cards():
             edhrec_known.add(c)
 
-    # Safety net: if EDHREC's page is genuinely degraded (very
-    # obscure commander, schema regression), still refuse to emit
-    # cuts rather than recommend cutting on weak signal.
-    if len(edhrec_known) < MIN_EDHREC_SIGNAL_FOR_CUTS:
-        return recs
     # Front-face keys of everything EDHREC knows (see ``deck_card_keys``).
     edhrec_known_keys = {match_key(n) for n in edhrec_known}
 
@@ -717,8 +750,17 @@ def _heuristic_swap_recommendations(
         _cut_iteration_order = _card_score_cut_order(
             deck_cards, edhrec_page, average_deck, _cut_iteration_order,
             deck_text=deck_text or "",
+            commander_names=commander_names,
         )
+    # ``Protect=`` cards are never cut, card score on or off (2027-01-01:
+    # with it off nothing read the line and a protected card was listed
+    # and removed). Skipped in-loop so they take no ``cut_limit`` slot.
+    from ._advisor_filters import protected_keys
+    from .user_guards import cuts_sol_ring
+    protected = protected_keys(deck_text or "")
     for card in _cut_iteration_order:
+        if cuts_sol_ring(card) or match_key(card) in protected:
+            continue
         # Don't recommend cutting any land (basic, dual, fetch,
         # shock, MDFC, utility) or universal staples. The manabase
         # is a deliberate construction; a missing reference doesn't

@@ -358,9 +358,10 @@ def load_or_build_matrix(
     key = corpus_fingerprint(deck_dir)
     try:
         cached = json.loads(Path(cache_path).read_text(encoding="utf-8"))
-        if cached.get("corpus_key") == key and isinstance(
-            cached.get("matrix"), dict,
-        ):
+        # A cache file holding anything but an object (a JSON list, a
+        # bare string) is corrupt: rebuild, do not raise.
+        if (isinstance(cached, dict) and cached.get("corpus_key") == key
+                and isinstance(cached.get("matrix"), dict)):
             return cached["matrix"]
     except (OSError, ValueError):
         pass  # missing / corrupt cache -> rebuild
@@ -398,6 +399,47 @@ def lift_value(section: dict, a: str, b: str) -> Optional[float]:
     if n <= 0 or ca <= 0 or cb <= 0:
         return None  # degenerate — can't happen for a well-formed matrix
     return (co * n) / (ca * cb)
+
+
+def outside_vocabulary(name: str) -> bool:
+    """True for a card the matrix never counts: a basic land or a
+    universal staple, dropped at ingestion (``_deck_vocab_keys``).
+
+    Such a card has NO lift with anything, by construction. That is "not
+    measured", never "measured and found to pair with nothing".
+    """
+    key = name_key(name or "")
+    return bool(key) and (is_basic_land(key) or is_universal_staple(key))
+
+
+#: ``synergy_score`` of a card outside the vocabulary: it can never be the
+#: lowest-scoring card of a deck, so it is never picked as "marginal".
+UNMEASURED_SYNERGY = float("inf")
+
+
+def synergy_score(section: dict, name: str, deck_keys) -> float:
+    """How well ``name`` connects to a deck: the sum, over the deck's
+    cards, of ``max(0, lift - 1)`` for every pair that clears the support
+    floor and beats chance.
+
+    A card OUTSIDE THE VOCABULARY scores ``UNMEASURED_SYNERGY`` (2027-01-01).
+    Universal staples are left out of the matrix, so Sol Ring used to
+    score 0.0 here, read as the deck's most marginal card, and the deck
+    builder's lift stage traded it away. A card that is in scope but
+    absent from the corpus still scores 0.0: there the corpus was asked
+    and had nothing to say.
+    """
+    if outside_vocabulary(name):
+        return UNMEASURED_SYNERGY
+    key = name_key(name)
+    total = 0.0
+    for other in deck_keys:
+        if other == key:
+            continue
+        value = lift_value(section, key, other)
+        if value and value > 1.0:
+            total += value - 1.0
+    return total
 
 
 def _section_for(matrix: dict, bracket: Optional[int]) -> tuple[dict, str]:
@@ -669,11 +711,27 @@ def lift_recommendations(
     if matrix.get("too_small"):
         return []
     deck_keys = deck_keys_for_path(deck_path)
+    # Over-fetch, drop what is outside the commander's colours, THEN take
+    # the top ``limit``. Taking the top three first let three off-colour
+    # leaders fill the slots, and the orchestrator's colour filter then
+    # left no lift picks at all. (That filter still runs on everything.)
     candidates = [
         c for c in lift_candidates(matrix, deck_keys, bracket=bracket,
-                                   limit=limit)
+                                   limit=max(limit * 5, limit))
         if c["score"] >= min_score
     ]
+    try:
+        deck_ci = _resolve_deck_ci(Path(deck_path))
+        if deck_ci is not None and candidates:
+            from ._proposer_filters import enforce_color_identity
+            kept, _dropped = enforce_color_identity(
+                [c["card"] for c in candidates], deck_ci)
+            kept_keys = {name_key(k) for k in kept}
+            candidates = [c for c in candidates
+                          if name_key(c["card"]) in kept_keys]
+    except Exception:  # noqa: BLE001 - the downstream filter still applies
+        pass
+    candidates = candidates[:limit]
 
     def _role_for(card_name: str) -> str:
         # Same role vocabulary as the other sources so the saturation

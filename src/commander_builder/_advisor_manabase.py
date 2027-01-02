@@ -71,10 +71,13 @@ def _missing_manabase_recommendations(
     tribal = tribal_essential_lands(tribe, color_identity=color_identity)
     if not essentials and not tribal:
         return []
-    deck_lc = {c.lower() for c in deck_cards}
+    # ``match_key`` (front face, folded), as every deck-versus-reference
+    # comparison in the advisor.
+    from .collection import match_key
+    deck_lc = {match_key(c) for c in deck_cards}
     recs: list[SwapRecommendation] = []
     for name in essentials:
-        if name.lower() in deck_lc:
+        if match_key(name) in deck_lc:
             continue
         recs.append(SwapRecommendation(
             card=name,
@@ -90,7 +93,7 @@ def _missing_manabase_recommendations(
             },
         ))
     for name in tribal:
-        if name.lower() in deck_lc:
+        if match_key(name) in deck_lc:
             continue
         recs.append(SwapRecommendation(
             card=name,

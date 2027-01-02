@@ -96,6 +96,13 @@ def _text(value: Any) -> str:
     return " ".join(str(value).split())
 
 
+def _prose(value: Any) -> str:
+    """``_text`` folded to plain ASCII: for the free-text cells a model
+    writes (never for card names, which are matched as written)."""
+    from ._llm_json import ascii_fold
+    return ascii_fold(_text(value))
+
+
 def _rating(value: Any) -> str:
     return _RATING_BY_KEY.get(_text(value).lower(), "")
 
@@ -132,11 +139,11 @@ def from_dict(entry: Any) -> Optional[SwapChecklist]:
     return SwapChecklist(
         card_in=card_in,
         card_out=card_out,
-        role=_text(entry.get("role")),
+        role=_prose(entry.get("role")),
         quadrants_in=_quadrants(body.get("in", body.get("quadrants_in"))),
         quadrants_out=_quadrants(body.get("out", body.get("quadrants_out"))),
         confidence=_confidence(body.get("confidence")),
-        **{f: _text(body.get(f)) for f in _TEXT_FIELDS},
+        **{f: _prose(body.get(f)) for f in _TEXT_FIELDS},
     )
 
 

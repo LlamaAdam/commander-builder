@@ -225,6 +225,228 @@ def _filter_for_politics(
     return kept, skipped
 
 
+def _dedupe_adds(recs: list[SwapRecommendation]) -> list[SwapRecommendation]:
+    """One add per card, first wins; cuts pass through.
+
+    Keyed by ``collection.match_key`` (2027-01-01): EDHREC names a
+    double-faced card ``A // B`` and the lift corpus names it ``A``, so a
+    ``.lower()`` key let both through and the proposed list held the card
+    twice.
+    """
+    from .collection import match_key
+    seen: set[str] = set()
+    out: list[SwapRecommendation] = []
+    for rec in recs:
+        if rec.action == "add":
+            key = match_key(rec.card)
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(rec)
+    return out
+
+
+def _flag_popular_adds(
+    recs: list[SwapRecommendation], popular_keys: set[str],
+) -> None:
+    """Stamp ``evidence["popular"] = True`` on every add whose card is in
+    ``popular_keys`` (the ``match_key`` of each card 60%+ of this
+    commander's decks run and the deck lacks).
+
+    Owner rule (2026-12-29): such a card is always recommended. Only the
+    heuristic's own popular bucket and the backstop set the flag before
+    2027-01-01, so the same card suggested by bracket-peers, the average
+    deck, a tag page, the manabase list or the lift corpus had no flag and
+    the role-saturation guard and the budget trims dropped it. The flag is
+    now set here, once, on the whole list, BEFORE any filter runs.
+    """
+    if not popular_keys:
+        return
+    from .collection import match_key
+    for rec in recs:
+        if rec.action != "add" or match_key(rec.card) not in popular_keys:
+            continue
+        if rec.evidence is None:
+            rec.evidence = {}
+        rec.evidence["popular"] = True
+
+
+def is_popular_add(rec) -> bool:
+    """True for an add the 60% rule protects from every trim."""
+    return (getattr(rec, "action", None) == "add"
+            and bool((getattr(rec, "evidence", None) or {}).get("popular")))
+
+
+_QUOTED_ENTRY_RE = None
+
+
+def protected_keys(deck_text: str) -> set[str]:
+    """``match_key`` of every ``[metadata] Protect=`` card in the deck
+    text, in either spelling the web layer accepts: one card per line
+    (commas literal) or a line of double-quoted names."""
+    import re
+
+    from .card_score import protected_from_deck_text
+    from .collection import match_key
+    global _QUOTED_ENTRY_RE
+    if _QUOTED_ENTRY_RE is None:
+        _QUOTED_ENTRY_RE = re.compile(r'"([^"]+)"')
+    keys: set[str] = set()
+    for entry in protected_from_deck_text(deck_text or ""):
+        quoted = _QUOTED_ENTRY_RE.findall(entry) if entry.startswith('"') else []
+        for name in (quoted or [entry]):
+            if name.strip():
+                keys.add(match_key(name))
+    return keys
+
+
+SOL_RING_RULE = "Sol Ring is never cut (the owner's standing rule)"
+LAND_RULE = "lands are never cut candidates"
+STAPLE_RULE = "universal staples are never cut"
+PROTECT_RULE = "protected by Protect= in the deck file"
+NOT_IN_DECK_RULE = "not in the deck, so it cannot be cut"
+ALREADY_IN_DECK_RULE = "already in the deck"
+COMMANDER_RULE = "is a commander of this deck"
+ADD_AND_CUT_RULE = "suggested as both an add and a cut"
+
+
+def _filter_for_deck_rules(
+    recs: list[SwapRecommendation],
+    main_cards,
+    commanders,
+    deck_text: str = "",
+) -> tuple[list[SwapRecommendation], list[dict]]:
+    """Enforce the owner's standing rules on every source's output.
+
+    The heuristic and bracket-peers sources apply most of these while they
+    build their lists. The LLM source was only TOLD them in its prompt,
+    and its reply went to the report, the manifest and the web page's
+    proposed deck unchecked (2027-01-01). Model output is validated here,
+    in code, for every source alike:
+
+    cuts
+      - Sol Ring is never cut;
+      - a land is never a cut candidate (basic, dual, fetch, MDFC);
+      - a universal staple is never cut;
+      - a ``Protect=`` card is never cut (card score on or off);
+      - a card that is not in ``[Main]`` cannot be cut;
+      - the same card is cut once.
+    adds
+      - a commander of the deck is not an add;
+      - a non-basic card the deck already holds is not an add;
+      - a card is never both added and cut (both are dropped: the advice
+        contradicts itself).
+
+    Every comparison uses ``collection.match_key``. Returns ``(kept,
+    dropped)``; each dropped record is ``{card, action, reason, source}``
+    so the report says what was refused instead of showing a shorter list.
+    """
+    from .collection import match_key
+    from .staples import is_basic_land, is_land, is_universal_staple
+    from .user_guards import cuts_sol_ring
+
+    main_keys = {match_key(c) for c in main_cards}
+    commander_keys = {match_key(c) for c in commanders}
+    protected = protected_keys(deck_text)
+    dropped: list[dict] = []
+
+    def _drop(rec: SwapRecommendation, reason: str) -> None:
+        dropped.append({
+            "card": rec.card, "action": rec.action, "reason": reason,
+            "source": (rec.evidence or {}).get("source"),
+        })
+
+    def _cut_refusal(rec: SwapRecommendation) -> Optional[str]:
+        key = match_key(rec.card)
+        if cuts_sol_ring(rec.card):
+            return SOL_RING_RULE
+        if key in protected:
+            return PROTECT_RULE
+        if key not in main_keys:
+            return NOT_IN_DECK_RULE
+        if is_basic_land(rec.card) or is_land(rec.card):
+            return LAND_RULE
+        if is_universal_staple(rec.card):
+            return STAPLE_RULE
+        return None
+
+    def _add_refusal(rec: SwapRecommendation) -> Optional[str]:
+        key = match_key(rec.card)
+        if key in commander_keys:
+            return COMMANDER_RULE
+        if key in main_keys and not is_basic_land(rec.card):
+            return ALREADY_IN_DECK_RULE
+        return None
+
+    add_keys = {match_key(r.card) for r in recs if r.action == "add"}
+    cut_keys = {match_key(r.card) for r in recs if r.action == "cut"}
+    both = add_keys & cut_keys
+
+    kept: list[SwapRecommendation] = []
+    seen_cuts: set[str] = set()
+    for rec in recs:
+        if rec.action not in ("add", "cut"):
+            kept.append(rec)
+            continue
+        key = match_key(rec.card)
+        if rec.action == "cut":
+            if key in seen_cuts:
+                continue
+            seen_cuts.add(key)
+            reason = _cut_refusal(rec)
+        else:
+            reason = _add_refusal(rec)
+        if reason is None and key in both:
+            reason = ADD_AND_CUT_RULE
+        if reason is not None:
+            _drop(rec, reason)
+            continue
+        kept.append(rec)
+    return kept, dropped
+
+
+def _keep_pairs_aligned(
+    recs: list[SwapRecommendation],
+) -> list[SwapRecommendation]:
+    """Reorder so an LLM's surviving add/cut pairs still line up.
+
+    The apply step pairs adds with cuts by POSITION. The LLM source marks
+    each of its recommendations with ``evidence["pair_index"]`` (add *i*
+    was meant for cut *i*). When a filter drops one side of a pair (the
+    cut was Sol Ring, the add was off-colour), every later pair used to
+    shift by one and the model's add for card X was applied against card
+    Y. Here the pairs with BOTH sides left come first, in the model's
+    order; a recommendation whose partner was dropped follows them; every
+    other source's recommendations keep their relative order after that.
+
+    A list with no ``pair_index`` (heuristic, bracket-peers) is returned
+    unchanged.
+    """
+    def _index(rec: SwapRecommendation):
+        value = (rec.evidence or {}).get("pair_index")
+        return value if isinstance(value, int) else None
+
+    paired = {
+        action: {_index(r) for r in recs
+                 if r.action == action and _index(r) is not None}
+        for action in ("add", "cut")
+    }
+    if not paired["add"] and not paired["cut"]:
+        return recs
+    intact = paired["add"] & paired["cut"]
+
+    def _ordered(action: str) -> list[SwapRecommendation]:
+        mine = [r for r in recs if r.action == action]
+        whole = sorted((r for r in mine if _index(r) in intact), key=_index)
+        orphans = [r for r in mine
+                   if _index(r) is not None and _index(r) not in intact]
+        rest = [r for r in mine if _index(r) is None]
+        return whole + orphans + rest
+
+    others = [r for r in recs if r.action not in ("add", "cut")]
+    return _ordered("add") + _ordered("cut") + others
+
+
 def _validate_card_names(recs: list[SwapRecommendation]) -> None:
     """Mutate each rec's ``name_known`` flag based on Scryfall lookup.
 
