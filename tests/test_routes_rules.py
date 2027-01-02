@@ -121,6 +121,72 @@ def test_combo_identity_unknown_returns_empty(client, monkeypatch):
     assert body["combos"] == []
 
 
+def test_combo_identity_c_means_colorless_not_no_filter(client, monkeypatch, tmp_path):
+    """"C" used to be stripped as noise, leaving no filter at all.
+
+    Runs on the committed combo list (data/combos_top1500.json, a
+    Commander Spellbook export), whose colorless combos carry identity
+    "C"; nothing here is a hand-written combo.
+    """
+    from pathlib import Path
+
+    from commander_builder import combo_detection
+
+    # conftest pins every test to the small fallback list; this one asks
+    # for the committed file by name (and for no refreshed copy of it).
+    repo = Path(__file__).resolve().parent.parent
+    monkeypatch.setattr(
+        combo_detection, "COMBO_DATA_PATH", tmp_path / "absent.json")
+    monkeypatch.setattr(
+        combo_detection, "SHIPPED_COMBO_PATH",
+        repo / "data" / "combos_top1500.json")
+    monkeypatch.setattr(combo_detection, "_COMBOS_CACHE", None)
+    shipped = combo_detection.load_combos()
+    colorless = [c for c in shipped if c.get("identity") == "C"]
+    assert colorless, "the committed combo list has colorless combos"
+    assert len(colorless) < len(shipped)
+
+    everything = client.get("/api/rules/combo").get_json()
+    body = client.get("/api/rules/combo?identity=C").get_json()
+    assert body["identity"] == "C"
+    assert 0 < body["count"] < everything["count"]
+    got = {tuple(c["cards"]) for c in body["combos"]}
+    assert {tuple(c["cards"]) for c in colorless} <= got
+    coloured = {
+        tuple(c["cards"]) for c in shipped
+        if set(str(c.get("identity") or "")) & set("WUBRG")
+    }
+    assert not (got & coloured)
+    # C next to a colour adds nothing: same answer as the colour alone.
+    with_c = client.get("/api/rules/combo?identity=BC").get_json()
+    alone = client.get("/api/rules/combo?identity=B").get_json()
+    assert with_c["combos"] == alone["combos"]
+    assert with_c["identity"] == "B"
+
+
+def test_combo_identity_with_an_unknown_letter_is_a_400(client, monkeypatch):
+    monkeypatch.setattr(
+        "commander_builder.combo_detection.load_combos",
+        lambda **kw: list(_FAKE_COMBOS),
+    )
+    resp = client.get("/api/rules/combo?identity=WX")
+    assert resp.status_code == 400
+    body = resp.get_json()
+    assert body["unknown"] == ["X"]
+    assert "colorless" in body["error"]
+
+
+def test_combo_identity_separators_are_still_ignored(client, monkeypatch):
+    monkeypatch.setattr(
+        "commander_builder.combo_detection.load_combos",
+        lambda **kw: list(_FAKE_COMBOS),
+    )
+    spaced = client.get("/api/rules/combo?identity=U,%20B").get_json()
+    plain = client.get("/api/rules/combo?identity=UB").get_json()
+    assert spaced["identity"] == "UB"
+    assert spaced["combos"] == plain["combos"]
+
+
 def test_combo_result_has_bracket_floor_and_game_ending(client, monkeypatch):
     monkeypatch.setattr(
         "commander_builder.combo_detection.load_combos",
