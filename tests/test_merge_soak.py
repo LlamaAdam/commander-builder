@@ -25,6 +25,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 # scripts/ isn't a package and isn't on sys.path by default; same import
 # convention as test_margin_analysis.py.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -201,7 +203,11 @@ def test_mixed_file_folds_only_ab_rows(tmp_path, capsys):
     _merge(tmp_path, [str(jsonl)], db)
     its = all_iterations(db_path=db)
     assert len(its) == 2
+    # The version-stripped id every other writer uses, so the folded row
+    # joins the deck's other iterations (it was the raw "... v2 ..." stem).
     assert {it.deck_id for it in its} == {
+        "[USER] Atraxa [B3]", "[USER] Muldrotha [B3]"}
+    assert {it.deck_name for it in its} == {
         "[USER] Atraxa v2 [B3]", "[USER] Muldrotha v2 [B3]"}
     assert not [it for it in its if it.deck_id == "?"]
 
@@ -210,11 +216,19 @@ def test_mixed_file_folds_only_ab_rows(tmp_path, capsys):
     # wins_a + wins_b, per the knowledge_log schema docstring).
     atraxa = next(it for it in its if "Atraxa" in it.deck_id)
     assert atraxa.audit_version == "soak-ab"
-    assert atraxa.sim_report == {"wins_a": 12, "wins_b": 15, "games": 40}
+    assert atraxa.sim_report == {
+        "wins_a": 12, "wins_b": 15, "games": 40,
+        # The parameters the verdict was computed under, as every other
+        # verdict writer stores them.
+        "verdict_params": {"margin": 1, "alpha": 0.05, "min_decisive": 20,
+            "rule": "binomial_two_sided_p < alpha over >= min_decisive decisive"}}
     assert atraxa.win_rate_new == round(15 / 27, 4)
     assert atraxa.win_rate_old == round(12 / 27, 4)
     assert atraxa.margin == 3
-    assert atraxa.verdict == "kept"
+    # 12-15 over 27 decisive games is within binomial noise (p about 0.7):
+    # 'neutral' under the rule every other writer uses. Until 2026-12-30
+    # this fold called any non-tied split kept / reverted.
+    assert atraxa.verdict == "neutral"
     # Provenance carried into the manifest, including the sim's own ts
     # (which also anchors refold dedupe).
     assert atraxa.audit_manifest["ts"] == "2026-07-19T01:00:00+00:00"
@@ -284,3 +298,28 @@ def test_error_rows_still_ignored(tmp_path):
          _ab_row(ts="2026-07-19T06:00:00+00:00")])
     _merge(tmp_path, [str(jsonl)], db)
     assert len(all_iterations(db_path=db)) == 1
+
+
+# ---------------------------------------------------------------------------
+# (d) The fold uses the verdict rule of every other writer (2026-12-30):
+# at least 20 decisive games and an exact two-sided binomial p < 0.05.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("wins_a, wins_b, verdict, margin", [
+    (0, 1, "inconclusive", 1),    # one decisive game of 40: was 'kept'
+    (1, 0, "inconclusive", -1),   # was 'reverted'
+    (5, 25, "kept", 20),          # 30 decisive, p far below 0.05
+    (25, 5, "reverted", -20),
+    (12, 15, "neutral", 3),       # 27 decisive, inside the noise
+    (0, 0, "inconclusive", None), # nothing decisive: margin is NULL
+])
+def test_fold_verdict_needs_significance_and_a_minimum_sample(
+        tmp_path, wins_a, wins_b, verdict, margin):
+    db = tmp_path / "kl.sqlite"
+    row = _ab_row(ts="2026-07-19T01:00:00+00:00", wins_a=wins_a,
+                  wins_b=wins_b, games=40)
+    merge_soak.fold_to_knowledge_log([dict(row, source="x")], db, margin=1)
+    (it,) = all_iterations(db_path=db)
+    assert it.verdict == verdict
+    assert it.margin == margin
+    assert it.sim_report["verdict_params"]["min_decisive"] == 20

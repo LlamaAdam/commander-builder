@@ -251,10 +251,17 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
     Gauntlet-mode rows are SKIPPED, not folded — separate schema, see
     ``_is_gauntlet_row``.
     """
+    from types import SimpleNamespace
+
+    from commander_builder._proposer_sim import (
+        MIN_DECISIVE_GAMES_FOR_VERDICT, VERDICT_ALPHA, _verdict_from_ab,
+    )
+    from commander_builder.deck_identity import stable_deck_stem
     from commander_builder.knowledge_stamps import carried_stamps
     from commander_builder.knowledge_log import (
-        Iteration, _resolve_db_path, all_iterations, decisive_win_rate,
-        record_iteration,
+        SIM_REPORT_VERDICT_PARAMS_KEY, Iteration, _resolve_db_path,
+        all_iterations, decisive_margin, decisive_win_rate, record_iteration,
+        verdict_provenance,
     )
     from commander_builder.sim_card_use import REPORT_KEY as USE_KEY, stamp_verdict
     from commander_builder.sim_outcomes import scored_wins
@@ -326,10 +333,20 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
         outcome_keys = {k: r[k] for k in _AB_OUTCOME_KEYS if r.get(k) is not None}
         scored_a, scored_b = scored_wins({"wins_a": wa, "wins_b": wb, **outcome_keys})
         decisive = scored_a + scored_b
-        delta = scored_b - scored_a
-        verdict = ("kept" if delta >= margin
-                   else "reverted" if delta <= -margin else "neutral")
-        sim_report = {"wins_a": wa, "wins_b": wb, "games": g, **outcome_keys}
+        # The verdict rule every other writer uses (2026-12-30): at least
+        # MIN_DECISIVE_GAMES_FOR_VERDICT decisive games AND an exact
+        # two-sided binomial p < VERDICT_ALPHA, with ``margin`` as a
+        # minimum-effect pre-filter. Until now this fold wrote
+        # kept/reverted for ANY non-tied split (a 40-game row that ended
+        # 0-1 was stored as 'kept'). _verdict_from_ab reads attributes, so
+        # it is given an object, not a dict.
+        verdict = _verdict_from_ab(
+            SimpleNamespace(status="done", wins_a=wa, wins_b=wb, **outcome_keys),
+            margin=margin)
+        sim_report = {"wins_a": wa, "wins_b": wb, "games": g, **outcome_keys,
+                      SIM_REPORT_VERDICT_PARAMS_KEY: verdict_provenance(
+                          margin=margin, alpha=VERDICT_ALPHA,
+                          min_decisive=MIN_DECISIVE_GAMES_FOR_VERDICT)}
         # Added card never played in this row's games (sim_card_use): a
         # 'reverted' / 'neutral' verdict is stored as 'inconclusive', as
         # every other writer does. Rows without the block are unchanged.
@@ -337,7 +354,11 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
             sim_report[USE_KEY] = dict(r[USE_KEY])
             verdict = stamp_verdict(sim_report, verdict)
         it = Iteration(
-            deck_id=Path(deck_b).stem,
+            # The version-stripped stem, as every other writer's fallback
+            # id ("[USER] Foo v2 [B3]" -> "[USER] Foo [B3]"), so a folded
+            # row joins the deck's other iterations. The refold dedupe
+            # reads the manifest, not this id.
+            deck_id=stable_deck_stem(deck_b),
             deck_name=Path(deck_b).stem,
             bracket=_bracket_from_filename(deck_b) or 3,
             audit_version="soak-ab",
@@ -353,7 +374,9 @@ def fold_to_knowledge_log(rows: list[dict], db_path, margin: int) -> dict:
             verdict=verdict,
             win_rate_old=decisive_win_rate(scored_a, decisive),
             win_rate_new=decisive_win_rate(scored_b, decisive),
-            margin=delta,
+            # NULL when neither version won a scored game (one convention
+            # for the column, knowledge_log.decisive_margin).
+            margin=decisive_margin(scored_a, scored_b),
             # 2026-12-20: the stamps the soak row itself carries (soak
             # writers stamp new rows); a row from before that stays
             # unstamped — this fold did not run the games.
