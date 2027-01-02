@@ -123,7 +123,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import dck_utils
+from . import dck_utils, mana_cost as _mana_cost
 from .consistency import (
     FREE_MULLIGANS,
     KEEPABLE_LAND_MAX,
@@ -244,24 +244,20 @@ def _parse_cost(mana_cost: str) -> tuple[tuple, int, bool]:
 
     Unlike ``deck_builder_manabase._parse_cost`` (a fixing signal, where
     a hybrid symbol counts for both colours) this is a PAYMENT model: a
-    hybrid ``{G/W}`` is one pip that either colour pays; ``{2/W}`` and a
-    Phyrexian ``{W/P}`` are paid as that colour.
+    hybrid ``{G/W}`` is one pip that either colour pays; ``{2/W}`` is
+    paid as that colour; a Phyrexian ``{W/P}`` demands no colour (life
+    can pay it) and is counted as one mana of any type. Only the front
+    half of an adventure / split cost is read. The rules live in
+    ``mana_cost.payment_cost``, shared with the opening-hand model.
     """
-    pips: list[frozenset] = []
-    generic = 0
-    has_x = False
-    for token in _SYMBOL.findall((mana_cost or "").upper()):
-        if token.isdigit():
-            generic += int(token)
-        elif token == "X":
-            has_x = True
-        else:
-            colours = frozenset(ch for ch in token if ch in _WUBRG)
-            if colours:
-                pips.append(colours)
-            else:
-                generic += 1          # {C}, {S}: one mana, no colour demand
-    return tuple(pips), generic, has_x
+    return _mana_cost.payment_cost(mana_cost)
+
+
+def _cost_fields(cost: str) -> dict:
+    """The cost fields of a ``_GCard`` for a printed (front-face) cost."""
+    pips, generic, has_x = _parse_cost(cost)
+    return dict(pips=pips, generic=generic, has_x=has_x,
+                mv=float(_mana_cost.mana_value(cost)))
 
 
 def _oracle(card: dict) -> str:
@@ -284,6 +280,13 @@ _DRAW = re.compile(r"\bdraw (?P<n>a|an|one|two|three|four|five) cards?\b(?! for 
 _ETB_SELF = re.compile(r"^when (?:~|this \w+) enters")
 _LAND_AURA = re.compile(r"enchant (?P<what>land|forest)\b[\s\S]*?adds? an additional")
 _LAND_DOUBLER = re.compile(r"whenever you tap a land for mana, add one mana")
+_ANY_COLOUR = re.compile(
+    r"any color|any one color|any type|any combination of colors"
+    r"|different colors")
+_MANA_COUNT = re.compile(r"\b(?P<n>one|two|three|four|five) mana\b")
+#: A land-ramp card that also gives up a land ("As an additional cost to
+#: cast this spell, sacrifice a land", "Sacrifice a land. Search ...").
+_SACRIFICE_LAND = re.compile(r"\bsacrifice (?:a|another) land\b")
 _SPREE_LAND = re.compile(r"\+ (?P<cost>(?:\{[^}]+\})+) — search your library")
 
 
@@ -295,8 +298,15 @@ def _mana_from(what: str, identity: frozenset) -> tuple:
         count = len(_SYMBOL.findall(first)) or 1
         colours = frozenset(ch for s in symbols for ch in s if ch in _WUBRG)
         return tuple([colours] * count)
-    if "any color" in what or "any one color" in what or "any type" in what:
-        return (identity,)
+    if _ANY_COLOUR.search(what):
+        # "Add three mana of any one color" (Gilded Lotus), "two mana in
+        # any combination of colors": the number word is the count. A
+        # scaling amount ("for each", "X") stays one, a floor.
+        count = 1
+        number = _MANA_COUNT.search(what)
+        if number and not re.search(r"\bfor each\b|\bx\b", what):
+            count = _NUMBER.get(number.group("n"), 1)
+        return tuple([identity] * count)
     colours = frozenset(ch for s in symbols for ch in s if ch in _WUBRG)
     return (colours,)
 
@@ -346,13 +356,25 @@ def _tap_mana(text: str, identity: frozenset, skip_sacrifice: bool) -> tuple:
     return tuple(merged or ())
 
 
+def _activation_cost(text: str, at: int) -> str:
+    """Mana symbols of the activation cost when position ``at`` sits in
+    an activated ability ("{2}, {T}, Sacrifice this artifact: Search
+    ..."), else "". A quoted ability (one given to a token) is not the
+    card's own."""
+    line = text[text.rfind("\n", 0, at) + 1:at]
+    if ":" not in line or '"' in line:
+        return ""
+    cost = line.rsplit(":", 1)[0]
+    return "".join("{%s}" % s for s in _SYMBOL.findall(cost)
+                   if s.upper() not in ("T", "Q", "E"))
+
+
 def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCard:
     type_line = _front_type_line(card)
     text = _oracle(card)
     raw = re.split(r"\n//\n", card.get("oracle_text") or "", maxsplit=1)[0]
-    pips, generic, has_x = _parse_cost(_front_mana_cost(card))
-    fields: dict = dict(name=name, pips=pips, generic=generic, has_x=has_x,
-                        mv=float(len(pips) + generic))
+    fields: dict = dict(name=name, **_cost_fields(_front_mana_cost(card)))
+    pips, generic = fields["pips"], fields["generic"]
     nonpermanent = "instant" in type_line or "sorcery" in type_line
     if nonpermanent and role_of(raw or text, type_line) in HELD_ROLES:
         fields["held"] = True
@@ -369,6 +391,20 @@ def _classify_spell(name: str, card: dict, identity: frozenset, role_of) -> _GCa
         if "and a" in what and "card and a" in text[m.start():m.end()]:
             count = 2
         types = frozenset(t for t in _BASIC_TYPES if t in what)
+        if _SACRIFICE_LAND.search(text):
+            # Harrow, Roiling Regrowth: two lands in, one land out is ONE
+            # more land. Crop Rotation nets none and is not ramp at all.
+            count -= 1
+        activation = _activation_cost(text, m.start())
+        if activation:
+            # Wayfarer's Bauble ({1}, then {2} to use), Burnished Hart
+            # ({3}, then {3}): the land costs the card AND the ability.
+            extra_pips, extra_generic, _ = _parse_cost(activation)
+            pips, generic = pips + extra_pips, generic + extra_generic
+            fields.update(pips=pips, generic=generic)
+        if count <= 0 and not to_hand:
+            fields["draws"] = 0
+            return _GCard(**fields)
         fields.update(ramp="land", fetch_count=count, fetch_to_hand=to_hand,
                       rebound=bool(re.search(r"(?:^|\n)rebound\b", text)),
                       fetch_tapped=bool(m.group("tapped")),
@@ -449,9 +485,8 @@ def _command_zone_card(name: Optional[str], lookup: Lookup) -> Optional[_GCard]:
     card = lookup(name) if name else None
     if not card:
         return None
-    pips, generic, has_x = _parse_cost(_front_mana_cost(card))
-    return _GCard(name=name, pips=pips, generic=generic, has_x=has_x,
-                  mv=float(len(pips) + generic), is_commander=True)
+    return _GCard(name=name, is_commander=True,
+                  **_cost_fields(_front_mana_cost(card)))
 
 
 def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
@@ -479,6 +514,9 @@ def _build(deck_text: str, lookup: Lookup, commander_name: Optional[str],
             text = _oracle(card or {})
             if re.search(r"\b(?:warp|foretell|miracle|convoke|evoke|without paying its mana cost)\b", text):
                 not_modelled[name] = "alternative or reduced cost"
+            elif _SACRIFICE_LAND.search(text) and _SEARCH_LAND.search(text) \
+                    and not entry.ramp:
+                not_modelled[name] = "trades a land for a land, no land gained"
             elif re.search(r"\btreasure tokens?\b|\badd three mana\b", text) and not entry.ramp:
                 not_modelled[name] = "one-shot mana"
             elif re.search(r"\bdraw\b", text) and not entry.draws:
@@ -504,22 +542,24 @@ def _pay(card: _GCard, pool: list) -> Optional[list]:
     """Pay ``card`` from ``pool`` (a list of colour sets, one per mana).
 
     Returns the pool that is left, or ``None`` when the card cannot be
-    paid. Coloured pips first, most constrained pip first, each from the
-    least flexible source that makes its colour; generic from the least
-    flexible sources left. An ``{X}`` card needs one extra mana (X = 1)
-    and then takes everything.
+    paid. Coloured pips are assigned by matching (``mana_cost.
+    match_pips``, the same matcher the opening-hand model uses), so the
+    answer does not depend on the order the lands were played in: a
+    greedy pass used to reject ``{W}{U}`` from a W/U land and a W/B land
+    when the W/U land happened to come first. Sources are offered least
+    flexible first, and generic is paid from the least flexible sources
+    left. An ``{X}`` card needs one extra mana (X = 1) and then takes
+    everything.
     """
     need = len(card.pips) + card.generic + (1 if card.has_x else 0)
     if need > len(pool):
         return None
     left = sorted(pool, key=len)
-    for pip in sorted(card.pips, key=len):
-        for i, source in enumerate(left):
-            if source & pip:
-                del left[i]
-                break
-        else:
-            return None
+    used = _mana_cost.match_pips(sorted(card.pips, key=len), left)
+    if used is None:
+        return None
+    taken = set(used)
+    left = [source for i, source in enumerate(left) if i not in taken]
     spend = card.generic + (1 if card.has_x else 0)
     left = left[spend:]
     return [] if card.has_x else left
@@ -528,6 +568,10 @@ def _pay(card: _GCard, pool: list) -> Optional[list]:
 # ---------------------------------------------------------------------------
 # One game
 # ---------------------------------------------------------------------------
+
+#: Seed tag of the generator that shuffles after a land search.
+_SEARCH_SHUFFLE_SEED = "goldfish-search-shuffle"
+
 
 def _take_land(library: list, start: int, spell: _GCard) -> Optional[_GCard]:
     """Remove and return the first land in ``library[start:]`` that a
@@ -556,9 +600,19 @@ def _aura_has_land(card: _GCard, lands: list) -> bool:
 
 def _play_game(library: list, hand: list, commander: Optional[_GCard],
                turns: int, commander_first: bool = True,
-               partner: Optional[_GCard] = None) -> dict:
+               partner: Optional[_GCard] = None,
+               shuffle_rng: Optional[random.Random] = None) -> dict:
     """Goldfish one kept hand for ``turns`` turns. ``library`` is the
-    rest of the deck in draw order (mutated: ramp takes lands out).
+    rest of the deck in draw order (mutated: ramp takes lands out, and a
+    search shuffles what is left).
+
+    ``shuffle_rng`` shuffles the undrawn library after every land
+    search. It is separate from the dealing generator so a deck with no
+    land search draws exactly the cards it always did. Without the
+    shuffle every card between the top and the fetched land was known
+    not to be a fetchable land, and later draws ran land-poor (a deck of
+    12 Rampant Growth and 37 Forest missed its turn-6 land drop 60% of
+    the time; the true figure is about 45%).
 
     ``partner`` is a second commander (a partner, or a Background): it
     waits in the command zone beside ``commander`` and is cast by the
@@ -580,6 +634,8 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
     rows = []
     any_colour = frozenset(_WUBRG)
     rebounds: list[_GCard] = []       # land ramp that resolves again next turn
+    if shuffle_rng is None:
+        shuffle_rng = random.Random(_SEARCH_SHUFFLE_SEED)
 
     def fetch(spell: _GCard, pool: Optional[list]) -> None:
         """Resolve a land-ramp spell. ``pool`` is the mana pool of a
@@ -599,6 +655,10 @@ def _play_game(library: list, hand: list, commander: Optional[_GCard],
             got = _take_land(library, drawn, spell)
             if got is not None:
                 hand.append(got)
+        # "... then shuffle": once, after everything has been found.
+        rest = library[drawn:]
+        shuffle_rng.shuffle(rest)
+        library[drawn:] = rest
 
     def draw(n: int = 1) -> None:
         nonlocal drawn
@@ -985,6 +1045,8 @@ def goldfish(
     cmd = deck["commander"]
     partner = deck["partner"]
     rng = random.Random(seed)
+    shuffle_rng = random.Random(
+        None if seed is None else f"{_SEARCH_SHUFFLE_SEED}:{seed}")
     per_turn = [dict(lands=[], land=0, available=[], spent=[], unused=[], hand=[],
                      hand_lands=[], hand_held=[], spells=[], cmd=0, partner=0)
                 for _ in range(turns)]
@@ -1005,7 +1067,8 @@ def goldfish(
         hand, library, taken = _deal(cards, rng)
         mulligans += 1 if taken else 0
         opening_sizes.append(len(hand))
-        game = _play_game(library, hand, cmd, horizon_plays, commander_first, partner)
+        game = _play_game(library, hand, cmd, horizon_plays, commander_first, partner,
+                          shuffle_rng=shuffle_rng)
         partner_cast = game["partner_cast"]
         for t in range(turns):
             row = game["rows"][t]

@@ -770,7 +770,7 @@ def test_consistency_signal_matches_hand_checked_probabilities(monkeypatch):
     assert sig["p_commander_on_curve"] > 0.8
     assert sig["p_color_screw"] == 0.0
     # Provenance fields the tile's tooltip renders.
-    assert sig["convention"] == "on_play"
+    assert sig["convention"] == "on_draw"
     assert sig["trials"] == deck_health._CONSISTENCY_TRIALS
     assert sig["seed"] == deck_health._CONSISTENCY_SEED
     assert sig["lookup_failures"] == 0

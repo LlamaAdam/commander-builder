@@ -281,9 +281,11 @@ def test_on_the_draw_beats_on_the_play():
     assert draw["p_3_lands_by_t3"] > play["p_3_lands_by_t3"]
     assert draw["p_5_lands_by_t5"] > play["p_5_lands_by_t5"]
     # Top-level aliases quote the documented default convention.
-    assert stats["convention"] == "on_play"
-    assert stats["p_3_lands_by_t3"] == stats["on_play"]["p_3_lands_by_t3"]
-    assert stats["p_5_lands_by_t5"] == stats["on_play"]["p_5_lands_by_t5"]
+    # In multiplayer nobody skips the first draw (CR 103.8c), so the
+    # headline numbers are the drawing ones.
+    assert stats["convention"] == "on_draw"
+    assert stats["p_3_lands_by_t3"] == stats["on_draw"]["p_3_lands_by_t3"]
+    assert stats["p_5_lands_by_t5"] == stats["on_draw"]["p_5_lands_by_t5"]
 
 
 def test_land_checkpoints_are_nested():

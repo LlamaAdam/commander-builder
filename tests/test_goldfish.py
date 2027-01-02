@@ -324,10 +324,12 @@ def test_late_turns_are_outside_what_the_model_explains(results):
     assert _forge("batch1", 9)["hand"] - b1["hand"] > 1.0
     assert b1["mana_unused"] - _forge("batch1", 9)["unused"] > 3.0
     # Current and Target at turn 9 happen to land near Forge (unused mana
-    # within about one, hand within half a card).
+    # within about one, hand within 0.6 of a card; the target list's hand
+    # moved from 2.1 to 1.9 when a land search started shuffling the
+    # library, because it then keeps drawing lands it plays).
     for key in ("current", "target"):
         assert _row(results[key], 9)["mana_unused"] == pytest.approx(_forge(key, 9)["unused"], abs=1.2)
-        assert _row(results[key], 9)["hand"] == pytest.approx(_forge(key, 9)["hand"], abs=0.5)
+        assert _row(results[key], 9)["hand"] == pytest.approx(_forge(key, 9)["hand"], abs=0.6)
 
 
 # --------------------------------------------------------------------------- #
@@ -335,8 +337,16 @@ def test_late_turns_are_outside_what_the_model_explains(results):
 # --------------------------------------------------------------------------- #
 
 def test_flags(results):
+    # The target list (35 lands, 15 land-search spells) used to be flagged
+    # "Land drop missed on turn 4 in 27.5% of games": the library was not
+    # shuffled after a search, so the cards left on top were known not to
+    # be basics. Shuffled, it misses 24%, under the 25% flag line.
     six = gf.goldfish(DECKS["target"].read_text("utf-8"), lookup=LOOKUP)
-    assert six["flags"] == ["Land drop missed on turn 4 in 27.5% of games (35 lands in 99 cards)."]
+    assert six["flags"] == []
+    assert six["by_turn"][3]["land_drop_pct"] == pytest.approx(76.0, abs=0.05)
+    starved = f"[Commander]\n1 {TROSTANI}\n[Main]\n28 Forest\n71 Craterhoof Behemoth\n"
+    assert any(f.startswith("Land drop missed on turn 4")
+               for f in gf.goldfish(starved, lookup=LOOKUP, trials=300)["flags"])
     assert gf.goldfish(DECKS["current"].read_text("utf-8"), lookup=LOOKUP)["flags"] == []
     assert any(f.startswith("Runs out of things to cast by turn 7") for f in results["current"]["flags"])
     # A deck that cannot cast its commander or anything early is flagged for both.

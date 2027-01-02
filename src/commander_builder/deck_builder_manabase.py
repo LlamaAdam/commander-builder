@@ -50,6 +50,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
+from . import mana_cost as _mana_cost
 from .staples import (
     ABU_DUAL_LANDS,
     BOND_LANDS,
@@ -301,28 +302,21 @@ class _PipStats:
 
 
 def _parse_cost(mana_cost: str) -> tuple[dict[str, int], float]:
-    """Parse a Scryfall ``mana_cost`` → (per-color pip counts, mana value).
+    """Parse a Scryfall ``mana_cost`` -> (per-color pip counts, mana value).
 
-    ``{2}{W}{U}`` → ({W:1, U:1}, 4.0). Hybrid ``{W/U}`` counts a pip for
-    BOTH colors (either can pay it — a coarse-but-honest fixing signal, same
-    convention FP-014.1 used). Generic ``{2}`` and ``{X}`` add to mana value
-    but no colored pip; ``{X}`` is treated as 0 for mana value.
+    ``{2}{W}{U}`` -> ({W:1, U:1}, 4.0). Hybrid ``{W/U}`` counts a pip for
+    BOTH colors (either can pay it - a coarse-but-honest FIXING signal,
+    same convention FP-014.1 used; the payment model that treats it as
+    one either-colour pip is ``mana_cost.payment_cost``). Generic ``{2}``
+    and ``{X}`` add to mana value but no colored pip; ``{X}`` is treated
+    as 0 for mana value and a monocoloured hybrid ``{2/W}`` as 2.
+
+    Only the FRONT half of an adventure / split cost is read: Scryfall
+    gives Murderous Rider ``"{1}{B}{B} // {1}{B}{B}"`` and reading both
+    halves scored it as a six-mana BBBB card. The symbol rules live in
+    ``mana_cost`` so every module agrees.
     """
-    pips: dict[str, int] = {c: 0 for c in _WUBRG}
-    mv = 0.0
-    for token in _PIP_RE.findall(mana_cost.upper()):
-        if token.isdigit():
-            mv += int(token)
-            continue
-        if token == "X":
-            continue  # X is 0 for curve purposes.
-        # Colored / hybrid / phyrexian symbol → 1 mana value, and a pip for
-        # each WUBRG letter it contains (hybrids hit two colors).
-        mv += 1
-        for letter in token:
-            if letter in _WUBRG:
-                pips[letter] += 1
-    return {c: n for c, n in pips.items() if n}, mv
+    return _mana_cost.color_pips(mana_cost), _mana_cost.mana_value(mana_cost)
 
 
 def pip_stats(
@@ -357,7 +351,9 @@ def pip_stats(
             card = lookup(nm)
         except Exception:  # noqa: BLE001 — a lookup blip must not crash a build.
             card = None
-        cost = (card.get("mana_cost") or "") if card else ""
+        # Front face: a double-faced card has no top-level cost at all and
+        # used to drop out of the pip and curve math entirely.
+        cost = _mana_cost.front_mana_cost(card)
         if not cost.strip():
             # Unresolvable offline (or a genuinely costless card) — counted,
             # never guessed at. See the fallback bucket note above.

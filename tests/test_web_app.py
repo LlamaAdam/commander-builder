@@ -4500,7 +4500,7 @@ def test_audit_endpoint_surfaces_deck_health_signals(
     for key in ("p_keepable_7", "mulligan_rate", "p_3_lands_by_t3",
                 "p_5_lands_by_t5", "p_color_screw"):
         assert 0.0 <= cons[key] <= 1.0, key
-    assert cons["convention"] == "on_play"
+    assert cons["convention"] == "on_draw"
     # Combo/bracket assessment present + well-shaped (this deck has no
     # infinite combos, so it's clean + within bracket).
     combo = body.get("combo_assessment")

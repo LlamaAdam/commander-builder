@@ -77,12 +77,14 @@ from .deck_builder_manabase import (
     target_land_count,
 )
 from .edhrec_client import fetch_average_deck, fetch_commander_page
+from .mana_cost import front_mana_cost
 from .moxfield_import import DECK_OUT_DIR, safe_filename
 from .scryfall_client import lookup_card, normalize_color_identity
 from .staples import (
     ROLE_TARGETS,
     classify_role_extended,
     detect_tribal_type,
+    front_types,
     is_basic_land,
     role_bucket,
 )
@@ -1101,7 +1103,11 @@ def _personalize(
             return None
         if not card:
             return None
-        _pips, mv = _parse_cost(card.get("mana_cost") or "")
+        cost = front_mana_cost(card)
+        if not cost.strip() and "land" not in front_types(
+                card.get("type_line") or ""):
+            return None  # cost unresolved: unknown, not free.
+        _pips, mv = _parse_cost(cost)
         return mv
 
     # Resolve the lift matrix once (both lift + steer read it). None when

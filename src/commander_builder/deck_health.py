@@ -610,7 +610,8 @@ def consistency_signal(deck_text: str) -> Optional[dict]:
     A compact projection of ``consistency.opening_hand_stats`` -- the
     keepable-opener / mulligan / land-drop / commander-on-curve numbers
     the audit panel's tile renders, quoted at that module's documented
-    default convention (on the play, the harsher read). The commander
+    default convention (on the draw: in multiplayer nobody skips the
+    first draw, CR 103.8c). The commander
     comes from the deck's own ``[Commander]`` section; card data routes
     through the same disk-cached ``_lookup_card_safe`` path as every
     other Scryfall-typed signal here (it is ``opening_hand_stats``'s
@@ -1016,7 +1017,8 @@ def _commander_mana_value(deck_text: str) -> Optional[float]:
             continue
         mv = card.get("cmc")
         if not isinstance(mv, (int, float)):
-            cost = card.get("mana_cost") or ""
+            from .mana_cost import front_mana_cost
+            cost = front_mana_cost(card)
             if not cost.strip():
                 # No cmc AND no printed cost: the card resolved but its
                 # cost didn't. Skip rather than read it as a free
