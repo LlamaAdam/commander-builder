@@ -15,7 +15,10 @@ Usage
 
 ``--staged`` / ``--all`` ask git for the file list with ``-z`` (NUL
 separators), so filenames containing spaces, brackets, or even newlines
-are scanned correctly. Shell hooks should prefer ``--staged`` over
+are scanned correctly. ``--staged`` scans the STAGED content of each file
+(the index blob, which is what the commit will contain), not the working
+copy: a key that was ``git add``-ed and then deleted in the editor
+without re-adding is still in the commit, and is still reported. Shell hooks should prefer ``--staged`` over
 piping ``git diff --name-only`` through ``xargs``: the unquoted pipe
 word-splits names like ``[USER] My Deck [B3].dck`` into fragments that
 then look like missing files and were silently skipped.
@@ -35,7 +38,11 @@ Acceptance
 - Supports inline opt-out via ``# pragma: secret-scan-allow`` on the
   offending line (for deliberate test fixtures).
 - Skips binary files and a built-in skip list (``*.zip``, ``*.lock``,
-  image formats, etc.).
+  image formats, etc.). UTF-16 / UTF-32 text (what Windows PowerShell 5
+  ``>`` redirection writes) is decoded and scanned, not skipped.
+- Never prints a matched token in full: the report shows its first few
+  characters and its length, so a hook or CI log does not become a second
+  copy of the secret.
 
 Pattern updates land in ``_PATTERNS`` below; tests in
 ``tests/test_pre_commit_secret_scan.py`` pin the contract.
@@ -92,8 +99,14 @@ _PLACEHOLDER_MARKERS = (
 # keys that come in around 95 chars.
 _ANTHROPIC_RE = re.compile(r"sk-ant-(?:api03-)?[A-Za-z0-9_\-]{60,}")
 
-# OpenAI: sk-<>=40 alphanum (legacy) or sk-proj-<>=  for new project keys.
-_OPENAI_RE = re.compile(r"(?<![A-Za-z0-9])sk-(?:proj-)?[A-Za-z0-9]{40,}")
+# OpenAI: sk-<>=40 alphanum (legacy), or a prefixed key (sk-proj-,
+# sk-svcacct-, sk-admin-). The prefixed forms are base64url, so their
+# body may contain "-" and "_"; requiring an unbroken alphanumeric run
+# (the legacy rule) let every such key through.
+_OPENAI_RE = re.compile(
+    r"(?<![A-Za-z0-9])sk-"
+    r"(?:(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{40,}|[A-Za-z0-9]{40,})"
+)
 
 # GitHub PATs: ghp_, gho_, ghs_, ghr_, github_pat_ followed by 36+ chars
 _GITHUB_RE = re.compile(
@@ -196,21 +209,48 @@ def _is_inline_allowed(line: str) -> bool:
     return _INLINE_ALLOW in line
 
 
+#: Characters of a matched token shown in the report. Enough to tell
+#: which key it is (``sk-ant-a``, ``ghp_Ab12``), far too few to use it.
+_TOKEN_SHOWN_CHARS = 8
+
+
+def _mask(matched: str) -> str:
+    """The matched text with everything past its first characters
+    replaced by a length note. Hook output lands in terminals, editor
+    panes and CI logs; printing the key there would leak it again."""
+
+    if len(matched) <= _TOKEN_SHOWN_CHARS:
+        return matched
+    hidden = len(matched) - _TOKEN_SHOWN_CHARS
+    return f"{matched[:_TOKEN_SHOWN_CHARS]}[{hidden} more chars hidden]"
+
+
+def _ascii(text: str) -> str:
+    """Report text as plain ASCII (non-ASCII shown as backslash escapes)."""
+
+    return text.encode("ascii", "backslashreplace").decode("ascii")
+
+
 def _snippet_for(line: str, span: tuple[int, int]) -> str:
-    """Return a short snippet that highlights the match for the dev."""
+    """Return a short snippet that locates the match for the dev.
+
+    The match itself is masked (see ``_mask``); up to 40 characters of
+    context either side are kept.
+    """
 
     start, end = span
-    # Keep 40 chars before and after the match, total cap 200 chars.
     snippet_start = max(0, start - 40)
     snippet_end = min(len(line), end + 40)
-    snippet = line[snippet_start:snippet_end].rstrip("\n")
+    before = line[snippet_start:start]
+    after = line[end:snippet_end].rstrip("\n")
+    snippet = before + _mask(line[start:end]) + after
     if snippet_start > 0:
         snippet = "..." + snippet
     if snippet_end < len(line.rstrip("\n")):
         snippet = snippet + "..."
     if len(snippet) > 200:
         snippet = snippet[:200] + "..."
-    return snippet
+    return _ascii(snippet)
 
 
 def scan_text(
@@ -272,9 +312,125 @@ def _should_skip_path(path: Path) -> bool:
 
 
 def _is_binary(data: bytes) -> bool:
-    """Heuristic: a NUL byte in the first 8 KB → binary."""
+    """Heuristic: a NUL byte in the first 8 KB → binary.
 
-    return b"\x00" in data[:8192]
+    UTF-16 / UTF-32 text is full of NUL bytes and is NOT binary:
+    ``_wide_encoding`` recognises it first.
+    """
+
+    return _wide_encoding(data) is None and b"\x00" in data[:8192]
+
+
+#: Byte-order marks, longest first (the UTF-32 LE mark starts with the
+#: UTF-16 LE one).
+_BOMS = (
+    (b"\xff\xfe\x00\x00", "utf-32"),
+    (b"\x00\x00\xfe\xff", "utf-32"),
+    (b"\xff\xfe", "utf-16"),
+    (b"\xfe\xff", "utf-16"),
+)
+
+#: Share of one byte column that must be NUL (and the other column's
+#: ceiling) for BOM-less data to be read as UTF-16 text.
+_UTF16_NUL_SHARE = 0.6
+_UTF16_OTHER_SHARE = 0.1
+
+
+def _wide_encoding(data: bytes) -> Optional[str]:
+    """Codec name when ``data`` is UTF-16 / UTF-32 text, else ``None``.
+
+    Windows PowerShell 5 ``>`` and ``Out-File`` write UTF-16 LE with a
+    BOM; some tools write it without one. Mostly-ASCII UTF-16 has a NUL
+    in every second byte, so one byte column is nearly all NUL and the
+    other has almost none; real binary data does not look like that.
+    """
+
+    for bom, codec in _BOMS:
+        if data.startswith(bom):
+            return codec
+    head = data[:8192]
+    if len(head) < 8 or b"\x00" not in head:
+        return None
+    even = head[0::2]
+    odd = head[1::2]
+    even_nul = even.count(0) / len(even)
+    odd_nul = odd.count(0) / len(odd)
+    if odd_nul >= _UTF16_NUL_SHARE and even_nul <= _UTF16_OTHER_SHARE:
+        return "utf-16-le"
+    if even_nul >= _UTF16_NUL_SHARE and odd_nul <= _UTF16_OTHER_SHARE:
+        return "utf-16-be"
+    return None
+
+
+def _decode(data: bytes) -> Optional[str]:
+    """Text of a file's bytes, or ``None`` for binary content."""
+
+    wide = _wide_encoding(data)
+    if wide is not None:
+        # errors="replace": an odd trailing byte or a lone surrogate
+        # must not hide the rest of the file from the scan.
+        return data.decode(wide, errors="replace")
+    if b"\x00" in data[:8192]:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def scan_bytes(name: str, data: bytes, allowlist: Set[str]) -> List[Finding]:
+    """Scan one file's content given as bytes. Binary content yields [].
+
+    Shared by the working-tree scan (``scan_path``) and the index scan
+    (``scan_staged_path``) so both apply the same decoding rules.
+    """
+
+    text = _decode(data)
+    if text is None:
+        return []
+    return scan_text(name, text, allowlist)
+
+
+def _staged_blob(path: Path) -> Optional[bytes]:
+    """Bytes of ``path`` as staged in the index, or ``None``.
+
+    ``git cat-file blob :<path>`` reads the index entry: the exact
+    content the commit will record, with no working-tree filters
+    applied. ``None`` for an entry that has no blob (a submodule link).
+    """
+
+    proc = subprocess.run(
+        ["git", "cat-file", "blob", f":{path.as_posix()}"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def scan_staged_path(path: Path, allowlist: Set[str]) -> List[Finding]:
+    """Scan the STAGED content of ``path`` (``--staged`` mode).
+
+    The working copy is not what gets committed: after ``git add`` the
+    file can be edited again (or only some hunks staged with
+    ``git add -p``), and reading it from disk would scan content that
+    is not in the commit while missing content that is. The reported
+    name is the same forward-slash path ``scan_path`` reports, so
+    ``.secrets-baseline`` fingerprints match in both modes.
+    """
+
+    if _should_skip_path(path):
+        return []
+    data = _staged_blob(path)
+    if data is None:
+        sys.stderr.write(
+            "secret-scan WARNING: no staged content to read, skipping: "
+            f"{_ascii(path.as_posix())}\n"
+            "  (expected for a submodule entry)\n"
+        )
+        return []
+    return scan_bytes(path.as_posix(), data, allowlist)
 
 
 def scan_path(path: Path, allowlist: Set[str]) -> List[Finding]:
@@ -301,20 +457,11 @@ def scan_path(path: Path, allowlist: Set[str]) -> List[Finding]:
         data = path.read_bytes()
     except OSError:
         return []
-    if _is_binary(data):
-        return []
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        try:
-            text = data.decode("latin-1")
-        except UnicodeDecodeError:
-            return []
     # Report with forward slashes regardless of OS: fingerprints embed
     # this name, and a baseline written on Windows (backslashes) would
     # silently fail to match the same finding in Linux CI. Git itself
     # always emits forward-slash paths, so posix is the stable form.
-    return scan_text(path.as_posix(), text, allowlist)
+    return scan_bytes(path.as_posix(), data, allowlist)
 
 
 # ---------------------------------------------------------------------------
@@ -375,16 +522,21 @@ def _git_list_files(args: Sequence[str]) -> List[Path]:
 
 
 def _staged_files() -> List[Path]:
-    """Staged (Added/Copied/Modified) files, space-safe.
+    """Staged (Added/Copied/Modified/Renamed/Type-changed) files,
+    space-safe.
 
-    ``--diff-filter=ACM`` excludes deletions up front, so any path we
-    then fail to find on disk genuinely deserves scan_path's warning.
+    ``--diff-filter=ACMRT`` excludes deletions up front. ``R`` matters:
+    git detects renames by default, so a file that was ``git mv``-ed and
+    then edited has status R, and the old ``ACM`` filter dropped it -
+    a key pasted into a renamed file was never scanned. With
+    ``--name-only`` a renamed or copied entry is listed once, under its
+    NEW path, which is the path the staged blob is read from.
     """
 
     return _git_list_files(
         [
             "git", "diff", "--cached", "--name-only",
-            "--diff-filter=ACM", "-z",
+            "--diff-filter=ACMRT", "-z",
         ]
     )
 
@@ -431,9 +583,10 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Enumerate staged files via 'git diff --cached --name-only "
-            "--diff-filter=ACM -z' instead of taking paths on the "
-            "command line. Space/bracket/newline-safe; use this from "
-            "shell hooks."
+            "--diff-filter=ACMRT -z' instead of taking paths on the "
+            "command line, and scan their STAGED content (the index "
+            "blob), not the working copy. Space/bracket/newline-safe; "
+            "use this from shell hooks."
         ),
     )
     mode.add_argument(
@@ -471,9 +624,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     else:
         paths = list(args.paths)
 
+    scan_one = scan_staged_path if args.staged else scan_path
     all_findings: List[Finding] = []
     for p in paths:
-        all_findings.extend(scan_path(p, allowlist))
+        all_findings.extend(scan_one(p, allowlist))
 
     if not all_findings:
         return 0
@@ -485,10 +639,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "  2. Append the fingerprint below to .secrets-baseline:\n\n"
     )
     for f in all_findings:
-        sys.stderr.write(f.render() + "\n")
+        sys.stderr.write(_ascii(f.render()) + "\n")
     sys.stderr.write("\nFingerprints (for .secrets-baseline):\n")
     for f in all_findings:
-        sys.stderr.write(f"  {fingerprint(f)}\n")
+        sys.stderr.write(_ascii(f"  {fingerprint(f)}") + "\n")
     sys.stderr.write(
         "\nIf this is a real secret: rotate it immediately (see "
         "docs/SECRETS.md) - do NOT just delete the file and re-commit.\n"

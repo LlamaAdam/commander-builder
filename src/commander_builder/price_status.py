@@ -82,7 +82,7 @@ def report_unpriced(unpriced: list[dict], *, where: str) -> None:
         f"[pricing] {where}: {len(trimmed)} card(s) have an oracle snapshot "
         f"WITHOUT a prices block ({names}) - the total is PARTIAL. The "
         f"shared snapshot dir carries a mixed schema (a trimmed writer "
-        f"shares it); `commander-oracle-refresh` rewrites those cards "
-        f"with full snapshots.",
+        f"shares it); `commander-oracle-refresh --from-bulk --everything` "
+        f"rewrites every card with a full snapshot.",
         file=sys.stderr, flush=True,
     )

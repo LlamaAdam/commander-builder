@@ -346,3 +346,30 @@ def test_roundtrip_dck_paste_still_verbatim():
 def test_roundtrip_csv_empty_body_yields_empty():
     # Header-only CSV → no cards → same "" the empty-paste path returns.
     assert _normalize_pasted_deck("Count,Name\n") == ""
+
+
+# --- a section header written with a trailing colon (review E-20) ---------
+
+def test_arena_header_with_trailing_colon_is_a_header():
+    # Inline parser input, not a capture: the shape under test is only
+    # "a known header word followed by a colon".
+    from commander_builder.import_formats import arena_to_dck
+    text = (
+        "1 Sol Ring (C21) 263\n"
+        "1 Arcane Signet (C21) 234\n"
+        "\n"
+        "SIDEBOARD:\n"
+        "1 Shock (M21) 159\n"
+    )
+    dck = arena_to_dck(text)
+    assert dck == (
+        "[Main]\n1 Sol Ring\n1 Arcane Signet\n[Sideboard]\n1 Shock\n"
+    )
+
+
+def test_arena_unknown_word_with_colon_is_still_an_error():
+    from commander_builder.import_formats import (
+        ImportFormatError, arena_to_dck,
+    )
+    with pytest.raises(ImportFormatError):
+        arena_to_dck("1 Sol Ring (C21) 263\nNotes:\n")

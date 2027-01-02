@@ -32,6 +32,7 @@ from __future__ import annotations
 import gzip
 import http.client
 import json
+import os
 import shutil
 import sys
 import time
@@ -50,13 +51,12 @@ from . import scryfall_client
 from .scryfall_client import format_card_for_display as card_reference  # noqa: F401
 
 
-def iter_cached_names() -> Iterator[str]:
-    """Yield the canonical card name of every snapshot in the store.
-
-    Reads each ``oracle_snapshots/*.json`` and yields its ``name`` field
-    (falling back to the file stem). Corrupt / unreadable snapshots are
-    skipped silently — a single bad file shouldn't abort a bulk pass.
-    """
+def iter_cached_snapshots() -> Iterator[tuple[Path, Optional[dict]]]:
+    """Yield ``(path, data)`` for every snapshot file in the store, in
+    path order. ``data`` is the parsed card object, or ``None`` when the
+    file is unreadable, is not JSON, or holds JSON that is not an
+    object. The walk is by FILE, so alias files (a front-face name, an
+    accent-folded name) are each yielded in their own right."""
     cache_dir = scryfall_client.CACHE_DIR
     if not cache_dir.exists():
         return
@@ -64,14 +64,61 @@ def iter_cached_names() -> Iterator[str]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            data = None
+        yield path, data if isinstance(data, dict) else None
+
+
+def iter_cached_names() -> Iterator[str]:
+    """Yield the canonical card name of every snapshot in the store.
+
+    Reads each ``oracle_snapshots/*.json`` and yields its ``name`` field
+    (falling back to the file stem). Corrupt / unreadable snapshots are
+    skipped silently — a single bad file shouldn't abort a bulk pass.
+    """
+    for path, data in iter_cached_snapshots():
+        if data is None:
             continue
-        name = data.get("name") if isinstance(data, dict) else None
-        yield name or path.stem
+        yield data.get("name") or path.stem
 
 
-def snapshot_age_days(name: str) -> Optional[float]:
-    """Age in days of ``name``'s cached snapshot, or ``None`` if uncached."""
-    path = scryfall_client._cache_path(name)
+def query_name_for_snapshot(path: Path, data: Optional[dict]) -> str:
+    """The card name to ask Scryfall for when checking the snapshot at
+    ``path``: the name that file is stored under.
+
+    A file's ``name`` field is the card's full name, but the file may be
+    an alias: ``esika_god_of_the_tree.json`` holds "Esika, God of the
+    Tree // The Prismatic Bridge", and an art card "X // X" may sit at
+    ``x.json``. Asking for the ``name`` field would check (and rewrite)
+    the full-name sibling instead of this file. Among the full name,
+    each half of an "A // B" name, each face name, and the
+    accent-folded form of each, the first whose slug equals the file
+    stem is used. With no match the ``name`` field (else the stem) is
+    returned.
+    """
+    stem = Path(path).stem
+    if not isinstance(data, dict):
+        return stem
+    name = data.get("name")
+    candidates: list[str] = []
+    if isinstance(name, str) and name.strip():
+        candidates.append(name)
+        if " // " in name:
+            candidates.extend(name.split(" // "))
+    for face in data.get("card_faces") or []:
+        fname = face.get("name") if isinstance(face, dict) else None
+        if isinstance(fname, str) and fname.strip():
+            candidates.append(fname)
+    for cand in candidates + [_fold_name(c) for c in candidates]:
+        if scryfall_client._slug(cand) == stem:
+            return cand
+    return candidates[0] if candidates else stem
+
+
+def snapshot_age_days(name: str, path: Optional[Path] = None) -> Optional[float]:
+    """Age in days of ``name``'s cached snapshot, or ``None`` if uncached.
+    ``path`` names the snapshot file directly (the store walk)."""
+    if path is None:
+        path = scryfall_client._cache_path(name)
     if not path.exists():
         return None
     return (time.time() - path.stat().st_mtime) / 86400.0
@@ -96,47 +143,88 @@ def names_from_deck(deck_path: Path) -> list[str]:
     return out
 
 
-def check_errata(name: str) -> dict:
-    """Compare the cached snapshot's oracle text against current Scryfall.
+def _commander_legality(card: dict) -> Optional[str]:
+    legal = card.get("legalities")
+    value = legal.get("commander") if isinstance(legal, dict) else None
+    return value if isinstance(value, str) else None
 
-    Returns a dict with ``status`` one of:
+
+def _layout(card: dict) -> str:
+    return str(card.get("layout") or "").strip().lower()
+
+
+def check_errata(name: str, path: Optional[Path] = None) -> dict:
+    """Compare a cached snapshot against current Scryfall.
+
+    ``path`` is the snapshot file to compare; it defaults to the file
+    ``name`` slugs to. Returns a dict with ``status`` one of:
       - ``"not_cached"`` — no snapshot to compare against.
-      - ``"corrupt"``    — snapshot exists but won't parse.
-      - ``"upstream_404"`` — Scryfall no longer resolves the name.
+      - ``"corrupt"``    — snapshot exists but won't parse, or is not a
+        JSON object.
+      - ``"upstream_404"`` — Scryfall ANSWERED and no longer resolves
+        the name. Never used for a failed request.
       - ``"ok"``         — compared; ``changed`` says whether it drifted.
-    On ``ok`` the dict also carries ``before`` / ``after`` oracle text.
-    Never raises for the missing/corrupt/404 cases — they're data.
+    On ``ok`` the dict also carries ``before`` / ``after`` rules text
+    (every face), and ``text_changed`` / ``layout_changed`` /
+    ``legality_changed`` say why ``changed`` is set.
+
+    Never raises for the missing/corrupt/404 cases — they're data. A
+    request that fails (no connection, timeout, HTTP error other than
+    404) RAISES: "could not ask" must never read as "Scryfall says the
+    card is gone". The request ignores the cache-only window that a
+    recent network failure opens, for the same reason.
     """
-    path = scryfall_client._cache_path(name)
+    if path is None:
+        path = scryfall_client._cache_path(name)
     if not path.exists():
         return {"name": name, "status": "not_cached", "changed": False}
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"name": name, "status": "corrupt", "changed": False}
+    if not isinstance(cached, dict):
+        return {"name": name, "status": "corrupt", "changed": False}
 
-    before = (cached.get("oracle_text") or "").strip()
+    # Every face: a double-faced card's top-level oracle_text is empty.
+    before = scryfall_client.card_oracle_text(cached)
     # cache=False fetches fresh AND does not overwrite the snapshot — so a
-    # read-only errata check never mutates the store.
-    current = scryfall_client.lookup_card(name, cache=False)
+    # read-only errata check never mutates the store. force_network: a
+    # None from here is a real 404, not "the breaker is open".
+    current = scryfall_client.lookup_card(
+        name, cache=False, force_network=True)
     if current is None:
         return {"name": name, "status": "upstream_404", "changed": False,
                 "before": before}
-    after = (current.get("oracle_text") or "").strip()
+    after = scryfall_client.card_oracle_text(current)
     # A stored token / art card under a real card's name must be replaced
     # even when the text happens to match (Ornithopter and its token both
     # read "Flying"), so a layout mismatch counts as drift too.
-    cached_layout = str(cached.get("layout") or "").strip().lower()
-    wrong_object = (cached_layout in NONPLAYABLE_LAYOUTS
-                    and str(current.get("layout") or "").strip().lower()
-                    not in NONPLAYABLE_LAYOUTS)
+    cached_layout, current_layout = _layout(cached), _layout(current)
+    layout_changed = bool(cached_layout and current_layout
+                          and cached_layout != current_layout)
     # A short record (the old seven-field shape: no layout, legalities or
     # power) cannot answer legality or commander questions, so it is
     # replaced by the full card when Scryfall returns one.
     short_record = "layout" not in cached and bool(current.get("layout"))
-    return {"name": name, "status": "ok",
-            "changed": before != after or wrong_object or short_record,
-            "before": before, "after": after}
+    # A card banned (or unbanned) with unchanged text must be refreshed:
+    # the legality check reads this snapshot. Prices are NOT compared;
+    # they move daily and would rewrite nearly every file.
+    legal_before = _commander_legality(cached)
+    legal_after = _commander_legality(current)
+    legality_changed = (legal_after is not None
+                        and legal_before != legal_after)
+    text_changed = before != after
+    res = {"name": name, "status": "ok",
+           "changed": (text_changed or layout_changed or short_record
+                       or legality_changed),
+           "before": before, "after": after,
+           "text_changed": text_changed,
+           "layout_changed": layout_changed,
+           "legality_changed": legality_changed}
+    if legality_changed:
+        res["legality_before"] = legal_before
+        res["legality_after"] = legal_after
+    return res
 
 
 # --- Per-card retry (house pattern, PRs #40/#41) ---------------------------
@@ -203,6 +291,106 @@ def _call_with_retry(
     raise last_exc
 
 
+#: A run stops after this many network failures in a row: the network
+#: is down, and each further card would only cost another timeout.
+MAX_CONSECUTIVE_NETWORK_ERRORS = 3
+
+_ERROR_STATUSES = ("not_cached", "corrupt", "upstream_404",
+                   "http_error", "network_error")
+
+
+def refresh_marker_path() -> Path:
+    """File recording the last FULL refresh of the snapshot store. It
+    sits beside the snapshot directory, not in it, so the ``*.json``
+    walks never read it."""
+    return scryfall_client.CACHE_DIR.parent / "oracle_last_refresh.json"
+
+
+def write_refresh_marker(mode: str, cards: int) -> None:
+    """Record that the whole store was refreshed now. ``doctor`` reads
+    this instead of file mtimes, which one newly cached card resets.
+    Best effort: a failed write is reported and otherwise ignored."""
+    try:
+        scryfall_client.write_snapshot_text(refresh_marker_path(), json.dumps({
+            "refreshed_at": time.time(),
+            "refreshed_at_iso": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                              time.gmtime()),
+            "mode": mode, "cards": int(cards),
+        }))
+    except OSError as exc:
+        print(f"[oracle] could not write the refresh marker: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
+
+def read_refresh_marker_age_days() -> Optional[float]:
+    """Days since the last full refresh, or ``None`` when no readable
+    marker exists (a store last refreshed before markers were written)."""
+    try:
+        data = json.loads(refresh_marker_path().read_text(encoding="utf-8"))
+        at = data.get("refreshed_at") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+    if not isinstance(at, (int, float)) or isinstance(at, bool):
+        return None
+    return max(0.0, (time.time() - float(at)) / 86400.0)
+
+
+def _check_one(name: str, path: Path, sleep: Callable[[float], None]) -> dict:
+    """``check_errata`` with the 429/5xx backoff; a request that still
+    fails becomes an ``http_error`` / ``network_error`` result."""
+    try:
+        return _call_with_retry(
+            lambda: check_errata(name, path), name, sleep=sleep)
+    except urllib.error.HTTPError as exc:
+        # Retry budget exhausted (or a non-retryable code other than
+        # the 404 check_errata already maps to upstream_404). Degrade
+        # loudly and move on — do NOT kill the run.
+        print(
+            f"[oracle] giving up on {name!r}: HTTP {exc.code} "
+            f"persisted past {MAX_RETRIES} retries - continuing "
+            f"with the next card",
+            file=sys.stderr, flush=True,
+        )
+        return {"name": name, "status": "http_error", "changed": False,
+                "error": f"HTTP {exc.code}"}
+    except (OSError, http.client.HTTPException) as exc:
+        # Network-level failure below HTTP: DNS blip, connection
+        # reset, TLS hiccup (URLError is an OSError subclass;
+        # RemoteDisconnected is both). _call_with_retry deliberately
+        # propagates these (no point backing off a dead network).
+        print(
+            f"[oracle] giving up on {name!r}: "
+            f"{type(exc).__name__}: {exc} - continuing with the "
+            f"next card",
+            file=sys.stderr, flush=True,
+        )
+        return {"name": name, "status": "network_error", "changed": False,
+                "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _rewrite_one(name: str, path: Path, res: dict,
+                 sleep: Callable[[float], None]) -> bool:
+    """Rewrite the snapshot at ``path``; record the outcome on ``res``.
+    A rewrite that Scryfall answers with 404 is NOT a refresh."""
+    default = path == scryfall_client._cache_path(name)
+    try:
+        card = _call_with_retry(
+            lambda: (scryfall_client.refresh_card(name) if default
+                     else scryfall_client.refresh_card(name, path=path))
+            or {},
+            name, sleep=sleep)
+    except Exception as exc:  # noqa: BLE001
+        res["refreshed"] = False
+        res["error"] = f"{type(exc).__name__}: {exc}"
+        return False
+    if not card:
+        res["refreshed"] = False
+        res["error"] = "Scryfall returned no card on rewrite (404)"
+        return False
+    res["refreshed"] = True
+    return True
+
+
 def bulk_refresh(
     names: Optional[list[str]] = None,
     *,
@@ -212,93 +400,92 @@ def bulk_refresh(
 ) -> dict:
     """Check (and optionally rewrite) oracle snapshots for ``names``.
 
-    ``names=None`` walks the entire snapshot store. ``stale_days`` skips
-    snapshots younger than that age (cheap incremental refresh).
-    ``write=True`` rewrites the snapshot for any card whose oracle text
-    drifted; the default is a read-only report.
+    ``names=None`` walks the entire snapshot store BY FILE: each file is
+    checked under the name it is stored as and rewritten in place, so
+    alias files (front-face and accent-folded names) are covered, and
+    an unreadable file is reported as ``corrupt`` with its path.
+    ``stale_days`` skips snapshots younger than that age (cheap
+    incremental refresh). ``write=True`` rewrites the snapshot for any
+    card whose text, layout or commander legality drifted; the default
+    is a read-only report.
 
     Per-card network failures get the house 429/5xx backoff
     (``_call_with_retry``); a card that stays rate-limited past the
     retry budget degrades loudly (stderr line + ``status="http_error"``
     in its result) and the run CONTINUES with the next card — a long
     ``--all --write`` pass must never die mid-run to one 429.
-    Network-level failures below HTTP (DNS blip, connection reset —
-    ``URLError``/``OSError``/``http.client.HTTPException``) get the same
-    containment with ``status="network_error"``.
+    A network-level failure below HTTP (DNS blip, connection reset)
+    gives ``status="network_error"`` and the run continues, but after
+    ``MAX_CONSECUTIVE_NETWORK_ERRORS`` in a row the run STOPS: the
+    remaining cards get ``status="not_checked"`` and the summary says
+    ``stopped_early``. A failed request is never reported as
+    ``upstream_404``.
 
     Returns a summary ``{checked, changed, refreshed, skipped, errors,
-    results}`` where ``results`` is the per-card ``check_errata`` dict
-    (annotated with ``refreshed`` when written). Never raises.
+    not_checked, stopped_early, results}`` where ``results`` is the
+    per-card ``check_errata`` dict (annotated with ``refreshed`` when
+    written). Never raises.
     """
-    if names is None:
-        names = list(iter_cached_names())
+    whole_store = names is None
+    if whole_store:
+        targets = [(query_name_for_snapshot(path, data), path)
+                   for path, data in iter_cached_snapshots()]
+    else:
+        targets = [(name, scryfall_client._cache_path(name))
+                   for name in names]
 
     results: list[dict] = []
-    changed = refreshed = errors = skipped = 0
+    changed = refreshed = errors = skipped = not_checked = 0
+    network_run = 0
+    stopped_early = False
 
-    for name in names:
+    for name, path in targets:
+        if stopped_early:
+            results.append({"name": name, "status": "not_checked",
+                            "changed": False})
+            not_checked += 1
+            continue
         if stale_days is not None:
-            age = snapshot_age_days(name)
+            age = snapshot_age_days(name, path)
             if age is not None and age < stale_days:
                 results.append({"name": name, "status": "skipped_fresh",
                                 "changed": False, "age_days": round(age, 1)})
                 skipped += 1
                 continue
 
-        try:
-            res = _call_with_retry(
-                lambda: check_errata(name), name, sleep=sleep)
-        except urllib.error.HTTPError as exc:
-            # Retry budget exhausted (or non-retryable code other than
-            # the 404 check_errata already maps to upstream_404). Degrade
-            # loudly and move on — do NOT kill the run.
-            print(
-                f"[oracle] giving up on {name!r}: HTTP {exc.code} "
-                f"persisted past {MAX_RETRIES} retries - continuing "
-                f"with the next card",
-                file=sys.stderr, flush=True,
-            )
-            res = {"name": name, "status": "http_error", "changed": False,
-                   "error": f"HTTP {exc.code}"}
-        except (OSError, http.client.HTTPException) as exc:
-            # Network-level failure below HTTP: DNS blip, connection
-            # reset, TLS hiccup (URLError is an OSError subclass;
-            # RemoteDisconnected is both). _call_with_retry deliberately
-            # propagates these (no point backing off a dead network), but
-            # ONE flaky card must not kill a long --all --write pass —
-            # the same "never raises" contract as the 429 path above.
-            print(
-                f"[oracle] giving up on {name!r}: "
-                f"{type(exc).__name__}: {exc} - continuing with the "
-                f"next card",
-                file=sys.stderr, flush=True,
-            )
-            res = {"name": name, "status": "network_error",
-                   "changed": False,
-                   "error": f"{type(exc).__name__}: {exc}"}
-        if res["status"] in ("not_cached", "corrupt", "upstream_404",
-                             "http_error", "network_error"):
+        res = _check_one(name, path, sleep)
+        if whole_store:
+            res["path"] = str(path)
+        if res["status"] == "network_error":
+            network_run += 1
+            if network_run >= MAX_CONSECUTIVE_NETWORK_ERRORS:
+                stopped_early = True
+                print(
+                    f"[oracle] {network_run} network failures in a row: "
+                    f"stopping. The remaining cards were not checked.",
+                    file=sys.stderr, flush=True,
+                )
+        else:
+            network_run = 0
+        if res["status"] in _ERROR_STATUSES:
             errors += 1
         if res.get("changed"):
             changed += 1
-            if write:
-                try:
-                    _call_with_retry(
-                        lambda: scryfall_client.refresh_card(name) or {},
-                        name, sleep=sleep)
-                    res["refreshed"] = True
-                    refreshed += 1
-                except Exception as exc:  # noqa: BLE001
-                    res["refreshed"] = False
-                    res["error"] = f"{type(exc).__name__}: {exc}"
+            if write and _rewrite_one(name, path, res, sleep):
+                refreshed += 1
         results.append(res)
 
+    if whole_store and write and not stopped_early and stale_days is None:
+        write_refresh_marker("errata-all", len(targets))
+
     return {
-        "checked": len(names),
+        "checked": len(targets) - not_checked,
         "changed": changed,
         "refreshed": refreshed,
         "skipped": skipped,
         "errors": errors,
+        "not_checked": not_checked,
+        "stopped_early": stopped_early,
         "results": results,
     }
 
@@ -447,7 +634,9 @@ def download_bulk_oracle(
     dest_dir = bulk_data_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"oracle-cards-{time.strftime('%Y%m%d')}{suffix}"
-    tmp = dest.with_name(dest.name + ".part")
+    # Per-process temp name: two downloads at once must not write into
+    # one file. Still ends in .part for the stale-temp sweep.
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.part")
     opener = open_stream or _http_open_stream
     print(
         f"[oracle-bulk] downloading {uri} -> {dest}",
@@ -621,8 +810,10 @@ def find_nonplayable_snapshots(cache_dir: Optional[Path] = None) -> list[dict]:
     ``NONPLAYABLE_LAYOUTS`` object instead of a card.
 
     Read only: nothing is rewritten or deleted. Each entry is
-    ``{"path": str, "name": str, "layout": str}``, sorted by path. Fix
-    one with ``--name "<card>" --from-bulk`` (or delete the file).
+    ``{"path": str, "name": str, "layout": str, "stored_as": str}``,
+    sorted by path. Fix one with ``--name "<stored_as>" --from-bulk``
+    (or delete the file): ``name`` is the object's own name ("X // X"
+    for an art card), which the bulk data does not list as a card.
     Unreadable snapshots are skipped.
     """
     snap_dir = Path(cache_dir) if cache_dir is not None else scryfall_client.CACHE_DIR
@@ -639,6 +830,8 @@ def find_nonplayable_snapshots(cache_dir: Optional[Path] = None) -> list[dict]:
                 "path": str(path),
                 "name": str(data.get("name") or path.stem),
                 "layout": str(data.get("layout")),
+                # The name the file is stored under: what --name takes.
+                "stored_as": query_name_for_snapshot(path, data),
             })
     return found
 
@@ -773,6 +966,9 @@ def _main_from_bulk(args, names: Optional[list[str]]) -> int:
               "(or pass --force-bulk).", flush=True)
         return 2
     summary["bulk_file"] = str(bulk_path)
+    if args.everything:
+        # Only the whole-export write refreshes every stored card.
+        write_refresh_marker("bulk-everything", summary["written"])
 
     if args.json:
         print(json.dumps(summary, indent=2))
@@ -796,9 +992,8 @@ def _main_list_nonplayable(args) -> int:
     print(f"{len(found)} snapshot(s) hold a token, art card or similar.")
     for row in found:
         print(f"  {row['layout']}: {row['name']} ({row['path']})")
-    if found:
-        print('Fix one with: commander-oracle-refresh --name "<card>" '
-              "--from-bulk")
+        print(f'    fix: commander-oracle-refresh --name '
+              f'"{row["stored_as"]}" --from-bulk')
     return 0
 
 
@@ -881,18 +1076,35 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if args.json:
         print(json.dumps(summary, indent=2))
-        return 0
+        return 1 if summary["stopped_early"] else 0
 
     verb = "rewrote" if args.write else "would rewrite"
     print(f"Checked {summary['checked']} card(s): "
           f"{summary['changed']} drifted, {verb} {summary['refreshed']}, "
           f"{summary['skipped']} skipped (fresh), {summary['errors']} error(s).")
     for res in summary["results"]:
+        where = f" ({res['path']})" if res.get("path") else ""
         if res.get("changed"):
             flag = "rewrote" if res.get("refreshed") else "drifted"
-            print(f"  {flag}: {res['name']}")
-        elif res["status"] not in ("ok", "skipped_fresh"):
-            print(f"  ! {res['status']}: {res['name']}")
+            why = ", ".join(
+                label for key, label in (
+                    ("text_changed", "text"), ("layout_changed", "layout"),
+                    ("legality_changed", "commander legality"))
+                if res.get(key))
+            if res.get("legality_changed"):
+                why += (f" {res.get('legality_before')} -> "
+                        f"{res.get('legality_after')}")
+            print(f"  {flag}: {res['name']}"
+                  + (f" [{why}]" if why else "") + where)
+            if args.write and not res.get("refreshed"):
+                print(f"    ! not rewritten: {res.get('error')}")
+        elif res["status"] not in ("ok", "skipped_fresh", "not_checked"):
+            print(f"  ! {res['status']}: {res['name']}{where}")
+    if summary["stopped_early"]:
+        print(f"Stopped: the network is not answering. "
+              f"{summary['not_checked']} card(s) were NOT checked; "
+              f"run the command again later.")
+        return 1
     return 0
 
 

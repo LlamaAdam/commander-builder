@@ -33,6 +33,12 @@ knowledge_log.sqlite
 knowledge_log.sqlite-journal
 integration_test_*.sqlite
 integration_test_*.sqlite-journal
+# SQLite write-ahead-log side files: they hold the same private history
+# rows as the database while the web app has it open.
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
 
 # Generated session logs (live runs, smoke tests)
 *.log

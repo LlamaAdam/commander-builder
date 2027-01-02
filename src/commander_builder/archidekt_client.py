@@ -138,6 +138,11 @@ MIN_DECK_SIZE = 60
 MAX_RETRIES = 2
 RETRY_BASE_DELAY_SEC = 1.0
 
+#: ``fetch_top_decks`` stops asking for deck details after this many
+#: failures in a row: a search page lists up to 100 decks, and a source
+#: that is down must not be asked 100 times (one connect timeout each).
+MAX_CONSECUTIVE_DETAIL_FAILURES = 3
+
 # Same transient set as edhrec_client: 429 is rate-limiting (honor
 # Retry-After), 5xx is server-side weather. Other 4xx (404, 400, 403)
 # are deterministic — retrying can't help, raise immediately.
@@ -196,6 +201,14 @@ def _get_json_with_retry(
         time.sleep(delay)
     assert last_exc is not None  # the loop only exits via return or here
     raise last_exc
+
+
+def _failure_label(exc: BaseException) -> str:
+    """Short, URL-free description of a failed request for a log line."""
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        return f"HTTP {code}"
+    return type(exc).__name__
 
 
 def _excluded_categories(deck_json: dict) -> set[str]:
@@ -577,11 +590,29 @@ def fetch_top_decks(
     url = f"{BASE}/decks/v3/?{urllib.parse.urlencode(params)}"
     try:
         payload = _get_json_with_retry(get, url)
-    except Exception:  # noqa: BLE001 — search outage = empty corpus source
+    except Exception as exc:  # noqa: BLE001 — search outage = empty corpus source
+        print(
+            f"[archidekt] deck search for {commander!r} failed "
+            f"({_failure_label(exc)}) - continuing without Archidekt decks",
+            file=sys.stderr, flush=True,
+        )
         return []
-    results = payload.get("results") or []
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list):
+        results = []
+    if not results:
+        # Said out loud: an empty answer here is how a commander name
+        # Archidekt spells differently (a double-faced card, say) would
+        # show up, and it used to look the same as "asked, got decks".
+        print(
+            f"[archidekt] no decks listed for commander {commander!r} - "
+            f"continuing without Archidekt decks",
+            file=sys.stderr, flush=True,
+        )
+        return []
 
     out: list[list[str]] = []
+    failures_in_a_row = 0
     for hit in results:
         if len(out) >= n:
             break
@@ -602,8 +633,28 @@ def fetch_top_decks(
                     continue
         try:
             detail = _get_json_with_retry(get, f"{BASE}/decks/{hit['id']}/")
-        except Exception:  # noqa: BLE001 — one dead deck, not the run
+        except Exception as exc:  # noqa: BLE001 — one dead deck, not the run
+            failures_in_a_row += 1
+            # Still rate limited after the retries and their waits:
+            # every further deck would be refused the same way.
+            if getattr(exc, "code", None) == 429:
+                print(
+                    f"[archidekt] rate limit persisted past "
+                    f"{MAX_RETRIES} retries - stopping at {len(out)} "
+                    f"deck(s) for {commander!r}",
+                    file=sys.stderr, flush=True,
+                )
+                break
+            if failures_in_a_row >= MAX_CONSECUTIVE_DETAIL_FAILURES:
+                print(
+                    f"[archidekt] {failures_in_a_row} deck fetches failed "
+                    f"in a row ({_failure_label(exc)}) - stopping at "
+                    f"{len(out)} deck(s) for {commander!r}",
+                    file=sys.stderr, flush=True,
+                )
+                break
             continue
+        failures_in_a_row = 0
         names = extract_mainboard(detail)
         if names:
             out.append(names)

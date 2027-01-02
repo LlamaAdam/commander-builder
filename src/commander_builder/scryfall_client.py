@@ -122,15 +122,21 @@ def _http_get_json(url: str) -> dict:
         return json.load(resp)
 
 
-def refresh_card(name: str) -> Optional[dict]:
+def refresh_card(name: str, path: Optional[Path] = None) -> Optional[dict]:
     """Force-fetch ``name`` from Scryfall, bypassing the local cache.
 
     Use when you need guaranteed-current oracle text — for example, before
     classifying a card whose effect depends on errata-prone wording.
     Mirrors ``forge_py.cards.refresh``; the two projects independently
-    write to the same shared snapshot dir."""
+    write to the same shared snapshot dir.
+
+    ``path`` is the snapshot file to rewrite. It defaults to the file
+    ``name`` slugs to; the store walk passes the file it actually read,
+    so an alias file (a front-face or accent-folded name) is rewritten
+    in place instead of its full-name sibling."""
     if not name:
         return None
+    target = path if path is not None else _cache_path(name)
     url = f"{SCRYFALL_BASE}/cards/named?{urllib.parse.urlencode({'exact': name})}"
     try:
         time.sleep(REQUEST_SLEEP_SEC)
@@ -145,7 +151,7 @@ def refresh_card(name: str) -> Optional[dict]:
             # keep resurrecting data Scryfall says doesn't exist, which is
             # exactly the staleness a refresh caller asked us to rule out.
             _memo_put(_memo_key(name), _LOOKUP_MISS)
-            _cache_path(name).unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
             return None
         raise
     except _HARD_NETWORK_ERRORS as exc:
@@ -155,11 +161,36 @@ def refresh_card(name: str) -> Optional[dict]:
         _note_network_failure(exc)
         raise
     reset_network_breaker()  # Scryfall answered: the outage is over.
-    cache_path = _cache_path(name)
-    write_snapshot_text(cache_path, json.dumps(data))
+    write_snapshot_text(target, json.dumps(data))
     # Keep the process memo coherent with the snapshot we just rewrote.
-    _memo_put(_memo_key(name), data, cache_path)
+    _memo_put(_memo_key(name), data, target)
     return dict(data)  # top-level copy — see the memo contract note
+
+
+def card_oracle_text(card: Optional[dict]) -> str:
+    """All of a card's rules text: the top-level ``oracle_text`` and the
+    text of every face.
+
+    Scryfall keeps the text of transform, modal double-faced, split,
+    adventure and flip cards in ``card_faces[].oracle_text`` and leaves
+    the top-level field empty or absent, so a reader of the top-level
+    field alone sees "" for both sides. Faces are joined with a line
+    holding ``//``. A single-face card returns its text unchanged.
+    """
+    if not isinstance(card, dict):
+        return ""
+    parts: list[str] = []
+    top = card.get("oracle_text")
+    if isinstance(top, str) and top.strip():
+        parts.append(top.strip())
+    faces = card.get("card_faces")
+    if isinstance(faces, list):
+        for face in faces:
+            text = face.get("oracle_text") if isinstance(face, dict) else None
+            if isinstance(text, str) and text.strip() \
+                    and text.strip() not in parts:
+                parts.append(text.strip())
+    return "\n//\n".join(parts)
 
 
 def format_card_for_display(name: str) -> str:
@@ -197,9 +228,35 @@ def format_card_for_display(name: str) -> str:
     parts = [head, f"{type_line}{pt}", "----"]
     if oracle:
         parts.append(oracle)
+    else:
+        # Multi-face card: the cost, type and text live on the faces.
+        parts.extend(_face_display_lines(card))
     parts.append("")
     parts.append(f"Color identity: {color_id}   CMC: {cmc_s}")
     return "\n".join(parts)
+
+
+def _face_display_lines(card: dict) -> list[str]:
+    """Display lines for each face of a multi-face card: name and cost,
+    type and power/toughness, then the face's rules text."""
+    lines: list[str] = []
+    faces = card.get("card_faces")
+    for face in faces if isinstance(faces, list) else []:
+        if not isinstance(face, dict):
+            continue
+        if lines:
+            lines.append("//")
+        cost = face.get("mana_cost") or ""
+        fname = face.get("name") or ""
+        lines.append(f"{fname}   {cost}" if cost else fname)
+        power, toughness = face.get("power"), face.get("toughness")
+        pt = (f"   {power}/{toughness}"
+              if power is not None and toughness is not None else "")
+        lines.append(f"{face.get('type_line') or ''}{pt}")
+        text = (face.get("oracle_text") or "").rstrip()
+        if text:
+            lines.append(text)
+    return lines
 
 
 def diff_oracle_text(name: str, candidate: str) -> Optional[dict]:
@@ -212,7 +269,8 @@ def diff_oracle_text(name: str, candidate: str) -> Optional[dict]:
     cached = lookup_card(name)
     if cached is None:
         return None
-    before = (cached.get("oracle_text") or "").strip()
+    # All faces: a double-faced card's top-level oracle_text is empty.
+    before = card_oracle_text(cached)
     after = (candidate or "").strip()
     return {"changed": before != after, "before": before, "after": after}
 
@@ -476,6 +534,41 @@ def lookup_card(
 # valve against pathological pagination loops, not a realistic limit.
 _PRINTS_PAGE_CAP = 4
 
+#: Days a cached printings list is served before it is fetched again.
+#: Printing prices move daily; before this the list never expired, so a
+#: months-old cheapest price was served as current.
+PRINTS_TTL_DAYS = 7.0
+
+
+def _prints_record_age_days(cache_path: Path, data: object) -> Optional[float]:
+    """Age in days of one printings record: from the ``fetched_at`` time
+    stored in the file, else (files written before that field existed)
+    the file's mtime. ``None`` when neither can be read."""
+    fetched = data.get("fetched_at") if isinstance(data, dict) else None
+    if not isinstance(fetched, (int, float)) or isinstance(fetched, bool):
+        try:
+            fetched = cache_path.stat().st_mtime
+        except OSError:
+            return None
+    return max(0.0, (time.time() - float(fetched)) / 86400.0)
+
+
+def prints_cache_age_days(name: str) -> Optional[float]:
+    """Age in days of ``name``'s cached printings list, or ``None`` when
+    there is none. This is the age of the PRICES in that list; the
+    oracle snapshot of the same card has its own, unrelated age."""
+    if not name:
+        return None
+    cache_path = _prints_cache_path(name)
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(
+            data.get("printings"), list):
+        return None
+    return _prints_record_age_days(cache_path, data)
+
 
 def _trim_printing(card: dict) -> dict:
     """Project one Scryfall card object down to the fields the
@@ -524,9 +617,13 @@ def lookup_card_prints(
     comparisons need this separate lazily-populated cache.
 
     - ``cache_only=True`` never touches the network — returns the
-      cached list or None. Callers use this as an offline circuit
-      breaker: after one network failure, drain the remaining cards
-      from cache instead of eating a connect-timeout per card.
+      cached list (of ANY age) or None. Callers use this as an offline
+      circuit breaker: after one network failure, drain the remaining
+      cards from cache instead of eating a connect-timeout per card.
+    - A cached list older than ``PRINTS_TTL_DAYS`` is fetched again.
+      When that fetch fails the error propagates like any other; the
+      caller's ``cache_only=True`` retry then returns the old list, and
+      ``prints_cache_age_days`` says how old it is.
     - Returns None on 404 (unknown card) or a cache-only miss.
     - Network errors (URLError, timeouts, 5xx) PROPAGATE — unlike the
       404 case they mean "unknown right now", not "doesn't exist", and
@@ -535,12 +632,14 @@ def lookup_card_prints(
     if not name:
         return None
     cache_path = _prints_cache_path(name)
-    if cache and cache_path.exists():
+    if (cache or cache_only) and cache_path.exists():
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
-            printings = data.get("printings")
-            if isinstance(printings, list):
-                return printings
+            cached = data.get("printings") if isinstance(data, dict) else None
+            if isinstance(cached, list):
+                age = _prints_record_age_days(cache_path, data)
+                if cache_only or (age is not None and age < PRINTS_TTL_DAYS):
+                    return cached
         except (OSError, ValueError):
             pass  # Re-fetch on corruption (mirrors lookup_card).
     if cache_only:
@@ -572,15 +671,14 @@ def lookup_card_prints(
         if exc.code == 404:
             return None  # Card name doesn't exist — a real answer.
         raise  # 5xx/429 → caller's offline/backoff handling.
-    if cache:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
+    if cache and printings:  # an empty list is never stored as data
         # Store under a "printings" key (not a bare list) so the file
-        # format can grow metadata (fetched_at, schema version) without
-        # breaking old readers.
-        cache_path.write_text(
-            json.dumps({"name": name, "printings": printings}),
-            encoding="utf-8",
-        )
+        # format can grow metadata without breaking old readers.
+        # ``fetched_at`` is what the TTL and the reported price age read.
+        write_snapshot_text(cache_path, json.dumps({
+            "name": name, "printings": printings,
+            "fetched_at": time.time(),
+        }))
     return printings
 
 

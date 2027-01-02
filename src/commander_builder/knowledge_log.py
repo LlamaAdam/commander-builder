@@ -485,6 +485,27 @@ CREATE INDEX IF NOT EXISTS idx_iterations_verdict ON iterations(verdict);
 # and v1 → v2 upgrades pick up the index.
 
 
+def _is_duplicate_column(exc: sqlite3.OperationalError) -> bool:
+    return "duplicate column name" in str(exc).lower()
+
+
+def _add_column(conn: sqlite3.Connection, column: str, decl: str) -> None:
+    """``ALTER TABLE iterations ADD COLUMN``, tolerating a lost race.
+
+    Every migration here is check-then-add: read ``table_info``, add what
+    is missing. Two processes upgrading the same old database can both
+    read "missing" and both ALTER; the second gets "duplicate column
+    name", which used to fail that caller's own write. The column being
+    there is the outcome the migration wanted, so that one error is
+    success. Anything else still raises.
+    """
+    try:
+        conn.execute(f"ALTER TABLE iterations ADD COLUMN {column} {decl}")
+    except sqlite3.OperationalError as exc:
+        if not _is_duplicate_column(exc):
+            raise
+
+
 def _migrate_to_v2(conn: sqlite3.Connection) -> None:
     """v1 → v2 migration: add the ``milestone`` column to existing
     iterations tables. Idempotent — checks pragma_table_info first
@@ -497,7 +518,7 @@ def _migrate_to_v2(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "milestone" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN milestone TEXT")
+        _add_column(conn, "milestone", "TEXT")
     # Partial index — safe to re-run via IF NOT EXISTS.
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_milestone "
@@ -531,9 +552,7 @@ def _migrate_to_v3(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "measurement_era" not in cols:
-        conn.execute(
-            "ALTER TABLE iterations ADD COLUMN measurement_era INTEGER"
-        )
+        _add_column(conn, "measurement_era", "INTEGER")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_measurement_era "
         "ON iterations(measurement_era)"
@@ -582,9 +601,9 @@ def _migrate_to_v4(conn: sqlite3.Connection) -> None:
     cur = conn.execute("PRAGMA table_info(iterations)")
     cols = {row["name"] for row in cur.fetchall()}
     if "judge_verdict" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN judge_verdict TEXT")
+        _add_column(conn, "judge_verdict", "TEXT")
     if "judge_report" not in cols:
-        conn.execute("ALTER TABLE iterations ADD COLUMN judge_report TEXT")
+        _add_column(conn, "judge_report", "TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_iterations_judge_verdict "
         "ON iterations(judge_verdict) WHERE judge_verdict IS NOT NULL"
@@ -704,6 +723,27 @@ class Iteration:
         )
 
 
+#: Seconds a writer waits for another writer's lock before failing with
+#: "database is locked".
+BUSY_TIMEOUT_SEC = 30
+
+
+def _begin_write(conn: sqlite3.Connection) -> None:
+    """Take the write lock NOW, before a read that a later write in the
+    same call depends on.
+
+    Python's sqlite3 opens a transaction only in front of a write, so a
+    SELECT followed by an UPDATE on one connection is NOT one
+    transaction: another writer can commit between the two and its
+    change is then overwritten from the stale read. ``BEGIN IMMEDIATE``
+    makes the read part of the write transaction. A connection that
+    already wrote (a migration on this call) holds the lock already.
+    ``_connect``'s commit / rollback ends it either way.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+
+
 @contextmanager
 def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     """Context-managed connection with row-factory for column access by name.
@@ -716,11 +756,13 @@ def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     never reaches commit.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=30)
+    # ``timeout`` IS the busy handler (sqlite3_busy_timeout). A separate
+    # ``PRAGMA busy_timeout=5000`` used to follow and replaced it, so a
+    # second writer gave up after 5 s, not the 30 s asked for here.
+    conn = sqlite3.connect(str(db_path), timeout=BUSY_TIMEOUT_SEC)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
         yield conn
         conn.commit()
     except Exception:
@@ -770,7 +812,18 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     _migrate_to_v2(conn)
     _migrate_to_v3(conn)
     _migrate_to_v4(conn)
-    knowledge_stamps.migrate_add_stamps(conn)
+    # The stamp migration lives in knowledge_stamps and is the same
+    # check-then-add shape. It re-reads table_info on every call, so a
+    # lost race ("duplicate column name", see ``_add_column``) is
+    # settled by running it again: one retry per column it could add.
+    for attempt in range(len(knowledge_stamps.STAMP_COLUMNS) + 1):
+        try:
+            knowledge_stamps.migrate_add_stamps(conn)
+            break
+        except sqlite3.OperationalError as exc:
+            if (not _is_duplicate_column(exc)
+                    or attempt == len(knowledge_stamps.STAMP_COLUMNS)):
+                raise
     cur = conn.execute("SELECT version FROM schema_version")
     rows = cur.fetchall()
     if len(rows) > 1:
@@ -829,13 +882,19 @@ def _connect_ready(db_path: Path) -> Iterator[sqlite3.Connection]:
 def record_iteration(it: Iteration, db_path: Optional[Path] = None) -> int:
     """Insert one Iteration. Returns the new row id. Mutates `it.id`."""
     db_path = _resolve_db_path(db_path)
+    with _connect_ready(db_path) as conn:
+        return _insert_iteration(conn, it)
+
+
+def _insert_iteration(conn: sqlite3.Connection, it: Iteration) -> int:
+    """``record_iteration`` on a connection the caller holds, so several
+    inserts (an import) can share one transaction. Mutates ``it.id``."""
     row = it.to_row()
     cols = list(row.keys())
     placeholders = ",".join("?" for _ in cols)
     sql = f"INSERT INTO iterations ({','.join(cols)}) VALUES ({placeholders})"
-    with _connect_ready(db_path) as conn:
-        cur = conn.execute(sql, [row[c] for c in cols])
-        it.id = cur.lastrowid
+    cur = conn.execute(sql, [row[c] for c in cols])
+    it.id = cur.lastrowid
     return it.id
 
 
@@ -990,11 +1049,13 @@ def update_iteration_sim(
     db_path = _resolve_db_path(db_path)
     with _connect(db_path) as conn:
         # Read-modify-write for the append/merge modes happens on THIS
-        # connection, so the SELECT and the UPDATE share one transaction
-        # and the row can't be half-written -- the same reason this
-        # function writes every sim field in one statement.
+        # connection AND inside one write transaction (``_begin_write``):
+        # sharing a connection alone does not make the SELECT and the
+        # UPDATE atomic, and two second writers appending at once used
+        # to lose one note or one sim_report key.
         existing: Optional[sqlite3.Row] = None
         if notes_append or sim_report_merge is not None:
+            _begin_write(conn)
             cur = conn.execute(
                 "SELECT verdict_notes, sim_report FROM iterations WHERE id = ?",
                 (iteration_id,),
@@ -1117,6 +1178,9 @@ def migrate_legacy_deck_ids(
     details: list[dict] = []
 
     with _connect_ready(db_path) as conn:
+        if not dry_run:
+            # The new deck_id is derived from what this SELECT reads.
+            _begin_write(conn)
         cur = conn.execute(
             "SELECT id, deck_id, deck_snapshot FROM iterations ORDER BY id"
         )

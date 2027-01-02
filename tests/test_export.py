@@ -352,3 +352,149 @@ def test_export_empty_db_returns_empty_iterations(tmp_path):
     payload = export_knowledge_log(out, db_path=db)
     assert payload["iterations"] == []
     assert payload["stats_at_export"]["total"] == 0
+
+
+# --- round 5: migration-safe re-import, atomic write, unknown columns ------
+
+def _seed_legacy(db: Path, created_at: str, moxfield_id: str = "abcXYZ123") -> int:
+    return record_iteration(
+        Iteration(
+            deck_id="[USER] Foo [B3].dck", deck_name="[USER] Foo [B3]",
+            bracket=3, verdict="kept",
+            deck_snapshot=(
+                f"[metadata]\nName=Foo\nMoxfield={moxfield_id}\n"
+                "[Commander]\n1 Test\n[Main]\n1 Foo\n"),
+            created_at=created_at,
+        ),
+        db_path=db,
+    )
+
+
+def test_reimport_after_deck_id_migration_inserts_nothing(tmp_path):
+    """Export, migrate the filename-style deck ids, import the export:
+    the migrated rows are the same iterations and must not come back as
+    second copies (their verdicts would be counted twice)."""
+    from commander_builder.knowledge_log import migrate_legacy_deck_ids
+
+    db = tmp_path / "kl.sqlite"
+    _seed_legacy(db, "2026-06-01T10:00:00.000001+00:00")
+    _seed_legacy(db, "2026-06-02T10:00:00.000001+00:00")
+    _seed(db, "plain", created_at="2026-06-03T10:00:00.000001+00:00")
+    out = tmp_path / "backup.json"
+    export_knowledge_log(out, db_path=db)
+    assert migrate_legacy_deck_ids(db_path=db)["updated"] == 2
+
+    result = import_knowledge_log(out, db_path=db)
+
+    assert result["inserted"] == 0
+    assert result["skipped_deck_id_migrated"] == 2
+    assert result["skipped_identical"] == 1
+    assert stats_summary(db_path=db)["total"] == 3
+
+
+def test_reimport_after_migration_keeps_parent_links(tmp_path):
+    """A child that is new to this database still finds its migrated
+    parent through the id map."""
+    from commander_builder.knowledge_log import (
+        get_iteration, migrate_legacy_deck_ids)
+
+    src = tmp_path / "src.sqlite"
+    parent = _seed_legacy(src, "2026-06-01T10:00:00.000001+00:00")
+    _seed(src, "abcXYZ123", created_at="2026-06-05T10:00:00.000001+00:00",
+          parent_id=parent)
+    out = tmp_path / "backup.json"
+    export_knowledge_log(out, db_path=src)
+
+    dst = tmp_path / "dst.sqlite"
+    local_parent = _seed_legacy(dst, "2026-06-01T10:00:00.000001+00:00")
+    migrate_legacy_deck_ids(db_path=dst)
+
+    result = import_knowledge_log(out, db_path=dst)
+
+    assert result["inserted"] == 1
+    assert result["unresolved_parents"] == 0
+    rows = iterations_for_deck("abcXYZ123", db_path=dst)
+    assert len(rows) == 2
+    child = [r for r in rows if r.id != local_parent][0]
+    assert get_iteration(child.id, db_path=dst).parent_id == local_parent
+
+
+def test_same_timestamp_different_snapshot_is_not_treated_as_migrated(tmp_path):
+    """The fallback match needs the same stored deck list: a different
+    deck that happens to share a name and timestamp is still inserted."""
+    db = tmp_path / "kl.sqlite"
+    _seed_legacy(db, "2026-06-01T10:00:00.000001+00:00")
+    out = tmp_path / "other.json"
+    payload = export_knowledge_log(out, db_path=db)
+    row = payload["iterations"][0]
+    row["deck_id"] = "someOtherId"
+    row["deck_snapshot"] = "[Commander]\n1 Other\n[Main]\n1 Bar\n"
+    out.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = import_knowledge_log(out, db_path=db)
+
+    assert result["inserted"] == 1
+    assert result["skipped_deck_id_migrated"] == 0
+
+
+def test_import_ignores_unknown_columns_and_reports_them(tmp_path):
+    """An export from a newer version carries a column this version does
+    not know. The rows still import; the summary names what was left out."""
+    src = tmp_path / "src.sqlite"
+    _seed(src, "a")
+    _seed(src, "b")
+    out = tmp_path / "newer.json"
+    payload = export_knowledge_log(out, db_path=src)
+    for row in payload["iterations"]:
+        row["column_from_the_future"] = "x"
+    out.write_text(json.dumps(payload), encoding="utf-8")
+
+    dst = tmp_path / "dst.sqlite"
+    result = import_knowledge_log(out, db_path=dst)
+
+    assert result["inserted"] == 2
+    assert result["ignored_columns"] == ["column_from_the_future"]
+    assert stats_summary(db_path=dst)["total"] == 2
+
+
+def test_import_is_all_or_nothing(tmp_path):
+    """A row that cannot be built (no bracket) part-way through the file
+    leaves the database as it was, not half imported."""
+    src = tmp_path / "src.sqlite"
+    _seed(src, "a")
+    _seed(src, "b")
+    _seed(src, "c")
+    out = tmp_path / "broken.json"
+    payload = export_knowledge_log(out, db_path=src)
+    del payload["iterations"][2]["bracket"]
+    out.write_text(json.dumps(payload), encoding="utf-8")
+
+    dst = tmp_path / "dst.sqlite"
+    with pytest.raises(TypeError):
+        import_knowledge_log(out, db_path=dst)
+
+    assert stats_summary(db_path=dst)["total"] == 0
+
+
+def test_export_failure_leaves_previous_backup_intact(tmp_path, monkeypatch):
+    """The backup is replaced atomically: a failed write keeps the old
+    file whole and leaves no temp file behind."""
+    import os
+
+    db = tmp_path / "kl.sqlite"
+    _seed(db, "a")
+    out = tmp_path / "backup.json"
+    export_knowledge_log(out, db_path=db)
+    before = out.read_bytes()
+    _seed(db, "b")
+
+    def boom(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        export_knowledge_log(out, db_path=db)
+    monkeypatch.undo()
+
+    assert out.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []

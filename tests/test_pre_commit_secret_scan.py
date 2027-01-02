@@ -420,7 +420,7 @@ class TestEnumerationModes:
     def test_staged_ignores_deleted_files_without_warning(
         self, scanner, git_repo, monkeypatch, capsys
     ):
-        # --diff-filter=ACM excludes deletions, so a staged `git rm`
+        # --diff-filter=ACMRT excludes deletions, so a staged `git rm`
         # produces neither a finding nor a spurious missing-path
         # warning.
         f = git_repo / "doomed.py"
@@ -466,6 +466,196 @@ class TestEnumerationModes:
         # Ambiguous invocation must error rather than guess.
         with pytest.raises(SystemExit):
             scanner.main(["--staged", str(git_repo / "x.py")])
+
+
+def _fake_anthropic_key(ch: str) -> str:
+    """A key-shaped string, built at run time so this file holds none."""
+
+    return "sk-ant-" + "api03-" + ch * 70
+
+
+class TestStagedContent:
+    """--staged scans what the commit will contain (the index blob).
+
+    Round 5 review R-03 / R-04: the hook listed staged paths but read
+    each file from the working tree, and its ACM filter dropped renamed
+    files.
+    """
+
+    def test_staged_key_is_found_after_working_copy_is_cleaned(
+        self, scanner, git_repo, monkeypatch, capsys
+    ):
+        f = git_repo / "settings.txt"
+        f.write_text("K=" + _fake_anthropic_key("Q") + "\n", encoding="utf-8")
+        _git(git_repo, "add", "settings.txt")
+        # Key removed in the editor, file NOT re-added: the index still
+        # holds the key, and that is what `git commit` records.
+        f.write_text("K=\n", encoding="utf-8")
+        monkeypatch.chdir(git_repo)
+        rc = scanner.main(["--staged"])
+        assert rc == 1
+        err = capsys.readouterr().err
+        assert "settings.txt" in err
+        assert "anthropic_api_key" in err
+
+    def test_unstaged_key_in_working_copy_does_not_block(
+        self, scanner, git_repo, monkeypatch
+    ):
+        # The reverse: the staged content is clean, a key exists only in
+        # an unstaged edit. It is not part of this commit.
+        f = git_repo / "settings.txt"
+        f.write_text("K=\n", encoding="utf-8")
+        _git(git_repo, "add", "settings.txt")
+        f.write_text("K=" + _fake_anthropic_key("Q") + "\n", encoding="utf-8")
+        monkeypatch.chdir(git_repo)
+        assert scanner.main(["--staged"]) == 0
+
+    def test_staged_file_deleted_from_disk_is_still_scanned(
+        self, scanner, git_repo, monkeypatch, capsys
+    ):
+        f = git_repo / "gone.txt"
+        f.write_text("K=" + _fake_anthropic_key("W") + "\n", encoding="utf-8")
+        _git(git_repo, "add", "gone.txt")
+        f.unlink()
+        monkeypatch.chdir(git_repo)
+        assert scanner.main(["--staged"]) == 1
+        assert "gone.txt" in capsys.readouterr().err
+
+    def test_renamed_and_edited_file_is_scanned_at_new_path(
+        self, scanner, git_repo, monkeypatch, capsys
+    ):
+        body = "".join(f"line {i} of an ordinary module\n" for i in range(60))
+        (git_repo / "old_name.py").write_text(body, encoding="utf-8")
+        _git(git_repo, "add", "-A")
+        _git(git_repo, "commit", "-m", "add module")
+        _git(git_repo, "mv", "old_name.py", "new_name.py")
+        (git_repo / "new_name.py").write_text(
+            body + "TOKEN = '" + _fake_anthropic_key("R") + "'\n",
+            encoding="utf-8",
+        )
+        _git(git_repo, "add", "-A")
+        # Precondition: git really reports this as a rename (status R),
+        # the case the old ACM filter dropped.
+        status = subprocess.run(
+            ["git", "diff", "--cached", "--name-status"],
+            cwd=git_repo, capture_output=True, text=True,
+        ).stdout
+        assert status.startswith("R"), status
+        monkeypatch.chdir(git_repo)
+        rc = scanner.main(["--staged"])
+        assert rc == 1
+        err = capsys.readouterr().err
+        assert "new_name.py" in err
+        assert "WARNING" not in err
+
+    def test_staged_fingerprint_matches_explicit_path_fingerprint(
+        self, scanner, git_repo, monkeypatch, capsys
+    ):
+        # .secrets-baseline entries written from either mode must keep
+        # working in the other: the reported path is the same string.
+        sub = git_repo / "sub dir"
+        sub.mkdir()
+        f = sub / "fixture.env"
+        f.write_text("K=" + _fake_anthropic_key("F") + "\n", encoding="utf-8")
+        _git(git_repo, "add", "-A")
+        monkeypatch.chdir(git_repo)
+        by_path = scanner.scan_path(Path("sub dir") / "fixture.env", set())
+        staged = scanner.scan_staged_path(
+            Path("sub dir") / "fixture.env", set())
+        assert [scanner.fingerprint(x) for x in staged] == [
+            scanner.fingerprint(x) for x in by_path]
+        assert staged and staged[0].path == "sub dir/fixture.env"
+        baseline = git_repo / ".secrets-baseline"
+        baseline.write_text(
+            scanner.fingerprint(staged[0]) + "\n", encoding="utf-8")
+        assert scanner.main(["--staged"]) == 0
+
+    def test_staged_skip_suffix_still_skipped(
+        self, scanner, git_repo, monkeypatch
+    ):
+        (git_repo / "deps.lock").write_text(
+            "K=" + _fake_anthropic_key("L") + "\n", encoding="utf-8")
+        _git(git_repo, "add", "-A")
+        monkeypatch.chdir(git_repo)
+        assert scanner.main(["--staged"]) == 0
+
+
+class TestPatternAndEncodingGaps:
+    """Round 5 review R-19."""
+
+    def _project_key(self) -> str:
+        return "sk-" + "proj-" + "Ab1_cD2-" * 12
+
+    def test_project_key_with_dash_and_underscore_is_found(self, scanner):
+        findings = scanner.scan_text(
+            "f.env", "K=" + self._project_key(), allowlist=set())
+        assert [f.pattern for f in findings] == ["openai_api_key"]
+        assert findings[0].token == self._project_key()
+
+    def test_plain_project_key_reported_once(self, scanner):
+        text = "K=sk-" + "proj-" + "B" * 48
+        findings = scanner.scan_text("f.env", text, allowlist=set())
+        assert len(findings) == 1
+
+    def test_project_key_placeholder_is_not_flagged(self, scanner):
+        text = "OPENAI_API_KEY=sk-" + "proj-" + "YOUR_KEY_HERE_" * 4
+        assert scanner.scan_text("README.md", text, allowlist=set()) == []
+
+    @pytest.mark.parametrize(
+        "codec", ["utf-16", "utf-16-le", "utf-16-be", "utf-32"])
+    def test_wide_text_file_is_scanned_not_skipped(
+        self, scanner, tmp_path, codec
+    ):
+        # Windows PowerShell 5 `>` redirection writes UTF-16 with a BOM;
+        # every second byte is NUL, which used to read as "binary".
+        f = tmp_path / "out.txt"
+        f.write_bytes(
+            ("# notes\r\nK=" + self._project_key() + "\r\n").encode(codec))
+        findings = scanner.scan_path(f, set())
+        assert [x.pattern for x in findings] == ["openai_api_key"]
+        assert findings[0].line == 2
+
+    def test_real_binary_is_still_skipped(self, scanner, tmp_path):
+        f = tmp_path / "blob.bin"
+        f.write_bytes(
+            b"\x7fELF\x00\x00\x01\x02" + bytes(range(256)) * 8
+            + ("K=" + self._project_key()).encode("ascii"))
+        assert scanner.scan_path(f, set()) == []
+
+    def test_utf16_staged_blob_is_scanned(
+        self, scanner, git_repo, monkeypatch
+    ):
+        (git_repo / "ps.txt").write_bytes(
+            ("K=" + self._project_key() + "\r\n").encode("utf-16"))
+        _git(git_repo, "add", "-A")
+        monkeypatch.chdir(git_repo)
+        assert scanner.main(["--staged"]) == 1
+
+
+class TestReportDoesNotRepeatTheSecret:
+    """The failure report must not be a second copy of the key."""
+
+    def test_snippet_masks_the_token(self, scanner):
+        key = _fake_anthropic_key("M")
+        findings = scanner.scan_text(
+            "f.env", "ANTHROPIC_API_KEY=" + key + "  # note", allowlist=set())
+        snippet = findings[0].snippet
+        assert key not in snippet
+        assert "M" * 10 not in snippet
+        assert snippet.startswith("ANTHROPIC_API_KEY=sk-ant-")
+        assert "# note" in snippet
+
+    def test_cli_report_masks_the_token_and_is_ascii(
+        self, scanner, tmp_path, capsys
+    ):
+        key = _fake_anthropic_key("N")
+        f = tmp_path / "caf\u00e9.env"
+        f.write_text("K=" + key + "\n", encoding="utf-8")
+        assert scanner.main([str(f)]) == 1
+        err = capsys.readouterr().err
+        assert key not in err
+        assert "N" * 10 not in err
+        assert err.isascii()
 
 
 # --- repo integration smoke -------------------------------------------------

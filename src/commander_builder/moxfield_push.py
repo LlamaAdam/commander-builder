@@ -31,6 +31,7 @@ The `_api_push` stub raises NotImplementedError; flesh it out when auth lands.
 from __future__ import annotations
 
 import argparse
+import sys
 import re
 from pathlib import Path
 from typing import Optional
@@ -140,6 +141,34 @@ def dck_to_textarea(deck_path: Path) -> str:
     return "\n".join(lines)
 
 
+def non_deck_section_counts(deck_path: Path) -> dict[str, int]:
+    """Card-line counts of the sections that are NOT the deck itself
+    (sideboard, considering, anything else that is not the commander or
+    the main deck). Empty when the file has none. ``dck_to_textarea``
+    puts those lines into the paste blob with no headers, so they arrive
+    in Moxfield as ordinary deck lines."""
+    return {
+        key: len(lines)
+        for key, lines in parse_dck_lines(deck_path).items()
+        if key not in {"commander", "main", "metadata"} and lines
+    }
+
+
+def non_deck_warning(deck_path: Path) -> Optional[str]:
+    """The warning to show before the blob of ``deck_path`` is pasted,
+    or ``None`` when the deck has only commander and main cards."""
+    counts = non_deck_section_counts(deck_path)
+    if not counts:
+        return None
+    parts = ", ".join(f"{n} {key} line(s)" for key, n in counts.items())
+    return (
+        f"WARNING: this deck file also has {parts}. They are IN the text "
+        f"below with no section headers, so pasting it into Moxfield's "
+        f"bulk editor and saving adds them to the deck list. Delete "
+        f"those lines from the text first if they should stay out of "
+        f"the deck.")
+
+
 def _copy_to_clipboard(text: str) -> bool:
     """Best-effort clipboard write. Returns True on success, False if no
     backend is available. We avoid making pyperclip a hard dep since the
@@ -163,6 +192,10 @@ def prepare_push(
     """Generate the Moxfield-textarea blob for a .dck. Optionally copies to
     clipboard. Always returns the blob so callers can route it themselves."""
     text = dck_to_textarea(deck_path)
+    warning = non_deck_warning(deck_path)
+    if warning:
+        # stderr: stdout may be carrying the blob itself.
+        print(warning, file=sys.stderr, flush=True)
     if copy_to_clipboard:
         ok = _copy_to_clipboard(text)
         if ok:

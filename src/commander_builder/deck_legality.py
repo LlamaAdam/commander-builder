@@ -86,7 +86,7 @@ the OLDEST snapshot backing its verdict (file mtime, the same
 snapshot-age convention as ``oracle_store.snapshot_age_days`` /
 ``BULK_FRESH_DAYS``) and a ``data_warning`` string once that age
 crosses ``STALE_SNAPSHOT_DAYS`` — "legality data as of <date>, N days
-old; run ``commander-oracle-refresh --from-bulk``". The warning is
+old; run ``commander-oracle-refresh --from-bulk --everything``". The warning is
 informational only: it never flips ``legal``/``status``, because stale
 data is a reason to refresh, not evidence of a violation.
 
@@ -363,7 +363,7 @@ def snapshot_staleness(
         f"snapshot backing this verdict is {oldest:.0f} days old "
         f"(warning threshold {threshold_days:g}). Bans from newer B&R "
         f"windows may be invisible; run "
-        f"`commander-oracle-refresh --from-bulk` to refresh."
+        f"`commander-oracle-refresh --from-bulk --everything` to refresh."
     )
 
 
@@ -381,7 +381,7 @@ LookupFn = Callable[[str], Optional[dict]]
 #: is unverified. Reading it made a legal card a NOT_IN_FORMAT violation.
 NOT_A_CARD_LAYOUTS = frozenset({
     "token", "double_faced_token", "art_series", "emblem", "vanguard",
-    "scheme", "planar",
+    "scheme", "planar", "front_card",
 })
 
 
@@ -560,13 +560,55 @@ def commander_legality(card: Optional[dict]) -> Optional[str]:
 # Banned-card sweep (shared by validate_deck and web/routes_decks)
 # ---------------------------------------------------------------------------
 
+def _dated_list_legality(name: str, legality: Optional[str]) -> Optional[str]:
+    """``legality`` as read from the disk snapshot of ``name``, corrected
+    by the dated ban list bundled with the tool when that list is NEWER
+    than the snapshot (or there is no snapshot).
+
+    A snapshot is served forever, so a card banned after its snapshot
+    was written kept reading "legal" here until the next refresh, while
+    ``ban_list.check_banned`` already answered from the newer list. The
+    same rule now applies: a snapshot older than the list does not get
+    to overrule it, in either direction (a ban or an unban). A card the
+    list does not name and that has no legality on disk stays unverified.
+    Never raises.
+    """
+    try:
+        from . import ban_list, scryfall_client
+        as_of, listed = ban_list.load_bundled()
+        if as_of is None:
+            return legality
+        key = ban_list._front(name)
+        if key == ban_list._COMPANION_ONLY:
+            return legality  # the companion carve-out is handled apart
+        try:
+            stamp = scryfall_client._cache_path(name).stat().st_mtime
+            written = datetime.fromtimestamp(stamp, tz=timezone.utc).date()
+        except OSError:
+            written = None
+        if written is not None and written >= as_of:
+            return legality
+        if key in listed:
+            return "banned"
+        if legality == "banned":
+            return "legal"
+    except Exception:  # noqa: BLE001 - the snapshot's own answer stands
+        pass
+    return legality
+
+
 def _scan_banned(names: Iterable[str], cards: _Cards) -> BanScan:
     """Bucket ``names`` by ``legalities.commander``. Never returns None.
 
     Internal so ``validate_deck`` can see the unverified names even
     during an outage; the public ``scan_banned`` applies the
     majority-failure guard on top.
+
+    With the default lookup (the disk snapshots) each answer is checked
+    against the dated ban list: see ``_dated_list_legality``. An
+    injected lookup carries no dates and is taken as current.
     """
+    use_dated_list = cards._fn is None
     banned: list[str] = []
     not_in_format: list[str] = []
     unverified: list[str] = []
@@ -577,6 +619,8 @@ def _scan_banned(names: Iterable[str], cards: _Cards) -> BanScan:
             continue
         seen.add(key)
         legality = commander_legality(cards.get(name))
+        if use_dated_list:
+            legality = _dated_list_legality(name, legality)
         if legality is None:
             unverified.append(name)
         elif legality == "banned":

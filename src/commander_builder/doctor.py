@@ -241,9 +241,11 @@ def _check_oracle_snapshots() -> CheckResult:
     ``scryfall_client.lookup_card`` serves snapshots from disk forever
     (no TTL), so ``deck_legality``'s ban sweep is only as current as
     the store's last refresh — and WotC now runs seven B&R windows a
-    year. Age is measured off the NEWEST snapshot mtime (the last
-    refresh activity, matching ``oracle_store.snapshot_age_days``'s
-    mtime convention); older than
+    year. Age is read from the last-full-refresh marker the refresh
+    commands write (``oracle_store.refresh_marker_path``). A store that
+    has no marker yet falls back to the NEWEST snapshot mtime; that
+    fallback is reset by any single newly cached card, which is why the
+    marker wins when it exists. Older than
     ``deck_legality.STALE_SNAPSHOT_DAYS`` goes YELLOW with the fix
     command. Cheap: one directory scan of stat calls, no JSON parsing,
     no network.
@@ -289,13 +291,20 @@ def _check_oracle_snapshots() -> CheckResult:
             f"path: {snap_dir}",
         )
     age_days = (time.time() - newest) / 86400.0
+    try:
+        from .oracle_store import read_refresh_marker_age_days
+        marker_age = read_refresh_marker_age_days()
+    except Exception:  # noqa: BLE001 - the mtime fallback still answers
+        marker_age = None
+    if marker_age is not None:
+        age_days = marker_age
     if age_days >= STALE_SNAPSHOT_DAYS:
         return CheckResult(
             "oracle_snapshots", YELLOW,
             f"Oracle snapshots last refreshed {age_days:.0f} days ago "
             f"(threshold {STALE_SNAPSHOT_DAYS:g}) - bans from newer B&R "
             f"windows may be invisible. Run `commander-oracle-refresh "
-            f"--from-bulk`.",
+            f"--from-bulk --everything`.",
             f"{count} snapshots at {snap_dir}",
         )
     return CheckResult(
@@ -415,7 +424,11 @@ def run_doctor(skip_ollama: bool = False) -> DoctorReport:
     report.checks.append(_check_java())
     report.checks.append(_check_decks_dir())
     report.checks.append(_check_knowledge_log())
-    report.checks.append(_check_cache_dir("scryfall_cache", SCRYFALL_CACHE))
+    # The store in use (MTG_CARDS_DIR / the shared cards folder), read
+    # at call time; SCRYFALL_CACHE is only the fallback location.
+    from . import scryfall_client
+    report.checks.append(
+        _check_cache_dir("scryfall_cache", scryfall_client.CACHE_DIR))
     report.checks.append(_check_oracle_snapshots())
     report.checks.append(_check_cache_dir("edhrec_cache", EDHREC_CACHE))
     report.checks.append(_check_anthropic_key())

@@ -214,8 +214,26 @@ def partner_slug(commander_names: list[str]) -> str:
     return "-".join(slugs) or "unknown"
 
 
+#: What a cache read can raise when the file is unreadable, is not
+#: JSON, or is JSON of the wrong shape (a list, a missing key, a
+#: ``CardEntry`` row with a key this version does not know). All of
+#: them mean "no usable cache": fetch again.
+_CACHE_READ_ERRORS = (OSError, ValueError, TypeError, KeyError,
+                      AttributeError)
+
+
+def _safe_cache_stem(stem: str) -> str:
+    """A cache filename stem that cannot leave its cache folder.
+
+    Every run of characters outside ``[A-Za-z0-9_-]`` (path separators,
+    dots, colons, spaces) becomes one underscore, so ``../../x`` is
+    ``x`` inside the folder, never a path above it. A stem that is
+    already a clean slug is returned unchanged."""
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", str(stem)).strip("_") or "unknown"
+
+
 def _cache_path(slug: str) -> Path:
-    return CACHE_DIR / f"{slug}.json"
+    return CACHE_DIR / f"{_safe_cache_stem(slug)}.json"
 
 
 def _is_cache_fresh(path: Path, ttl_hours: int = CACHE_TTL_HOURS) -> bool:
@@ -689,7 +707,7 @@ def fetch_top_cards(
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
             return [CardEntry(**e) for e in data.get("cards", [])]
-        except (OSError, ValueError, TypeError):
+        except _CACHE_READ_ERRORS:
             pass
 
     url = f"{EDHREC_JSON_BASE}/top/{urllib.parse.quote(slug)}.json"
@@ -774,7 +792,7 @@ def fetch_top_commanders(
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
             return [CardEntry(**e) for e in data.get("commanders", [])]
-        except (OSError, ValueError, TypeError):
+        except _CACHE_READ_ERRORS:
             pass
 
     url = f"{EDHREC_JSON_BASE}/commanders/{urllib.parse.quote(slug)}.json"
@@ -872,15 +890,18 @@ def fetch_commander_page(
     """
     if budget not in (None, "expensive", "budget"):
         raise ValueError(f"budget must be 'expensive', 'budget' or None, got {budget!r}")
-    slug = commander_or_slug if "-" in commander_or_slug and commander_or_slug.islower() \
-        else commander_slug(commander_or_slug)
+    # Always cleaned: commander_slug leaves a valid slug (a partner_slug
+    # result included) unchanged, and a lowercase hyphenated NAME such
+    # as "niv-mizzet, parun" or a path such as "../../x" must not reach
+    # the URL or the cache filename as typed.
+    slug = commander_slug(commander_or_slug)
     suffix = f"/{budget}" if budget else ""
     cache_path = _cache_path(f"{slug}__{budget}" if budget else slug)
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
             return _page_from_dict(data)
-        except (OSError, ValueError):
+        except _CACHE_READ_ERRORS:
             pass  # Fall through to fresh fetch on cache corruption.
 
     # JSON-first: json.edhrec.com serves the same document the HTML page
@@ -1055,8 +1076,10 @@ def fetch_salt_list(
     cache_path = CACHE_DIR.parent / "edhrec_salt" / "top-salt.json"
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
-            return json.loads(cache_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(cached, dict) and cached:
+                return cached
+        except _CACHE_READ_ERRORS:
             pass  # Cache corruption → fresh fetch.
 
     # JSON-first (same payload the HTML page embeds; same fallback
@@ -1156,15 +1179,19 @@ def fetch_tag_page(
     """
     if not tag_slug:
         return None
-    safe_slug = tag_slug.strip().lower()
-    if not safe_slug:
+    if not tag_slug.strip():
         return None
-    cache_path = CACHE_DIR.parent / "edhrec_tag" / f"{safe_slug}.json"
+    # Same cleaning as a commander slug (a valid tag slug is unchanged):
+    # themes arrive as free text, and the slug goes into a URL and a
+    # cache filename.
+    safe_slug = commander_slug(tag_slug)
+    cache_path = (CACHE_DIR.parent / "edhrec_tag"
+                  / f"{_safe_cache_stem(safe_slug)}.json")
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
             data = json.loads(cache_path.read_text(encoding="utf-8"))
             return _page_from_dict(data)
-        except (OSError, ValueError):
+        except _CACHE_READ_ERRORS:
             pass  # Cache corruption → fresh fetch.
 
     # JSON-first, same contract as fetch_commander_page: tag pages live
@@ -1359,7 +1386,7 @@ def _card_page_from_dict(d: dict) -> CardPage:
 def _card_cache_path(slug: str) -> Path:
     # Own sub-directory: a card and a commander can share a slug (Krenko
     # has both pages) and the two documents are different shapes.
-    return CACHE_DIR / "cards" / f"{slug}.json"
+    return CACHE_DIR / "cards" / f"{_safe_cache_stem(slug)}.json"
 
 
 def card_page_is_cached(card_name: str, ttl_hours: int = CACHE_TTL_HOURS) -> bool:
@@ -1384,7 +1411,7 @@ def fetch_card_page(card_name: str, cache: bool = True,
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
             return _card_page_from_dict(json.loads(cache_path.read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
+        except _CACHE_READ_ERRORS:
             pass  # corrupt cache entry: fall through to a fresh fetch
     got = _try_fetch_page_payload(f"cards/{urllib.parse.quote(slug)}")
     if got is None:
@@ -1667,6 +1694,15 @@ def fetch_average_deck(
         slug_from_url = path
 
     cache_key = re.sub(r"[^a-z0-9]+", "_", slug_from_url.lower()).strip("_")[:120] or "avg"
+    if direct_url:
+        # A pasted URL has no commander name ("Unknown" below), so it
+        # must not share a cache file with the commander fetch of the
+        # same path: that fetch would read back a deck with no
+        # commander. Own key: a "url" marker plus the host.
+        host = urllib.parse.urlparse(direct_url).netloc
+        cache_key = re.sub(
+            r"[^a-z0-9]+", "_", f"url_{host}_{cache_key}".lower(),
+        ).strip("_")[:140]
     cache_path = CACHE_DIR.parent / "edhrec_avg" / f"{cache_key}.json"
     if cache and _is_cache_fresh(cache_path, ttl_hours):
         try:
@@ -1679,7 +1715,7 @@ def fetch_average_deck(
                 budget_slug=data.get("budget_slug"),
                 cards=[CardEntry(**c) for c in data["cards"]],
             )
-        except (OSError, ValueError, KeyError):
+        except _CACHE_READ_ERRORS:
             pass  # Fall through to fresh fetch.
 
     # JSON-first: the average-deck document lives at

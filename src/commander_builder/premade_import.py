@@ -181,7 +181,8 @@ def _premade_destination(deck_name: str, bracket: int, out_dir: Path) -> Path:
     with a different deck's file, the caller's ``_uniquify`` pass hands
     out a ` (<n>)` counter — which is explicitly NOT a version token, so
     the two decks keep separate lineages."""
-    core = _mox.safe_filename(deck_name)
+    # Web-sourced name: it must not carry a role tag of its own.
+    core = _mox.safe_filename(_mox.strip_role_tags(deck_name))
     while True:
         vm = _mox._VERSION_TOKEN.match(core)
         if vm is None:
@@ -260,13 +261,23 @@ def import_moxfield_premades(
     seen_ids: set[str] = set()
     print(f"Searching Moxfield for the top {count} decks by likes...")
     page = 1
+    page_failures = 0
     while len(rows) < count and page <= max_pages:
         try:
             results = _search_top_liked(page=page)
         except Exception as exc:  # noqa: BLE001 — mirror import_by_bracket
+            # Wait, try the same page again a bounded number of times,
+            # then give the leg up (see import_by_bracket).
+            page_failures += 1
             print(f"  ERROR searching page {page}: {type(exc).__name__}: {exc}")
-            page += 1
+            if page_failures > _mox.SEARCH_PAGE_RETRIES:
+                print(f"  giving up after {page_failures} failed "
+                      f"searches of page {page}.")
+                break
+            time.sleep(_mox._request_failure_delay(exc) * page_failures
+                       if sleep_sec > 0 else 0)
             continue
+        page_failures = 0
         if not results:
             break
         for entry in sorted(results, key=_likes_of, reverse=True):
@@ -283,7 +294,12 @@ def import_moxfield_premades(
                 for c in entry.get("commanders") or []
                 if c.get("name")
             ]
-            if row_cmdrs and any(c in taken for c in row_cmdrs):
+            # A deck that is ALREADY one of our premades is a re-pull:
+            # its commander is "taken" only by its own file, so it goes
+            # through and is refreshed in place (it counts as a pick).
+            is_repull = pid in id_map
+            if (not is_repull and row_cmdrs
+                    and any(c in taken for c in row_cmdrs)):
                 continue
             try:
                 deck_json = _mox.fetch_deck(pid)
@@ -296,7 +312,7 @@ def import_moxfield_premades(
             # Authoritative diversity check from the fetched deck JSON —
             # search rows occasionally omit/mislabel commanders.
             cmdrs = _deck_json_commanders(deck_json)
-            if any(c in taken for c in cmdrs):
+            if not is_repull and any(c in taken for c in cmdrs):
                 continue
             likes = _likes_of(deck_json) or _likes_of(entry)
             try:
@@ -339,7 +355,7 @@ def import_moxfield_premades(
                         # A DIFFERENT deck owns this sanitized name.
                         dest = _mox._uniquify(dest)
                 dck = stamp_name_preserving_display(dck, dest.stem)
-                dest.write_text(dck, encoding="utf-8")
+                _mox.write_deck_file(dest, dck)
             except Exception as exc:  # noqa: BLE001 — leg survives one deck
                 # Same containment stance as the fetch above: one bad
                 # deck (unwritable name, disk error, malformed payload)
@@ -453,7 +469,14 @@ def import_edhrec_premades(
         if len(rows) >= count:
             break
         name = c.name
-        if not name or _norm_commander(name) in taken:
+        if not name:
+            continue
+        # The commander's own EDHREC premade already on disk is a
+        # re-pull, not a duplicate: refresh it (it counts as a pick).
+        is_repull = _find_premade_by_stem_core(
+            out_dir, _premade_destination(f"EDHREC {name}", 0, out_dir),
+        ) is not None
+        if not is_repull and _norm_commander(name) in taken:
             continue
         # Explicit commander names (partner-aware): the average-deck
         # payload does NOT include the commander, so the shape must
@@ -490,7 +513,7 @@ def import_edhrec_premades(
             # the estimate moved since the last pull.
             dest = _mox._rename_for_bracket_drift(existing, bracket)
         dck = stamp_name_preserving_display(dck, dest.stem)
-        dest.write_text(dck, encoding="utf-8")
+        _mox.write_deck_file(dest, dck)
         # Record EVERY commander of the written deck, not just the pair's
         # front name — a partner pair "A // B" normalizes to "a" alone,
         # which left "b" free to duplicate later in the same run.
@@ -737,7 +760,7 @@ def repair_premades(out_dir: Path = DECK_OUT_DIR) -> int:
             failures += 1
             continue
         fixed = repair_premade_text(text, _commander_card_names(name))
-        path.write_text(fixed, encoding="utf-8")
+        _mox.write_deck_file(path, fixed)
         # Honesty check: repair_premade_text refuses to guess when the
         # deck has no basic lands to rebalance through, so its output can
         # still be size-illegal (e.g. a 99-main basic-less deck + partner

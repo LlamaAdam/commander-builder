@@ -1120,3 +1120,58 @@ def test_edhrec_partner_pair_blocks_both_names_same_run(
         "[PREMADE] EDHREC Alpha One __ Beta Two [B2]",
         "[PREMADE] EDHREC Cmdr Other [B2]",
     ]
+
+
+# --- re-pull refreshes an existing premade (R-22) -------------------------
+
+def test_moxfield_premade_repull_refreshes_the_existing_file(
+        tmp_path, monkeypatch):
+    rows = [_search_row("p1", "Krenko, Mob Boss", 500)]
+    first = _deck_json("p1", "Goblin Bomb", "Krenko, Mob Boss",
+                       bracket=4, likes=500)
+    _stub_moxfield(monkeypatch, rows, {"p1": first})
+    out = import_moxfield_premades(count=1, out_dir=tmp_path, sleep_sec=0)
+    dest = Path(out[0]["path"])
+    assert "Goblin Guide" not in dest.read_text(encoding="utf-8")
+
+    second = _deck_json("p1", "Goblin Bomb", "Krenko, Mob Boss",
+                        bracket=4, likes=650)
+    main = second["boards"]["mainboard"]["cards"]
+    main["m2"]["card"]["name"] = "Goblin Guide"
+    _stub_moxfield(monkeypatch, rows, {"p1": second})
+    again = import_moxfield_premades(count=1, out_dir=tmp_path, sleep_sec=0)
+
+    assert [Path(r["path"]) for r in again] == [dest]
+    text = dest.read_text(encoding="utf-8")
+    assert "Goblin Guide" in text and "Likes=650" in text
+    assert len(list(tmp_path.glob("*.dck"))) == 1
+
+
+def test_edhrec_premade_repull_refreshes_the_existing_file(
+        tmp_path, monkeypatch):
+    commanders = [CardEntry(name="Tergrid, God of Fright", num_decks=50000)]
+    _stub_edhrec(monkeypatch, commanders, salt={})
+    first = import_edhrec_premades(count=1, out_dir=tmp_path)
+    dest = Path(first[0]["path"])
+
+    _stub_edhrec(monkeypatch, commanders,
+                 salt={"tergrid, god of fright": 2.71})
+    again = import_edhrec_premades(count=1, out_dir=tmp_path)
+
+    assert [Path(r["path"]) for r in again] == [dest]
+    assert "Salt=2.71" in dest.read_text(encoding="utf-8")
+    assert len(list(tmp_path.glob("*.dck"))) == 1
+
+
+def test_a_commander_held_by_another_deck_is_still_skipped(
+        tmp_path, monkeypatch):
+    _touch_deck(tmp_path, "[USER] My Krenko [B3].dck")
+    (tmp_path / "[USER] My Krenko [B3].dck").write_text(
+        "[metadata]\nName=x\n[Commander]\n1 Krenko, Mob Boss\n[Main]\n"
+        "99 Mountain\n", encoding="utf-8")
+    rows = [_search_row("p1", "Krenko, Mob Boss", 500)]
+    _stub_moxfield(monkeypatch, rows, {"p1": _deck_json(
+        "p1", "Goblin Bomb", "Krenko, Mob Boss", bracket=4, likes=500)})
+
+    assert import_moxfield_premades(
+        count=1, out_dir=tmp_path, sleep_sec=0) == []

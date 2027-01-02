@@ -540,7 +540,7 @@ def test_bulk_refresh_survives_persistent_429(cache_dir, monkeypatch, capsys):
     _snapshot("A", "old-a")
     _snapshot("B", "old-b")
 
-    def rate_limited(name, cache=True):
+    def rate_limited(name, cache=True, **_):
         if name == "A":
             raise http_error(429, retry_after="0")
         return {"name": name, "oracle_text": "old-b"}
@@ -571,7 +571,7 @@ def test_bulk_refresh_survives_network_error_mid_pass(
     _snapshot("A", "old-a")
     _snapshot("B", "old-b")
 
-    def flaky_network(name, cache=True):
+    def flaky_network(name, cache=True, **_):
         if name == "A":
             raise exc
         return {"name": name, "oracle_text": "old-b"}
@@ -593,7 +593,7 @@ def test_bulk_refresh_recovers_after_transient_429(cache_dir, monkeypatch):
     _snapshot("A", "old-a")
     state = {"n": 0}
 
-    def flaky(name, cache=True):
+    def flaky(name, cache=True, **_):
         state["n"] += 1
         if state["n"] == 1:
             raise http_error(429, retry_after="0")

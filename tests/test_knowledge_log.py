@@ -1400,3 +1400,177 @@ def test_a_read_refuses_a_two_row_schema_version_table_like_init_db(db):
     with pytest.raises(RuntimeError, match="schema_version has 2 rows"):
         recent_iterations(5, db_path=db)
 
+
+
+# --- round 5: transactions, busy timeout, concurrent schema upgrade --------
+
+def _trace_statements(monkeypatch):
+    """Record every SQL statement and whether a transaction was open when
+    it ran, across all knowledge_log connections."""
+    import sqlite3
+
+    from commander_builder import knowledge_log as kl
+
+    seen: list[tuple[str, bool]] = []
+    real_connect = sqlite3.connect
+
+    class Tracing(sqlite3.Connection):
+        def execute(self, sql, *args):
+            seen.append((" ".join(str(sql).split()), self.in_transaction))
+            return super().execute(sql, *args)
+
+    def connect(*args, **kwargs):
+        kwargs["factory"] = Tracing
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(kl.sqlite3, "connect", connect)
+    return seen
+
+
+def test_update_iteration_sim_reads_inside_the_write_transaction(
+        db, monkeypatch):
+    """The append/merge read must hold the write lock: two second writers
+    that both read before either wrote would lose one note."""
+    iid = record_iteration(
+        Iteration(deck_id="d", deck_name="D", bracket=3,
+                  verdict_notes="first"), db_path=db)
+    seen = _trace_statements(monkeypatch)
+
+    update_iteration_sim(iteration_id=iid, verdict="kept", notes="second",
+                         notes_append=True, db_path=db)
+
+    selects = [(s, tx) for s, tx in seen
+               if s.startswith("SELECT verdict_notes")]
+    assert selects and all(tx for _, tx in selects)
+    assert any(s.upper().startswith("BEGIN IMMEDIATE") for s, _ in seen)
+    assert get_iteration(iid, db_path=db).verdict_notes == "first\nsecond"
+
+
+def test_concurrent_note_appends_both_survive(db):
+    """Two writers appending to one row at once: both notes are kept."""
+    import threading
+
+    iid = record_iteration(
+        Iteration(deck_id="d", deck_name="D", bracket=3,
+                  verdict_notes="base"), db_path=db)
+    start = threading.Barrier(8)
+    errors: list[BaseException] = []
+
+    def writer(n):
+        try:
+            start.wait()
+            update_iteration_sim(
+                iteration_id=iid, verdict="kept", notes=f"note-{n}",
+                notes_append=True, sim_report_merge={f"k{n}": n},
+                db_path=db)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=writer, args=(n,)) for n in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    row = get_iteration(iid, db_path=db)
+    assert sorted(row.verdict_notes.split("\n")) == sorted(
+        ["base"] + [f"note-{n}" for n in range(8)])
+    assert row.sim_report == {f"k{n}": n for n in range(8)}
+
+
+def test_busy_timeout_is_not_lowered_below_the_connect_timeout(db):
+    """connect(timeout=30) already sets a 30 s busy handler; a later
+    PRAGMA must not shorten it."""
+    from commander_builder import knowledge_log as kl
+
+    with kl._connect(db) as conn:
+        waited_ms = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+
+    assert waited_ms == 30_000
+
+
+@pytest.mark.parametrize("with_old_row", [True, False])
+def test_schema_upgrade_tolerates_a_column_added_by_another_process(
+        tmp_path, monkeypatch, with_old_row):
+    """Two processes upgrading an old database at once: the loser of the
+    check-then-ALTER race sees "duplicate column name" and must carry on,
+    not fail its caller's write."""
+    import sqlite3
+
+    from commander_builder import knowledge_log as kl
+
+    db = tmp_path / "old.sqlite"
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "CREATE TABLE iterations (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "deck_id TEXT NOT NULL, deck_name TEXT NOT NULL, "
+        "bracket INTEGER NOT NULL, parent_id INTEGER, audit_version TEXT, "
+        "audit_manifest TEXT, sim_report TEXT, "
+        "verdict TEXT NOT NULL DEFAULT 'pending', verdict_notes TEXT, "
+        "win_rate_old REAL, win_rate_new REAL, margin INTEGER, "
+        "created_at TEXT NOT NULL, deck_snapshot TEXT)")
+    if with_old_row:
+        # With a row to backfill, the era migration opens a write
+        # transaction and the later ALTERs can no longer be raced; with
+        # none, every ALTER (the stamp columns too) can be.
+        conn.execute(
+            "INSERT INTO iterations (deck_id, deck_name, bracket, "
+            "created_at) VALUES ('d', 'D', 3, '2026-09-01T00:00:00+00:00')")
+    conn.commit()
+    conn.close()
+
+    real_connect = sqlite3.connect
+    raced: list[str] = []
+
+    class Racing(sqlite3.Connection):
+        """Every ALTER ... ADD COLUMN loses the race: another connection
+        adds the same column first."""
+        def execute(self, sql, *args):
+            if (str(sql).lstrip().upper().startswith("ALTER TABLE")
+                    and not self.in_transaction):
+                raced.append(sql)
+                other = real_connect(str(db))
+                try:
+                    other.execute(sql)
+                    other.commit()
+                finally:
+                    other.close()
+            return super().execute(sql, *args)
+
+    def connect(*args, **kwargs):
+        kwargs["factory"] = Racing
+        return real_connect(*args, **kwargs)
+
+    monkeypatch.setattr(kl.sqlite3, "connect", connect)
+
+    new_id = record_iteration(
+        Iteration(deck_id="d2", deck_name="D2", bracket=3), db_path=db)
+
+    monkeypatch.undo()
+    rows = kl.all_iterations(db_path=db)
+    expected = ["d", "d2"] if with_old_row else ["d2"]
+    assert [r.deck_id for r in rows] == expected
+    assert rows[-1].id == new_id
+    assert len(raced) >= (2 if with_old_row else 6)
+    cols = {r[1] for r in real_connect(str(db)).execute(
+        "PRAGMA table_info(iterations)")}
+    assert {"milestone", "measurement_era", "judge_verdict", "judge_report",
+            "bracket_rules_as_of", "sim_pilot"} <= cols
+
+
+def test_migrate_legacy_deck_ids_reads_inside_the_write_transaction(
+        db, monkeypatch):
+    from commander_builder.knowledge_log import migrate_legacy_deck_ids
+
+    record_iteration(
+        Iteration(deck_id="[USER] Foo [B3].dck", deck_name="Foo", bracket=3,
+                  deck_snapshot="[metadata]\nMoxfield=abc123\n"),
+        db_path=db)
+    seen = _trace_statements(monkeypatch)
+
+    assert migrate_legacy_deck_ids(db_path=db)["updated"] == 1
+
+    selects = [(s, tx) for s, tx in seen
+               if s.startswith("SELECT id, deck_id, deck_snapshot")]
+    assert selects and all(tx for _, tx in selects)

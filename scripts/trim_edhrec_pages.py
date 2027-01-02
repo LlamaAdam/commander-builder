@@ -67,6 +67,13 @@ def main(argv=None) -> int:
             pages[key] = trim(json.loads(body), CARD_PAGE_CARDVIEW_KEYS
                               if key.startswith("cards/") else CARDVIEW_KEYS)
             sources[key] = {"bytes": meta.get("bytes"), "capture": directory.name}
+    if not pages:
+        # Never write an empty bundle over an existing fixture: no page
+        # with HTTP 200 under the prefix means the capture failed.
+        print(f"no captured pages (HTTP 200, {PREFIX}...) in "
+              f"{', '.join(str(d) for d in args.capture_dirs)}; "
+              f"{args.out} not written", file=sys.stderr)
+        return 1
     bundle = {
         "_provenance": {
             "source": PREFIX + "<key>.json, captured verbatim through the CI capture "
