@@ -58,7 +58,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
 
-from ._llm_json import LLMJsonError, extract_json_object, try_extract_json_object
+from ._llm_json import (
+    LLMJsonError,
+    extract_json_object,
+    string_list,
+    try_extract_json_object,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROMPTS_DIR = REPO_ROOT / "prompts"
@@ -270,6 +275,14 @@ def claude_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
             text += block.text
     if not text.strip():
         raise RuntimeError("claude_propose: empty response from API")
+    context = (f"claude_propose (model={config.claude_model}, "
+               f"response {len(text)} chars)")
+    # A reply that stopped at the token limit is a fragment, not a
+    # manifest (same check as the advisor path, 2027-01-01).
+    if getattr(response, "stop_reason", None) == "max_tokens":
+        raise LLMJsonError(
+            f"{context}: reply was cut off at max_tokens=4096 - "
+            f"truncated reply, not used")
 
     # Shared robust extractor (see _llm_json): handles fenced JSON, prose
     # preamble/trailer, and braces-in-strings. The old in-house strip only
@@ -280,16 +293,15 @@ def claude_propose(input_: ProposerInput, config: ProposerConfig) -> ProposerOut
     # this raises LLMJsonError carrying the model + response head/tail so
     # the failure is diagnosable from the log alone; propose() re-raises
     # it instead of falling back.
-    manifest = extract_json_object(
-        text,
-        context=(
-            f"claude_propose (model={config.claude_model}, "
-            f"response {len(text)} chars)"
-        ),
-    )
+    manifest = extract_json_object(text, context=context)
+    # SHAPE CHECK (2027-01-01): both keys must be lists. A string there
+    # used to become one entry per letter, and a reply cut off inside a
+    # nested object parsed as that inner object, with neither key.
+    added = string_list(manifest.get("added"), context=context, key="added")
+    removed = string_list(manifest.get("removed"), context=context, key="removed")
     return ProposerOutput(
-        added=list(manifest.get("added", []) or []),
-        removed=list(manifest.get("removed", []) or []),
+        added=added,
+        removed=removed,
         rationale=str(manifest.get("rationale", "")),
         audit_version=str(manifest.get("audit_version", "v3")),
         audit_timestamp=manifest.get("audit_timestamp"),
@@ -858,6 +870,11 @@ def auto_propose(
         for block in response.content:
             if hasattr(block, "text"):
                 text += block.text
+        # A reply that stopped at the token limit is a fragment.
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            raise RuntimeError(
+                "auto_propose: reply was cut off at max_tokens=1024 - "
+                "truncated reply, not used")
     if not text.strip():
         raise RuntimeError("auto_propose: empty response from Claude")
 
@@ -868,8 +885,18 @@ def auto_propose(
             f"Raw payload (first 200 chars): {text[:200]!r}"
         )
 
-    raw_adds = list(payload.get("adds", []) or [])
-    raw_cuts = list(payload.get("cuts", []) or [])
+    # SHAPE CHECK (2027-01-01): ``adds`` and ``cuts`` must be lists of
+    # names. A string used to become one entry per letter, and a reply
+    # cut off inside a nested object parsed as that object, with neither
+    # key, which read as "the curator advises nothing".
+    try:
+        raw_adds = string_list(payload.get("adds"), context="auto_propose",
+                               key="adds")
+        raw_cuts = string_list(payload.get("cuts"), context="auto_propose",
+                               key="cuts")
+    except LLMJsonError as exc:
+        raise RuntimeError(
+            f"{exc}. Raw payload (first 200 chars): {text[:200]!r}") from exc
     rationale = str(payload.get("rationale", "")).strip()
 
     # Bracket-cap filter BEFORE applying max_adds so the cap counts only
