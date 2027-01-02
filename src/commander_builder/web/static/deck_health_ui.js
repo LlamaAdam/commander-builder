@@ -535,7 +535,7 @@ function renderComboAssessment(assessment) {
     li.appendChild(el("span", { style: "font-weight: 500;" },
       (c.cards || []).join(" + ")));
     li.appendChild(document.createTextNode(
-      `  →  ${c.produces || "combo"} `));
+      `  ->  ${c.produces || "combo"} `));
     li.appendChild(el("span", {
       class: "pill",
       style: "padding: 1px 6px; border-radius: 4px; font-size: 11px; "

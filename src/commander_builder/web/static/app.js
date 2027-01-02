@@ -87,10 +87,33 @@ function setMessage(node, className, text) {
   node.appendChild(el("p", { class: className }, text));
 }
 
+// "1 deck" / "2 decks": one helper so a count never reads "1 decks".
+function countNoun(n, singular, plural) {
+  return `${n} ${Number(n) === 1 ? singular : (plural || singular + "s")}`;
+}
+
+// The health badge doubles as the toast line (flashStatus). The health
+// text is kept here so a toast can always restore the CURRENT health
+// text, and a health refresh that lands while a toast is showing does
+// not overwrite the toast.
+let _healthBaseText = "";
+let _healthBaseTitle = "";
+let _toastTimer = null;
+const _TOAST_MS = 4000;
+
+function _setHealthBadge(text, title) {
+  _healthBaseText = text;
+  _healthBaseTitle = title || "";
+  const badge = $("health-badge");
+  if (!badge || _toastTimer) return;
+  badge.textContent = text;
+  badge.title = _healthBaseTitle;
+}
+
 async function loadHealth() {
   try {
     const h = await fetchJSON("/api/health");
-    let txt = `${h.status} · ${h.deck_count} decks`;
+    let txt = `${h.status} · ${countNoun(h.deck_count, "deck")}`;
     // Append Forge jar version + age. Best-effort — never block the
     // health badge if the version probe fails.
     let forgeIsStale = false;
@@ -119,14 +142,12 @@ async function loadHealth() {
         txt += ` · correlation: collecting`;
       }
     } catch (_e) { /* ignore */ }
-    const badge = $("health-badge");
-    badge.textContent = txt;
-    badge.title = forgeIsStale
+    _setHealthBadge(txt, forgeIsStale
       ? "Forge install is stale - consider updating from "
         + "github.com/Card-Forge/forge/releases"
-      : "";
+      : "");
   } catch (e) {
-    $("health-badge").textContent = "API unreachable";
+    _setHealthBadge("API unreachable", "");
   }
 }
 
@@ -196,8 +217,8 @@ function renderDeckList() {
     // changed size, which is otherwise a purely visual event.
     count.textContent = _allDecks.length
       ? (rows.length === _allDecks.length
-          ? `${_allDecks.length} decks`
-          : `${rows.length} of ${_allDecks.length} decks`)
+          ? countNoun(_allDecks.length, "deck")
+          : `${rows.length} of ${countNoun(_allDecks.length, "deck")}`)
       : "";
   }
   if (!_allDecks.length) {
@@ -482,23 +503,71 @@ function _isStaleDashboardLoad(renderSeq, deckId) {
   return renderSeq !== _dashboardRenderSeq || _activeDeckId !== deckId;
 }
 
+// The audit panel (#sug-panel) is the one part of the dashboard that is
+// expensive to rebuild: it can hold a paid Claude audit, a "Saved audit
+// #N" confirmation, or a stream that is still running. #dashboard is
+// wiped and rebuilt on every refresh (an Edit save, Save iteration,
+// Attach Moxfield URL, the bracket Override, a second click on the
+// active deck), so the panel is lifted out before the wipe and put back
+// by renderDashboard. Only ever for the SAME deck: switching decks
+// drops it.
+let _stashedAuditPanel = null;   // { deckId, node } or null
+
+function _stashAuditPanel() {
+  const node = document.getElementById("sug-panel");
+  if (!node || !node._auditDeckId || node._auditDeckId !== _activeDeckId) return;
+  node.remove();
+  _stashedAuditPanel = { deckId: node._auditDeckId, node };
+}
+
+function _takeStashedAuditPanel(deckId) {
+  const kept = _stashedAuditPanel;
+  _stashedAuditPanel = null;
+  return (kept && kept.deckId === deckId) ? kept.node : null;
+}
+
+const AUDIT_STALE_MSG =
+  "The deck file was saved after this audit ran. These suggestions "
+  + "describe the earlier list. Run the audit again to refresh them.";
+
+function _auditStaleNote() {
+  return el("p", { class: "status-warn audit-stale-note", role: "status" },
+    AUDIT_STALE_MSG);
+}
+
+// Mark the kept audit of `deckId` as describing an older deck list.
+function _markAuditStale(deckId) {
+  const node = document.getElementById("sug-panel")
+    || (_stashedAuditPanel && _stashedAuditPanel.node);
+  if (!node || node._auditDeckId !== deckId) return;
+  node._auditStale = true;
+  if (node.querySelector(".audit-stale-note")) return;
+  const heading = node.querySelector("h3");
+  const note = _auditStaleNote();
+  if (heading && heading.nextSibling) node.insertBefore(note, heading.nextSibling);
+  else node.appendChild(note);
+}
+
 async function selectDeck(deckId, li, opts) {
   // ``opts.soft`` (default false) skips the blanking step: keeps the
   // existing dashboard rendered while the new data is fetched, then
   // swaps it in. Used by Edit-deck saves so the UI doesn't flicker
-  // through 5+ seconds of "Loading…" while Scryfall resolves any
+  // through 5+ seconds of "Loading" while Scryfall resolves any
   // newly-added cards.
   const soft = opts && opts.soft;
-  // Cancel any in-flight audit stream for the previous deck. We do
-  // this BEFORE updating ``_activeDeckId`` so the audit's own
-  // mid-stream "did the deck change?" check still sees the old id
-  // when the abort fires. Soft refresh (re-select the same deck)
-  // doesn't need to cancel — the stream's deck-id pin keeps it
-  // pointed at the right panel.
-  if (!soft && _activeDeckId !== deckId && _auditAbortController) {
+  const sameDeck = _activeDeckId === deckId;
+  // Cancel any in-flight audit stream for the PREVIOUS deck. A refresh
+  // of the same deck (soft, or a second click on the active row) keeps
+  // the stream: its panel is carried across the rebuild below.
+  if (!sameDeck && _auditAbortController) {
     try { _auditAbortController.abort(); } catch (_e) { /* ignore */ }
     _auditAbortController = null;
   }
+  // A hard reload of the same deck blanks the dashboard below, so lift
+  // the panel out first. A soft refresh leaves it on screen until
+  // renderDashboard swaps the rest around it.
+  if (!sameDeck) _stashedAuditPanel = null;
+  else if (!soft) _stashAuditPanel();
   _activeDeckId = deckId;
   highlight(li, deckId);
   // Selecting a deck on mobile closes the slide-in drawer so the freshly
@@ -507,7 +576,7 @@ async function selectDeck(deckId, li, opts) {
   const dash = $("dashboard");
   if (!soft) {
     _dashboardRenderSeq++;  // the old dashboard is gone; drop its loaders
-    dash.innerHTML = '<p class="empty-state">Loading…</p>';
+    dash.innerHTML = '<p class="empty-state">Loading...</p>';
   } else {
     // Add a translucent loading badge in-corner so the user knows
     // a refresh is in flight without losing their place.
@@ -522,65 +591,49 @@ async function selectDeck(deckId, li, opts) {
                + "border: 1px solid var(--border); border-radius: 6px; "
                + "padding: 4px 10px; font-size: 12px; z-index: 200;",
         },
-        "Refreshing…",
+        "Refreshing...",
       );
       document.body.appendChild(badge);
     }
   }
   try {
     // Progressive load: `/api/dashboard/core` skips the two slow
-    // attachments (printing savings — ~1 Scryfall printings round-trip
-    // per card on a cold cache — and the lift-picks corpus scan) that
-    // used to keep a freshly imported premade deck on a bare "Loading…"
-    // for up to ~90s. Those tiles render as skeletons and are filled by
-    // loadDashboardSections() below.
+    // attachments (printing savings and the lift-picks corpus scan)
+    // that used to keep a freshly imported premade deck on a bare
+    // "Loading" for up to ~90s. Those tiles render as skeletons and are
+    // filled by loadDashboardSections() below.
     const [data, iters] = await Promise.all([
       fetchJSON(`/api/dashboard/core?deck=${encodeURIComponent(deckId)}`),
       fetchJSON(`/api/iterations?deck=${encodeURIComponent(deckId)}`),
     ]);
     // Stale-response guard: if the user clicked another deck while
     // these fetches were in flight, drop this (slower) result instead
-    // of overwriting the newer deck's dashboard. Without this, every
-    // later action (audit / propose / save-iteration keys off
-    // _activeDeckId) would operate on deck B while the user LOOKS at
-    // deck A's data. Same check the audit auto-kick below already does.
+    // of overwriting the newer deck's dashboard.
     if (_activeDeckId !== deckId) return;
-    renderDashboard(data, iters.iterations || []);
-    // Fill the deferred tiles. Not awaited — the dashboard is already
+    const keptAudit = renderDashboard(data, iters.iterations || []);
+    // Fill the deferred tiles. Not awaited: the dashboard is already
     // on screen and each section resolves into its own skeleton.
     loadDashboardSections(deckId, data.deferred_sections);
-    // Auto-kick a fast heuristic audit so the user sees recs
-    // immediately instead of hunting for the "Run audit" button.
-    // Forced to "heuristic" regardless of the user's source pref:
-    // the auto-kick fires without user input, so it must never
-    // consume an Anthropic API quota. The "Run with Claude" button
-    // inside the audit panel lets the user upgrade on demand.
-    //
-    // Gated by the auto-audit-on-load preference so power users on
-    // slow networks can disable. Also gated on the deck staying
-    // selected (the auto-kick races a possible deck switch).
-    if (getAutoAuditPref() && _activeDeckId === deckId) {
-      // ``loadAdvise("heuristic")`` is intentionally not awaited —
-      // it runs in the background while the user reads the
-      // dashboard. The Suggested-adds panel updates when it
-      // resolves; if the user switches decks first, the existing
-      // AbortController-based cancellation halts the in-flight
-      // call.
-      loadAdvise("heuristic");
-    }
-
-    // FP-014.4 hand-off: the "Tune it" button on a fresh build selects the
-    // deck with ``improveAfterLoad`` so the advisor runs immediately — the
-    // web-exposed equivalent of the improve loop (advisor -> A/B sim). Fire
-    // it even when auto-audit-on-load is off (the user explicitly asked to
-    // tune), and guard on the deck still being selected.
-    if (opts && opts.improveAfterLoad && _activeDeckId === deckId) {
+    // ONE automatic audit at most, and never over an audit the panel
+    // already holds for this deck:
+    //   * auto-audit-on-load (a preference) fires on a real deck load,
+    //     not on a soft refresh - a refresh after "Save audit to log"
+    //     used to delete the result it had just saved and replace it
+    //     with a heuristic run;
+    //   * "Load and audit" on a fresh build asks for it explicitly.
+    // Forced to "heuristic": it runs without a click, so it must never
+    // spend Anthropic tokens. Not awaited, and no scroll (the user did
+    // not ask to be taken to the audit panel).
+    const wantAudit = !!(opts && opts.improveAfterLoad)
+      || (!soft && getAutoAuditPref());
+    if (wantAudit && !keptAudit && _activeDeckId === deckId) {
       loadAdvise("heuristic");
     }
   } catch (e) {
-    // Same stale guard on the error path — a late failure for a deck
+    // Same stale guard on the error path: a late failure for a deck
     // the user already left must not blank the deck they're viewing.
     if (_activeDeckId !== deckId) return;
+    _stashedAuditPanel = null;
     setMessage(dash, "empty-state", `Error loading: ${e.message}`);
   } finally {
     const badge = document.getElementById("_soft-refresh-badge");
@@ -589,11 +642,210 @@ async function selectDeck(deckId, li, opts) {
 }
 
 let _proposeMode = "ab";   // "ab" (Run A/B sim) or "save" (Edit deck)
-// The A/B run that currently holds #propose-run disabled, as {deckId}, or
-// null. The button is ONE element shared by every deck, so the run that
-// disabled it is the one that must enable it again, and opening the modal
-// on another deck must not inherit a button some other deck's run left off.
-let _proposeRun = null;
+// A/B sim runs, one record per deck:
+//   { deckId, jobId, submittedText, meta: {games, mode, bracket,
+//     totalGames, startedAt}, live, progress, report, error,
+//     lostContact, restored, savedIterationId }
+// The record - not the modal DOM - owns the run. A pod sim takes many
+// minutes and the user is told they may close the dialog, so the result
+// must survive closing/reopening it, switching decks and coming back,
+// and a page reload (job ids are mirrored into sessionStorage; the
+// server keeps finished reports on disk). Polling runs for every live
+// record regardless of which deck is selected; rendering happens only
+// when that deck's A/B dialog is the one on screen.
+const _simRuns = new Map();
+const _SIM_JOBS_KEY = "cb.sim.jobs";
+const _SIM_POLL_FIRST_MS = 2000;
+const _SIM_POLL_STEP_MS = 500;
+const _SIM_POLL_MAX_MS = 5000;
+// Consecutive failed polls (network error or 5xx) before the run is
+// reported as out of contact. One dropped request used to end polling
+// for good.
+const _SIM_POLL_MAX_FAILURES = 5;
+// True while a save (PUT) or a sim start (POST) is in flight.
+let _proposeBusy = false;
+
+function _persistSimRuns() {
+  try {
+    const out = {};
+    for (const [deckId, rec] of _simRuns) {
+      if (!rec.jobId || (rec.error && !rec.lostContact)) continue;
+      out[deckId] = {
+        jobId: rec.jobId,
+        submittedText: rec.submittedText,
+        meta: rec.meta,
+        savedIterationId: rec.savedIterationId || null,
+      };
+    }
+    sessionStorage.setItem(_SIM_JOBS_KEY, JSON.stringify(out));
+  } catch (_e) { /* storage unavailable: the run still lives in memory */ }
+}
+
+function _restoreSimRuns() {
+  let stored;
+  try { stored = JSON.parse(sessionStorage.getItem(_SIM_JOBS_KEY) || "{}"); }
+  catch (_e) { return; }
+  if (!stored || typeof stored !== "object") return;
+  for (const [deckId, v] of Object.entries(stored)) {
+    if (!v || typeof v.jobId !== "string"
+        || typeof v.submittedText !== "string") continue;
+    const rec = {
+      deckId,
+      jobId: v.jobId,
+      submittedText: v.submittedText,
+      meta: (v.meta && typeof v.meta === "object") ? v.meta : {},
+      live: true,
+      progress: null,
+      report: null,
+      error: null,
+      lostContact: false,
+      restored: true,
+      savedIterationId: v.savedIterationId || null,
+    };
+    _simRuns.set(deckId, rec);
+    _pollSimJob(rec, 0);
+  }
+}
+
+function _simRunningText(rec) {
+  const m = rec.meta || {};
+  const kind = m.mode === "1v1" ? "1v1" : "pod";
+  const head = `Running ${m.totalGames != null ? m.totalGames : "the"} `
+    + `${kind} games on B${m.bracket != null ? m.bracket : "?"} via Forge`;
+  const prog = rec.progress;
+  if (prog && prog.pods_total) {
+    return `${head} - pod ${prog.pods_done}/${prog.pods_total}...`;
+  }
+  return `${head} - ${m.etaStr || "working"}...`;
+}
+
+// Poll one run until it is done, failed or out of contact. Independent
+// of the selected deck and of the dialog being open.
+function _pollSimJob(rec, firstDelayMs) {
+  let delay = _SIM_POLL_FIRST_MS;
+  let failures = 0;
+  const finish = () => {
+    rec.live = false;
+    _persistSimRuns();
+    const visible = _renderSimRun(rec.deckId);
+    if (!visible) {
+      flashStatus(rec.error
+        ? `A/B sim for ${rec.deckId} failed. Open Propose changes to see why.`
+        : `A/B sim for ${rec.deckId} finished. Open Propose changes to see it.`);
+    }
+  };
+  const tick = async () => {
+    if (_simRuns.get(rec.deckId) !== rec) return;   // superseded or dropped
+    let job = null;
+    let status = 0;
+    let netError = "";
+    try {
+      const resp = await fetch(`/api/sim_job/${encodeURIComponent(rec.jobId)}`);
+      status = resp.status;
+      job = await resp.json();
+    } catch (err) {
+      job = null;
+      netError = (err && err.message) || "network error";
+    }
+    if (_simRuns.get(rec.deckId) !== rec) return;
+    if (job && status >= 200 && status < 300) {
+      failures = 0;
+      if (job.status === "done") {
+        rec.report = job.report;
+        finish();
+        return;
+      }
+      if (job.status === "failed") {
+        rec.error = job.error || "sim failed";
+        finish();
+        return;
+      }
+      rec.progress = job.progress || rec.progress;
+      _renderSimRun(rec.deckId);
+    } else if (job && status >= 400 && status < 500) {
+      if (rec.restored && status === 404) {
+        // A job id remembered from before a reload that the server no
+        // longer knows: nothing to show, forget it quietly.
+        _simRuns.delete(rec.deckId);
+        _persistSimRuns();
+        _renderSimRun(rec.deckId);
+        return;
+      }
+      rec.error = job.error || `HTTP ${status}`;
+      finish();
+      return;
+    } else {
+      failures += 1;
+      if (failures >= _SIM_POLL_MAX_FAILURES) {
+        rec.lostContact = true;
+        rec.error = "lost contact with the server while waiting for job "
+          + `${rec.jobId} (${netError || "HTTP " + status}). The run may `
+          + "still be going: close and reopen this dialog to check again.";
+        finish();
+        return;
+      }
+    }
+    delay = Math.min(delay + _SIM_POLL_STEP_MS, _SIM_POLL_MAX_MS);
+    setTimeout(tick, delay);
+  };
+  setTimeout(tick, firstDelayMs == null ? delay : firstDelayMs);
+}
+
+// Shared Run/Save button state. The button is ONE element for every
+// deck and both modes, so it is recomputed from the records rather than
+// toggled by whichever handler ran last.
+function _syncProposeRunButton() {
+  const btn = $("propose-run");
+  const saveDeckBtn = $("propose-save-deck");
+  const rec = _simRuns.get(_activeDeckId);
+  const live = !!(rec && rec.live);
+  if (btn) {
+    btn.disabled = _proposeBusy || (_proposeMode === "ab" && live);
+  }
+  if (saveDeckBtn) saveDeckBtn.disabled = _proposeBusy;
+}
+
+// Paint the run of `deckId` into the A/B dialog, if that dialog is the
+// one showing this deck. Returns true when the user can see it.
+function _renderSimRun(deckId, opts) {
+  if (_activeDeckId !== deckId || _proposeMode !== "ab") return false;
+  const modal = $("propose-modal");
+  const result = $("propose-result");
+  const statusNode = $("propose-status");
+  if (!modal || !result || !statusNode) return false;
+  _syncProposeRunButton();
+  const rec = _simRuns.get(deckId);
+  const visible = !modal.hidden;
+  if (!rec) return visible;
+  const fromCache = !!(opts && opts.fromCache);
+  // Reopening must not bury a warning the open itself just raised (the
+  // unverified [B] tag) under routine run chatter.
+  const keepWarn = fromCache && statusNode.className === "status-warn";
+  if (rec.live) {
+    if (!keepWarn) setProposeStatus(_simRunningText(rec));
+    return visible;
+  }
+  if (rec.error) {
+    setProposeStatus(`Error: sim failed - ${rec.error}`, "warn");
+    return visible;
+  }
+  if (!rec.report) return visible;
+  if (!keepWarn) {
+    setProposeStatus(`Done. ${rec.report.total_games} games played.`);
+  }
+  result.innerHTML = "";
+  if (fromCache) {
+    result.appendChild(el(
+      "p",
+      { class: "muted", style: "font-size: 12px;", "data-sim-note": "cached-run" },
+      "Result of the last A/B run for this deck. It used the list that "
+      + "was in the box when the run started, which is the list shown "
+      + "above unless you have edited it since.",
+    ));
+  }
+  renderProposeResult(result, rec.report, rec);
+  return visible;
+}
 
 // Per-game wall-time (seconds) by bracket — conservative (slow side of the
 // observed distribution) so ETAs don't breed "is it stuck?" questions. Pod =
@@ -602,9 +854,20 @@ let _proposeRun = null;
 const _POD_SEC_PER_GAME = { 1: 15, 2: 22, 3: 30, 4: 55, 5: 75 };
 const _DUEL_SEC_PER_GAME = { 1: 4, 2: 6, 3: 8, 4: 14, 5: 22 };
 
+// Bracket the dashboard tile shows for the active deck (stat_tiles.bracket
+// of the last render), or null before a dashboard has loaded.
+let _activeDeckTileBracket = null;
+const _DEFAULT_BRACKET = 3;
+
+// The bracket an audit or sim of the active deck runs at: the filename's
+// [Bn] tag when it has one, else what the Bracket tile shows, else 3.
+// An untagged deck used to run at B3 whatever its tile said.
 function _bracketOfActiveDeck() {
   const m = (_activeDeckId || "").match(/\[B(\d)\]/);
-  return m ? parseInt(m[1], 10) : 3;
+  if (m) return parseInt(m[1], 10);
+  const tile = Number(_activeDeckTileBracket);
+  if (Number.isInteger(tile) && tile >= 1 && tile <= 5) return tile;
+  return _DEFAULT_BRACKET;
 }
 
 // Estimated A/B-sim wall-clock. Returns { sec, str } where str is "~N min"
@@ -759,157 +1022,284 @@ const BRACKET_UNVERIFIED_PENDING_MSG =
   + "mainboard change. Re-estimate the bracket before using it as a "
   + "bracket-tagged reference deck.";
 
+const FORGE_NAMES_CHANGED_MSG =
+  "Saved - but some card names were rewritten to the form Forge accepts: ";
+const FORGE_NAMES_UNRESOLVED_MSG =
+  "Saved - but Forge may drop these two-part card names (no card data "
+  + "to pick the face by): ";
+const PROPOSE_LOADING_TEXT = "Loading...";
+const DISCARD_EDITS_MSG =
+  "You have unsaved changes in this dialog. Close it and discard them?";
+
+// Texts the deck editor may hold without counting as unsaved edits:
+// what was loaded from disk, what the last save wrote, the list a sim
+// run is using, the audit's proposed list. Anything else is typing the
+// user would lose on close.
+let _proposeCleanTexts = [];
+// Bumped by every open; a slow GET for a deck the user already left
+// must not fill the editor of the deck they opened next.
+let _proposeOpenSeq = 0;
+
+function _proposeIsDirty() {
+  const modal = $("propose-modal");
+  const ta = $("propose-text");
+  if (!modal || modal.hidden || !ta) return false;
+  return !_proposeCleanTexts.includes(ta.value);
+}
+
+// Resolves true when the dialog finished opening for the deck that was
+// active when it was asked to (false when the deck changed meanwhile).
 async function openProposeModal(opts) {
-  if (!_activeDeckId) return;
+  if (!_activeDeckId) return false;
+  const deckId = _activeDeckId;
+  const seq = ++_proposeOpenSeq;
   _proposeMode = (opts && opts.saveOnly) ? "save" : "ab";
   const modal = $("propose-modal");
   const ta = $("propose-text");
   const result = $("propose-result");
   const runBtn = $("propose-run");
-  const radios = document.querySelector(".games-radio");
+  const saveDeckBtn = $("propose-save-deck");
+  const intro = $("propose-intro");
+  const simControls = modal.querySelectorAll(".propose-controls .games-radio");
   // Toggle UI between A/B sim and save-only modes.
   if (_proposeMode === "save") {
     runBtn.textContent = "Save changes";
-    if (radios) radios.style.display = "none";
+    simControls.forEach((n) => { n.style.display = "none"; });
+    if (saveDeckBtn) saveDeckBtn.hidden = true;
     modal.querySelector(".modal h2").textContent = "Edit deck";
+    if (intro) {
+      intro.textContent =
+        "Edit the deck below. Save changes writes the list to the deck file.";
+    }
   } else {
     runBtn.textContent = "Run A/B sim";
-    if (radios) radios.style.display = "";
+    simControls.forEach((n) => { n.style.display = ""; });
+    if (saveDeckBtn) saveDeckBtn.hidden = false;
     modal.querySelector(".modal h2").textContent = "Propose changes";
+    if (intro) {
+      intro.textContent =
+        "Edit the deck below, pick a game count, then run an A/B Forge "
+        + "sim: old vs. new play head-to-head. The sim does not change "
+        + "the deck file, and neither does saving its verdict. To keep "
+        + "the list, use Save list to deck.";
+    }
+  }
+  let rec = _simRuns.get(deckId) || null;
+  if (_proposeMode === "ab" && rec && rec.lostContact) {
+    // The earlier wait gave up after repeated failed polls; the job may
+    // well have finished since. Ask again instead of showing a stale error.
+    rec.lostContact = false;
+    rec.error = null;
+    rec.live = true;
+    _pollSimJob(rec, 0);
   }
   setProposeStatus("");
   result.innerHTML = "";
-  // Disabled only while a sim for THIS deck is still running. A run started
-  // on another deck stopped polling when the user left it.
-  runBtn.disabled = !!(_proposeRun && _proposeRun.deckId === _activeDeckId);
   updateGamesEta();  // show the time hint for the current selection on open
-  ta.value = "Loading…";
+  ta.value = PROPOSE_LOADING_TEXT;
+  _proposeCleanTexts = [PROPOSE_LOADING_TEXT];
+  _syncProposeRunButton();
   showModal("propose-modal");
+  let body = null;
+  let loadError = null;
   try {
-    const body = await fetchJSON(
-      `/api/deck_text?deck=${encodeURIComponent(_activeDeckId)}`,
-    );
-    ta.value = body.text || "";
-    ta.focus();
-    // The GET reports the persisted marker too, so an unverified tag is
-    // still visible after the user closes and reopens the editor — the
-    // whole point of moving the flag out of the one PUT response.
-    if (body.bracket_tag_unverified) {
-      setProposeStatus(BRACKET_UNVERIFIED_PENDING_MSG, "warn");
-    }
-  } catch (e) {
-    ta.value = "";
-    setProposeStatus(`Could not load deck: ${e.message}`);
+    body = await fetchJSON(`/api/deck_text?deck=${encodeURIComponent(deckId)}`);
+  } catch (err) {
+    loadError = err;
   }
+  if (seq !== _proposeOpenSeq || _activeDeckId !== deckId) return false;
+  const diskText = body ? (body.text || "") : "";
+  _proposeCleanTexts = [diskText];
+  rec = _simRuns.get(deckId) || null;
+  if (_proposeMode === "ab" && rec) {
+    // Show the list the run is using / used, not the on-disk deck: a
+    // reopened dialog used to show the old deck beside a result (or a
+    // running sim) for a different list.
+    ta.value = rec.submittedText;
+    _proposeCleanTexts.push(rec.submittedText);
+  } else {
+    ta.value = diskText;
+  }
+  ta.focus();
+  if (loadError) {
+    setProposeStatus(`Could not load deck: ${loadError.message}`);
+  } else if (body.bracket_tag_unverified) {
+    // The GET reports the persisted marker too, so an unverified tag is
+    // still visible after the user closes and reopens the editor.
+    setProposeStatus(BRACKET_UNVERIFIED_PENDING_MSG, "warn");
+  }
+  if (_proposeMode === "ab") _renderSimRun(deckId, { fromCache: true });
+  return true;
+}
+
+// Close a custom modal on the user's request (Escape, backdrop, the X).
+// Asks first when the close would throw away something they typed.
+// Code paths that close after a successful action call hideModal directly.
+function requestCloseModal(id) {
+  const bd = typeof id === "string" ? document.getElementById(id) : id;
+  if (!bd || bd.hidden) return;
+  let dirty = false;
+  if (bd.id === "propose-modal") {
+    dirty = _proposeIsDirty();
+  } else if (bd.id === "new-deck-modal") {
+    dirty = ["new-paste-text", "new-bulk-urls"].some((fieldId) => {
+      const field = $(fieldId);
+      return !!(field && field.value.trim());
+    });
+  }
+  if (dirty && !window.confirm(DISCARD_EDITS_MSG)) return;
+  hideModal(bd);
 }
 
 function closeProposeModal() {
-  hideModal("propose-modal");
+  requestCloseModal("propose-modal");
+}
+
+// PUT `text` as the deck file of `deckId` and report what the server did
+// with it. Shared by "Save changes" (Edit deck) and "Save list to deck"
+// (the A/B dialog). Returns true when the file was written.
+async function saveDeckTextFromEditor(deckId, text, opts) {
+  const ta = $("propose-text");
+  const closeOnClean = !!(opts && opts.closeOnClean);
+  const previousDisk = _proposeCleanTexts[0];
+  _proposeBusy = true;
+  _syncProposeRunButton();
+  setProposeStatus("Saving...");
+  try {
+    const resp = await fetch(
+      `/api/deck_text?deck=${encodeURIComponent(deckId)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      },
+    );
+    const body = await resp.json();
+    // The user moved to another deck while the PUT was in flight: the
+    // file is written, but this dialog now belongs to the other deck.
+    const stillHere = _activeDeckId === deckId;
+    if (!resp.ok) {
+      if (stillHere) setProposeStatus(`Error: ${body.error || resp.status}`);
+      return false;
+    }
+    if (!stillHere) return true;
+    // What was just written is no longer an unsaved edit.
+    _proposeCleanTexts.push(text);
+    // Things the user is being asked to act on keep the dialog OPEN
+    // with warn styling; a toast on a dialog that just closed is not a
+    // warning anybody reads.
+    //   * bracket_tag_unverified: the [B<n>] filename tag has no
+    //     measurement behind it (persisted in the deck's [metadata]).
+    //   * forge_names: the server rewrote "Front // Back" lines to the
+    //     name Forge accepts, or could not decide for some of them (in
+    //     which case Forge may drop the card).
+    const names = body.forge_names || {};
+    const changed = Array.isArray(names.changed) ? names.changed : [];
+    const unresolved = Array.isArray(names.unresolved) ? names.unresolved : [];
+    const warnings = [];
+    if (body.bracket_tag_unverified) warnings.push(BRACKET_UNVERIFIED_MSG);
+    if (changed.length) {
+      warnings.push(FORGE_NAMES_CHANGED_MSG
+        + changed.map((c) => `${c.old} -> ${c.new}`).join("; ") + ".");
+    }
+    if (unresolved.length) {
+      warnings.push(FORGE_NAMES_UNRESOLVED_MSG + unresolved.join("; ") + ".");
+    }
+    if (warnings.length) {
+      setProposeStatus(warnings.join(" "), "warn");
+    } else if (closeOnClean) {
+      setProposeStatus("Saved.");
+      hideModal("propose-modal");
+    } else {
+      setProposeStatus("Saved to the deck file.");
+    }
+    if (changed.length && ta && ta.value === text) {
+      // Show what is on disk now, so the box matches the file.
+      try {
+        const fresh = await fetchJSON(
+          `/api/deck_text?deck=${encodeURIComponent(deckId)}`,
+        );
+        if (_activeDeckId === deckId && ta.value === text) {
+          ta.value = fresh.text || "";
+          _proposeCleanTexts.push(ta.value);
+        }
+      } catch (_e) { /* the warning above already names the changes */ }
+    }
+    // An audit kept on screen now describes the previous list.
+    if (text !== previousDisk) _markAuditStale(deckId);
+    // Soft-refresh: keep the prior dashboard visible while the new
+    // data fetches in background.
+    selectDeck(deckId, null, { soft: true });
+    return true;
+  } catch (err) {
+    if (_activeDeckId === deckId) setProposeStatus(`Save failed: ${err.message}`);
+    return false;
+  } finally {
+    _proposeBusy = false;
+    _syncProposeRunButton();
+  }
+}
+
+// "Save list to deck" in the A/B dialog: the one way to APPLY a proposed
+// list. Saving a verdict only writes a knowledge-log row.
+async function saveProposedListToDeck() {
+  if (!_activeDeckId || _proposeMode !== "ab") return;
+  const deckId = _activeDeckId;
+  const text = $("propose-text").value;
+  if (!window.confirm(
+    `Overwrite the deck file of "${deckId}" with the list in the box? `
+    + "The current file contents are replaced.",
+  )) return;
+  await saveDeckTextFromEditor(deckId, text, { closeOnClean: false });
 }
 
 async function runProposeSwap() {
   if (!_activeDeckId) return;
   const ta = $("propose-text");
   const result = $("propose-result");
-  const btn = $("propose-run");
+  const deckId = _activeDeckId;
 
   if (_proposeMode === "save") {
     // Edit-only path: PUT the new text and reload the dashboard.
-    btn.disabled = true;
-    setProposeStatus("Saving…");
-    try {
-      const resp = await fetch(
-        `/api/deck_text?deck=${encodeURIComponent(_activeDeckId)}`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: ta.value }),
-        },
-      );
-      const body = await resp.json();
-      if (!resp.ok) {
-        setProposeStatus(`Error: ${body.error || resp.status}`);
-        return;
-      }
-      // bracket_tag_unverified: this deck's filename carries a [B<n>]
-      // tag whose declared bracket has no measurement behind it. Since
-      // 2026-08-20 the server keeps that state in the deck's own
-      // [metadata] (BracketUnverified=), so it stays true across saves
-      // that change nothing — the second click of "Save changes" used to
-      // clear the warning while the tag stayed exactly as unverified.
-      // Surfaced in the save-status line with warn styling, and the modal
-      // deliberately stays OPEN: a 4-second toast on a modal we just
-      // closed is not a warning anybody reads, and this one asks the user
-      // to do something (open the dashboard, which re-estimates the
-      // bracket and retires the marker when it agrees).
-      const unverified = !!body.bracket_tag_unverified;
-      if (unverified) {
-        setProposeStatus(BRACKET_UNVERIFIED_MSG, "warn");
-      } else {
-        setProposeStatus("Saved.");
-        hideModal("propose-modal");
-      }
-      // Soft-refresh: keep the prior dashboard visible while the new
-      // data fetches in background. Avoids the 5+s "Loading…" blank
-      // when Edit added cards Scryfall hasn't cached yet.
-      const li = document.querySelector(`.deck-list li[data-id="${cssEscape(_activeDeckId)}"]`);
-      selectDeck(_activeDeckId, li, { soft: true });
-    } catch (e) {
-      setProposeStatus(`Save failed: ${e.message}`);
-    } finally {
-      btn.disabled = false;
-    }
+    await saveDeckTextFromEditor(deckId, ta.value, { closeOnClean: true });
     return;
   }
 
+  const existing = _simRuns.get(deckId);
+  if (existing && existing.live) return;   // one Forge run per deck at a time
   const games = parseInt(
     document.querySelector('input[name="games"]:checked').value, 10,
   );
-  result.innerHTML = "";
-  // Resolve mode first — used to pick the ETA copy below AND posted
-  // to /api/propose_swap. Reading it before declaration was a TDZ
-  // ReferenceError that silently killed the click handler.
-  const modeEl = document.querySelector('input[name="mode"]:checked');
-  const mode = modeEl ? modeEl.value : "pod";
-  // Pull the bracket from the filename's [B?] suffix; fall back to 3.
-  // Resolved up here (not down in the try block) so the ETA copy can
-  // factor it in — B4/B5 games run 2-3x longer than B3, so a flat
-  // estimate misled users about how long to wait. Real datapoint that
-  // forced this fix: a B4 10g pod sim took ~700s vs. the old flat
-  // 150s estimate.
+  const mode = currentSimMode();
+  // Resolved up here so the ETA copy can factor it in: B4/B5 games run
+  // 2-3x longer than B3, so a flat estimate misled users about how long
+  // to wait.
   const bracket = _bracketOfActiveDeck();
-  // ETA via the shared estimator (see simEta) so the run-status line and the
-  // live Games hint never disagree.
-  const etaStr = simEta(games, mode, bracket).str;
-  // Status line prints the run's TOTAL (R4 A-06), not the per-pod count.
-  const totalGames = simTotalGames(games, mode);
-  setProposeStatus(
-    `Running ${totalGames} ${mode === "pod" ? "pod" : "1v1"} `
-    + `games on B${bracket} via Forge - ${etaStr}…`,
-  );
-  btn.disabled = true;
-  const run = { deckId: _activeDeckId };
-  _proposeRun = run;
-  // Guard against the stale-response race (the _activeDeckId pattern from
-  // 13f16de): a pod sim can run for minutes, and the user may switch decks
-  // while it runs. Capture which deck we kicked this off for; every async
-  // continuation below bails if the active deck has since changed, so a
-  // poll that resolves after a deck switch never renders onto the wrong
-  // deck's panel.
-  const simDeckId = _activeDeckId;
+  const submittedText = ta.value;
+  const meta = {
+    games,
+    mode,
+    bracket,
+    // Status line prints the run's TOTAL (R4 A-06), not the per-pod count.
+    totalGames: simTotalGames(games, mode),
+    etaStr: simEta(games, mode, bracket).str,
+    startedAt: Date.now(),
+  };
+  result.innerHTML = "";
+  _proposeBusy = true;
+  _syncProposeRunButton();
+  setProposeStatus(_simRunningText({ meta, progress: null }));
   try {
-    // Async contract (2026-07-21): POST returns {job_id} immediately, then
-    // we poll GET /api/sim_job/<id>. The old sync POST held the HTTP
-    // connection open for the whole sim — a pod-mode 40-game run could
-    // outlast a browser/proxy read timeout and lose the response even
-    // though Forge finished and wrote its report. Polling keeps every
-    // request short.
+    // Async contract (2026-07-21): POST returns {job_id} immediately,
+    // then GET /api/sim_job/<id> is polled (see _pollSimJob). Polling
+    // keeps every request short; a sync POST could outlast a read
+    // timeout and lose the response of a run that finished.
     const startResp = await fetch("/api/propose_swap_async", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        deck: _activeDeckId,
-        new_text: ta.value,
+        deck: deckId,
+        new_text: submittedText,
         games,
         bracket,
         mode,
@@ -917,107 +1307,112 @@ async function runProposeSwap() {
     });
     const startBody = await startResp.json();
     if (!startResp.ok) {
-      // Validation/staging/availability errors still come back
-      // synchronously here (before any job is created), so surface them
-      // exactly as before.
-      setProposeStatus(`Error: ${startBody.error || startResp.status}${
-        startBody.detail ? " - " + startBody.detail : ""
-      }`);
+      // Validation/staging/availability errors come back synchronously
+      // here, before any job is created.
+      if (_activeDeckId === deckId) {
+        setProposeStatus(`Error: ${startBody.error || startResp.status}${
+          startBody.detail ? " - " + startBody.detail : ""
+        }`);
+      }
       return;
     }
-    const jobId = startBody.job_id;
-
-    // Poll with a gentle backoff: 2s, then creeping up to 5s so a long pod
-    // sim doesn't hammer the server. No hard timeout — the server keeps the
-    // job until it finishes; the user can also just close the modal.
-    let delay = 2000;
-    const body = await new Promise((resolve, reject) => {
-      const tick = async () => {
-        // Stop polling entirely if the user navigated away from this deck.
-        if (_activeDeckId !== simDeckId) {
-          reject(new Error("__deck_switched__"));
-          return;
-        }
-        try {
-          const pollResp = await fetch(
-            `/api/sim_job/${encodeURIComponent(jobId)}`,
-          );
-          const job = await pollResp.json();
-          if (!pollResp.ok) {
-            reject(new Error(job.error || `HTTP ${pollResp.status}`));
-            return;
-          }
-          if (job.status === "done") {
-            resolve(job.report);
-            return;
-          }
-          if (job.status === "failed") {
-            reject(new Error(job.error || "sim failed"));
-            return;
-          }
-          // queued/running — update the status line with coarse progress
-          // when compare() has reported a completed pod.
-          if (_activeDeckId === simDeckId) {
-            const prog = job.progress;
-            if (prog && prog.pods_total) {
-              setProposeStatus(
-                `Running ${totalGames} ${mode === "pod" ? "pod" : "1v1"} games `
-                + `on B${bracket} via Forge - pod ${prog.pods_done}/${prog.pods_total}…`,
-              );
-            }
-          }
-          delay = Math.min(delay + 500, 5000);
-          setTimeout(tick, delay);
-        } catch (e) {
-          reject(e);
-        }
-      };
-      setTimeout(tick, delay);
-    });
-
-    // A poll that resolved after the user switched decks must not render.
-    if (_activeDeckId !== simDeckId) return;
-    setProposeStatus(`Done. ${body.total_games} games played.`);
-    _lastSimReport = body;
-    renderProposeResult(result, body);
-  } catch (e) {
-    // Swallow the deck-switch sentinel silently — it isn't an error, the
-    // user just moved on.
-    if (e && e.message === "__deck_switched__") return;
-    setProposeStatus(`Network error: ${e.message}`);
+    const rec = {
+      deckId,
+      jobId: startBody.job_id,
+      submittedText,
+      meta,
+      live: true,
+      progress: null,
+      report: null,
+      error: null,
+      lostContact: false,
+      restored: false,
+      savedIterationId: null,
+    };
+    _simRuns.set(deckId, rec);
+    _persistSimRuns();
+    // The submitted list is what a reopened dialog shows, so it is not
+    // an unsaved edit.
+    if (_activeDeckId === deckId) _proposeCleanTexts.push(submittedText);
+    _pollSimJob(rec);
+  } catch (err) {
+    if (_activeDeckId === deckId) setProposeStatus(`Network error: ${err.message}`);
   } finally {
-    // Release the button only if this run still owns it. The button is
-    // shared across decks (a deck switch does not rebuild it), so the old
-    // "same deck" test left it disabled for good after a switch mid-sim;
-    // and a newer run on another deck must keep its own disabled state.
-    if (_proposeRun === run) {
-      _proposeRun = null;
-      btn.disabled = false;
-    }
+    _proposeBusy = false;
+    _syncProposeRunButton();
   }
 }
 
-function renderProposeResult(container, body) {
+// Pods that crashed or hit the dead-pod timeout. compare() leaves their
+// games out of every count, so a result with any of these rests on
+// fewer games than were asked for. Returns null for a clean run.
+function renderPodFailureBanner(body) {
+  const failed = Number(body.failed_pods) || 0;
+  const timedOut = Number(body.timed_out_pods) || 0;
+  if (failed <= 0 && timedOut <= 0) return null;
+  const planned = body.pods_planned || body.pods_completed || failed;
+  const banner = el("div", {
+    class: "status-warn pod-failure-banner",
+    role: "alert",
+    "data-sim-note": "pod-failures",
+  });
+  const excluded = Number(body.excluded_games) || 0;
+  banner.appendChild(el(
+    "p", { style: "margin: 0 0 4px; font-weight: 600;" },
+    `${countNoun(failed, "pod")} of ${planned} did not finish`
+    + (timedOut > 0 ? ` (${timedOut} timed out)` : "")
+    + (excluded > 0 ? `; ${countNoun(excluded, "game")} left out of the counts` : "")
+    + ". This result rests on fewer games than requested.",
+  ));
+  const failures = Array.isArray(body.pod_failures) ? body.pod_failures : [];
+  const fromSummaries = Array.isArray(body.pod_summaries)
+    ? body.pod_summaries.filter((p) => p && p.pod_failed)
+    : [];
+  const lines = failures.length
+    ? failures.map((f) => `Pod ${f.pod_index != null ? f.pod_index : "?"}: `
+        + (f.reason || (f.timed_out ? "timed out" : "failed"))
+        + (f.returncode != null ? ` (exit code ${f.returncode})` : ""))
+    : fromSummaries.map((p) => `Pod ${p.pod_index}: `
+        + (p.failure_reason || "failed"));
+  if (lines.length) {
+    const ul = el("ul", { style: "margin: 0; padding-left: 18px; font-size: 12px;" });
+    for (const line of lines) ul.appendChild(el("li", {}, line));
+    banner.appendChild(ul);
+  }
+  return banner;
+}
+
+// `rec` is the sim-run record the report belongs to (see _simRuns). It
+// pins the Save block to the run's own deck and list, so a result
+// re-rendered later can never be saved against another deck.
+function renderProposeResult(container, body, rec) {
   const wrap = el("div");
   const totalGames = (body.old_games || 0) + (body.new_games || 0) + (body.draws || 0);
+  const podBanner = renderPodFailureBanner(body);
   if (!body.total_games || totalGames === 0) {
-    // Forge ran but no games completed — usually means the proposed
-    // deck failed Forge's legality check (wrong card count, illegal
-    // cards, missing commander). Don't pretend it was a tie.
     wrap.appendChild(el(
       "div", { class: "propose-winner tie" },
       "No games completed",
     ));
-    wrap.appendChild(el(
-      "p", { class: "muted" },
-      "Forge ran but reported zero games. Most common cause: the " +
-      "proposed deck has the wrong card count (Commander needs " +
-      "mainboard + commanders = 100 exactly: 99+1, or 98+2 with " +
-      "partners). Check the textarea above and re-run.",
-    ));
+    if (podBanner) {
+      // Every pod died: the reasons above are the story, not the deck's
+      // card count.
+      wrap.appendChild(podBanner);
+    } else {
+      // Forge ran but no games completed: usually the proposed deck
+      // failed Forge's legality check. Don't pretend it was a tie.
+      wrap.appendChild(el(
+        "p", { class: "muted" },
+        "Forge ran but reported zero games. Most common cause: the " +
+        "proposed deck has the wrong card count (Commander needs " +
+        "mainboard + commanders = 100 exactly: 99+1, or 98+2 with " +
+        "partners). Check the textarea above and re-run.",
+      ));
+    }
     container.appendChild(wrap);
     return;
   }
+  if (podBanner) wrap.appendChild(podBanner);
   const winnerCls = body.winner === "tie" ? "tie" : body.winner;
   wrap.appendChild(el(
     "div", { class: `propose-winner ${winnerCls}` },
@@ -1045,9 +1440,14 @@ function renderProposeResult(container, body) {
   // because the remaining pods couldn't have flipped it; we just
   // saved wall-time.
   if (body.pods_planned && body.pods_planned > 1) {
+    // pods_completed counts crashed pods too; show the pods that
+    // actually produced games.
+    const failedPods = Number(body.failed_pods) || 0;
+    const finished = Math.max(0, (body.pods_completed || 0) - failedPods);
     grid.appendChild(rowEl(
       "Pods",
-      `${body.pods_completed} / ${body.pods_planned}`
+      `${finished} / ${body.pods_planned}`
+      + (failedPods > 0 ? ` (${failedPods} failed)` : "")
       + (body.stopped_early ? " (stopped early - verdict locked)" : ""),
     ));
   }
@@ -1134,15 +1534,35 @@ function renderProposeResult(container, body) {
   // + a manual verdict so Phase 3 ML has training rows. The default
   // verdict is the SERVER's `suggested_verdict` (the same exact binomial
   // test the CLI writers use) and the user can override it.
-  wrap.appendChild(renderSaveIterationBlock(body));
+  wrap.appendChild(renderSaveIterationBlock(body, rec));
 
   container.appendChild(wrap);
 }
 
-function renderSaveIterationBlock(body) {
+// What saving a verdict does and does not do. "Kept (apply changes)"
+// used to promise a deck write that no code performed.
+const SAVE_ITERATION_HELP =
+  "Saving writes one row to the knowledge log. It does not change the "
+  + "deck file, whichever verdict you pick. To apply the simulated list, "
+  + "use Save list to deck next to the Run button.";
+
+function renderSaveIterationBlock(body, rec) {
+  // The deck and list this result belongs to. Read from the run record,
+  // not from whatever deck is selected when Save is clicked.
+  const deckId = (rec && rec.deckId) || _activeDeckId;
+  const submittedText = rec ? rec.submittedText : null;
+  const auditForDeck = () =>
+    (_lastAuditManifest && _lastAuditManifest.deck_id === deckId)
+      ? _lastAuditManifest : null;
   const block = el("div", { class: "save-iteration-block" });
   block.appendChild(el("h4", { style: "margin-top: 16px;" }, "Save to knowledge log"));
-  if (!_lastAuditManifest || _lastAuditManifest.deck_id !== _activeDeckId) {
+  block.appendChild(el(
+    "p",
+    { class: "muted", style: "font-size: 12px; margin: 0 0 6px;",
+      "data-save-help": "log-only" },
+    SAVE_ITERATION_HELP,
+  ));
+  if (!auditForDeck()) {
     block.appendChild(el(
       "p", { class: "muted" },
       "Run an audit first so the saved iteration includes the full add/cut manifest. "
@@ -1173,8 +1593,8 @@ function renderSaveIterationBlock(body) {
     ? suggestion.verdict
     : (_decisive < 20 ? "inconclusive" : "pending");
   for (const [val, label] of [
-    ["kept", "Kept (apply changes)"],
-    ["reverted", "Reverted (discard)"],
+    ["kept", "Kept (log only - deck file not changed)"],
+    ["reverted", "Reverted (log only)"],
     ["neutral", "Neutral (true tie)"],
     ["inconclusive", "Inconclusive (too few games)"],
     ["pending", "Pending (decide later)"],
@@ -1208,7 +1628,8 @@ function renderSaveIterationBlock(body) {
   }
 
   // Notes textarea.
-  const notesLabel = el("label", { class: "muted" }, "Notes (optional)");
+  const notesLabel = el(
+    "label", { class: "muted", for: "save-iteration-notes" }, "Notes (optional)");
   const notes = el("textarea", {
     id: "save-iteration-notes",
     rows: "2",
@@ -1220,23 +1641,34 @@ function renderSaveIterationBlock(body) {
 
   // Save button + status line.
   const saveBtn = el("button", { class: "advise-btn" }, "Save iteration");
-  const saveStatus = el("div", { class: "muted", style: "margin-top: 6px;" });
+  // role=status: the outcome of a save is announced, not only painted.
+  const saveStatus = el("div", {
+    class: "muted", style: "margin-top: 6px;",
+    role: "status", "aria-live": "polite",
+  });
+  if (rec && rec.savedIterationId) {
+    // Re-rendered from the cached run after it was already saved:
+    // a second click would write a duplicate row.
+    saveBtn.disabled = true;
+    saveStatus.textContent = `Saved iteration #${rec.savedIterationId}.`;
+  }
   saveBtn.addEventListener("click", async () => {
     const verdictEl = block.querySelector('input[name="save-verdict"]:checked');
     const verdict = verdictEl ? verdictEl.value : "pending";
     const notesText = (notes.value || "").trim();
     saveBtn.disabled = true;
-    saveStatus.textContent = "Saving…";
+    saveStatus.textContent = "Saving...";
 
     // Compose audit_manifest from the most-recent audit (if any) plus
     // the diff returned by propose_swap. The diff is always reliable;
     // the manifest's rationale lines fall back to "" when no audit ran.
-    const manifest = _lastAuditManifest && _lastAuditManifest.deck_id === _activeDeckId
+    const audit = auditForDeck();
+    const manifest = audit
       ? {
-          added: _lastAuditManifest.added,
-          removed: _lastAuditManifest.removed,
-          diagnosis: _lastAuditManifest.diagnosis,
-          weakness_signals: _lastAuditManifest.weakness_signals,
+          added: audit.added,
+          removed: audit.removed,
+          diagnosis: audit.diagnosis,
+          weakness_signals: audit.weakness_signals,
           diff_added: (body.diff && body.diff.added) || [],
           diff_removed: (body.diff && body.diff.removed) || [],
         }
@@ -1247,37 +1679,31 @@ function renderSaveIterationBlock(body) {
           diff_removed: (body.diff && body.diff.removed) || [],
         };
 
-    const deckName = (_activeDeckId || "")
-      .replace(/^\[USER\]\s*/, "")
-      .replace(/\s*\[B\d\]$/, "")
-      .trim() || _activeDeckId;
-
+    const auditPriced = !!(audit && audit.total_price_usd != null);
     const payload = {
-      deck_id: _activeDeckId,
-      deck_name: deckName,
-      bracket: body.bracket || (_lastAuditManifest && _lastAuditManifest.bracket) || 3,
-      audit_version: (_lastAuditManifest && _lastAuditManifest.audit_version) || null,
+      deck_id: deckId,
+      deck_name: deckDisplayName(deckId),
+      bracket: body.bracket || (audit && audit.bracket) || _DEFAULT_BRACKET,
+      audit_version: (audit && audit.audit_version) || null,
       audit_manifest: manifest,
       sim_report: body,
       verdict,
       verdict_notes: notesText || null,
-      // Prefer the audit response's post-swap price (captured into
-      // _lastAuditManifest above) since it reflects the deck the user
-      // is about to persist. Fall back to the dashboard snapshot
-      // when no audit ran or it omitted pricing.
-      total_price_usd:
-        (_lastAuditManifest
-          && _lastAuditManifest.deck_id === _activeDeckId
-          && _lastAuditManifest.total_price_usd != null)
-          ? _lastAuditManifest.total_price_usd
-          : _lastDashboardPriceUsd,
-      price_partial:
-        (_lastAuditManifest
-          && _lastAuditManifest.deck_id === _activeDeckId
-          && _lastAuditManifest.total_price_usd != null)
-          ? !!_lastAuditManifest.price_partial
-          : _lastDashboardPricePartial,
+      // Prefer the audit response's post-swap price since it reflects
+      // the proposed deck. Fall back to the dashboard snapshot when no
+      // audit ran or it omitted pricing.
+      total_price_usd: auditPriced
+        ? audit.total_price_usd : _lastDashboardPriceUsd,
+      price_partial: auditPriced
+        ? !!audit.price_partial : _lastDashboardPricePartial,
     };
+    // The list that was SIMULATED. Without it the server snapshots the
+    // on-disk deck (the pre-change list), and "Compare two versions"
+    // between two saved sims shows no card change.
+    if (submittedText != null) payload.deck_snapshot = submittedText;
+    // Link to the previous row so the iteration graph has an edge.
+    const parentId = _latestIterationIdByDeck.get(deckId);
+    if (parentId != null) payload.parent_id = parentId;
     try {
       const resp = await fetch("/api/save_iteration", {
         method: "POST",
@@ -1295,26 +1721,46 @@ function renderSaveIterationBlock(body) {
       const total = (out.stats && out.stats.total) || "?";
       saveStatus.textContent =
         `Saved iteration #${out.id} (verdict: ${out.verdict}). `
-        + `knowledge_log now has ${total} rows.`;
-      // Leave button disabled — the row is persisted; clicking again
+        + `knowledge_log now has ${total} rows. The deck file was not changed.`;
+      // Leave button disabled: the row is persisted; clicking again
       // would write a duplicate.
-      // Auto-refresh the dashboard so the new iteration row appears
-      // in the history panel (+ verdict breakdown + pricing sparkline
-      // pick up the new data point) without a manual reload.
-      // Soft-refresh keeps the existing rendered dashboard visible
-      // while the new fetch runs in background.
-      const li = document.querySelector(
-        `.deck-list li[data-id="${_activeDeckId}"]`,
-      );
-      if (li) selectDeck(_activeDeckId, li, { soft: true });
-    } catch (e) {
-      saveStatus.textContent = `Network error: ${e.message}`;
+      if (rec) {
+        rec.savedIterationId = out.id;
+        _persistSimRuns();
+      }
+      _noteSavedIteration(deckId, out.id);
+      // Refresh the dashboard so the new row appears in the history
+      // panel. Only when that deck is still the one on screen; a hidden
+      // sidebar row (filter) is fine, selectDeck finds or skips it.
+      if (_activeDeckId === deckId) selectDeck(deckId, null, { soft: true });
+    } catch (err) {
+      saveStatus.textContent = `Network error: ${err.message}`;
       saveBtn.disabled = false;
     }
   });
   block.appendChild(saveBtn);
   block.appendChild(saveStatus);
   return block;
+}
+
+// "[USER] Foo [B3]" -> "Foo": the deck_name stored with a saved row.
+function deckDisplayName(deckId) {
+  return String(deckId || "")
+    .replace(/^\[USER\]\s*/, "")
+    .replace(/\s*\[B\d\]$/, "")
+    .trim() || deckId;
+}
+
+// Newest knowledge-log row id per deck, from the last /api/iterations
+// answer plus any save made since. Sent as parent_id so consecutive web
+// saves form a chain instead of unconnected boxes in the graph.
+const _latestIterationIdByDeck = new Map();
+
+function _noteSavedIteration(deckId, id) {
+  const n = Number(id);
+  if (!Number.isFinite(n)) return;
+  const prev = _latestIterationIdByDeck.get(deckId);
+  if (prev == null || n > prev) _latestIterationIdByDeck.set(deckId, n);
 }
 
 function rowEl(label, value) {
@@ -1334,10 +1780,6 @@ let _lastAuditProposed = null;
 // full audit→sim record to knowledge_log.sqlite without a second API call.
 // Keyed by deck id so switching decks mid-flow doesn't cross-contaminate.
 let _lastAuditManifest = null;
-
-// Most recent propose-swap response — needed by the "Save iteration"
-// button on the result panel so it can persist the sim_report blob.
-let _lastSimReport = null;
 
 // Snapshot of the dashboard's est_price_usd at the time the user last
 // loaded a deck. Travels into save_iteration as total_price_usd so the
@@ -1450,10 +1892,44 @@ function _sourcePill(source) {
 // scrim. Esc or click-outside closes. The full-size Scryfall variant
 // is ~700×980 (200-400KB) so this fetch only fires on explicit click,
 // not during scroll.
+// Keep Tab inside an open overlay (WCAG 2.1.2). The card overlays are
+// aria-modal dialogs drawn over the page; without this, Tab walked the
+// controls BEHIND the scrim while the overlay stayed on top of them.
+function _trapTabInside(container, e) {
+  if (e.key !== "Tab") return;
+  const focusables = Array.from(container.querySelectorAll(_FOCUSABLE_SEL))
+    .filter((n) => n.offsetParent !== null);
+  if (!focusables.length) {
+    e.preventDefault();
+    container.focus();
+    return;
+  }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const inside = container.contains(document.activeElement)
+    && document.activeElement !== container;
+  if (e.shiftKey) {
+    if (!inside || document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    }
+  } else if (!inside || document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+// Close an overlay left open by an earlier click through its own close
+// routine, so its document-level key listener goes with it.
+function _closePriorOverlay(id) {
+  const prior = document.getElementById(id);
+  if (!prior) return;
+  if (typeof prior._closeOverlay === "function") prior._closeOverlay();
+  else prior.remove();
+}
+
 function openCardImageOverlay(cardName) {
-  // Remove any prior overlay (defensive — click-spam can race).
-  const prior = document.getElementById("_card-overlay");
-  if (prior) prior.remove();
+  _closePriorOverlay("_card-overlay");
   const opener = document.activeElement;
   const scrim = el(
     "div",
@@ -1484,7 +1960,11 @@ function openCardImageOverlay(cardName) {
     // Return focus to the thumbnail that opened the overlay.
     if (opener && document.contains(opener) && opener.focus) opener.focus();
   }
-  function onKey(e) { if (e.key === "Escape") close(); }
+  function onKey(e) {
+    if (e.key === "Escape") close();
+    else _trapTabInside(scrim, e);
+  }
+  scrim._closeOverlay = close;
   scrim.addEventListener("click", close);
   document.addEventListener("keydown", onKey);
   document.body.appendChild(scrim);
@@ -1498,8 +1978,7 @@ function openCardImageOverlay(cardName) {
 async function openCardReference(name) {
   name = (name || "").trim();
   if (!name) return;
-  const prior = document.getElementById("_card-ref-overlay");
-  if (prior) prior.remove();
+  _closePriorOverlay("_card-ref-overlay");
   const opener = document.activeElement;
   const scrim = el("div", {
     id: "_card-ref-overlay",
@@ -1518,14 +1997,18 @@ async function openCardReference(name) {
          + "box-shadow: 0 4px 32px rgba(0,0,0,0.5);",
   });
   panel.addEventListener("click", (e) => e.stopPropagation());  // clicks inside keep it open
-  panel.appendChild(el("div", { class: "muted" }, `Looking up "${name}"…`));
+  panel.appendChild(el("div", { class: "muted" }, `Looking up "${name}"...`));
   scrim.appendChild(panel);
   function close() {
     scrim.remove();
     document.removeEventListener("keydown", onKey);
     if (opener && document.contains(opener) && opener.focus) opener.focus();
   }
-  function onKey(e) { if (e.key === "Escape") close(); }
+  function onKey(e) {
+    if (e.key === "Escape") close();
+    else _trapTabInside(scrim, e);
+  }
+  scrim._closeOverlay = close;
   scrim.addEventListener("click", close);
   document.addEventListener("keydown", onKey);
   document.body.appendChild(scrim);
@@ -1656,10 +2139,33 @@ const _CLAUDE_MODEL_OPTIONS = [
   { value: "claude-opus-4-5", label: "Opus 4.5 (deepest reasoning, $$$)" },
 ];
 
+const _FALLBACK_CLAUDE_MODEL = "claude-sonnet-4-5";
+
+// Settings saved server-side (GET /api/config, redacted). Loaded once at
+// startup and again whenever the Settings dialog saves, so the two
+// settings the page can honour take effect:
+//   model           - the Claude model an audit uses when this browser
+//                     has not picked one in the audit panel;
+//   default_bracket - the bracket preselected in the Add-deck dialog.
+let _serverConfig = {};
+
+function loadServerConfig() {
+  return fetch("/api/config")
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((cfg) => { _serverConfig = (cfg && typeof cfg === "object") ? cfg : {}; })
+    .catch(() => { /* keep whatever was loaded before */ });
+}
+
+// The model a Claude audit runs with: the one picked in the audit panel
+// of this browser, else the "Curator model" saved in Settings, else the
+// built-in default. The Settings value used to be stored and never read.
 function getClaudeModel() {
-  try {
-    return localStorage.getItem(_CLAUDE_MODEL_KEY) || "claude-sonnet-4-5";
-  } catch (_e) { return "claude-sonnet-4-5"; }
+  let picked = "";
+  try { picked = localStorage.getItem(_CLAUDE_MODEL_KEY) || ""; }
+  catch (_e) { picked = ""; }
+  return picked
+    || String(_serverConfig.model || "").trim()
+    || _FALLBACK_CLAUDE_MODEL;
 }
 function setClaudeModel(m) {
   try { localStorage.setItem(_CLAUDE_MODEL_KEY, m); }
@@ -1723,7 +2229,7 @@ clearLegacyAnthropicKey();
 // future regression from reaching the server.
 const _VALID_AUDIT_SOURCES = new Set(["heuristic", "claude", "bracket_peers"]);
 
-async function loadAdvise(sourceOverride) {
+async function loadAdvise(sourceOverride, opts) {
   // ``sourceOverride`` (optional) bypasses the user's stored
   // preference for THIS call only — used by the dashboard's
   // auto-kick (always forces "heuristic" since it runs without
@@ -1740,6 +2246,11 @@ async function loadAdvise(sourceOverride) {
       || !_VALID_AUDIT_SOURCES.has(sourceOverride)) {
     sourceOverride = undefined;
   }
+  // ``opts.scroll`` (default false): bring the audit panel into view.
+  // Only the buttons a user clicks pass it; the automatic audit on deck
+  // load must not yank the page past the commander header. Same
+  // defensive shape as above: only a literal ``true`` counts.
+  const wantScroll = !!(opts && opts.scroll === true);
   if (!_activeDeckId) return;
   const sug = $("sug-panel");
   if (!sug) return;
@@ -1756,24 +2267,28 @@ async function loadAdvise(sourceOverride) {
   // Restore the panel header (renderSuggestions strips children
   // beyond the <h3>; we want the header back when re-rendering).
   sug.innerHTML = "";
+  // Tag the panel with the deck it audits: a dashboard rebuild for the
+  // same deck carries a tagged panel across instead of destroying it
+  // (see _stashAuditPanel). A fresh run describes the current list.
+  sug._auditDeckId = _activeDeckId;
+  sug._auditStale = false;
   sug.appendChild(el("h3", {}, "Audit - full proposed deck"));
   let statusMsg;
   if (sourceFinal === "claude") {
     statusMsg = "Generating ideal deck via Claude analyst (10-30s, "
-              + "hits EDHREC + Anthropic)…";
+              + "hits EDHREC + Anthropic)...";
   } else if (sourceFinal === "bracket_peers") {
     statusMsg = "Generating ideal deck from top-5 Moxfield decks at "
-              + "this bracket (10-20s, hits Moxfield + Scryfall)…";
+              + "this bracket (10-20s, hits Moxfield + Scryfall)...";
   } else {
-    statusMsg = "Generating ideal deck (5-15s, hits EDHREC live)…";
+    statusMsg = "Generating ideal deck (5-15s, hits EDHREC live)...";
   }
-  sug.appendChild(el("p", { class: "muted" }, statusMsg));
-  // Scroll the audit panel into view immediately so the user sees the
-  // 'Generating…' status, not just an unresponsive Run audit button.
-  sug.scrollIntoView({ behavior: "smooth", block: "start" });
-  // Use the filename's [B?] suffix as the audit bracket.
-  const bm = (_activeDeckId || "").match(/\[B(\d)\]/);
-  const auditBracket = bm ? parseInt(bm[1], 10) : 3;
+  sug.appendChild(el("p", { class: "muted", role: "status" }, statusMsg));
+  // On a click, scroll the audit panel into view so the user sees the
+  // 'Generating' status, not just an unresponsive Run audit button.
+  if (wantScroll) sug.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Filename [Bn] tag, else the bracket the dashboard tile shows.
+  const auditBracket = _bracketOfActiveDeck();
   // Cancel any previous in-flight audit stream. Without this, a
   // user who re-runs the audit (or switches decks) leaves the
   // previous Claude call running on the server — wasting tokens
@@ -1926,9 +2441,9 @@ function renderAuditBackendRow(body) {
         title: "Re-run this audit with the Claude analyst "
              + "(slower, ~6-8s; needs an Anthropic API key).",
       },
-      "↗ Run with Claude",
+      "Run with Claude",
     );
-    upgradeBtn.addEventListener("click", () => loadAdvise("claude"));
+    upgradeBtn.addEventListener("click", () => loadAdvise("claude", { scroll: true }));
     row.appendChild(upgradeBtn);
   }
 
@@ -1988,13 +2503,27 @@ function renderAuditBackendRow(body) {
   modeLabel.appendChild(modeSelect);
   row.appendChild(modeLabel);
 
-  // Model dropdown — only meaningful when Claude is selected, but
-  // always visible so users discover it. The Haiku option is the
-  // cost-conscious default for routine audits.
+  // Model dropdown - only meaningful when Claude is selected, but
+  // always visible so users discover it. Label-wrapped like Source and
+  // Mode so it has an accessible name (it used to be a bare select).
+  // Shows the model an audit would use now: this browser's pick, else
+  // the "Curator model" from Settings (listed as an extra option when
+  // it is not one of the built-in three).
+  const modelLabel = el("label",
+    { style: "font-size: 12px; display: flex; gap: 4px; "
+           + "align-items: center;",
+      title: "Claude model for the Claude analyst. Picking one here "
+           + "applies to this browser and overrides the Curator model "
+           + "saved in Settings." });
+  modelLabel.appendChild(document.createTextNode("Model:"));
   const modelSelect = el("select",
     { style: "font-size: 12px; padding: 2px 6px;" });
   const currentModel = getClaudeModel();
-  for (const opt of _CLAUDE_MODEL_OPTIONS) {
+  const modelOptions = _CLAUDE_MODEL_OPTIONS.some((o) => o.value === currentModel)
+    ? _CLAUDE_MODEL_OPTIONS
+    : [{ value: currentModel, label: `${currentModel} (from Settings)` },
+       ..._CLAUDE_MODEL_OPTIONS];
+  for (const opt of modelOptions) {
     const o = el("option", { value: opt.value }, opt.label);
     if (opt.value === currentModel) o.selected = true;
     modelSelect.appendChild(o);
@@ -2002,7 +2531,8 @@ function renderAuditBackendRow(body) {
   modelSelect.addEventListener("change", () => {
     setClaudeModel(modelSelect.value);
   });
-  row.appendChild(modelSelect);
+  modelLabel.appendChild(modelSelect);
+  row.appendChild(modelLabel);
 
   // Budget toggle — skips ABU duals + fetches from the manabase
   // safety net for users who explicitly opted out of $200+ cards.
@@ -2029,7 +2559,7 @@ function renderAuditBackendRow(body) {
     { style: "font-size: 12px; display: flex; gap: 4px; "
            + "align-items: center;",
       title: "Only recommend cards in your registered collection "
-           + "(Settings → Card collection). Basic lands always count "
+           + "(Settings, Card collection). Basic lands always count "
            + "as owned. No effect until a collection is registered." });
   const ownedBox = el("input", { type: "checkbox" });
   ownedBox.checked = getOwnedOnlyPref();
@@ -2081,12 +2611,12 @@ function renderDeckVerdict(ds, bubbles) {
     : ds.verdict === "overhaul" ? "dv-overhaul" : "dv-polish";
   const label = (ds.verdict || "polish").toUpperCase();
   wrap.appendChild(el("span", { class: `pill ${cls}` },
-    `${label} \u2014 ${Math.round(ds.total)}/100`));
+    `${label} - ${Math.round(ds.total)}/100`));
   const budget = ds.change_budget || [0, 0];
   wrap.appendChild(el("span", { class: "muted", style: "margin-left: 8px;" },
     ds.verdict === "overhaul"
       ? "fix structure (roles / manabase) before swapping cards"
-      : `worth proposing ${budget[0]}\u2013${budget[1]} changes`));
+      : `worth proposing ${budget[0]}-${budget[1]} changes`));
   if (ds.explanations && ds.explanations.length) {
     const det = el("details", { class: "dv-details" });
     det.appendChild(el("summary", { class: "muted" }, "why this verdict"));
@@ -2102,7 +2632,7 @@ function renderDeckVerdict(ds, bubbles) {
     for (const b of bubbles.slice(0, 5)) {
       let text = b.card;
       if (b.replacement && b.replacement.card)
-        text += ` \u2192 ${b.replacement.card}`;
+        text += ` -> ${b.replacement.card}`;
       const meta = [];
       if (typeof b.cut_score === "number")
         meta.push(`cut ${Math.round(b.cut_score)}`);
@@ -2123,6 +2653,8 @@ function renderAuditResult(container, body) {
   // diagnosis + diff lists + "Use this list" + collapsible preview.
   container.innerHTML = "";
   container.appendChild(el("h3", {}, "Audit - full proposed deck"));
+  // The deck file was saved while this audit was running or on screen.
+  if (container._auditStale) container.appendChild(_auditStaleNote());
 
   // Backend toggle row: shows current source + lets the user switch
   // between EDHREC heuristic and Claude analyst (Moxfield audit prompt).
@@ -2211,16 +2743,17 @@ function renderAuditResult(container, body) {
     const prop = body.proposed_price_usd;
     const delta = body.price_delta_usd;
     const fmt = (v) => v == null ? "-" : `$${Number(v).toFixed(2)}`;
+    // Sign, then the "$": "(+$117.00)" / "(-$12.50)".
     const deltaText = delta == null
       ? ""
-      : (delta >= 0 ? `(+${fmt(delta).slice(1)})` : `(-${fmt(-delta).slice(1)})`);
+      : (delta >= 0 ? `(+${fmt(delta)})` : `(-${fmt(-delta)})`);
     const deltaCls = delta == null
       ? "muted"
       : (delta > 5 ? "pill bad" : (delta < -5 ? "pill good" : "muted"));
     const priceP = el(
       "p", { style: "margin: 4px 0 6px; font-size: 13px;" },
       el("span", { class: "muted" }, "Cost: "),
-      `${fmt(orig)} → ${fmt(prop)} `,
+      `${fmt(orig)} -> ${fmt(prop)} `,
     );
     if (delta != null) {
       priceP.appendChild(el(
@@ -2256,7 +2789,7 @@ function renderAuditResult(container, body) {
       const label = body.price_partial
         ? `(partial - ${uniqueUnpriced.length} unpriced: `
           + `${uniqueUnpriced.slice(0, 4).join(", ")}`
-          + `${uniqueUnpriced.length > 4 ? ", …" : ""})`
+          + `${uniqueUnpriced.length > 4 ? ", ..." : ""})`
         : `(${Math.min(origN, propN)} cards priced)`;
       priceP.appendChild(el(
         "span",
@@ -2318,9 +2851,77 @@ function renderAuditResult(container, body) {
     container.appendChild(block);
   }
 
+  // Owned-only summary: adds dropped because they are not in the
+  // registered collection. Same disclosure as the saturation block - a
+  // short or empty add list must read as filtered, not as "the advisor
+  // found nothing".
+  const skippedOwn = body.skipped_for_ownership || [];
+  if (skippedOwn.length > 0) {
+    const names = skippedOwn.map((s) => (s && s.card) || String(s));
+    const SHOWN = 6;
+    const block = el(
+      "p",
+      { class: "muted", style: "font-size: 12px; margin-top: 4px;",
+        "data-audit-note": "skipped-ownership" },
+      `Skipped ${countNoun(skippedOwn.length, "add")} you do not own `
+      + `(Owned only is on): ${names.slice(0, SHOWN).join(", ")}`
+      + (names.length > SHOWN ? `, and ${names.length - SHOWN} more` : "")
+      + ".",
+    );
+    block.title = skippedOwn
+      .map((s) => (s && s.reason) ? `${s.card} (${s.reason})` : ((s && s.card) || String(s)))
+      .join("\n");
+    container.appendChild(block);
+  }
+
+  // Change-budget disclosure: the server capped the add/cut lists to
+  // the Mode in effect. Without this line a capped list looks complete.
+  // "free" is the uncapped tier, so there is nothing to disclose.
+  const listsCapped = !!body.curation_mode && body.curation_mode !== "free";
+  if (listsCapped) {
+    container.appendChild(el(
+      "p",
+      { class: "muted", style: "font-size: 12px; margin-top: 4px;",
+        "data-audit-note": "curation-mode" },
+      `Mode in effect: ${body.curation_mode}. The add and cut lists are `
+      + "capped at that size, so there may be more changes than are "
+      + "shown. Pick a larger Mode and re-run to see them.",
+    ));
+  }
+
+  // Swaps the server refused because they would have replaced a spell
+  // with a basic land.
+  const refusedBasics = body.basic_for_spell_refused || [];
+  if (refusedBasics.length > 0) {
+    const describe = (r) => {
+      if (typeof r === "string") return r;
+      if (!r || typeof r !== "object") return String(r);
+      const add = r.add || r.card || r.basic || "";
+      const cut = r.cut || r.removed || r.spell || "";
+      if (add && cut) return `${add} for ${cut}`;
+      return add || cut || JSON.stringify(r);
+    };
+    container.appendChild(el(
+      "p",
+      { class: "muted", style: "font-size: 12px; margin-top: 4px;",
+        "data-audit-note": "basic-for-spell" },
+      `Refused ${countNoun(refusedBasics.length, "swap")} that would trade `
+      + `a spell for a basic land: ${refusedBasics.map(describe).join("; ")}.`,
+    ));
+  }
+
   // Popular cards missing: in 60%+ of decks for this commander and not
   // in this deck. Always listed, whether or not the advisor also
   // recommends them (owner rule, 2026-12-29).
+  //
+  // "Is it in the suggested adds?" is answered from the add list this
+  // payload actually carries, not only from the server's
+  // in_recommendations flag: that flag is computed before the Mode cap
+  // trims the list, so it could say "recommended" for a card the page
+  // does not show under "Cards to add".
+  const addedNames = new Set(
+    (body.added || []).map((a) => String((a && a.card) || "").trim().toLowerCase()),
+  );
   const popularMissing = body.popular_missing || [];
   if (popularMissing.length > 0) {
     const block = el("div", { class: "popular-missing", style: "margin-top: 8px;" });
@@ -2334,8 +2935,12 @@ function renderAuditResult(container, body) {
     for (const p of popularMissing) {
       const notes = [];
       if (p.game_changer) notes.push("Game Changer");
-      if (!p.in_recommendations) {
-        notes.push(p.why_not_recommended || "not in the suggested adds");
+      const inAdds = addedNames.has(String(p.card || "").trim().toLowerCase());
+      if (!inAdds) {
+        notes.push(p.why_not_recommended
+          || (p.in_recommendations
+            ? "not in the suggested adds: left out when the list was capped"
+            : "not in the suggested adds"));
       }
       list.appendChild(el(
         "li", {},
@@ -2365,18 +2970,30 @@ function renderAuditResult(container, body) {
     ));
   }
 
-  // "Use this list" button → drops the proposed text into the Edit
-  // modal so the user can preview / tweak before running A/B sim.
+  // "Use this list" button: drops the proposed text into the A/B
+  // dialog so the user can preview / tweak it, run the sim, or write it
+  // to the deck file with "Save list to deck".
   const useBtn = el("button", { class: "advise-btn" }, "Use this list (open editor)");
+  const proposedText = body.proposed_text || null;
+  if (!proposedText) {
+    useBtn.disabled = true;
+    useBtn.title = "This audit produced no proposed deck list.";
+  }
   useBtn.addEventListener("click", () => {
-    if (!_lastAuditProposed) return;
-    openProposeModal({ saveOnly: false }).then(() => {
-      // openProposeModal pre-fills the textarea from /api/deck_text;
-      // overwrite with the proposed text after that returns.
-      $("propose-text").value = _lastAuditProposed;
-      setProposeStatus(
-        "Proposed deck loaded. Pick a game count and run the A/B sim.",
-      );
+    if (!proposedText) return;
+    openProposeModal({ saveOnly: false }).then((opened) => {
+      if (!opened) return;
+      // openProposeModal pre-fills the textarea (deck file, or the list
+      // of the last sim run); overwrite with the proposed text.
+      $("propose-text").value = proposedText;
+      _proposeCleanTexts.push(proposedText);
+      // Keep a warning the open raised (unverified [B] tag) on screen.
+      if ($("propose-status").className !== "status-warn") {
+        setProposeStatus(
+          "Proposed deck loaded. Run the A/B sim, or use Save list to "
+          + "deck to write it to the deck file.",
+        );
+      }
     });
   });
   container.appendChild(useBtn);
@@ -2396,8 +3013,10 @@ function renderAuditResult(container, body) {
     },
     "Save audit to log (no sim)",
   );
+  // role=status: "Saved audit #N" is announced, not only painted.
   const saveAuditStatus = el(
-    "span", { class: "muted", style: "margin-left: 8px; font-size: 12px;" },
+    "span", { class: "muted", style: "margin-left: 8px; font-size: 12px;",
+              role: "status", "aria-live": "polite" },
   );
   saveAuditBtn.addEventListener("click", async () => {
     if (!_lastAuditManifest || _lastAuditManifest.deck_id !== _activeDeckId) {
@@ -2405,15 +3024,12 @@ function renderAuditResult(container, body) {
       return;
     }
     saveAuditBtn.disabled = true;
-    saveAuditStatus.textContent = "Saving…";
-    const deckName = (_activeDeckId || "")
-      .replace(/^\[USER\]\s*/, "")
-      .replace(/\s*\[B\d\]$/, "")
-      .trim() || _activeDeckId;
+    saveAuditStatus.textContent = "Saving...";
+    const saveDeckId = _activeDeckId;
     const payload = {
-      deck_id: _activeDeckId,
-      deck_name: deckName,
-      bracket: _lastAuditManifest.bracket || 3,
+      deck_id: saveDeckId,
+      deck_name: deckDisplayName(saveDeckId),
+      bracket: _lastAuditManifest.bracket || _DEFAULT_BRACKET,
       audit_version: _lastAuditManifest.audit_version || null,
       audit_manifest: {
         added: _lastAuditManifest.added,
@@ -2437,6 +3053,10 @@ function renderAuditResult(container, body) {
           ? !!_lastAuditManifest.price_partial
           : _lastDashboardPricePartial,
     };
+    // Link to the previous row so the iteration graph has an edge. The
+    // snapshot stays the on-disk deck (nothing was changed or simulated).
+    const parentId = _latestIterationIdByDeck.get(saveDeckId);
+    if (parentId != null) payload.parent_id = parentId;
     try {
       const resp = await fetch("/api/save_iteration", {
         method: "POST",
@@ -2452,13 +3072,13 @@ function renderAuditResult(container, body) {
       const total = (out.stats && out.stats.total) || "?";
       saveAuditStatus.textContent =
         `Saved audit #${out.id} (pending). knowledge_log: ${total} rows.`;
-      // Auto-refresh so the new row appears in the dashboard's
-      // iteration history without a manual reload. Same soft-refresh
-      // pattern as the post-sim save flow.
-      const li = document.querySelector(
-        `.deck-list li[data-id="${_activeDeckId}"]`,
-      );
-      if (li) selectDeck(_activeDeckId, li, { soft: true });
+      _noteSavedIteration(saveDeckId, out.id);
+      // Refresh so the new row appears in the iteration history. The
+      // soft refresh carries THIS panel across the rebuild (it used to
+      // delete the audit and this message, then auto-run a heuristic
+      // audit in their place). No sidebar-row lookup: a filter that
+      // hides the deck must not skip the refresh.
+      if (_activeDeckId === saveDeckId) selectDeck(saveDeckId, null, { soft: true });
     } catch (e) {
       saveAuditStatus.textContent = `Network error: ${e.message}`;
       saveAuditBtn.disabled = false;
@@ -2540,7 +3160,7 @@ function renderAuditResult(container, body) {
           {
             class: "pill warn",
             style: "margin-left: 6px; font-size: 11px;",
-            title: "Not in your registered collection (Settings → "
+            title: "Not in your registered collection (Settings, "
                  + "Card collection). Check 'Owned only' to hide "
                  + "cards you don't own.",
           },
@@ -2573,6 +3193,10 @@ function renderAuditResult(container, body) {
         wrap.appendChild(el("div", { class: "muted" }, a.rationale));
       }
       row.appendChild(wrap);
+      // Thumbnail + price share the row's third grid cell. As separate
+      // children they made four cells in the three-column .iteration
+      // grid, which pushed every price onto a line of its own.
+      const rowEnd = el("span", { class: "add-row-end" });
       // Card thumbnail (FP-008). Only render for recs we expect
       // Scryfall to know about; ``name_known === false`` means the
       // validator already confirmed Scryfall doesn't have the
@@ -2610,12 +3234,13 @@ function renderAuditResult(container, body) {
             openCardImageOverlay(a.card);
           }
         });
-        row.appendChild(thumb);
+        rowEnd.appendChild(thumb);
       }
-      row.appendChild(el(
+      rowEnd.appendChild(el(
         "span", { class: "delta" },
         a.price_usd != null ? `$${Number(a.price_usd).toFixed(2)}` : "",
       ));
+      row.appendChild(rowEnd);
       return row;
     }
 
@@ -2693,7 +3318,7 @@ function renderAuditResult(container, body) {
                  + "commander-auto-curate will skip this cut. "
                  + "Remove the Protect= entry from the .dck to unlock.",
           },
-          "🔒 protected",
+          "protected",
         ));
       }
       if (r.name_known === false) {
@@ -2777,9 +3402,10 @@ function renderVersionCompare(iterations) {
     const flag = it.milestone ? " ★" : "";
     return `${ver}${flag} - ${it.deck_name || ("#" + it.id)}${verdict}`;
   };
-  const mkSelect = (selectedIdx) => {
+  const mkSelect = (selectedIdx, name) => {
     const sel = el("select", {
       class: "version-compare-pick",
+      "aria-label": name,
       style: "max-width: 46%; font-size: 12px; padding: 3px 4px;",
     });
     iterations.forEach((it, i) => {
@@ -2792,14 +3418,14 @@ function renderVersionCompare(iterations) {
 
   // Default: oldest -> newest. iterations may arrive newest- or
   // oldest-first; either way the two extremes are the useful default.
-  const fromSel = mkSelect(0);
-  const toSel = mkSelect(iterations.length - 1);
+  const fromSel = mkSelect(0, "Compare from version");
+  const toSel = mkSelect(iterations.length - 1, "Compare to version");
 
   const controls = el("div", {
     style: "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;",
   });
   controls.appendChild(fromSel);
-  controls.appendChild(el("span", { class: "muted", style: "font-size: 12px;" }, "→"));
+  controls.appendChild(el("span", { class: "muted", style: "font-size: 12px;" }, "to"));
   controls.appendChild(toSel);
   const compareBtn = el("button", {
     class: "advise-btn",
@@ -2839,7 +3465,7 @@ function renderVersionCompare(iterations) {
       return;
     }
     compareBtn.disabled = true;
-    compareBtn.textContent = "Comparing…";
+    compareBtn.textContent = "Comparing...";
     try {
       const data = await fetchJSON(
         `/api/audit_diff?from_id=${encodeURIComponent(fromId)}&to_id=${encodeURIComponent(toId)}`,
@@ -2847,7 +3473,7 @@ function renderVersionCompare(iterations) {
       const d = data.diff;
       result.appendChild(el("p", {
         class: "muted", style: "font-size: 12px; margin: 0 0 6px;",
-      }, `${d.from_total} cards → ${d.to_total} cards · ${d.unchanged} unchanged`));
+      }, `${d.from_total} cards -> ${d.to_total} cards · ${d.unchanged} unchanged`));
       const cols = el("div", { style: "display: flex; gap: 16px;" });
       cols.appendChild(cardList("Added", d.added, "added"));
       cols.appendChild(cardList("Removed", d.removed, "removed"));
@@ -2864,10 +3490,25 @@ function renderVersionCompare(iterations) {
 }
 
 
+// Rebuild #dashboard. Returns true when the audit panel of this deck
+// was carried over from the previous render (so the caller must not
+// start an automatic audit on top of it).
 function renderDashboard(data, iterations) {
   const dash = $("dashboard");
+  // Lift the audit panel out before the wipe (a soft refresh reaches
+  // here with it still in the DOM); it is re-inserted below.
+  _stashAuditPanel();
+  const keptAuditPanel = _takeStashedAuditPanel(_activeDeckId);
   dash.innerHTML = "";
   _dashboardRenderSeq++;
+
+  // What the Bracket tile shows; audits and sims of a deck with no
+  // [Bn] filename tag run at this bracket (see _bracketOfActiveDeck).
+  _activeDeckTileBracket =
+    (data.stat_tiles && data.stat_tiles.bracket != null)
+      ? data.stat_tiles.bracket : null;
+  // Newest saved row of this deck: the parent of the next web save.
+  for (const it of iterations) _noteSavedIteration(_activeDeckId, it.id);
 
   // Snapshot pricing for save_iteration. Captured here (not at fetch
   // time) so the value mirrors what the user is actually looking at —
@@ -2911,7 +3552,7 @@ function renderDashboard(data, iterations) {
   // Wrap in an arrow so the PointerEvent isn't passed as a positional
   // arg to loadAdvise (where it would be misread as sourceOverride
   // and serialize as "[object PointerEvent]" in the URL).
-  auditBtn.addEventListener("click", () => loadAdvise());
+  auditBtn.addEventListener("click", () => loadAdvise(undefined, { scroll: true }));
   actions.appendChild(auditBtn);
 
   const editBtn = el("button", {}, "Edit deck");
@@ -2955,7 +3596,7 @@ function renderDashboard(data, iterations) {
   dash.appendChild(tiles);
 
   // Mana curve
-  dash.appendChild(panel("Mana curve", curveBars(data.mana_curve || [])));
+  dash.appendChild(panel("Mana curve", curveBars(data.mana_curve || [], t.avg_cmc)));
 
   // Categories
   const catGrid = el("div", { class: "category-grid" });
@@ -2975,9 +3616,15 @@ function renderDashboard(data, iterations) {
       class: "pill warn",
       style: "cursor: pointer; border: none;",
     }, `Salt cards: ${saltCount}`);
-    pill.title = (data.legality.salt_cards || [])
-      .map((c) => `${c.name} (${c.score.toFixed(2)})`).join("\n");
-    pill.addEventListener("click", () => showSaltCardsAlert(data.legality.salt_cards || []));
+    // The payload lists only the highest-scoring salt cards while the
+    // count covers all of them; say so rather than imply the list is
+    // complete.
+    const saltListed = data.legality.salt_cards || [];
+    pill.title = saltListed
+      .map((c) => `${c.name} (${c.score.toFixed(2)})`).join("\n")
+      + (saltCount > saltListed.length
+        ? `\n(top ${saltListed.length} of ${saltCount} shown)` : "");
+    pill.addEventListener("click", () => showSaltCardsAlert(saltListed, saltCount));
     saltRow.appendChild(pill);
     catGrid.appendChild(saltRow);
   }
@@ -3011,23 +3658,29 @@ function renderDashboard(data, iterations) {
 
   // Suggested adds — always render the panel with a "Get suggestions"
   // button so the user can request advise on demand.
-  const sugPanel = el("section", { class: "panel", id: "sug-panel" });
-  sugPanel.appendChild(el("h3", {}, "Suggested adds"));
-  if ((data.suggested_adds || []).length) {
-    renderSuggestions(sugPanel, data.suggested_adds);
+  if (keptAuditPanel) {
+    // The audit this deck already has (finished, failed or still
+    // streaming) survives the rebuild untouched.
+    dash.appendChild(keptAuditPanel);
   } else {
-    const btn = el("button", { class: "advise-btn" }, "Get suggestions");
-    // Wrap so the PointerEvent isn't passed as sourceOverride -- same
-    // bug shape as the "Run audit" button above.
-    btn.addEventListener("click", () => loadAdvise());
-    sugPanel.appendChild(btn);
-    sugPanel.appendChild(el(
-      "p", { class: "muted" },
-      "Heuristic over EDHREC + recent match history. ",
-      "Skips universal staples (Sol Ring etc).",
-    ));
+    const sugPanel = el("section", { class: "panel", id: "sug-panel" });
+    sugPanel.appendChild(el("h3", {}, "Suggested adds"));
+    if ((data.suggested_adds || []).length) {
+      renderSuggestions(sugPanel, data.suggested_adds);
+    } else {
+      const btn = el("button", { class: "advise-btn" }, "Get suggestions");
+      // Wrap so the PointerEvent isn't passed as sourceOverride -- same
+      // bug shape as the "Run audit" button above.
+      btn.addEventListener("click", () => loadAdvise(undefined, { scroll: true }));
+      sugPanel.appendChild(btn);
+      sugPanel.appendChild(el(
+        "p", { class: "muted" },
+        "Heuristic over EDHREC + recent match history. ",
+        "Skips universal staples (Sol Ring etc).",
+      ));
+    }
+    dash.appendChild(sugPanel);
   }
-  dash.appendChild(sugPanel);
 
   // Lift picks (ManaFoundry parity — "Lift Web"). Cards that co-occur
   // with this deck's cards across the locally harvested corpus far
@@ -3039,7 +3692,7 @@ function renderDashboard(data, iterations) {
   const liftSlot = el("div", { id: "dash-section-lift_picks" });
   if (data.lift_picks === undefined) {
     renderSectionSkeleton(
-      liftSlot, "Scanning deck corpus for lift picks…", "Lift picks",
+      liftSlot, "Scanning deck corpus for lift picks...", "Lift picks",
     );
     dash.appendChild(liftSlot);
   } else {
@@ -3092,7 +3745,7 @@ function renderDashboard(data, iterations) {
         if (graphContainer.hidden && !loaded) {
           loaded = true;
           toggleBtn.disabled = true;
-          toggleBtn.textContent = "Loading…";
+          toggleBtn.textContent = "Loading...";
           const graphDeckId = _activeDeckId;
           try {
             const data = await fetchJSON(
@@ -3140,6 +3793,7 @@ function renderDashboard(data, iterations) {
   if (iterations.length >= 2) {
     loadPricingSparkline(_activeDeckId, dash);
   }
+  return !!keptAuditPanel;
 }
 
 
@@ -3320,7 +3974,7 @@ async function loadPricingSparkline(deckId, dashContainer) {
     const trend = delta >= 0 ? "▲" : "▼";
     const label = el(
       "p", { class: "muted", style: "font-size: 12px; margin: 4px 0;" },
-      `Cost: $${first.toFixed(2)} → $${last.toFixed(2)} `
+      `Cost: $${first.toFixed(2)} -> $${last.toFixed(2)} `
       + `(${trend} $${Math.abs(delta).toFixed(2)}, `
       + `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}% over `
       + `${points.length} iteration${points.length === 1 ? "" : "s"})`,
@@ -3401,13 +4055,29 @@ async function loadVerdictBreakdown(deckId, dashContainer) {
         });
         const note = el("li", { class: "muted", style: "font-size: 12px;" });
         note.textContent =
-          `↳ ${parts.join(" · ")} - only era ${comparable} verdicts are `
+          `${parts.join(" · ")} - only era ${comparable} verdicts are `
           + "comparable (significance-tested, finished games only); earlier "
           + "eras used a different rule and do not pool with them.";
         ul.appendChild(note);
       }
     }
-    dashContainer.appendChild(panel("Verdict by audit version", ul));
+    const breakdownPanel = panel("Verdict by audit version", ul);
+    // Mixed-data warnings from the server (stamps.notes): the counts
+    // above pool rows from before and after the 2026-12-14 bracket
+    // update, or from different Forge pilots. Paragraphs, not list
+    // rows, so they never read as one more version.
+    const stampNotes = (body.stamps && Array.isArray(body.stamps.notes))
+      ? body.stamps.notes.filter((n) => typeof n === "string" && n.trim())
+      : [];
+    for (const n of stampNotes) {
+      breakdownPanel.appendChild(el(
+        "p",
+        { class: "status-warn", style: "font-size: 12px; margin: 6px 0 0;",
+          "data-stamp-note": "" },
+        n,
+      ));
+    }
+    dashContainer.appendChild(breakdownPanel);
   } catch (_e) {
     // Best-effort — never block the dashboard on the breakdown query.
   }
@@ -3501,7 +4171,7 @@ function legalityBanner(legality, data) {
       rel: "noopener noreferrer",
       class: "pill",
       style: "background: var(--panel-2); color: var(--accent); text-decoration: none;",
-    }, "↗ View on Moxfield");
+    }, "View on Moxfield");
     wrap.appendChild(link);
 
     // Verify-against-source button — diffs local vs live Moxfield.
@@ -3547,25 +4217,43 @@ async function attachMoxfieldUrl() {
     }
     flashStatus(`Linked to ${body.moxfield_url}`);
     // Soft-refresh so the banner reflects the new link without
-    // blanking the rest of the dashboard.
-    const li = document.querySelector(`.deck-list li[data-id="${_activeDeckId}"]`);
-    selectDeck(_activeDeckId, li, { soft: true });
+    // blanking the rest of the dashboard. No sidebar-row lookup: the
+    // raw id in a selector threw for a deck name with a quote in it.
+    selectDeck(_activeDeckId, null, { soft: true });
   } catch (e) {
     flashStatus(`Network error: ${e.message}`);
   }
 }
 
-async function verifyAgainstSource() {
-  if (!_activeDeckId) return;
-  $("alert-title").textContent = "Verify vs Moxfield source";
+// The alert modal is ONE element shared by every alert (verify, Game
+// Changers, illegal cards, salt, sim coverage, manual copy). Each opener
+// takes a ticket; an async loader writes its answer only while its
+// ticket is still the current one. Without it a slow "Verify vs
+// Moxfield" answer landed in whatever alert was opened next, under that
+// alert's title - or under another deck.
+let _alertSeq = 0;
+
+function _openAlert(title, loadingText) {
+  const seq = ++_alertSeq;
+  $("alert-title").textContent = title;
   const body = $("alert-body");
   body.className = "alert-body";
-  body.innerHTML = '<p class="muted">Fetching live Moxfield deck and diffing…</p>';
+  body.innerHTML = "";
+  if (loadingText) body.appendChild(el("p", { class: "muted" }, loadingText));
+  return { seq, body, isCurrent: () => seq === _alertSeq };
+}
+
+async function verifyAgainstSource() {
+  if (!_activeDeckId) return;
+  const alert = _openAlert(
+    "Verify vs Moxfield source", "Fetching live Moxfield deck and diffing...");
+  const body = alert.body;
   showModal("alert-modal");
   try {
     const resp = await fetchJSON(
       `/api/verify_against_source?deck=${encodeURIComponent(_activeDeckId)}`,
     );
+    if (!alert.isCurrent()) return;
     body.innerHTML = "";
     body.appendChild(el(
       "p", {},
@@ -3623,6 +4311,7 @@ async function verifyAgainstSource() {
       body.appendChild(ul);
     }
   } catch (e) {
+    if (!alert.isCurrent()) return;
     setMessage(body, "muted", `Verify failed: ${e.message}`);
   }
 }
@@ -3708,8 +4397,8 @@ function bracketTile(t, estimate) {
   }
   // Override dropdown — change rebuilds dashboard with the new bracket.
   const ctrl = el("div", { class: "bracket-control" });
-  ctrl.appendChild(el("span", { class: "muted" }, "Override:"));
-  const sel = el("select");
+  ctrl.appendChild(el("span", { class: "muted", "aria-hidden": "true" }, "Override:"));
+  const sel = el("select", { "aria-label": "Override bracket" });
   for (const [v, name] of [
     // Names as of WotC's Commander Brackets update of 2026-12-14
     // (2 was Core, 3 Upgraded, 4 Optimized, 5 cEDH). Mirrors
@@ -3730,7 +4419,10 @@ function bracketTile(t, estimate) {
     // selectDeck.
     const deckId = _activeDeckId;
     const dash = $("dashboard");
-    dash.innerHTML = '<p class="empty-state">Reloading with bracket ' + newBracket + '…</p>';
+    // Same rule as selectDeck: the audit panel of this deck survives
+    // the rebuild (a running audit used to finish into a detached node).
+    _stashAuditPanel();
+    setMessage(dash, "empty-state", `Reloading with bracket ${newBracket}...`);
     try {
       const [data, iters] = await Promise.all([
         fetchJSON(
@@ -3746,6 +4438,7 @@ function bracketTile(t, estimate) {
       loadDashboardSections(deckId, data.deferred_sections, newBracket);
     } catch (e) {
       if (_activeDeckId !== deckId) return;
+      _stashedAuditPanel = null;
       setMessage(dash, "empty-state", `Error: ${e.message}`);
     }
   });
@@ -3822,10 +4515,7 @@ async function tryClipboardWrite(text) {
 
 function showFallbackCopyDialog(text) {
   // Reuse the alert modal as a generic "select-this-text" dialog.
-  $("alert-title").textContent = "Copy this text manually";
-  const body = $("alert-body");
-  body.className = "alert-body";
-  body.innerHTML = "";
+  const body = _openAlert("Copy this text manually").body;
   body.appendChild(el(
     "p", { class: "muted" },
     "Browser blocked the clipboard write. Select the box below " +
@@ -3877,33 +4567,47 @@ async function deleteDeck() {
 }
 
 function flashStatus(msg) {
-  // Reuse the health badge as a transient toast — simple + visible.
+  // Reuse the health badge as a transient toast - simple + visible.
+  // ONE timer and ONE saved base text (_healthBaseText): a second toast
+  // inside the window used to capture the first toast as "the original"
+  // and leave it on screen until the next health refresh.
   const badge = $("health-badge");
-  if (!badge) { console.log(msg); return; }
-  const original = badge.textContent;
+  if (!badge) return;
+  if (_toastTimer) clearTimeout(_toastTimer);
   badge.textContent = msg;
-  setTimeout(() => { badge.textContent = original; }, 4000);
+  badge.title = "";
+  // Announce it: the badge itself is not a live region (its 60s health
+  // refresh would be read out every minute), so the message is mirrored
+  // into a visually hidden role=status node.
+  const live = $("toast-live");
+  if (live) live.textContent = msg;
+  _toastTimer = setTimeout(() => {
+    _toastTimer = null;
+    badge.textContent = _healthBaseText;
+    badge.title = _healthBaseTitle;
+    if (live) live.textContent = "";
+  }, _TOAST_MS);
 }
 
 // Game Changers + Illegal Cards alert modals.
 async function showGameChangersAlert() {
-  const modal = $("alert-modal");
-  $("alert-title").textContent = "Game Changers";
-  const body = $("alert-body");
-  body.className = "alert-body";
-  body.innerHTML = '<p class="muted">Loading…</p>';
+  const alert = _openAlert("Game Changers", "Loading...");
+  const body = alert.body;
+  const alertDeckId = _activeDeckId;
   showModal("alert-modal");
   try {
     const list = await fetchJSON("/api/game_changers");
+    if (!alert.isCurrent()) return;
     body.innerHTML = "";
     // Rule summary + categories render in bracket_rules_ui.js (rules of
     // 2026-12-14; the old copy here said Bracket 3 expects zero).
     body.appendChild(el("p", { class: "muted" }, gameChangersBlurb(list.count)));
-    if (_activeDeckId) {
+    if (alertDeckId) {
       try {
         const audit = await fetchJSON(
-          `/api/deck_audit?deck=${encodeURIComponent(_activeDeckId)}`,
+          `/api/deck_audit?deck=${encodeURIComponent(alertDeckId)}`,
         );
+        if (!alert.isCurrent()) return;
         if (audit.in_deck_game_changers.length) {
           body.appendChild(el(
             "p", {},
@@ -3923,7 +4627,14 @@ async function showGameChangersAlert() {
                         "None in this deck"),
           ));
         }
-      } catch (e) { /* ignore */ }
+      } catch (e) {
+        if (!alert.isCurrent()) return;
+        // Say so: a missing section used to read as "none in this deck".
+        body.appendChild(el(
+          "p", { class: "muted" },
+          `Could not check this deck for Game Changers: ${e.message}`,
+        ));
+      }
     }
     body.appendChild(el(
       "details", {},
@@ -3931,16 +4642,14 @@ async function showGameChangersAlert() {
       renderGameChangersByCategory(list.cards, list.categories),
     ));
   } catch (e) {
+    if (!alert.isCurrent()) return;
     setMessage(body, "muted", `Could not load Game Changers: ${e.message}`);
   }
 }
 
 async function showIllegalAlert() {
-  const modal = $("alert-modal");
-  $("alert-title").textContent = "Illegal cards";
-  const body = $("alert-body");
-  body.className = "alert-body";
-  body.innerHTML = '<p class="muted">Loading…</p>';
+  const alert = _openAlert("Illegal cards", "Loading...");
+  const body = alert.body;
   showModal("alert-modal");
   if (!_activeDeckId) {
     body.innerHTML = '<p class="muted">Select a deck first to check for illegal cards.</p>';
@@ -3950,6 +4659,7 @@ async function showIllegalAlert() {
     const audit = await fetchJSON(
       `/api/deck_audit?deck=${encodeURIComponent(_activeDeckId)}`,
     );
+    if (!alert.isCurrent()) return;
     body.innerHTML = "";
     const illegal = audit.illegal_cards || [];
     // Cards whose ban status the server could not read (not cached yet,
@@ -3994,16 +4704,15 @@ async function showIllegalAlert() {
       body.appendChild(ul);
     }
   } catch (e) {
+    if (!alert.isCurrent()) return;
     setMessage(body, "muted", `Audit failed: ${e.message}`);
   }
 }
 
-function showSaltCardsAlert(saltCards) {
-  const modal = $("alert-modal");
-  $("alert-title").textContent = "Salt cards";
-  const body = $("alert-body");
-  body.className = "alert-body";
-  body.innerHTML = "";
+// `totalCount` is legality.salt_cards_count: every salt-list card in the
+// deck. `saltCards` may be only the highest-scoring few of them.
+function showSaltCardsAlert(saltCards, totalCount) {
+  const body = _openAlert("Salt cards").body;
   body.appendChild(el(
     "p", { class: "muted" },
     "EDHREC ranks these as the most-disliked cards across Commander " +
@@ -4015,10 +4724,17 @@ function showSaltCardsAlert(saltCards) {
       "p", {}, el("span", { class: "pill good" }, "None in this deck"),
     ));
   } else {
+    const total = Math.max(Number(totalCount) || 0, saltCards.length);
     body.appendChild(el(
-      "p", {}, el("span", { class: "pill warn" },
-                  `${saltCards.length} in this deck`),
+      "p", {}, el("span", { class: "pill warn" }, `${total} in this deck`),
     ));
+    if (total > saltCards.length) {
+      body.appendChild(el(
+        "p", { class: "muted", "data-salt-note": "truncated" },
+        `Showing the ${saltCards.length} highest-scoring of ${total}; `
+        + `${total - saltCards.length} more are not listed here.`,
+      ));
+    }
     const ul = el("ul");
     for (const c of saltCards) {
       ul.appendChild(el(
@@ -4039,10 +4755,7 @@ function showSaltCardsAlert(saltCards) {
 // available AND at least one card is unsupported; the empty branch is
 // defensive.
 function showSimCoverageAlert(cov) {
-  $("alert-title").textContent = "Forge sim coverage";
-  const body = $("alert-body");
-  body.className = "alert-body";
-  body.innerHTML = "";
+  const body = _openAlert("Forge sim coverage").body;
   body.appendChild(el(
     "p", { class: "muted" },
     "The vendored Forge build has no card script for these cards. " +
@@ -4086,6 +4799,15 @@ function openNewDeckModal() {
   if (bName) bName.value = "";
   const bSummary = $("new-build-summary");
   if (bSummary) bSummary.innerHTML = "";
+  // Preselect the "Default bracket" saved in Settings (it used to be
+  // stored and never read; the pickers always opened on 3).
+  const defaultBracket = Number(_serverConfig.default_bracket);
+  if (Number.isInteger(defaultBracket) && defaultBracket >= 1 && defaultBracket <= 5) {
+    for (const id of ["new-mox-bracket", "new-paste-bracket", "new-build-bracket"]) {
+      const sel = $(id);
+      if (sel) sel.value = String(defaultBracket);
+    }
+  }
   // The "prefer owned" toggle is only meaningful with a registered
   // collection; grey it out (with a note) otherwise so the user isn't
   // misled into thinking an inert option does something.
@@ -4239,7 +4961,7 @@ function renderBulkResult(container, body) {
         li.appendChild(el(
           "span",
           { class: "muted" },
-          `↺ ${e.deck_id || e.url} (${e.reason || "duplicate"})`,
+          `skipped: ${e.deck_id || e.url} (${e.reason || "duplicate"})`,
         ));
       } else if (e.error) {
         // Failure row: URL + error
@@ -4413,7 +5135,7 @@ async function buildFromScratch() {
 
 // Render the post-build summary: provenance (seed vs fallback), manabase
 // per-color coverage, estimated-vs-target bracket, N synergy swaps, buy-list
-// count — plus the "Load deck" + optional "Tune it (Forge sim)" actions.
+// count - plus the "Load deck" and "Load and audit" actions.
 function renderBuildSummary(container, result) {
   container.innerHTML = "";
   const s = result.summary || {};
@@ -4453,47 +5175,42 @@ function renderBuildSummary(container, result) {
 
   // Actions row.
   const actions = el("div", { style: "margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap;" });
+  // Both buttons show the Decks section first: the Add-deck dialog can
+  // be opened from Cards / Rules / Replays, where #dashboard is hidden,
+  // and loading a deck into a hidden pane looked like a dead button.
+  const showDecksSection = () => {
+    const railBtn = document.querySelector('.rail-btn[data-section="decks"]');
+    if (railBtn && !railBtn.classList.contains("active")) railBtn.click();
+  };
   const loadBtn = el("button", { class: "advise-btn" }, "Load deck");
   loadBtn.addEventListener("click", () => {
     hideModal("new-deck-modal");
-    // The row can be absent when the sidebar filter hides the freshly
-    // built deck. selectDeck tolerates a null row (highlight() keeps the
-    // existing selection), so load it anyway rather than making the
-    // button silently dead.
-    const li = document.querySelector(`.deck-list li[data-id="${cssEscape(result.id)}"]`);
-    selectDeck(result.id, li);
+    showDecksSection();
+    // A null row is fine (the sidebar filter may hide the new deck):
+    // selectDeck finds the row by id when it exists.
+    selectDeck(result.id, null);
   });
   actions.appendChild(loadBtn);
 
-  // HAND-OFF (explicit opt-in): "Tune it" loads the deck and kicks the
-  // existing web improve/tune path on it. Scope note: the autonomous
-  // multi-round improve LOOP (commander-improve) is not web-exposed; what IS
-  // web-exposed and equivalent is the audit (advisor) -> propose (A/B Forge
-  // sim) flow the dashboard already offers. So "Tune it" loads the built deck
-  // and triggers that flow — the same underlying advisor+sim machinery, just
-  // one round and user-visible. The full loop stays on the CLI (commander-
-  // build --improve). This is deliberately gated behind the button (never
-  // auto-run) because a sim costs Forge time + Anthropic tokens.
-  const tuneBtn = el("button", { class: "advise-btn" }, "Tune it (Forge sim)");
+  // "Load and audit": load the deck and run ONE free heuristic audit on
+  // it, whether or not auto-audit-on-load is enabled. It does not start
+  // a Forge sim and spends no Anthropic tokens (the button used to be
+  // labelled "Tune it (Forge sim)" and promise both). The A/B sim stays
+  // a separate, explicit step: Propose changes on the dashboard.
+  const tuneBtn = el("button", { class: "advise-btn" }, "Load and audit");
   tuneBtn.title =
-    "Load the deck and run the advisor + A/B Forge sim on it. Costs Forge "
-    + "time and Anthropic tokens.";
+    "Load the deck and run the free heuristic audit on it. No Forge sim "
+    + "is started and no Anthropic tokens are used; use Propose changes "
+    + "on the dashboard to run an A/B sim.";
   tuneBtn.addEventListener("click", () => {
     hideModal("new-deck-modal");
-    const li = document.querySelector(`.deck-list li[data-id="${cssEscape(result.id)}"]`);
-    selectDeck(result.id, li, { improveAfterLoad: true });  // null row OK
+    showDecksSection();
+    selectDeck(result.id, null, { improveAfterLoad: true });
   });
   actions.appendChild(tuneBtn);
   wrap.appendChild(actions);
 
   container.appendChild(wrap);
-}
-
-// CSS.escape shim for the attribute selector above (deck ids contain
-// spaces + brackets). Falls back to a manual escape on ancient engines.
-function cssEscape(s) {
-  if (window.CSS && CSS.escape) return CSS.escape(s);
-  return String(s).replace(/["\\\]\[]/g, "\\$&");
 }
 
 function tile(label, value, sub) {
@@ -4582,7 +5299,7 @@ function renderPricingSavings(slot, savings) {
       "li", { style: "margin-bottom: 3px;" },
       `${s.card}${qty}: `
         + `$${Number(s.current_price).toFixed(2)}`
-        + `${s.current_set ? ` (${s.current_set})` : ""} → `
+        + `${s.current_set ? ` (${s.current_set})` : ""} -> `
         + `$${Number(s.cheapest_price).toFixed(2)}`
         + ` (${s.cheapest_set || "?"}`
         + `${s.cheapest_collector ? ` #${s.cheapest_collector}` : ""})`
@@ -4654,7 +5371,11 @@ function liftPicksPanel(lp) {
   return panel("Lift picks", wrap);
 }
 
-function curveBars(curve) {
+// `avgCmc` is stat_tiles.avg_cmc, the same number the "Avg CMC" tile
+// shows. It used to be recomputed here from the curve buckets, where
+// every 6+ card counts as exactly 6, so a deck with 8- and 9-drops
+// showed two different averages on one screen.
+function curveBars(curve, avgCmc) {
   const wrap = el("div");
   const bars = el("div", { class: "curve-bars" });
   const max = Math.max(1, ...curve.map(([_, c]) => c));
@@ -4662,7 +5383,7 @@ function curveBars(curve) {
   for (const [bucket, count] of curve) {
     const bar = el("div", { class: "curve-bar" });
     bar.style.height = `${Math.round((count / max) * 100)}%`;
-    bar.title = `CMC ${bucket >= 6 ? "6+" : bucket}: ${count} cards (${
+    bar.title = `CMC ${bucket >= 6 ? "6+" : bucket}: ${countNoun(count, "card")} (${
       total > 0 ? Math.round((count / total) * 100) : 0
     }% of nonland)`;
     bar.appendChild(el("span", { class: "bar-count" }, String(count)));
@@ -4675,11 +5396,11 @@ function curveBars(curve) {
   wrap.appendChild(bars);
   wrap.appendChild(labels);
   // Average CMC summary line.
-  const sumWeighted = curve.reduce((s, [b, c]) => s + b * c, 0);
-  const avg = total > 0 ? (sumWeighted / total).toFixed(2) : "-";
+  const avg = (typeof avgCmc === "number" && total > 0)
+    ? avgCmc.toFixed(2) : "-";
   wrap.appendChild(el(
     "p", { class: "muted" },
-    `Avg nonland CMC: ${avg}  ·  Total: ${total} nonland cards`,
+    `Avg nonland CMC: ${avg}  ·  Total: ${countNoun(total, "nonland card")}`,
   ));
   return wrap;
 }
@@ -4716,9 +5437,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // Generic modal-close buttons (Add-deck modal + Alert modal).
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      hideModal(btn.dataset.close);
+      requestCloseModal(btn.dataset.close);
     });
   });
+  const saveDeckBtn = $("propose-save-deck");
+  if (saveDeckBtn) saveDeckBtn.addEventListener("click", saveProposedListToDeck);
 
   // Mobile drawer: hamburger toggles it; the scrim (and Escape, below)
   // close it. Selecting a deck also closes it (see selectDeck).
@@ -4727,18 +5450,28 @@ document.addEventListener("DOMContentLoaded", () => {
   const drawerScrim = $("drawer-scrim");
   if (drawerScrim) drawerScrim.addEventListener("click", closeDrawer);
 
-  // ESC closes any open modal (and the mobile drawer).
+  // ESC closes any open modal (and the mobile drawer). Through
+  // requestCloseModal, so unsaved edits get a confirm first.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      ["propose-modal", "new-deck-modal", "alert-modal"].forEach(hideModal);
+      ["propose-modal", "new-deck-modal", "alert-modal"].forEach(requestCloseModal);
       closeDrawer();
     }
   });
 
-  // Backdrop click closes — for each modal-backdrop.
+  // Backdrop click closes - but only a click that both STARTED and
+  // ended on the backdrop. Dragging a text selection out of the dialog
+  // and releasing over the backdrop also fires a click whose target is
+  // the backdrop, and that used to close the editor and lose the edits.
   document.querySelectorAll(".modal-backdrop").forEach((bd) => {
+    let pressStartedOnBackdrop = false;
+    bd.addEventListener("pointerdown", (e) => {
+      pressStartedOnBackdrop = e.target === bd;
+    });
     bd.addEventListener("click", (e) => {
-      if (e.target === bd) hideModal(bd);
+      const started = pressStartedOnBackdrop;
+      pressStartedOnBackdrop = false;
+      if (e.target === bd && started) requestCloseModal(bd);
     });
   });
 
@@ -4779,6 +5512,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
 loadHealth();
 loadDecks();
+loadServerConfig();
+// The Settings dialog (settings.js) announces a successful save.
+document.addEventListener("cb:config-saved", (e) => {
+  if (e.detail && typeof e.detail === "object") _serverConfig = e.detail;
+  else loadServerConfig();
+});
+// Re-attach to A/B sim jobs started before a reload of this tab.
+_restoreSimRuns();
 
 // Refresh the topbar health badge every 60s so the Forge-version
 // staleness indicator updates when the user installs a new Forge
