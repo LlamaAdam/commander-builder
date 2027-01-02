@@ -396,9 +396,14 @@ def _write_sim_fixtures(out_path: Path) -> None:
     """
     from commander_builder.web._helpers import suggested_verdict
 
-    def _report(old_wins, new_wins, deck):
+    def _report(old_wins, new_wins, deck, failed_pods=0, excluded_games=0):
         decisive = old_wins + new_wins
-        suggestion = suggested_verdict(old_wins, new_wins)
+        # A partial run (2027-01-01): the real helper turns the
+        # suggestion into "pending" with the reason.
+        suggestion = suggested_verdict(
+            old_wins, new_wins,
+            failed_pods=failed_pods, excluded_games=excluded_games,
+        )
         return {
             "old_deck": f"{deck}.dck",
             "new_deck": f"{deck}_proposed.dck",
@@ -420,12 +425,12 @@ def _write_sim_fixtures(out_path: Path) -> None:
             "total_games": decisive + 10,
             "timestamp": "2026-08-20T12:00:00+00:00",
             "suggested_verdict": suggestion,
-            "pods_completed": 4,
+            "pods_completed": 4 - failed_pods,
             "pods_planned": 4,
             "stopped_early": False,
-            "failed_pods": 0,
+            "failed_pods": failed_pods,
             "timed_out_pods": 0,
-            "excluded_games": 0,
+            "excluded_games": excluded_games,
             "pod_failures": [],
             "pod_summaries": [],
         }
@@ -439,6 +444,10 @@ def _write_sim_fixtures(out_path: Path) -> None:
                 "split_21_20": _report(21, 20, alpha),
                 # 15-30: a real, significant lead for the new list.
                 "split_15_30": _report(15, 30, alpha),
+                # The same significant split from a run that lost a pod:
+                # nothing may be pre-selected as a verdict.
+                "partial_15_30": _report(
+                    15, 30, alpha, failed_pods=1, excluded_games=3),
             },
             indent=2,
         ),

@@ -262,3 +262,40 @@ test("the audit selects have names and the add row keeps its price on the row", 
   expect(price.x).toBeGreaterThanOrEqual(thumb.x + thumb.width - 1);
   expect(price.y).toBeLessThan(thumb.y + thumb.height);
 });
+
+// ---------------------------------------------------------------------
+// 2027-01-01: "Refused by the deck rules" is shown on the page. The
+// payload's ``skipped_for_rules`` (card, action, reason) was only in the
+// text report.
+// ---------------------------------------------------------------------
+
+test("the audit panel lists what the deck rules refused", async ({ page }) => {
+  const body = completeBody();
+  body.skipped_for_rules = [
+    { card: "Sol Ring", action: "cut", reason: "Sol Ring is never cut", source: "heuristic" },
+    { card: "Forest", action: "add", reason: "already in the deck", source: "claude" },
+  ];
+  await mockStream(page, [sse("complete", body)]);
+
+  await page.getByRole("button", { name: "Run audit" }).click();
+
+  const note = page.locator('#sug-panel [data-audit-note="skipped-rules"]');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText("Refused by the deck rules (2):");
+  await expect(note.locator("li")).toHaveText([
+    "x cut Sol Ring (Sol Ring is never cut)",
+    "x add Forest (already in the deck)",
+  ]);
+});
+
+test("an audit with nothing refused shows no deck-rules note", async ({
+  page,
+}) => {
+  await mockStream(page, [sse("complete", completeBody())]);
+
+  await page.getByRole("button", { name: "Run audit" }).click();
+
+  const panel = page.locator("#sug-panel");
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+  await expect(panel.locator('[data-audit-note="skipped-rules"]')).toHaveCount(0);
+});

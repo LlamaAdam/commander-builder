@@ -83,6 +83,31 @@ test("a 15-30 split defaults the verdict radio to Kept", async ({ page }) => {
   expect(await hint.innerText()).toContain("p=0.036");
 });
 
+// 2027-01-01: a partial run (a pod failed or timed out, or games were
+// left out of the counts) used to pre-select the verdict of the games
+// that did finish, as if the run were complete.
+test("a partial run defaults the verdict radio to Pending and says why", async ({
+  page,
+}) => {
+  await mockSim(page, FIXTURES.partial_15_30);
+  await runMockedSim(page);
+
+  const block = page.locator(".save-iteration-block");
+  await expect(
+    block.locator('input[name="save-verdict"][value="pending"]'),
+  ).toBeChecked();
+  await expect(
+    block.locator('input[name="save-verdict"][value="kept"]'),
+  ).not.toBeChecked();
+
+  const hint = block.locator('p[data-sim-note="partial-verdict"]');
+  await expect(hint).toBeVisible();
+  const text = await hint.innerText();
+  expect(text).toContain("Suggested: pending");
+  expect(text).toContain("The run is partial (1 pod failed");
+  expect(text).toContain("3 games left out of the counts");
+});
+
 test("saving the suggested verdict persists verdict_params and does not flag an override", async ({
   page,
   request,
