@@ -121,3 +121,144 @@ test("a stream that ends without a complete frame is reported, not hung", async 
     "Audit failed: audit stream ended without complete event",
   );
 });
+
+// ---------------------------------------------------------------------
+// Round 5 (2027-01-01): the audit result survives a dashboard refresh,
+// and says what was filtered.
+// ---------------------------------------------------------------------
+
+test("saving the audit to the log keeps the result on screen and starts no second audit", async ({
+  page,
+}) => {
+  // Auto-audit ON for this test: a soft refresh used to wipe the panel
+  // and then auto-run a heuristic audit over the result just saved.
+  await page.evaluate(() =>
+    localStorage.setItem("auto_audit_on_dashboard_load", "1"),
+  );
+  const seen = await mockStream(page, [sse("complete", completeBody())]);
+
+  await page.getByRole("button", { name: "Run audit" }).click();
+  const panel = page.locator("#sug-panel");
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+  expect(seen.urls).toHaveLength(1);
+
+  const refreshed = page.waitForResponse((r) =>
+    r.url().includes("/api/dashboard/core"),
+  );
+  await panel.getByRole("button", { name: "Save audit to log (no sim)" }).click();
+  const status = panel.locator('span[role="status"]');
+  await expect(status).toContainText("Saved audit #");
+  await refreshed;
+  // The refresh has re-rendered the dashboard (the new row is listed)...
+  await expect(
+    page.locator("#dashboard section.panel", { hasText: "Iteration history" }),
+  ).toBeVisible();
+  // ...and the audit, with its confirmation, is still there.
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+  await expect(status).toContainText("Saved audit #");
+  expect(seen.urls).toHaveLength(1);
+});
+
+test("an Edit-deck save keeps the audit and marks it as describing the earlier list", async ({
+  page,
+}) => {
+  await mockStream(page, [sse("complete", completeBody())]);
+  await page.getByRole("button", { name: "Run audit" }).click();
+  const panel = page.locator("#sug-panel");
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+  await expect(panel.locator(".audit-stale-note")).toHaveCount(0);
+
+  // The write is intercepted: this deck is shared with the other smokes.
+  await page.route("**/api/deck_text**", async (route) => {
+    if (route.request().method() !== "PUT") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ saved: true, bracket_tag_unverified: false }),
+    });
+  });
+  await page.getByRole("button", { name: "Edit deck" }).click();
+  await expect(page.locator("#propose-text")).toHaveValue(/\[Main\]/);
+  const original = await page.locator("#propose-text").inputValue();
+  await page
+    .locator("#propose-text")
+    .fill(original.replace("60 Forest", "59 Forest").replace("39 Cultivate", "40 Cultivate"));
+  await page.locator("#propose-run").click();
+  await expect(page.locator("#propose-modal")).toBeHidden();
+
+  await expect(panel.locator(".audit-stale-note")).toContainText(
+    "The deck file was saved after this audit ran",
+  );
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+});
+
+test("filtered adds, the Mode cap and capped popular cards are all disclosed", async ({
+  page,
+}) => {
+  // Card names: the two the fixture decks are made of. The popular-card
+  // entries reuse them; only the flags differ.
+  const body = {
+    ...completeBody(),
+    skipped_for_ownership: [{ card: "Cultivate", reason: "not in collection" }],
+    curation_mode: "polish",
+    popular_missing: [
+      // In the add list the page shows: no note.
+      { card: "Cultivate", inclusion_pct: 71, role: "ramp", in_recommendations: true },
+      // Flagged as recommended by the server, but NOT in the add list
+      // (trimmed after the flag was computed): the page must say so.
+      { card: "Forest", inclusion_pct: 64, role: "land", in_recommendations: true },
+    ],
+  };
+  await mockStream(page, [sse("complete", body)]);
+  await page.getByRole("button", { name: "Run audit" }).click();
+  const panel = page.locator("#sug-panel");
+
+  await expect(panel.locator('[data-audit-note="skipped-ownership"]')).toHaveText(
+    "Skipped 1 add you do not own (Owned only is on): Cultivate.",
+  );
+  await expect(panel.locator('[data-audit-note="curation-mode"]')).toContainText(
+    "Mode in effect: polish",
+  );
+  const popular = panel.locator(".popular-missing li");
+  await expect(popular.nth(0)).toHaveText("Cultivate: 71% of decks, ramp");
+  await expect(popular.nth(1)).toContainText("not in the suggested adds");
+});
+
+test("an uncapped audit shows no cap line", async ({ page }) => {
+  await mockStream(page, [sse("complete", { ...completeBody(), curation_mode: "free" })]);
+  await page.getByRole("button", { name: "Run audit" }).click();
+  const panel = page.locator("#sug-panel");
+  await expect(panel).toContainText("Stub diagnosis: the stream reached the renderer.");
+  await expect(panel.locator('[data-audit-note="curation-mode"]')).toHaveCount(0);
+});
+
+test("the audit selects have names and the add row keeps its price on the row", async ({
+  page,
+}) => {
+  const body = completeBody();
+  body.added = [{ ...body.added[0], price_usd: 1.5 }];
+  await mockStream(page, [sse("complete", body)]);
+  await page.getByRole("button", { name: "Run audit" }).click();
+  const panel = page.locator("#sug-panel");
+  await expect(panel).toContainText("Cultivate");
+  for (const name of ["Source:", "Mode:", "Model:"]) {
+    await expect(panel.getByRole("combobox", { name })).toBeVisible();
+  }
+  // Severity pills are coloured outside the alert modal too (the
+  // "removed" count is a .pill.bad; --bad is #f07a7a).
+  await expect(panel.locator(".pill.bad").first()).toHaveCSS(
+    "background-color", "rgb(240, 122, 122)",
+  );
+  // Badge, text, and ONE end cell holding thumbnail + price.
+  const row = panel.locator(".iteration-list .iteration").first();
+  await expect(row.locator("> *")).toHaveCount(3);
+  // As a fourth grid child the price wrapped to a new line, back under
+  // the badge in the first column. Now it sits beside the thumbnail.
+  const thumb = await row.locator("img").boundingBox();
+  const price = await row.locator(".delta").boundingBox();
+  expect(price.x).toBeGreaterThanOrEqual(thumb.x + thumb.width - 1);
+  expect(price.y).toBeLessThan(thumb.y + thumb.height);
+});

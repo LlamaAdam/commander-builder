@@ -51,3 +51,34 @@ test("refreshing the collection state never blanks text the user has typed", asy
   await expect(page.locator("#settings-collection")).toHaveValue("1 Sol Ring\n");
   await page.locator("#settings-cancel").click();
 });
+
+// Round 5 (2027-01-01): an abandoned paste must not be imported later.
+// Closing never cleared the box, so Cancel (or Escape) left the text in
+// place and the NEXT Save - made for something else entirely - replaced
+// the whole registered collection with it.
+for (const how of ["Cancel", "Escape"]) {
+  test(`a collection paste abandoned with ${how} is gone on reopen and is not imported by a later Save`, async ({ page }) => {
+    await gotoApp(page);
+    let collectionPuts = 0;
+    page.on("request", (r) => {
+      if (r.url().includes("/api/collection") && r.method() === "PUT") collectionPuts += 1;
+    });
+    await page.locator("#btn-settings").click();
+    await expect(page.locator("#settings-status")).toHaveText("");
+    await page.locator("#settings-collection").fill("1 Sol Ring\n1 Arcane Signet\n");
+    if (how === "Cancel") await page.locator("#settings-cancel").click();
+    else await page.keyboard.press("Escape");
+    await expect(page.locator("#settings-dialog")).toBeHidden();
+
+    await page.locator("#btn-settings").click();
+    await expect(page.locator("#settings-status")).toHaveText("");
+    await expect(page.locator("#settings-collection")).toHaveValue("");
+    const put = page.waitForResponse(
+      (r) => r.url().includes("/api/config") && r.request().method() === "PUT",
+    );
+    await page.locator("#settings-save").click();
+    expect((await put).status()).toBe(200);
+    await expect(page.locator("#settings-dialog")).toBeHidden({ timeout: 5_000 });
+    expect(collectionPuts).toBe(0);
+  });
+}
